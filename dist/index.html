@@ -11880,6 +11880,20 @@ function roleShellApply(){
     if(!mods)return;
     var spacer=bar.querySelector('.mb-spacer');
     mods.forEach(function(m){
+        var sections=m.k==='chartering'?charteringRailSections():[];
+        if(sections.length){ // tasks/036: the sections of the chartering workplace are the tiles
+            sections.forEach(function(x){
+                var tile=document.createElement('div');
+                tile.className='mod-tab mod-tab-role';
+                tile.id='mt-role-chartering-'+x.id;
+                tile.setAttribute('data-qa','chartering-rail-'+x.id);
+                tile.title=x.label;
+                tile.innerHTML='<i class="mod-ico" aria-hidden="true">'+x.icon+'</i><span>'+esc(x.label)+'</span>';
+                tile.onclick=function(){ charteringGo(x.id); };
+                bar.insertBefore(tile,spacer);
+            });
+            return;
+        }
         var el=document.createElement('div');
         el.className='mod-tab mod-tab-role';
         el.id='mt-role-'+m.k;
@@ -11938,7 +11952,8 @@ function renderMobileRoleStub(){
 // program: a mailto: link, or — on a computer, when the letter is too long for a link — an .eml file
 // (commands/chartering.rs decides).
 function charteringDeps(){
-    return { lang: getUiLang, toast: showToast,
+    charteringAfterMount();
+    return { lang: getUiLang, toast: showToast, rail: charteringHomeRail()?false:undefined, onSection: charteringRailMark,
         openMail: function(mail){ return invoke('chartering_open_mail', { mail: mail }); },
         api: {
             list: function(){ return invoke('chartering_cargoes'); },
@@ -11956,6 +11971,38 @@ function charteringDeps(){
             removeItem: function(kind, id){ return invoke('chartering_item_remove', { kind: kind, itemId: id }); }
         } };
 }
+// tasks/036 (owner 28.11.2026, case 316: «это будет слева рейка как у скипи моряк, а настройки колесиком
+// как скипи моряк»): on a computer the sections of the workplace stand in the home rail as tiles, like
+// the modules of a seafarer, and the module draws no strip of its own (deps.rail = false). Its
+// «Settings» is not a tile: it is reached through the gear (Settings → Chartering). On a phone the
+// module keeps its own strip.
+var charteringPendingSection='';
+function charteringHomeRail(){ return !shouldUseMobileShell()&&!!(window.SkipiChartering&&typeof window.SkipiChartering.sections==='function'); }
+function charteringRailSections(){
+    if(!charteringHomeRail())return [];
+    try{ return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&x.id!=='settings'; }); }catch(e){ return []; }
+}
+function charteringRailMark(id){
+    document.querySelectorAll('.modules-bar .mod-tab').forEach(function(el){ el.classList.remove('active'); });
+    var tab=document.getElementById('mt-role-chartering-'+id);
+    if(tab)tab.classList.add('active');
+}
+function charteringGo(id){
+    var root=document.getElementById('chartering-root');
+    if(root&&typeof root.querySelector==='function'&&root.querySelector('.scm-shell')){ window.SkipiChartering.go(id); return; }
+    charteringPendingSection=id;
+    roleShowModule('chartering');
+}
+// Runs right after the module has mounted: opens the section the rail asked for, or marks the current one.
+function charteringAfterMount(){
+    Promise.resolve().then(function(){
+        if(!charteringHomeRail())return;
+        var id=charteringPendingSection; charteringPendingSection='';
+        if(id)window.SkipiChartering.go(id);
+        else charteringRailMark(window.SkipiChartering.section());
+    });
+}
+function charteringOpenSettings(){ closeSettings(); if(typeof window.closeUnifiedSettings==='function')window.closeUnifiedSettings(); charteringGo('settings'); }
 // tasks/032: the workplace is open while the account's access lasts. When it is paused the
 // server keeps the records and answers nothing else, so the page says so instead of mounting
 // the module. Any other answer — or none (no connection) — opens the module, which speaks for itself.
@@ -19434,6 +19481,9 @@ function renderSettingsNav(){
         return;
     }
     h += '<div class="settings-nav-title">'+tr('settings.nav_title')+'</div>';
+    if(currentAccountType==='broker'&&charteringHomeRail()){ // tasks/036: the settings of the chartering workplace live behind the gear
+        h += '<div class="settings-nav-item" data-qa="settings-chartering" onclick="charteringOpenSettings()"><span class="nav-icon">&#9881;</span> '+(getUiLang()==='ru'?'Фрахтование: компания и письма':'Chartering: company and letters')+'</div>';
+    }
     h += '<div class="settings-nav-item'+(settingsTab==='general'?' active':'')+'" onclick="openSettings(\'general\')"><span class="nav-icon">&#9881;</span> '+tr('settings.general')+'</div>';
     h += '<div class="settings-nav-item'+(settingsTab==='vaults'?' active':'')+'" onclick="openSettings(\'vaults\')"><span class="nav-icon">&#128451;</span> '+tr('settings.vaults')+'</div>';
     if(isSeafarerVault()){
@@ -21168,6 +21218,16 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
             return '<div class="section-desc" style="margin-bottom:12px;">'+ctx.escapeHtml(tr('feedback.menu_desc'))+'</div>'+mobileFeedbackActionsHtml();
         }};
     }
+    // tasks/036 (owner 28.11.2026, case 316: «настройки колесиком как скипи моряк»): the settings of the
+    // chartering workplace (company and letters) are an entry of this window; choosing it opens them.
+    function charteringSection(){
+        var ru=getUiLang()==='ru';
+        return {id:'chartering-workplace',order:60,label:ru?'Фрахтование':'Chartering',icon:'⚓',renderHtml:function(ctx){
+            setTimeout(charteringOpenSettings,0);
+            return '<div class="section-desc" data-qa="settings-chartering-section">'+ctx.escapeHtml(ru?'Компания и письма — открываются в рабочем месте.':'Company and letters — they open in the workplace.')
+                +'</div><button class="btn btn-outline" type="button" onclick="charteringOpenSettings()">'+ctx.escapeHtml(ru?'Открыть':'Open')+'</button>';
+        }};
+    }
     function accountSection(){
         return {
             // Account must come FIRST (owner 11.11). Two ways exist in 0.3.3:
@@ -21250,6 +21310,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
             host.appSpecificSections=host.appSpecificSections.filter(function(sec){
                 return sec.id!=='seafarer-profile' && sec.id!=='account-sync';
             });
+            if(currentAccountType==='broker'&&typeof charteringHomeRail==='function'&&charteringHomeRail())host.appSpecificSections.push(charteringSection());
         }
         return host;
     }

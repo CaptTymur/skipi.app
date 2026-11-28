@@ -17,9 +17,9 @@ use crate::commands::plugin_reviews::{run, session_token, Call};
 use crate::AppState;
 
 /// The kinds of the generic store (`items/<kind>`); anything else never reaches a URL.
-const KINDS: [&str; 11] = [
+const KINDS: [&str; 12] = [
     "ships", "contacts", "ports", "orders", "docs", "voyages", "calcs", "filters", "mails",
-    "rates", "settings",
+    "rates", "settings", "comments",
 ];
 
 const BASE: &str = "/api/app/chartering";
