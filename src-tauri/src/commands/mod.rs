@@ -21,6 +21,7 @@ pub mod plugin_reviews;
 pub mod port_reviews;
 pub mod profile;
 pub mod review;
+pub mod store;
 pub mod vault;
 pub mod vessel_space;
 pub mod work_history;

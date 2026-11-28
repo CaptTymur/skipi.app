@@ -3696,6 +3696,14 @@ const SHIPPED_ASSETS = SHIPPED_FILES.map((f) => path.join(DIST, f));
 const SHIPPED_TEXT = SHIPPED_FILES.map((f) => ({ file: f, text: fs.readFileSync(path.join(DIST, f), 'utf8') }));
 
 const NOPAY_WORDS_ALLOW = [
+  // tasks/035, case 314 — owner 28.11.2026: «само приложение бесплатное, но есть платные функции и оплату
+  // можно проводить через App Store»; «в самой архитектуре я хотел бы предусмотреть возможность платить как
+  // через App Store, так и через веб-интерфейс account.skipi.app». This narrows the 06.09 anchor above: ONE
+  // marked block of dist/index.html sells the «Фрахтование» workplace, and only on an iPhone, through the
+  // store's own purchase sheet. The rest of the dist is read as before; NOPAY-STORE below holds the block
+  // to what it is allowed to be.
+  { re: /\/\/ \[app-store-offer:begin\][\s\S]*?\/\/ \[app-store-offer:end\]/g,
+    why: 'the one place this app sells anything: the paused «Фрахтование» page on an iPhone offers the App Store subscription (Subscribe, Restore purchases, the store\'s price per month) — by the owner\'s decision of 28.11.2026 this IS purchase copy, declared and fenced, shown through Apple\'s own purchase sheet and never linking to a payment page' },
   { re: /USD 4[02] per mt|4[02] USD за тонну/g,
     why: 'the placeholders of the freight-rate fields in the vendored @skipi/chartering («e.g. USD 40 per mt») — an example of what a shipowner quotes per tonne of cargo, typed by the user into their own cargo book; not a price of anything this app sells' },
   { re: /Minimum salary per month/g,
@@ -3901,6 +3909,23 @@ const nopayScan = (files, family) => NOPAY_RULES.filter(([fam]) => fam === famil
   for (const must of ['index.html', 'skipi-assistant.js', 'intelligence.js', 'skipi-settings.js', 'plugin-host-ui.js']) {
     ok(SHIPPED_TEXT.some((f) => f.file === must), 'the scan reaches ' + must);
   }
+}
+
+{
+  section('NOPAY-STORE — the App Store block is one, fenced, and names no price, vendor or payment page of its own');
+  const index = SHIPPED_TEXT.find((f) => f.file === 'index.html').text;
+  const blocks = index.match(/\/\/ \[app-store-offer:begin\][\s\S]*?\/\/ \[app-store-offer:end\]/g) || [];
+  ok(blocks.length === 1 && index.split('[app-store-offer:begin]').length === 2 && index.split('[app-store-offer:end]').length === 2,
+    'dist/index.html has exactly one App Store block, with one opening and one closing marker');
+  const others = SHIPPED_TEXT.filter((f) => f.file !== 'index.html' && f.text.includes('[app-store-offer:'));
+  ok(others.length === 0, 'and no other shipped file opens such a block');
+  const block = blocks[0] || '';
+  ok(block.length > 0 && block.length < 6000, 'the block stays small (' + block.length + ' characters) — a fence, not a loophole');
+  ok(!/paddle|paypal|stripe|checkout|\/app\/account|assistant\.skipi\.app|account\.skipi\.app|pricing/i.test(block),
+    'inside it: no payment vendor, no checkout, no link to the account site — the phone sells through the store only');
+  ok(!/[$€£]\s?\d|\bUSD\b|\bEUR\b/.test(block), 'and no price of its own: the amount comes from the store (offer.price)');
+  ok(block.includes("hostPlatform==='ios'") && /if\(!charteringStoreHere\(\)\)return;/.test(index),
+    'the offer is asked for on an iPhone only');
 }
 
 {
