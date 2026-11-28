@@ -50,6 +50,9 @@ const start = html.indexOf('function charteringDeps(){');
 const end = html.indexOf('// The account cache of a crewing / broker account');
 ok(start > 0 && end > start, 'the wiring block was located in dist/index.html');
 const calls = [];
+const shown = [];
+const tile = () => { const on = new Set(); return { on, classList: { add: (c) => on.add(c), remove: (c) => on.delete(c) } }; };
+const tiles = { 'mt-role-chartering-bazar': tile(), 'mt-role-chartering-ships': tile() };
 let access = 'trial', mobile = false;
 const el = { innerHTML: '', isConnected: true, className: '', classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], clientWidth: 1200, offsetWidth: 1200 };
@@ -58,13 +61,16 @@ const sandbox = {
   getUiLang: () => 'ru',
   showToast: () => {},
   isNativeMobile: () => mobile,
+  shouldUseMobileShell: () => mobile,
+  roleShowModule: (k) => { shown.push(k); },
+  closeSettings: () => { shown.push('settings-closed'); },
   openExternalUrlSafe: () => {},
   invoke: (cmd, args) => {
     calls.push([cmd, args]);
     if (cmd === 'chartering_access') return access === 'offline' ? Promise.reject('offline') : Promise.resolve({ state: access, until: '2026-12-11' });
     return Promise.resolve({ cargoes: [], positions: [], items: [] });
   },
-  document: { getElementById: (id) => (id === 'chartering-root' ? el : null), addEventListener() {}, createElement: () => el, body: el, documentElement: el },
+  document: { getElementById: (id) => (id === 'chartering-root' ? el : tiles[id] || null), querySelectorAll: () => Object.values(tiles), addEventListener() {}, createElement: () => el, body: el, documentElement: el },
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
@@ -76,7 +82,39 @@ sandbox.charteringMount();
 await tick(); await tick(); await tick();
 ok(calls[0][0] === 'chartering_access', 'opening the screen first asks whether the workplace is open to this account');
 ok(calls.length > 1 && calls.every((c) => c[0].startsWith('chartering_')), 'opening the screen reads the account\'s records through native commands (' + calls.map((c) => c[0]).filter((c, i, a) => a.indexOf(c) === i).join(', ') + ')');
-ok(el.innerHTML.includes('Базар') && el.innerHTML.includes('Грузы') && el.innerHTML.includes('Настройки'), 'and draws the workplace in the language of the interface');
+ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections().filter((x) => ['book', 'settings'].includes(x.id)).map((x) => x.label), ['Грузы', 'Настройки']), 'and draws the workplace, and names its sections, in the language of the interface');
+
+// ---- tasks/036 (case 316): on a computer the sections stand in the home rail, the settings behind the gear ----
+{
+  const railDeps = sandbox.charteringDeps(); await tick();
+  ok(railDeps.rail === false && typeof railDeps.onSection === 'function', 'on a computer the module is mounted without its own strip and reports its section to the home');
+  const ids = sandbox.charteringRailSections().map((x) => x.id);
+  ok(same(ids, ['bazar', 'mails', 'contacts', 'book', 'ships', 'docs', 'voyages', 'calcs', 'rates', 'ports']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings» (' + ids.join(', ') + ')');
+  ok(sandbox.charteringRailSections().every((x) => x.label && /^<svg viewBox="0 0 24 24"/.test(x.icon)), 'each with its label and the module\'s own mark');
+  railDeps.onSection('ships');
+  ok(tiles['mt-role-chartering-ships'].on.has('active') && !tiles['mt-role-chartering-bazar'].on.has('active'), 'the tile of the open section is the active one');
+  // a click before the workplace is on screen opens the workplace first, then the section
+  el.querySelector = () => null; shown.length = 0;
+  sandbox.charteringGo('ships');
+  ok(same(shown, ['chartering']) && sandbox.SkipiChartering.section() !== 'ships', 'a tile clicked from another module opens the workplace');
+  sandbox.charteringMount(); await tick(); await tick(); await tick();
+  ok(sandbox.SkipiChartering.section() === 'ships' && tiles['mt-role-chartering-ships'].on.has('active'), 'and then the section that was asked for');
+  // with the workplace on screen the click goes straight to the module
+  el.querySelector = (q) => (q === '.scm-shell' ? {} : null); shown.length = 0;
+  sandbox.charteringGo('bazar');
+  ok(shown.length === 0 && sandbox.SkipiChartering.section() === 'bazar' && tiles['mt-role-chartering-bazar'].on.has('active'), 'with the workplace open a tile switches the section in place');
+  sandbox.charteringOpenSettings();
+  ok(same(shown, ['settings-closed']) && sandbox.SkipiChartering.section() === 'settings' && !Object.values(tiles).some((x) => x.on.has('active')),
+    'the gear\'s «Chartering» entry closes the settings window and opens the module\'s settings; no tile is marked');
+  sandbox.charteringGo('bazar'); el.querySelector = () => null;
+  mobile = true;
+  const phoneDeps = sandbox.charteringDeps(); await tick();
+  ok(phoneDeps.rail === undefined && sandbox.charteringRailSections().length === 0, 'on a phone the module keeps its own strip');
+  mobile = false;
+}
+ok(html.includes("if(currentAccountType==='broker'&&charteringHomeRail()){") && html.includes('data-qa="settings-chartering" onclick="charteringOpenSettings()"'), 'the settings window of a chartering account carries the entry');
+ok(/var sections=m\.k==='chartering'\?charteringRailSections\(\):\[\];/.test(html) && html.includes("tile.onclick=function(){ charteringGo(x.id); };"), 'the role rail draws the sections as tiles');
+ok(/const KINDS: \[&str; 12\] = \[[^\]]*"comments",\s*\];/.test(read('src-tauri', 'src', 'commands', 'chartering.rs')), 'the native side lets the new kind «comments» through');
 
 // ---- access: trial / active / no answer open the workplace, paused does not ----
 for (const state of ['active', 'none', 'offline']) {
@@ -97,7 +135,7 @@ mobile = false; access = 'trial';
 const deps = sandbox.charteringDeps();
 const api = deps.api;
 ok(same(Object.keys(api).sort(), ['addEvent', 'get', 'items', 'list', 'positions', 'removeCargo', 'removeItem', 'removePair', 'removePosition',
-  'saveCargo', 'saveItem', 'savePair', 'savePosition']), 'deps.api has exactly the methods of CONTRACT.md v0.5');
+  'saveCargo', 'saveItem', 'savePair', 'savePosition']), 'deps.api has exactly the methods of CONTRACT.md (unchanged since v0.5)');
 calls.length = 0;
 await api.list(); await api.get(3); await api.saveCargo({ cargo_name: 'Wheat' }); await api.removeCargo(3);
 await api.savePair(3, { id: 9, step: 'quoted' }); await api.removePair(3, 9); await api.addEvent(3, 9, { kind: 'firm' });
