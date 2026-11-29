@@ -1,0 +1,163 @@
+// Chartering set of a port in Port DB — tasks/040 (case 328; the rule of tasks/039, cases 329 and 337).
+//
+// Owner, 29.11.2026: «нам нужно оставить только один модуль портов (наш) но забрать из модуля портов который мы
+// позаимствовали из шипнекста полезную структуру данных»; «следующее можно тоже самое сделать с портами».
+// A chartering account has one place about ports — Port DB: the port of the shared UN/LOCODE list and under it
+// the account's own chartering set, kept in the records the module reads (`items/ports`). No «Ports» tile of the module.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
+let pass = 0, fail = 0;
+function ok(cond, msg) { if (cond) { pass += 1; console.log('  ✓ ' + msg); } else { fail += 1; console.error('  ✗ ' + msg); } }
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const html = read('dist', 'index.html');
+const moduleJs = read('dist', 'skipi-chartering.js');
+const start = html.indexOf('// [chartering-vessel-set:begin]');
+const end = html.indexOf('// [chartering-port-set:end]');
+ok(start > 0 && end > start && html.indexOf('// [chartering-port-set:begin]') > start, 'the block was located in dist/index.html');
+
+// ---- a fake page over the real Port DB screen and the real port list ----------
+const els = {};
+const el = (id) => (els[id] = els[id] || { id, innerHTML: '', value: '', checked: false, scrollIntoView() {} });
+const calls = [], toasts = [];
+let store = [{ id: 4, name: 'Old Anchorage', max_draft: '7.5', secret_field: 'kept' }];
+let nextId = 20, refuse = '';
+const rootEl = { innerHTML: '', isConnected: true, scrollIntoView() {} };
+const sandbox = {
+  console, Intl, Promise, Date, Object, String, setTimeout,
+  currentAccountType: 'broker',
+  getUiLang: () => 'ru',
+  showToast: (t, kind) => toasts.push([t, kind || '']),
+  esc: (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+  escAttr: (v) => String(v || '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
+  normalizeImo: (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length === 7 ? d : ''; },
+  shouldUseMobileShell: () => false,
+  document: {
+    head: { appendChild(s) { vm.runInContext(read('dist', 'skipi-ports.data.js'), ctx); s.onload(); } },
+    createElement: () => ({}),
+    getElementById: (id) => {
+      if (id === 'pdb-results') return rootEl.innerHTML.includes('id="pdb-results"') ? el(id) : null;
+      if (/^ch-(port-set|port-own|my-ports)$/.test(id)) return rootEl.innerHTML.includes('id="' + id + '"') || el('ch-port-own').innerHTML.includes('id="' + id + '"') ? el(id) : null;
+      return id in els || /^chp-/.test(id) ? el(id) : null;
+    },
+  },
+  invoke: (cmd, args) => {
+    calls.push([cmd, JSON.parse(JSON.stringify(args || {}))]);
+    if (cmd.startsWith('port_')) return Promise.resolve(cmd === 'port_ratings' ? { ratings: {} } : { rating: null, reviews: [], mine: null });
+    if (refuse) return Promise.reject(refuse);
+    if (cmd === 'chartering_items') return Promise.resolve({ items: store.slice() });
+    if (cmd === 'chartering_item_save') {
+      const b = args.body; let item = store.find((x) => x.id === b.id);
+      if (!item) { item = { id: nextId++ }; store.push(item); }
+      Object.assign(item, b);
+      return Promise.resolve({ item, items: store.slice() });
+    }
+    if (cmd === 'chartering_item_remove') { store = store.filter((x) => x.id !== args.itemId); return Promise.resolve({ items: store.slice() }); }
+    return Promise.reject('unknown ' + cmd);
+  },
+};
+sandbox.window = sandbox; sandbox.globalThis = sandbox;
+const ctx = vm.createContext(sandbox);
+vm.runInContext(read('dist', 'skipi-ports.js'), ctx);
+vm.runInContext(read('dist', 'port-db.js'), ctx);
+vm.runInContext(html.slice(start, end), ctx);
+const run = (code) => vm.runInContext(code, ctx);
+const fields = () => run('CH_PORT_GROUPS.reduce(function(a,g){ return a.concat(g.fields.map(function(f){ return f[0]; })); },[])');
+const mount = () => run('SkipiPortDb.mount')(rootEl, { invoke: sandbox.invoke, lang: sandbox.getUiLang, toast: sandbox.showToast, portExtra: run('charteringPortBlock'), listExtra: run('charteringPortList') });
+
+// ---- the structure taken from the module's port record ------------------------
+{
+  const keys = new Set();
+  const lines = moduleJs.split('\n');
+  for (let i = 0; i < lines.length; i += 1) {
+    const first = /^\s*ports: \{ en: 'Ports'/.test(lines[i]), push = /^\s*KINDS\.ports\.fields\.push\(/.test(lines[i]);
+    if (!first && !push) continue;
+    let text = lines[i];
+    while (!(first ? /cols:/.test(text) : /\);\s*$/.test(lines[i])) && i + 1 < lines.length) { i += 1; text += '\n' + lines[i]; }
+    for (const m of (first ? text.split('cols:')[0] : text).matchAll(/\['([a-z_]+)',\s*'[^']*',\s*'[^']*',\s*\{/g)) keys.add(m[1]);
+  }
+  if (/KINDS\[k\]\.fields\.push\(\['tags',/.test(moduleJs)) keys.add('tags');
+  const mine = fields();
+  ok(keys.size >= 15 && keys.has('name') && keys.has('berths') && keys.has('tags'), 'the port record of the pinned module was read (' + keys.size + ' fields)');
+  const missing = [...keys].filter((k) => !mine.includes(k));
+  ok(missing.length === 0, 'the chartering set in Port DB has every field of the module\'s port record' + (missing.length ? ' — missing: ' + missing.join(', ') : ''));
+  ok(new Set(mine).size === mine.length && mine.every((k) => keys.has(k)), 'and no field of its own or twice: the module reads the same record');
+  const areas = moduleJs.match(/var AREAS = (\[\[[\s\S]*?\]\]);/);
+  const theirs = areas ? [...areas[1].matchAll(/\['([a-z0-9_]+)',/g)].map((m) => m[1]) : [];
+  ok(theirs.length > 20 && same(theirs, run('CH_PORT_AREAS.map(function(a){ return a[0]; })')), 'the trading areas are the module\'s areas (' + theirs.length + ')');
+}
+
+// ---- one place about ports ------------------------------------------------------
+ok(/x\.id!=='settings'&&x\.id!=='ships'&&x\.id!=='ports'/.test(html), 'the home rail and the phone home screen get no «Ports» tile of the module');
+ok(/\{k:'ports',view:'ports',ru:'База портов',en:'Port DB'\}/.test(html), 'the «Port DB» tile of a chartering account opens the port base, not a «coming soon» page');
+ok(/if\(roleModules\(\)\)\{[\s\S]{0,400}if\(mobileView==='ports'\)return renderMobilePorts\(\);[\s\S]{0,200}mobileView='home';/.test(html), 'on a phone the tile opens the port base for a role account too');
+ok(html.includes('portExtra: charteringPortBlock, listExtra: charteringPortList'), 'the home hands the chartering block to the Port DB screen');
+
+// ---- other profiles see nothing of it -------------------------------------------
+sandbox.currentAccountType = '';
+ok(run("charteringPortBlock({code:'NLRTM',name:'Rotterdam'},'Netherlands')") === '' && run('charteringPortList()') === '', 'a seafarer gets no chartering block and no «My ports»');
+mount(); await tick();
+ok(!rootEl.innerHTML.includes('ch-my-ports') && rootEl.innerHTML.includes('data-qa="port-db"'), 'and the Port DB screen of a seafarer is as it was');
+sandbox.currentAccountType = 'broker';
+
+// ---- the list: «My ports» ---------------------------------------------------------
+calls.length = 0; mount(); await tick(); await tick();
+ok(rootEl.innerHTML.includes('id="ch-my-ports"') && calls.some((c) => c[0] === 'chartering_items' && c[1].kind === 'ports'), 'the list of a chartering account carries «My ports», read from the account\'s port records');
+ok(el('ch-my-ports').innerHTML.includes('Old Anchorage') && el('ch-my-ports').innerHTML.includes('без кода UN/LOCODE'), 'a record kept by the module\'s former «Ports» is in the list, marked as having no code');
+
+// ---- a port of the list: add it with the list's data ------------------------------
+run("SkipiPortDb.open('NLRTM')"); await tick(); await tick();
+ok(rootEl.innerHTML.includes('data-qa="port-page"') && rootEl.innerHTML.includes('id="ch-port-set"') && rootEl.innerHTML.indexOf('id="ch-port-set"') < rootEl.innerHTML.indexOf('pdb-block', rootEl.innerHTML.indexOf('id="ch-port-set"') + 20),
+  'the page of a port carries the chartering block, above the reviews');
+ok(el('ch-port-set').innerHTML.includes('data-qa="ch-port-add"') && el('ch-port-set').innerHTML.includes('только ваш аккаунт'), 'a port not yet kept offers «Add to my ports» and says who sees the data');
+run('chPortEdit()');
+const form = el('ch-port-set').innerHTML;
+ok(form.includes('id="chp-f-name" type="text" value="Rotterdam"') && form.includes('id="chp-f-locode" type="text" value="NL RTM"') && /id="chp-f-country" type="text" value="(Нидерланды|Netherlands)"/.test(form)
+  && form.includes('id="chp-f-berths"') && form.includes('<option value="nwe">Северо-Западная Европа</option>'), 'the form opens filled from the port list, with the chartering fields to add');
+const fill = (values) => { for (const k of fields()) el('chp-f-' + k).value = ''; Object.entries(values).forEach(([k, v]) => { el('chp-f-' + k).value = v; }); };
+fill({ locode: 'NL RTM' });
+calls.length = 0; toasts.length = 0; run('chPortSave()'); await tick();
+ok(calls.length === 0 && toasts.length === 1 && toasts[0][1] === 'warn', 'a port with no name is refused before anything is sent');
+fill({ name: 'Rotterdam', locode: 'NL RTM', country: 'Netherlands', area: 'nwe', max_draft: '22.5', berths: 'EMO: coal, 1200 m, 23 m', tags: 'coal, deep' });
+run('chPortSave()'); await tick();
+const saved = calls.find((c) => c[0] === 'chartering_item_save');
+ok(saved && saved[1].kind === 'ports' && saved[1].body.id === undefined && saved[1].body.locode === 'NL RTM' && saved[1].body.area === 'nwe' && saved[1].body.max_draft === '22.5',
+  'the set is saved as the account\'s port record');
+ok(el('ch-port-set').innerHTML.includes('data-qa="ch-port-edit"') && el('ch-port-set').innerHTML.includes('22.5') && el('ch-port-set').innerHTML.includes('Северо-Западная Европа') && !el('ch-port-set').innerHTML.includes('ch-port-form'),
+  'after the save the block shows what is kept, the area by its name');
+
+// ---- typed values survive a redraw of the screen; found again by the code ----------
+run('SkipiPortDb.stars(4)'); await tick();
+ok(el('ch-port-set').innerHTML.includes('22.5'), 'a redraw of the port page (a star of a review) keeps the block');
+run('SkipiPortDb.back()'); await tick(); await tick();
+ok(el('ch-my-ports').innerHTML.includes('Rotterdam') && el('ch-my-ports').innerHTML.includes('NL RTM'), 'back in the list the port is in «My ports»');
+calls.length = 0; run("charteringOpenPort('20')"); await tick(); await tick();
+ok(rootEl.innerHTML.includes('data-qa="port-page"') && el('ch-port-set').innerHTML.includes('22.5'), 'opened from «My ports» it shows the page of the port with the account\'s set: the code ties them');
+
+// ---- a record of the former «Ports», without a code --------------------------------
+run('SkipiPortDb.back()'); await tick(); await tick();
+run("charteringOpenPort('4')"); await tick();
+ok(rootEl.innerHTML.includes('data-qa="port-db"') && el('ch-port-own').innerHTML.includes('Old Anchorage') && el('ch-port-set').innerHTML.includes('7.5'), 'a record with no code opens in the list as the account\'s set alone');
+run('chPortEdit()'); fill({ name: 'Old Anchorage', max_draft: '8.0' }); calls.length = 0; run('chPortSave()'); await tick();
+const patched = calls.find((c) => c[0] === 'chartering_item_save');
+ok(patched && patched[1].body.id === 4 && patched[1].body.max_draft === '8.0' && !('secret_field' in patched[1].body) && store.find((x) => x.id === 4).secret_field === 'kept',
+  'a change goes to the same record, and a field the form does not know is neither sent nor lost');
+
+// ---- a refused save keeps what was typed; removal asks first ------------------------
+run('chPortEdit()'); fill({ name: 'Old Anchorage', max_draft: '8.2' }); refuse = 'offline'; toasts.length = 0; run('chPortSave()'); await tick();
+ok(toasts.length === 1 && toasts[0][1] === 'warn' && run('chPortCtx.form.max_draft') === '8.2' && store.find((x) => x.id === 4).max_draft === '8.0', 'with no connection the user is told and the typed values stay in the form');
+refuse = ''; run('chPortCancel()');
+calls.length = 0; run('chPortAskRemove()');
+ok(calls.length === 0 && el('ch-port-set').innerHTML.includes('data-qa="ch-port-remove-yes"'), 'removal asks first');
+run('chPortRemove(true)'); await tick();
+ok(same(calls, [['chartering_item_remove', { kind: 'ports', itemId: 4 }]]) && !el('ch-my-ports').innerHTML.includes('Old Anchorage') && el('ch-port-own').innerHTML === '', 'and then removes the account\'s record');
+
+console.log('chartering_port_set_harness: ' + pass + ' passed, ' + fail + ' failed');
+if (fail) process.exit(1);

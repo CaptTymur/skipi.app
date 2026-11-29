@@ -93,7 +93,7 @@ ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections(
   const railDeps = sandbox.charteringDeps(); await tick();
   ok(railDeps.rail === false && typeof railDeps.onSection === 'function', 'on a computer the module is mounted without its own strip and reports its section to the home');
   const ids = sandbox.charteringRailSections().map((x) => x.id);
-  ok(same(ids, ['bazar', 'mails', 'contacts', 'book', 'docs', 'voyages', 'calcs', 'rates', 'ports']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings» and without «Fleet» — ships live in Vessel DB, tasks/039 (' + ids.join(', ') + ')');
+  ok(same(ids, ['bazar', 'mails', 'contacts', 'book', 'docs', 'voyages', 'calcs', 'rates']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings», and without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 (' + ids.join(', ') + ')');
   ok(sandbox.charteringRailSections().every((x) => x.label && /^<svg viewBox="0 0 24 24"/.test(x.icon)), 'each with its label and the module\'s own mark');
   railDeps.onSection('docs');
   ok(tiles['mt-role-chartering-docs'].on.has('active') && !tiles['mt-role-chartering-bazar'].on.has('active'), 'the tile of the open section is the active one');
@@ -113,7 +113,7 @@ ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections(
   sandbox.charteringGo('bazar'); el.querySelector = () => null;
   mobile = true;
   const phoneDeps = sandbox.charteringDeps(); await tick();
-  ok(phoneDeps.rail === false && sandbox.charteringRailSections().length === 9, 'on a phone the module draws no strip either: its sections are the tiles of the home screen');
+  ok(phoneDeps.rail === false && sandbox.charteringRailSections().length === 8, 'on a phone the module draws no strip either: its sections are the tiles of the home screen');
   mobile = false;
 }
 ok(html.includes("if(currentAccountType==='broker'&&charteringHomeRail()){") && html.includes('data-qa="settings-chartering" onclick="charteringOpenSettings()"'), 'the settings window of a chartering account carries the entry');

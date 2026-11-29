@@ -7931,6 +7931,7 @@ function renderMobileShell(){
         // tasks/018: a role cache shows only the role's modules on the phone too.
         mobileSetBottomNav(false);
         if(mobileView==='vessels')return renderMobileVessels();
+        if(mobileView==='ports')return renderMobilePorts(); // tasks/040: Port DB is a role-neutral view
         if(mobileView==='apps')return renderMobileApps();
         if(mobileView==='rolestub')return renderMobileRoleStub();
         mobileView='home';
@@ -11851,7 +11852,7 @@ var ROLE_MODULES={
     broker:[
         {k:'chartering',ru:'Фрахтование',en:'Chartering'},
         {k:'vessels',view:'vessels',ru:'База судов',en:'Vessel DB'},
-        {k:'ports',ru:'База портов',en:'Port DB'},
+        {k:'ports',view:'ports',ru:'База портов',en:'Port DB'},
         {k:'apps',view:'apps',ru:'Приложения',en:'Apps'}
     ]
 };
@@ -11999,9 +12000,9 @@ function charteringDeps(){
 var charteringPendingSection='';
 function charteringHomeRail(){ return !!(window.SkipiChartering&&typeof window.SkipiChartering.sections==='function'); }
 function charteringRailSections(){
-    // tasks/039: ships live in Vessel DB, so the «Fleet» section of the module gets no tile
+    // tasks/039, tasks/040: ships live in Vessel DB and ports in Port DB, so the module's «Fleet» and «Ports» sections get no tile
     if(!charteringHomeRail())return [];
-    try{ return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&x.id!=='settings'&&x.id!=='ships'; }); }catch(e){ return []; }
+    try{ return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&x.id!=='settings'&&x.id!=='ships'&&x.id!=='ports'; }); }catch(e){ return []; }
 }
 function charteringRailMark(id){
     document.querySelectorAll('.modules-bar .mod-tab').forEach(function(el){ el.classList.remove('active'); });
@@ -12066,7 +12067,8 @@ var CH_SHIP_GROUPS=[
         ['for_sale','For sale','Продаётся',{options:CH_SHIP_YESNO}],['hire_idea','Your hire idea','Ваша идея ставки найма',{}],
         ['rating','Your rating','Ваша оценка',{options:[['','—','—'],['5','5 — excellent','5 — отлично'],['4','4','4'],['3','3','3'],['2','2','2'],['1','1 — avoid','1 — избегать']]}],
         ['cargo_pref','Preferred cargo','Предпочтительные грузы',{wide:true}],['area_pref','Preferred areas','Предпочтительные районы',{wide:true}],
-        ['exclusions','Cargo and trading exclusions','Исключения по грузам и районам',{wide:true}],['note','Your note','Ваша заметка',{wide:true,area:true}]]}
+        ['exclusions','Cargo and trading exclusions','Исключения по грузам и районам',{wide:true}],['tags','Tags (comma separated)','Теги (через запятую)',{wide:true}],
+        ['note','Your note','Ваша заметка',{wide:true,area:true}]]}
 ];
 var chShips=null;        // the account's own ship records; null — not read yet
 var chShipCtx=null;      // what the block on the screen is about: {imo, card, id, form, confirm, failed}
@@ -12110,12 +12112,65 @@ function chShipFitNames(v){
     var have=String(v||'').split(',');
     return CH_SHIP_FIT.filter(function(f){ return have.indexOf(f[0])>=0; }).map(function(f){ return chT(f[2],f[1]); }).join(', ');
 }
-function chShipShown(f,v){
+function chSetShown(f,v){
     if(f[3].checks)return chShipFitNames(v);
     if(f[3].options){
         for(var i=0;i<f[3].options.length;i++){ if(f[3].options[i][0]===String(v||''))return v?chT(f[3].options[i][2],f[3].options[i][1]):''; }
     }
     return String(v===null||v===undefined?'':v);
+}
+// What a record holds, group by group; empty fields are not shown.
+function chSetViewHtml(groups,rec,qa){
+    var h='';
+    groups.forEach(function(g){
+        var rows='';
+        g.fields.forEach(function(f){
+            var shown=chSetShown(f,rec[f[0]]);
+            if(shown)rows+='<div><span>'+esc(chT(f[2],f[1]))+'</span><strong>'+esc(shown)+'</strong></div>';
+        });
+        if(rows)h+='<div class="chs-group">'+esc(chT(g.ru,g.en))+'</div><div class="vdb-kv" data-qa="'+qa+'">'+rows+'</div>';
+    });
+    return h;
+}
+// The fields of a form; `pre` keeps the ids of the ship form and of the port form apart.
+function chSetFieldsHtml(groups,v,pre){
+    var h='';
+    groups.forEach(function(g){
+        h+='<div class="chs-group">'+esc(chT(g.ru,g.en))+'</div><div class="chs-grid">';
+        g.fields.forEach(function(f){
+            var k=f[0], o=f[3], val=v[k]===null||v[k]===undefined?'':String(v[k]), label=esc(chT(f[2],f[1]))+(o.required?' *':'');
+            if(o.checks){
+                var have=val.split(',');
+                h+='<div class="field chs-wide"><label>'+label+'</label><div class="chs-checks">'+CH_SHIP_FIT.map(function(c){
+                    return '<label><input type="checkbox" id="'+pre+'-c-'+c[0]+'"'+(have.indexOf(c[0])>=0?' checked':'')+'> '+esc(chT(c[2],c[1]))+'</label>';
+                }).join('')+'</div></div>';
+                return;
+            }
+            h+='<div class="field'+(o.wide?' chs-wide':'')+'"><label for="'+pre+'-f-'+k+'">'+label+'</label>';
+            if(o.options){
+                h+='<select id="'+pre+'-f-'+k+'">'+o.options.map(function(x){ return '<option value="'+escAttr(x[0])+'"'+(x[0]===val?' selected':'')+'>'+esc(chT(x[2],x[1]))+'</option>'; }).join('')+'</select>';
+            }else if(o.area){
+                h+='<textarea id="'+pre+'-f-'+k+'" rows="3">'+esc(val)+'</textarea>';
+            }else{
+                h+='<input id="'+pre+'-f-'+k+'" type="'+(o.type||'text')+'"'+(k==='imo'?' inputmode="numeric" maxlength="7"':'')+' value="'+escAttr(val)+'">';
+            }
+            h+='</div>';
+        });
+        h+='</div>';
+    });
+    return h;
+}
+function chSetCollect(groups,pre){
+    var body={};
+    groups.forEach(function(g){ g.fields.forEach(function(f){
+        if(f[3].checks){
+            body[f[0]]=CH_SHIP_FIT.filter(function(c){ var el=document.getElementById(pre+'-c-'+c[0]); return !!(el&&el.checked); }).map(function(c){ return c[0]; }).join(',');
+            return;
+        }
+        var el=document.getElementById(pre+'-f-'+f[0]);
+        if(el)body[f[0]]=String(el.value||'').trim();
+    }); });
+    return body;
 }
 // The block under the card of a ship. `card` is the record of the shared base, or null when the base has none.
 function charteringVesselBlock(imo,card){
@@ -12147,14 +12202,7 @@ function chShipRender(){
         h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-add" onclick="chShipEdit()">'+esc(chT('Добавить в мои суда','Add to my ships'))+'</button></div>';
         host.innerHTML=h; return;
     }
-    CH_SHIP_GROUPS.forEach(function(g){
-        var rows='';
-        g.fields.forEach(function(f){
-            var shown=chShipShown(f,rec[f[0]]);
-            if(shown)rows+='<div><span>'+esc(chT(f[2],f[1]))+'</span><strong>'+esc(shown)+'</strong></div>';
-        });
-        if(rows)h+='<div class="chs-group">'+esc(chT(g.ru,g.en))+'</div><div class="vdb-kv" data-qa="ch-ship-view">'+rows+'</div>';
-    });
+    h+=chSetViewHtml(CH_SHIP_GROUPS,rec,'ch-ship-view');
     if(chShipCtx.confirm){
         h+='<p class="chs-note" style="margin-top:12px;">'+esc(chT('Убрать судно из ваших судов? Ваши данные по нему будут удалены; карточка в общей базе останется.','Remove the ship from your ships? Your data on it will be deleted; the card in the shared base stays.'))+'</p>';
         h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-remove-yes" onclick="chShipRemove(true)">'+esc(chT('Да, убрать','Yes, remove'))+'</button>'
@@ -12166,30 +12214,7 @@ function chShipRender(){
     host.innerHTML=h;
 }
 function chShipFormHtml(v,existing){
-    var h='<div data-qa="ch-ship-form">';
-    CH_SHIP_GROUPS.forEach(function(g){
-        h+='<div class="chs-group">'+esc(chT(g.ru,g.en))+'</div><div class="chs-grid">';
-        g.fields.forEach(function(f){
-            var k=f[0], o=f[3], val=v[k]===null||v[k]===undefined?'':String(v[k]), label=esc(chT(f[2],f[1]))+(o.required?' *':'');
-            if(o.checks){
-                var have=val.split(',');
-                h+='<div class="field chs-wide"><label>'+label+'</label><div class="chs-checks">'+CH_SHIP_FIT.map(function(c){
-                    return '<label><input type="checkbox" id="chs-c-'+c[0]+'"'+(have.indexOf(c[0])>=0?' checked':'')+'> '+esc(chT(c[2],c[1]))+'</label>';
-                }).join('')+'</div></div>';
-                return;
-            }
-            h+='<div class="field'+(o.wide?' chs-wide':'')+'"><label for="chs-f-'+k+'">'+label+'</label>';
-            if(o.options){
-                h+='<select id="chs-f-'+k+'">'+o.options.map(function(x){ return '<option value="'+escAttr(x[0])+'"'+(x[0]===val?' selected':'')+'>'+esc(chT(x[2],x[1]))+'</option>'; }).join('')+'</select>';
-            }else if(o.area){
-                h+='<textarea id="chs-f-'+k+'" rows="3">'+esc(val)+'</textarea>';
-            }else{
-                h+='<input id="chs-f-'+k+'" type="'+(o.type||'text')+'"'+(k==='imo'?' inputmode="numeric" maxlength="7"':'')+' value="'+escAttr(val)+'">';
-            }
-            h+='</div>';
-        });
-        h+='</div>';
-    });
+    var h='<div data-qa="ch-ship-form">'+chSetFieldsHtml(CH_SHIP_GROUPS,v,'chs');
     h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-save" onclick="chShipSave()">'+esc(existing?chT('Сохранить','Save'):chT('Добавить в мои суда','Add to my ships'))+'</button>'
         +'<button class="btn btn-outline btn-sm" type="button" data-qa="ch-ship-cancel" onclick="chShipCancel()">'+esc(chT('Отмена','Cancel'))+'</button></div></div>';
     return h;
@@ -12203,18 +12228,7 @@ function chShipEdit(){
     chShipRender();
 }
 function chShipCancel(){ if(chShipCtx)chShipCtx.form=null; chShipRender(); }
-function chShipCollect(){
-    var body={};
-    CH_SHIP_GROUPS.forEach(function(g){ g.fields.forEach(function(f){
-        if(f[3].checks){
-            body[f[0]]=CH_SHIP_FIT.filter(function(c){ var el=document.getElementById('chs-c-'+c[0]); return !!(el&&el.checked); }).map(function(c){ return c[0]; }).join(',');
-            return;
-        }
-        var el=document.getElementById('chs-f-'+f[0]);
-        if(el)body[f[0]]=String(el.value||'').trim();
-    }); });
-    return body;
-}
+function chShipCollect(){ return chSetCollect(CH_SHIP_GROUPS,'chs'); }
 function chShipSayError(err){
     var code=String(err&&err.message?err.message:err||'');
     var text=chT('Не удалось сохранить. Проверьте связь и повторите.','Could not save. Check the connection and try again.');
@@ -12316,6 +12330,197 @@ function charteringShowVesselDb(){
     chShipsLoad(true).then(chMyShipsRender,chMyShipsRender);
 }
 // [chartering-vessel-set:end]
+// [chartering-port-set:begin] tasks/040, case 328. Owner 29.11.2026: «нам нужно оставить только один модуль портов (наш)
+// но забрать из модуля портов который мы позаимствовали из шипнекста полезную структуру данных» and, after the ships
+// were accepted, «следующее можно тоже самое сделать с портами». The same rule as for ships: one base of ports (the
+// UN/LOCODE list of @skipi/ports, the key is the code), and under the card of a port the chartering set — the
+// account's own record (`items/ports`, the records the module's «Ports» section kept; the module still reads them).
+// Seen by its account only. The field list is the port record of @skipi/chartering 1.3.0
+// (tests/chartering_port_set_harness.mjs fails when a new pin brings a field this list does not have).
+var CH_PORT_AREAS=[['blacksea','Black Sea','Чёрное море'],['azov','Sea of Azov','Азовское море'],['marmara','Sea of Marmara','Мраморное море'],
+    ['emed','East Mediterranean','Восточное Средиземноморье'],['cmed','Central Mediterranean','Центральное Средиземноморье'],
+    ['wmed','West Mediterranean','Западное Средиземноморье'],['adriatic','Adriatic','Адриатика'],['redsea','Red Sea','Красное море'],
+    ['pg','Persian Gulf','Персидский залив'],['arabian','Arabian Sea / West India','Аравийское море / Западная Индия'],
+    ['bengal','Bay of Bengal / East India','Бенгальский залив / Восточная Индия'],['seasia','South East Asia','Юго-Восточная Азия'],
+    ['feast','Far East','Дальний Восток'],['aus','Australia / New Zealand','Австралия / Новая Зеландия'],['iberia','Iberia / Biscay','Пиренеи / Бискай'],
+    ['nwe','North West Europe','Северо-Западная Европа'],['uk','UK / Ireland','Великобритания / Ирландия'],['baltic','Baltic','Балтика'],
+    ['wafr','West Africa','Западная Африка'],['safr','South Africa','Южная Африка'],['eafr','East Africa','Восточная Африка'],
+    ['usec','US East Coast','Восточное побережье США'],['usg','US Gulf','Мексиканский залив'],['carib','Caribbean','Карибы'],
+    ['ecsa','East Coast South America','Восточное побережье Южной Америки'],['wcsa','West Coast South America','Западное побережье Южной Америки'],
+    ['wcna','West Coast North America','Западное побережье Северной Америки'],['caspian','Caspian','Каспий']];
+var CH_PORT_GROUPS=[
+    {en:'Port',ru:'Порт',fields:[
+        ['name','Port name','Название порта',{required:true}],['locode','UN/LOCODE','UN/LOCODE',{}],['country','Country','Страна',{}],
+        ['area','Trading area','Район',{options:[['','— not set —','— не указан —']].concat(CH_PORT_AREAS)}]]},
+    {en:'Limits and berths',ru:'Ограничения и причалы',fields:[
+        ['max_draft','Max draft, m','Макс. осадка, м',{}],['max_loa','Max length, m','Макс. длина, м',{}],['max_beam','Max beam, m','Макс. ширина, м',{}],
+        ['cranes','Shore cranes','Береговые краны',{}],['waiting','Usual waiting for a berth, days','Обычное ожидание причала, суток',{}],
+        ['berths','Berths and terminals (name, cargo, length, depth)','Причалы и терминалы (название, груз, длина, глубина)',{wide:true,area:true}],
+        ['facilities','Facilities','Услуги порта',{wide:true}],['restrictions','Restrictions','Ограничения',{wide:true,area:true}]]},
+    {en:'Your figures and notes',ru:'Ваши цифры и заметки',fields:[
+        ['costs','Port costs (your figures)','Портовые расходы (ваши цифры)',{wide:true}],['tags','Tags (comma separated)','Теги (через запятую)',{wide:true}],
+        ['note','Your note','Ваша заметка',{wide:true,area:true}]]}
+];
+var chPorts=null;     // the account's own port records; null — not read yet
+var chPortCtx=null;   // what the block on the screen is about: {code, port, id, form, confirm, failed}
+function chLocode(v){ return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+function chPortsLoad(force){
+    if(chPorts&&!force)return Promise.resolve(chPorts);
+    return invoke('chartering_items',{kind:'ports'}).then(function(r){ chPorts=(r&&r.items)||[]; return chPorts; });
+}
+function chPortById(id){
+    var list=chPorts||[];
+    for(var i=0;i<list.length;i++){ if(String(list[i].id)===String(id))return list[i]; }
+    return null;
+}
+function chPortByCode(code){
+    code=chLocode(code);
+    var list=chPorts||[];
+    if(code.length!==5)return null;
+    for(var i=0;i<list.length;i++){ if(chLocode(list[i].locode)===code)return list[i]; }
+    return null;
+}
+function chPortRecord(){
+    if(!chPortCtx)return null;
+    return chPortCtx.id!=null?chPortById(chPortCtx.id):chPortByCode(chPortCtx.code);
+}
+// Port DB (dist/port-db.js) asks for this under the card of a port; `p` is the port of the UN/LOCODE list.
+function charteringPortBlock(p,countryName){
+    if(!charteringVesselRole()||!p)return '';
+    var code=chLocode(p.code);
+    if(!chPortCtx||chPortCtx.code!==code||!code){
+        var shown=code; try{ shown=window.SkipiPorts.formatCode(code)||code; }catch(e){}
+        chPortCtx={code:code,port:{name:p.name||'',locode:shown,country:countryName||p.country||''},id:null,form:null,confirm:false,failed:false};
+    }
+    setTimeout(chPortRender,0);
+    return '<div class="pdb-block chs" id="ch-port-set" data-qa="ch-port-set"></div>';
+}
+// …and for this under the list of ports: «My ports», and the place where a record with no code opens.
+function charteringPortList(){
+    if(!charteringVesselRole())return '';
+    if(chPortCtx&&chPortCtx.code)chPortCtx=null; // back from the card of a port
+    setTimeout(function(){
+        if(chPorts===null)chPortsLoad(false).then(chMyPortsRender,chMyPortsRender); else chMyPortsRender();
+        if(chPortCtx&&chPortCtx.id!=null)chPortOwnRender();
+    },0);
+    return '<div id="ch-port-own"></div><div id="ch-my-ports"></div>';
+}
+function chPortRender(){
+    var host=document.getElementById('ch-port-set');
+    if(!host||!chPortCtx)return;
+    var head='<div class="pdb-section-title">'+esc(chT('Фрахтование — ваши данные по порту','Chartering — your data on this port'))+'</div>';
+    if(chPorts===null){
+        if(chPortCtx.failed){
+            host.innerHTML=head+'<p class="chs-note">'+esc(chT('Не удалось прочитать ваши порты.','Could not read your ports.'))+'</p><div class="chs-actions"><button class="btn btn-outline btn-sm" type="button" onclick="chPortRetry()">'+esc(chT('Повторить','Try again'))+'</button></div>';
+            return;
+        }
+        host.innerHTML=head+'<p class="chs-note">'+esc(chT('Читаю ваши порты…','Reading your ports…'))+'</p>';
+        var ctx=chPortCtx;
+        chPortsLoad(false).then(function(){ chPortRender(); },function(){ if(chPortCtx===ctx){ ctx.failed=true; chPortRender(); } });
+        return;
+    }
+    var rec=chPortRecord();
+    var h=head+'<p class="chs-note">'+esc(chT('Эти данные видит только ваш аккаунт.','Only your account sees this data.'))+'</p>';
+    if(chPortCtx.form){
+        host.innerHTML=h+'<div data-qa="ch-port-form">'+chSetFieldsHtml(CH_PORT_GROUPS,chPortCtx.form,'chp')
+            +'<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-port-save" onclick="chPortSave()">'+esc(rec?chT('Сохранить','Save'):chT('Добавить в мои порты','Add to my ports'))+'</button>'
+            +'<button class="btn btn-outline btn-sm" type="button" data-qa="ch-port-cancel" onclick="chPortCancel()">'+esc(chT('Отмена','Cancel'))+'</button></div></div>';
+        return;
+    }
+    if(!rec){
+        h+='<p class="chs-note" data-qa="ch-port-none">'+esc(chT('Этого порта пока нет в ваших портах.','This port is not among your ports yet.'))+'</p>';
+        h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-port-add" onclick="chPortEdit()">'+esc(chT('Добавить в мои порты','Add to my ports'))+'</button></div>';
+        host.innerHTML=h; return;
+    }
+    h+=chSetViewHtml(CH_PORT_GROUPS,rec,'ch-port-view');
+    if(chPortCtx.confirm){
+        h+='<p class="chs-note" style="margin-top:12px;">'+esc(chT('Убрать порт из ваших портов? Ваши данные по нему будут удалены; порт в общей базе останется.','Remove the port from your ports? Your data on it will be deleted; the port in the shared base stays.'))+'</p>';
+        h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-port-remove-yes" onclick="chPortRemove(true)">'+esc(chT('Да, убрать','Yes, remove'))+'</button>'
+            +'<button class="btn btn-outline btn-sm" type="button" onclick="chPortRemove(false)">'+esc(chT('Оставить','Keep'))+'</button></div>';
+    }else{
+        h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-port-edit" onclick="chPortEdit()">'+esc(chT('Изменить','Edit'))+'</button>'
+            +'<button class="btn btn-outline btn-sm" type="button" data-qa="ch-port-remove" onclick="chPortAskRemove()">'+esc(chT('Убрать из моих портов','Remove from my ports'))+'</button></div>';
+    }
+    host.innerHTML=h;
+}
+function chPortRetry(){ if(chPortCtx)chPortCtx.failed=false; chPortRender(); }
+function chPortEdit(){
+    if(!chPortCtx)return;
+    var rec=chPortRecord();
+    chPortCtx.form=rec?Object.assign({},rec):Object.assign({},chPortCtx.port||{});
+    chPortCtx.confirm=false;
+    chPortRender();
+}
+function chPortCancel(){ if(chPortCtx)chPortCtx.form=null; chPortRender(); }
+function chPortSave(){
+    if(!chPortCtx||!chPortCtx.form||chPortCtx.busy)return;
+    var body=chSetCollect(CH_PORT_GROUPS,'chp');
+    if(!body.name){ showToast(chT('Укажите название порта.','Enter the port name.'),'warn'); return; }
+    var rec=chPortRecord(), ctx=chPortCtx;
+    if(rec)body.id=rec.id;
+    ctx.form=Object.assign({},ctx.form,body); // a refused save keeps what was typed
+    ctx.busy=true;
+    invoke('chartering_item_save',{kind:'ports',body:body}).then(function(r){
+        ctx.busy=false;
+        if(r&&r.items)chPorts=r.items;
+        if(r&&r.item){ ctx.id=r.item.id; if(!chPortById(ctx.id)){ chPorts=(chPorts||[]).concat([r.item]); } }
+        ctx.form=null;
+        showToast(chT('Сохранено.','Saved.'));
+        if(chPortCtx===ctx)chPortRender();
+        chMyPortsRender();
+    },function(){ ctx.busy=false; showToast(chT('Не удалось сохранить. Проверьте связь и повторите.','Could not save. Check the connection and try again.'),'warn'); });
+}
+function chPortAskRemove(){ if(chPortCtx){ chPortCtx.confirm=true; chPortRender(); } }
+function chPortRemove(yes){
+    if(!chPortCtx)return;
+    var rec=chPortRecord(), ctx=chPortCtx;
+    ctx.confirm=false;
+    if(!yes||!rec){ chPortRender(); return; }
+    invoke('chartering_item_remove',{kind:'ports',itemId:rec.id}).then(function(r){
+        chPorts=(r&&r.items)?r.items:(chPorts||[]).filter(function(x){ return String(x.id)!==String(rec.id); });
+        ctx.id=null;
+        showToast(chT('Порт убран из ваших портов.','The port is removed from your ports.'));
+        if(chPortCtx===ctx){
+            if(ctx.code)chPortRender();
+            else { chPortCtx=null; var own=document.getElementById('ch-port-own'); if(own)own.innerHTML=''; }
+        }
+        chMyPortsRender();
+    },function(){ showToast(chT('Не удалось убрать порт. Проверьте связь и повторите.','Could not remove the port. Check the connection and try again.'),'warn'); chPortRender(); });
+}
+function chMyPortsRender(){
+    var host=document.getElementById('ch-my-ports');
+    if(!host)return;
+    var h='<div class="pdb-section-title">'+esc(chT('Мои порты','My ports'))+'</div>';
+    if(chPorts===null){ host.innerHTML=h+'<p class="chs-note">'+esc(chT('Не удалось прочитать ваши порты. Откройте раздел ещё раз.','Could not read your ports. Open the section again.'))+'</p>'; return; }
+    if(!chPorts.length){
+        host.innerHTML=h+'<p class="chs-note" data-qa="ch-my-ports-empty">'+esc(chT('Пока пусто. Найдите порт и добавьте его в свои порты.','Nothing here yet. Find a port and add it to your ports.'))+'</p>';
+        return;
+    }
+    chPorts.forEach(function(x){
+        var sub=[x.locode||chT('без кода UN/LOCODE','no UN/LOCODE code'),x.country,x.max_draft?chT('осадка до ','draft up to ')+x.max_draft:''].filter(Boolean).join(' · ');
+        h+='<div class="chs-row" data-qa="ch-my-port" onclick="charteringOpenPort(\''+escAttr(String(x.id))+'\')"><div style="min-width:0;"><strong>'+esc(x.name||'')+'</strong><br><small>'+esc(sub)+'</small></div><span>&#8250;</span></div>';
+    });
+    host.innerHTML=h;
+}
+// A record with no code of the list is not tied to the shared base: it opens as the account's set alone.
+function chPortOwnRender(){
+    var own=document.getElementById('ch-port-own'), rec=chPortRecord();
+    if(!own||!rec){ if(own)own.innerHTML=''; return; }
+    own.innerHTML='<div class="pdb-card"><div class="pdb-title">'+esc(rec.name||'')+'</div><div class="pdb-alt">'+esc(chT('Нет кода UN/LOCODE из списка — не связано с общей базой портов','No UN/LOCODE code of the list — not tied to the shared port base'))+'</div></div>'
+        +'<div class="pdb-block chs" id="ch-port-set" data-qa="ch-port-set"></div>';
+    chPortRender();
+    try{ own.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
+}
+function charteringOpenPort(id){
+    var rec=chPortById(id);
+    if(!rec)return;
+    var code=chLocode(rec.locode), known=null;
+    try{ known=code.length===5?window.SkipiPorts.lookup(code):null; }catch(e){ known=null; }
+    if(known&&window.SkipiPortDb){ chPortCtx=null; window.SkipiPortDb.open(code); return; }
+    chPortCtx={code:'',port:null,id:rec.id,form:null,confirm:false,failed:false};
+    chPortOwnRender();
+}
+// [chartering-port-set:end]
 // tasks/032: the workplace is open while the account's access lasts. When it is paused the
 // server keeps the records and answers nothing else, so the page says so instead of mounting
 // the module. Any other answer — or none (no connection) — opens the module, which speaks for itself.
@@ -13029,7 +13234,7 @@ function myVesselInnerHtml(){
 // Port DB («База портов», owner 26.11.2026): the screen is dist/port-db.js over @skipi/ports
 // (dist/skipi-ports.js + data, pin dist/PORTS_VERSION). Shown to every account type. The page
 // never holds the account token — the native commands (commands/port_reviews.rs) do.
-function portDbDeps(){ return { invoke: invoke, lang: getUiLang, toast: showToast }; }
+function portDbDeps(){ return { invoke: invoke, lang: getUiLang, toast: showToast, portExtra: charteringPortBlock, listExtra: charteringPortList }; } // tasks/040: the chartering set of a port
 function showPortDb(){
     var content=document.getElementById('scr-content');
     if(!content)return;
