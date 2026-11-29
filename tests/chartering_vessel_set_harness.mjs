@@ -73,6 +73,8 @@ const run = (code) => vm.runInContext(code, sandbox);
     while (!(first ? /cols:/.test(text) : /\);\s*$/.test(lines[i])) && i + 1 < lines.length) { i += 1; text += '\n' + lines[i]; }
     for (const m of (first ? text.split('cols:')[0] : text).matchAll(/\['([a-z_]+)',\s*'[^']*',\s*'[^']*',\s*\{/g)) keys.add(m[1]);
   }
+  // the module gives every directory a «tags» field in one line for all kinds
+  if (/KINDS\[k\]\.fields\.push\(\['tags',/.test(moduleJs)) keys.add('tags');
   const mine = run('CH_SHIP_GROUPS.reduce(function(a,g){ return a.concat(g.fields.map(function(f){ return f[0]; })); },[])');
   ok(keys.size >= 50 && keys.has('name') && keys.has('speed_cons') && keys.has('sanctioned'), 'the ship record of the pinned module was read (' + keys.size + ' fields)');
   const missing = [...keys].filter((k) => !mine.includes(k));

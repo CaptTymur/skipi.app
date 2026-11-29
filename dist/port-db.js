@@ -72,6 +72,9 @@
   }
   function ports() { return global.SkipiPorts; }
   function toast(msg, kind) { if (typeof deps.toast === 'function') deps.toast(msg, kind || 'info'); }
+  // tasks/040: the home may put its own markup under the card of a port (`deps.portExtra(port, countryName)`) and under
+  // the list (`deps.listExtra()`) — the chartering set of a port. Both are optional and return ready, escaped HTML.
+  function extra(name, a, b) { try { return typeof deps[name] === 'function' ? String(deps[name](a, b) || '') : ''; } catch (e) { return ''; } }
 
   var countryNames = null, countryNamesLang = '';
   function countryName(cc) {
@@ -197,7 +200,7 @@
       + '<div class="pdb-search"><input type="search" class="pdb-input" id="pdb-q" data-qa="port-search" autocomplete="off" autocapitalize="off" spellcheck="false" '
       + 'placeholder="' + esc(t('Port name or code', 'Название порта или код')) + '" value="' + esc(state.query) + '" oninput="SkipiPortDb.search(this.value)">'
       + countriesHtml() + '</div>'
-      + '<div id="pdb-results" class="pdb-results">' + resultsHtml() + '</div>'
+      + '<div id="pdb-results" class="pdb-results">' + resultsHtml() + '</div>' + extra('listExtra')
       + (release ? '<div class="pdb-foot">' + esc(t('Port list: UN/LOCODE ' + release, 'Список портов: UN/LOCODE ' + release)) + '</div>' : '')
       + '</div>';
   }
@@ -285,7 +288,7 @@
       + field(t('Country', 'Страна'), esc(countryName(p.country)))
       + field(t('Position', 'Координаты'), p.coords ? esc(coordText(p.coords)) : '<span class="pdb-muted">' + esc(t('no coordinates in UN/LOCODE ' + release, 'координат нет в UN/LOCODE ' + release)) + '</span>', 'port-coords')
       + (fns ? field(t('Facilities', 'Функции'), esc(fns)) : '')
-      + '</div>' + feedbackHtml(p.code) + '</div>';
+      + '</div>' + extra('portExtra', p, countryName(p.country)) + feedbackHtml(p.code) + '</div>';
   }
 
   // ---- rendering and actions ---------------------------------------------

@@ -25,7 +25,7 @@ assert.deepEqual(keys('broker'), ['chartering', 'vessels', 'ports', 'apps']);
 for (const role of ['crewing', 'broker']) {
   for (const mod of ctx.ROLE_MODULES[role]) {
     assert.ok(mod.ru && mod.en, `${role}/${mod.k} has both labels`);
-    if (mod.view) assert.ok(['vessels', 'apps'].includes(mod.view), `${role}/${mod.k} opens an existing role-neutral view`);
+    if (mod.view) assert.ok(['vessels', 'ports', 'apps'].includes(mod.view), `${role}/${mod.k} opens an existing role-neutral view`);
   }
 }
 assert.ok(/if\(res&&res\.profile_mismatch\)\{[\s\S]{0,200}close_vault/.test(html), 'a login of another role closes the open cache');
