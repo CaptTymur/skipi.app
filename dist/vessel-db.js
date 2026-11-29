@@ -62,6 +62,11 @@ function mobileVesselResultActions(imo,entries,payload){
 }
 function mobileRenderVesselLookupResult(entry,imo,entries){
     entries=entries||[];
+    if(typeof charteringVesselRole==='function'&&charteringVesselRole()){ // tasks/039: no Sea Service actions for a chartering account
+        if(entry&&entry.status==='ok'&&entry.payload)return '<div class="mobile-card mobile-db-result">'+renderVesselDbSummary(entry.payload)+'</div>';
+        if(entry&&entry.status==='not_found')return '<div class="mobile-card mobile-db-result"><div class="mobile-card-title">No vessel found</div><div class="mobile-card-sub">Skipi does not have a public record for IMO '+mobileEsc(imo)+' yet.</div>'+charteringVesselBlock(imo,null)+'</div>';
+        return '<div class="mobile-card mobile-db-result"><div class="mobile-card-title">Vessel database unavailable</div><div class="mobile-card-sub">'+mobileEsc(entry&&entry.error?entry.error:'Network error')+'</div>'+charteringVesselBlock(imo,null)+'</div>';
+    }
     if(!entry||entry.status==='error'){
         return '<div class="mobile-card"><div class="mobile-card-title">Vessel database unavailable</div><div class="mobile-card-sub">'+mobileEsc(entry&&entry.error?entry.error:'Network error')+'</div></div>'+mobileVesselResultActions(imo,entries,null);
     }
@@ -99,6 +104,7 @@ function mobileLookupSpecificVessel(imo){
     if(host&&host.scrollIntoView)host.scrollIntoView({block:'start',behavior:'smooth'});
 }
 async function renderMobileVessels(){
+    if(typeof charteringVesselRole==='function'&&charteringVesselRole())return charteringShowVesselDb(); // tasks/039
     if(vesselDbDemoEnabled()){
         renderMobileVesselDbDemo();
         return;
@@ -778,10 +784,12 @@ function renderVesselDbSummary(data){
     h+=vdbKv('Owner company',data.owner_company);
     h+=vdbKv('Operator company',data.operator_company);
     h+='</div></div>';
+    var chartering=typeof charteringVesselRole==='function'&&charteringVesselRole(); // tasks/039: the chartering set of the ship
+    if(chartering)h+=charteringVesselBlock(data.imo,data);
     h+=renderVesselDbRatings(data);
     h+=renderVesselDbManagers(data);
     h+=renderVesselDbBiography(data);
-    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline btn-sm" onclick="openReviewFromImo(\''+escAttr(data.imo)+'\')">Write review</button><button class="btn btn-outline btn-sm" onclick="lookupVesselByImo(true)">Refresh</button></div>';
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+(chartering?'':'<button class="btn btn-outline btn-sm" onclick="openReviewFromImo(\''+escAttr(data.imo)+'\')">Write review</button>')+'<button class="btn btn-outline btn-sm" onclick="lookupVesselByImo(true)">Refresh</button></div>';
     return h;
 }
 
@@ -1070,9 +1078,11 @@ async function lookupVesselByImo(force){
         if(entry.status==='ok'&&entry.payload){
             result.innerHTML=renderVesselDbSummary(entry.payload);
         }else if(entry.status==='not_found'){
-            result.innerHTML='<div class="sea-lock"><h3>No vessel found</h3><p>Skipi does not have a public record for IMO '+esc(imo)+' yet.</p></div>';
+            result.innerHTML='<div class="sea-lock"><h3>No vessel found</h3><p>Skipi does not have a public record for IMO '+esc(imo)+' yet.</p></div>'
+                +(typeof charteringVesselBlock==='function'?charteringVesselBlock(imo,null):'');
         }else{
-            result.innerHTML='<div class="sea-lock"><h3>Vessel database unavailable</h3><p>'+esc(entry.error||'Network error')+'</p></div>';
+            result.innerHTML='<div class="sea-lock"><h3>Vessel database unavailable</h3><p>'+esc(entry.error||'Network error')+'</p></div>'
+                +(typeof charteringVesselBlock==='function'?charteringVesselBlock(imo,null):''); // the account's own set does not depend on the shared base
         }
         try{result.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}
     }finally{
@@ -1080,6 +1090,7 @@ async function lookupVesselByImo(force){
     }
 }
 async function showVesselDatabase(){
+    if(typeof charteringVesselRole==='function'&&charteringVesselRole())return charteringShowVesselDb(); // tasks/039
     if(vesselDbDemoEnabled()){
         document.getElementById('scr-content').innerHTML=renderVesselDbDemo();
         show('scr-content');updateTabs('Vessel DB');
