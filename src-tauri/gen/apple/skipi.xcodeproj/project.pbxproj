@@ -13,6 +13,7 @@
 		43E2E303A950C34F1F95A19F /* assets in Resources */ = {isa = PBXBuildFile; fileRef = CB0A4CD95F401A3AC3824428 /* assets */; };
 		4430848925F84F92A82F9995 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F6F5DEAE362D1D8FFC0E9F9A /* Metal.framework */; };
 		881301B06109564C9E52F312 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B965BCEA629ABDD34186B490 /* UIKit.framework */; };
+		5A3C0D1E7B2F4A6890C1D2E4 /* StoreBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3C0D1E7B2F4A6890C1D2E3 /* StoreBridge.swift */; };
 		9FDF3EFA5270D69D5E0450E6 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 7ED35367EE0F086EC44B4C2E /* main.mm */; };
 		BA0CF20827CF11270478E783 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7E84BDFF5E9F2B59D426BFD0 /* Security.framework */; };
 		C07EEA2D29AAA24E00B8772B /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0FC52D7840FCDD66307E86ED /* WebKit.framework */; };
@@ -44,6 +45,7 @@
 		69B23AFDF8F8884A2C75A134 /* vault.rs */ = {isa = PBXFileReference; path = vault.rs; sourceTree = "<group>"; };
 		7443798066EDB4CF98D7DA2A /* account_sync.rs */ = {isa = PBXFileReference; path = account_sync.rs; sourceTree = "<group>"; };
 		7E84BDFF5E9F2B59D426BFD0 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		5A3C0D1E7B2F4A6890C1D2E3 /* StoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreBridge.swift; sourceTree = "<group>"; };
 		7ED35367EE0F086EC44B4C2E /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
 		7F831816BA22960FACF3D86F /* profile.rs */ = {isa = PBXFileReference; path = profile.rs; sourceTree = "<group>"; };
 		8593CC8569766F19873A9D9B /* app_login.rs */ = {isa = PBXFileReference; path = app_login.rs; sourceTree = "<group>"; };
@@ -161,6 +163,7 @@
 			isa = PBXGroup;
 			children = (
 				7ED35367EE0F086EC44B4C2E /* main.mm */,
+				5A3C0D1E7B2F4A6890C1D2E3 /* StoreBridge.swift */,
 				C369C5082534319642CC28E1 /* bindings */,
 			);
 			path = skipi;
@@ -308,6 +311,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9FDF3EFA5270D69D5E0450E6 /* main.mm in Sources */,
+				5A3C0D1E7B2F4A6890C1D2E4 /* StoreBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

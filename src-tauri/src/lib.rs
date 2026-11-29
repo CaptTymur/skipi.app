@@ -112,7 +112,7 @@ pub(crate) fn base64_encode(data: &[u8]) -> String {
 pub fn run() {
     use commands::{
         account_sync, agency_mailing, ai, app_login, assistant, chartering, cv_commands, documents, email,
-        jobs, mail_intent, messaging, motion, packages, plugin_device, plugin_reviews, port_reviews, profile, review, vault, vessel_space,
+        jobs, mail_intent, messaging, motion, packages, plugin_device, plugin_reviews, port_reviews, profile, review, store, vault, vessel_space,
         work_history,
     };
 
@@ -181,6 +181,9 @@ pub fn run() {
             vessel_space::vessel_notice_report,
             chartering::chartering_access,
             chartering::chartering_market,
+            store::store_offer,
+            store::store_purchase,
+            store::store_restore,
             chartering::chartering_cargoes,
             chartering::chartering_cargo,
             chartering::chartering_cargo_save,
