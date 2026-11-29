@@ -17,9 +17,9 @@ use crate::commands::plugin_reviews::{run, session_token, Call};
 use crate::AppState;
 
 /// The kinds of the generic store (`items/<kind>`); anything else never reaches a URL.
-const KINDS: [&str; 11] = [
+const KINDS: [&str; 12] = [
     "ships", "contacts", "ports", "orders", "docs", "voyages", "calcs", "filters", "mails",
-    "rates", "settings",
+    "rates", "settings", "comments",
 ];
 
 const BASE: &str = "/api/app/chartering";
@@ -137,6 +137,15 @@ pub async fn chartering_event_add(
         Some(token),
     )
     .await
+}
+
+/// `{cargoes: [cargo], positions: [position]}` — the shared market (tasks/037, owner 29.11.2026): live
+/// signals from the circulars the freight agent reads, supplied by Skipi, each with the publisher's
+/// contact. The same for every chartering account, read-only; the server keeps only fresh ones.
+#[tauri::command]
+pub async fn chartering_market(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(format!("{}/market", BASE), Call::Get, Some(token)).await
 }
 
 /// `{positions: [position]}` — newest first.

@@ -3698,6 +3698,14 @@ const SHIPPED_TEXT = SHIPPED_FILES.map((f) => ({ file: f, text: fs.readFileSync(
 const NOPAY_WORDS_ALLOW = [
   { re: /USD 4[02] per mt|4[02] USD за тонну/g,
     why: 'the placeholders of the freight-rate fields in the vendored @skipi/chartering («e.g. USD 40 per mt») — an example of what a shipowner quotes per tonne of cargo, typed by the user into their own cargo book; not a price of anything this app sells' },
+  // @skipi/chartering 1.0.0 (tasks/036, case 316): three more places where the vendored module speaks the
+  // language of a charter party — what the two sides of a fixture agree between themselves, not what this app charges.
+  { re: /\['payment', 'Payment of freight', 'Оплата фрахта'\]|ag\('payment'\) \? 'Payment of freight: ' \+ ag\('payment'\)/g,
+    why: 'the «Payment of freight» line of the terms table in the vendored @skipi/chartering — a clause of the charter party the broker negotiates with the shipowner (when the charterer pays the freight); the key and its label, nothing this app collects' },
+  { re: /placeholder: 'USD 12,500'/g,
+    why: 'the placeholder of the «Hire per day» field of a time-charter order in the vendored @skipi/chartering — an example of the daily hire a shipowner asks for a ship, typed by the user into their own order; not a price of anything this app sells' },
+  { re: /data-qa="voyage-plan"/g,
+    why: 'the test hook on the voyage schedule table of the vendored @skipi/chartering (ports and dates of a voyage) — the name of a DOM node, never shown on screen and not a tariff' },
   { re: /Minimum salary per month/g,
     why: 'the label of the seafarer’s own salary EXPECTATION field (desktop form, mobile form, summary) — the figure the user asks an employer for, not a price this app charges' },
   { re: /\(sp\.min_salary_currency\|\|'USD'\)\+'\/month'/g,
