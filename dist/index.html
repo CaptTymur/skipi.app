@@ -589,6 +589,15 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-vessel-title { border:0; background:transparent; padding:0; margin:0; color:var(--text); font:inherit; font-weight:600; text-align:left; cursor:pointer; }
 .exp-vessel-title:hover { color:var(--accent); text-decoration:underline; }
 .exp-vessel-db-strip { margin-top:7px; }
+.chs .chs-note, #ch-my-ships .chs-note { font-size:12px; color:var(--text2); margin:0 0 10px; }
+.chs-group { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text2); margin:14px 0 6px; }
+.chs-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px 12px; }
+.chs-grid .chs-wide { grid-column:1/-1; }
+.chs-checks { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:13px; }
+.chs-checks label { display:inline-flex; align-items:center; gap:5px; text-transform:none; letter-spacing:0; font-size:13px; color:var(--text); margin:0; }
+.chs-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.chs-row { display:flex; justify-content:space-between; gap:10px; align-items:center; border:1px solid var(--border); border-radius:6px; padding:9px 12px; margin-bottom:6px; cursor:pointer; background:var(--surface); }
+.chs-row small { color:var(--text2); }
 .exp-vessel-rating-link { border:0; background:transparent; padding:0; margin:0; display:flex; align-items:center; gap:7px; flex-wrap:wrap; color:var(--text2); font:inherit; text-align:left; cursor:pointer; }
 .exp-vessel-rating-link .stars { color:var(--yellow); font-size:15px; line-height:1; letter-spacing:1px; }
 .exp-vessel-rating-link.empty .stars { color:var(--text2); opacity:.55; }
@@ -11990,8 +11999,9 @@ function charteringDeps(){
 var charteringPendingSection='';
 function charteringHomeRail(){ return !!(window.SkipiChartering&&typeof window.SkipiChartering.sections==='function'); }
 function charteringRailSections(){
+    // tasks/039: ships live in Vessel DB, so the «Fleet» section of the module gets no tile
     if(!charteringHomeRail())return [];
-    try{ return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&x.id!=='settings'; }); }catch(e){ return []; }
+    try{ return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&x.id!=='settings'&&x.id!=='ships'; }); }catch(e){ return []; }
 }
 function charteringRailMark(id){
     document.querySelectorAll('.modules-bar .mod-tab').forEach(function(el){ el.classList.remove('active'); });
@@ -12014,6 +12024,298 @@ function charteringAfterMount(){
     });
 }
 function charteringOpenSettings(){ closeSettings(); if(typeof window.closeUnifiedSettings==='function')window.closeUnifiedSettings(); charteringGo('settings'); }
+// [chartering-vessel-set:begin] tasks/039, case 329 / 337. Owner 29.11.2026: «fleet мы заимствовали от шипнекст, а vessel DB
+// это наш модуль по судам... нам модуль fleet из шипнекста не нужен у нас есть свой. нужно только забрать полезную
+// специфику структуры» and «хорошо, тогда одна база»: there is one base of ships, the key is the IMO number, and a module
+// asks for its own set of data about a ship. For a chartering account Vessel DB is the one place about ships: the card
+// from the shared base, and under it the chartering set — the account's own record (`items/ships`, the records the
+// module's «Fleet» section kept; the module still reads them for positions and matching). The set is seen by its
+// account only. The field list is the ship record of @skipi/chartering 1.3.0 (the module does not hand its schema out;
+// tests/chartering_vessel_set_harness.mjs fails when a new pin brings a field this list does not have). A save sends
+// only the fields of the form, the server keeps every other field of the record.
+var CH_SHIP_YESNO=[['','—','—'],['yes','Yes','Да'],['no','No','Нет']];
+var CH_SHIP_FIT=[['open_hatch','Open hatch','Открытые люки'],['box','Box-shaped holds','Ящичные трюмы'],['grab','Grabs on board','Грейферы на борту'],['vent','Hold ventilation','Вентиляция трюмов'],
+    ['reefer','Reefer plugs','Рефрижераторные розетки'],['imdg','Fitted for dangerous goods','Допуск к опасным грузам'],['co2','CO2 in holds','Система CO2 в трюмах'],['a60','A60 bulkhead','Переборка A60'],
+    ['itf','ITF agreement','Договор ITF'],['cement','Cement holes','Цементные лючки'],['lakes','Great Lakes fitted','Для Великих озёр'],['logs','Log fitted','Для леса'],
+    ['aussie','Australia fitted','Для австралийских портов'],['heavy','Strengthened for heavy cargo','Усилен под тяжёлые грузы'],['scrubber','Scrubber','Скруббер']];
+var CH_SHIP_GROUPS=[
+    {en:'Ship',ru:'Судно',fields:[
+        ['name','Ship name','Название судна',{required:true}],['imo','IMO number','Номер ИМО',{}],['ship_type','Type','Тип',{}],['built','Year built','Год постройки',{}],
+        ['flag','Flag','Флаг',{}],['class_society','Class','Класс',{}],['builder','Builder (yard, country)','Верфь (страна)',{}],['home_port','Port of registry','Порт приписки',{}],
+        ['design','Design','Проект',{}],['owner','Owner','Владелец',{}],['manager','Manager / disponent owner','Менеджер / диспонент',{}],['pi_club','P&I club','P&I клуб',{}],
+        ['contact_email','Chartering e-mail','Почта фрахтового отдела',{type:'email'}],['sanctioned','On a sanctions list','В санкционном списке',{options:CH_SHIP_YESNO}]]},
+    {en:'Size and capacity',ru:'Размеры и вместимость',fields:[
+        ['dwt','Deadweight, mt','Дедвейт, т',{}],['dwcc','Cargo carrying capacity, mt','Чистая грузоподъёмность, т',{}],['capacity','Capacity, m3','Вместимость, м3',{}],
+        ['grain','Grain capacity, m3','Вместимость зерновая, м3',{}],['bale','Bale capacity, m3','Вместимость киповая, м3',{}],['teu','Containers, TEU / FEU','Контейнеры, TEU / FEU',{}],
+        ['gt','Gross / net tonnage','Валовая / чистая вместимость',{}],['canal_tonnage','Suez / Panama tonnage','Вместимость для Суэца / Панамы',{}],
+        ['loa','Length overall, m','Длина, м',{}],['lbp','Length between perpendiculars, m','Длина между перпендикулярами, м',{}],['beam','Beam, m','Ширина, м',{}],
+        ['depth','Depth, m','Высота борта, м',{}],['draft','Draft, m','Осадка, м',{}],['tpc','Tonnes per centimetre','Тонн на сантиметр осадки',{}],['constants','Constants, mt','Константы, т',{}],
+        ['load_lines','Deadweight / draft by load line (summer, tropical, winter, fresh)','Дедвейт / осадка по грузовым маркам (лето, тропики, зима, пресная)',{wide:true}]]},
+    {en:'Holds and gear',ru:'Трюмы и грузовое устройство',fields:[
+        ['holds','Holds / hatches','Трюмы / люки',{}],['gear','Gear','Грузовое устройство',{}],['crane','Heaviest lift of own gear, t','Наибольший подъём своими кранами, т',{}],
+        ['deck_area','Deck areas, m2 (main / tween / weather)','Площади палуб, м2 (главная / твиндек / верхняя)',{}],
+        ['strength','Permissible load, t/m2 (tank top / tween / weather deck)','Допустимая нагрузка, т/м2 (второе дно / твиндек / верхняя палуба)',{}],
+        ['hold_dims','Hold and tween-deck sizes (L x B x H)','Размеры трюмов и твиндеков (Д x Ш x В)',{wide:true,area:true}],['hatch_dims','Hatch sizes (L x B)','Размеры люков (Д x Ш)',{wide:true}],
+        ['gear_detail','Gear in detail (number, capacity, outreach, combinable)','Краны подробно (число, подъём, вылет, спаренная работа)',{wide:true}],
+        ['fit','Fitted with / approved for','Оснащение и допуски',{checks:true}]]},
+    {en:'Engine and fuel',ru:'Машина и топливо',fields:[
+        ['engine_location','Engine location','Расположение машины',{}],['bunkers','Bunker grades','Виды топлива',{}],['scrubber','Scrubber fitted','Скруббер',{options:CH_SHIP_YESNO}],
+        ['ice_class','Ice class','Ледовый класс',{}],['speed_cons','Speed and consumption (mode: knots, fuel per day)','Скорость и расход (режим: узлы, топлива в сутки)',{wide:true,area:true}]]},
+    {en:'Trading',ru:'Работа судна',fields:[
+        ['trade','Trading as','Работает как',{options:[['','—','—'],['liner','Liner','Линейное'],['voyage','Voyage (tramp)','Рейсовое (трамп)'],['period','Period','В тайм-чартере']]}],
+        ['for_sale','For sale','Продаётся',{options:CH_SHIP_YESNO}],['hire_idea','Your hire idea','Ваша идея ставки найма',{}],
+        ['rating','Your rating','Ваша оценка',{options:[['','—','—'],['5','5 — excellent','5 — отлично'],['4','4','4'],['3','3','3'],['2','2','2'],['1','1 — avoid','1 — избегать']]}],
+        ['cargo_pref','Preferred cargo','Предпочтительные грузы',{wide:true}],['area_pref','Preferred areas','Предпочтительные районы',{wide:true}],
+        ['exclusions','Cargo and trading exclusions','Исключения по грузам и районам',{wide:true}],['note','Your note','Ваша заметка',{wide:true,area:true}]]}
+];
+var chShips=null;        // the account's own ship records; null — not read yet
+var chShipCtx=null;      // what the block on the screen is about: {imo, card, id, form, confirm, failed}
+var chShipPendingId=null;
+function charteringVesselRole(){ return currentAccountType==='broker'; }
+function chT(ru,en){ return getUiLang()==='ru'?ru:en; }
+function chShipsLoad(force){
+    if(chShips&&!force)return Promise.resolve(chShips);
+    return invoke('chartering_items',{kind:'ships'}).then(function(r){ chShips=(r&&r.items)||[]; return chShips; });
+}
+function chShipById(id){
+    var list=chShips||[];
+    for(var i=0;i<list.length;i++){ if(String(list[i].id)===String(id))return list[i]; }
+    return null;
+}
+function chShipByImo(imo){
+    imo=normalizeImo(imo);
+    var list=chShips||[];
+    if(!imo)return null;
+    for(var i=0;i<list.length;i++){ if(normalizeImo(list[i].imo)===imo)return list[i]; }
+    return null;
+}
+function chShipRecord(){
+    if(!chShipCtx)return null;
+    return chShipCtx.id!=null?chShipById(chShipCtx.id):chShipByImo(chShipCtx.imo);
+}
+// What the shared base already knows goes into a new record, so the user types only the chartering part.
+function chShipFromCard(card,imo){
+    var v={imo:imo||''};
+    if(!card)return v;
+    var put=function(k,x){ if(x!==null&&x!==undefined&&String(x).trim()!=='')v[k]=String(x).trim(); };
+    put('name',card.name_current);
+    put('ship_type',String(card.vessel_type||'').replace(/_/g,' '));
+    put('built',card.built_year); put('flag',card.flag_current); put('class_society',card.class_society);
+    put('builder',[card.builder_yard||'',card.builder_origin||''].filter(Boolean).join(', '));
+    put('owner',card.owner_company); put('manager',card.operator_company);
+    put('dwt',card.dwt); put('gt',card.gross_tonnage);
+    return v;
+}
+function chShipFitNames(v){
+    var have=String(v||'').split(',');
+    return CH_SHIP_FIT.filter(function(f){ return have.indexOf(f[0])>=0; }).map(function(f){ return chT(f[2],f[1]); }).join(', ');
+}
+function chShipShown(f,v){
+    if(f[3].checks)return chShipFitNames(v);
+    if(f[3].options){
+        for(var i=0;i<f[3].options.length;i++){ if(f[3].options[i][0]===String(v||''))return v?chT(f[3].options[i][2],f[3].options[i][1]):''; }
+    }
+    return String(v===null||v===undefined?'':v);
+}
+// The block under the card of a ship. `card` is the record of the shared base, or null when the base has none.
+function charteringVesselBlock(imo,card){
+    if(!charteringVesselRole())return '';
+    var id=chShipPendingId; chShipPendingId=null;
+    chShipCtx={imo:normalizeImo(imo)||'',card:card||null,id:id,form:null,confirm:false,failed:false};
+    setTimeout(chShipRender,0);
+    return '<div class="vdb-section chs" id="ch-ship-set" data-qa="ch-ship-set"></div>';
+}
+function chShipRender(){
+    var host=document.getElementById('ch-ship-set');
+    if(!host||!chShipCtx)return;
+    var head='<h3>'+esc(chT('Фрахтование — ваши данные по судну','Chartering — your data on this ship'))+'</h3>';
+    if(chShips===null){
+        if(chShipCtx.failed){
+            host.innerHTML=head+'<p class="chs-note">'+esc(chT('Не удалось прочитать ваши суда.','Could not read your ships.'))+'</p><div class="chs-actions"><button class="btn btn-outline btn-sm" type="button" onclick="chShipRetry()">'+esc(chT('Повторить','Try again'))+'</button></div>';
+            return;
+        }
+        host.innerHTML=head+'<p class="chs-note">'+esc(chT('Читаю ваши суда…','Reading your ships…'))+'</p>';
+        var ctx=chShipCtx;
+        chShipsLoad(false).then(function(){ chShipRender(); chMyShipsRender(); },function(){ if(chShipCtx===ctx){ ctx.failed=true; chShipRender(); } });
+        return;
+    }
+    var rec=chShipRecord();
+    var h=head+'<p class="chs-note">'+esc(chT('Эти данные видит только ваш аккаунт.','Only your account sees this data.'))+'</p>';
+    if(chShipCtx.form){ host.innerHTML=h+chShipFormHtml(chShipCtx.form,!!rec); return; }
+    if(!rec){
+        h+='<p class="chs-note" data-qa="ch-ship-none">'+esc(chT('Этого судна пока нет в ваших судах.','This ship is not among your ships yet.'))+'</p>';
+        h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-add" onclick="chShipEdit()">'+esc(chT('Добавить в мои суда','Add to my ships'))+'</button></div>';
+        host.innerHTML=h; return;
+    }
+    CH_SHIP_GROUPS.forEach(function(g){
+        var rows='';
+        g.fields.forEach(function(f){
+            var shown=chShipShown(f,rec[f[0]]);
+            if(shown)rows+='<div><span>'+esc(chT(f[2],f[1]))+'</span><strong>'+esc(shown)+'</strong></div>';
+        });
+        if(rows)h+='<div class="chs-group">'+esc(chT(g.ru,g.en))+'</div><div class="vdb-kv" data-qa="ch-ship-view">'+rows+'</div>';
+    });
+    if(chShipCtx.confirm){
+        h+='<p class="chs-note" style="margin-top:12px;">'+esc(chT('Убрать судно из ваших судов? Ваши данные по нему будут удалены; карточка в общей базе останется.','Remove the ship from your ships? Your data on it will be deleted; the card in the shared base stays.'))+'</p>';
+        h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-remove-yes" onclick="chShipRemove(true)">'+esc(chT('Да, убрать','Yes, remove'))+'</button>'
+            +'<button class="btn btn-outline btn-sm" type="button" onclick="chShipRemove(false)">'+esc(chT('Оставить','Keep'))+'</button></div>';
+    }else{
+        h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-edit" onclick="chShipEdit()">'+esc(chT('Изменить','Edit'))+'</button>'
+            +'<button class="btn btn-outline btn-sm" type="button" data-qa="ch-ship-remove" onclick="chShipAskRemove()">'+esc(chT('Убрать из моих судов','Remove from my ships'))+'</button></div>';
+    }
+    host.innerHTML=h;
+}
+function chShipFormHtml(v,existing){
+    var h='<div data-qa="ch-ship-form">';
+    CH_SHIP_GROUPS.forEach(function(g){
+        h+='<div class="chs-group">'+esc(chT(g.ru,g.en))+'</div><div class="chs-grid">';
+        g.fields.forEach(function(f){
+            var k=f[0], o=f[3], val=v[k]===null||v[k]===undefined?'':String(v[k]), label=esc(chT(f[2],f[1]))+(o.required?' *':'');
+            if(o.checks){
+                var have=val.split(',');
+                h+='<div class="field chs-wide"><label>'+label+'</label><div class="chs-checks">'+CH_SHIP_FIT.map(function(c){
+                    return '<label><input type="checkbox" id="chs-c-'+c[0]+'"'+(have.indexOf(c[0])>=0?' checked':'')+'> '+esc(chT(c[2],c[1]))+'</label>';
+                }).join('')+'</div></div>';
+                return;
+            }
+            h+='<div class="field'+(o.wide?' chs-wide':'')+'"><label for="chs-f-'+k+'">'+label+'</label>';
+            if(o.options){
+                h+='<select id="chs-f-'+k+'">'+o.options.map(function(x){ return '<option value="'+escAttr(x[0])+'"'+(x[0]===val?' selected':'')+'>'+esc(chT(x[2],x[1]))+'</option>'; }).join('')+'</select>';
+            }else if(o.area){
+                h+='<textarea id="chs-f-'+k+'" rows="3">'+esc(val)+'</textarea>';
+            }else{
+                h+='<input id="chs-f-'+k+'" type="'+(o.type||'text')+'"'+(k==='imo'?' inputmode="numeric" maxlength="7"':'')+' value="'+escAttr(val)+'">';
+            }
+            h+='</div>';
+        });
+        h+='</div>';
+    });
+    h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-save" onclick="chShipSave()">'+esc(existing?chT('Сохранить','Save'):chT('Добавить в мои суда','Add to my ships'))+'</button>'
+        +'<button class="btn btn-outline btn-sm" type="button" data-qa="ch-ship-cancel" onclick="chShipCancel()">'+esc(chT('Отмена','Cancel'))+'</button></div></div>';
+    return h;
+}
+function chShipRetry(){ if(chShipCtx)chShipCtx.failed=false; chShipRender(); }
+function chShipEdit(){
+    if(!chShipCtx)return;
+    var rec=chShipRecord();
+    chShipCtx.form=rec?Object.assign({},rec):chShipFromCard(chShipCtx.card,chShipCtx.imo);
+    chShipCtx.confirm=false;
+    chShipRender();
+}
+function chShipCancel(){ if(chShipCtx)chShipCtx.form=null; chShipRender(); }
+function chShipCollect(){
+    var body={};
+    CH_SHIP_GROUPS.forEach(function(g){ g.fields.forEach(function(f){
+        if(f[3].checks){
+            body[f[0]]=CH_SHIP_FIT.filter(function(c){ var el=document.getElementById('chs-c-'+c[0]); return !!(el&&el.checked); }).map(function(c){ return c[0]; }).join(',');
+            return;
+        }
+        var el=document.getElementById('chs-f-'+f[0]);
+        if(el)body[f[0]]=String(el.value||'').trim();
+    }); });
+    return body;
+}
+function chShipSayError(err){
+    var code=String(err&&err.message?err.message:err||'');
+    var text=chT('Не удалось сохранить. Проверьте связь и повторите.','Could not save. Check the connection and try again.');
+    if(code.indexOf('bad_imo')>=0)text=chT('Номер ИМО неверен: нужно 7 цифр настоящего номера.','The IMO number is not valid: it takes the 7 digits of a real number.');
+    else if(code.indexOf('bad_email')>=0)text=chT('Почта написана с ошибкой.','The e-mail address is not valid.');
+    showToast(text,'warn');
+}
+function chShipSave(){
+    if(!chShipCtx||!chShipCtx.form||chShipCtx.busy)return;
+    var body=chShipCollect();
+    if(!body.name){ showToast(chT('Укажите название судна.','Enter the ship name.'),'warn'); return; }
+    if(body.imo&&!normalizeImo(body.imo)){ showToast(chT('Номер ИМО — ровно 7 цифр.','The IMO number is exactly 7 digits.'),'warn'); return; }
+    var rec=chShipRecord(), ctx=chShipCtx;
+    if(rec)body.id=rec.id;
+    ctx.form=Object.assign({},ctx.form,body); // a refused save keeps what was typed
+    ctx.busy=true;
+    invoke('chartering_item_save',{kind:'ships',body:body}).then(function(r){
+        ctx.busy=false;
+        if(r&&r.items)chShips=r.items;
+        if(r&&r.item){ ctx.id=r.item.id; if(!chShipById(ctx.id)){ chShips=(chShips||[]).concat([r.item]); } }
+        ctx.form=null;
+        showToast(chT('Сохранено.','Saved.'));
+        if(chShipCtx===ctx)chShipRender();
+        chMyShipsRender();
+    },function(err){ ctx.busy=false; chShipSayError(err); });
+}
+function chShipAskRemove(){ if(chShipCtx){ chShipCtx.confirm=true; chShipRender(); } }
+function chShipRemove(yes){
+    if(!chShipCtx)return;
+    var rec=chShipRecord(), ctx=chShipCtx;
+    ctx.confirm=false;
+    if(!yes||!rec){ chShipRender(); return; }
+    invoke('chartering_item_remove',{kind:'ships',itemId:rec.id}).then(function(r){
+        chShips=(r&&r.items)?r.items:(chShips||[]).filter(function(x){ return String(x.id)!==String(rec.id); });
+        ctx.id=null;
+        showToast(chT('Судно убрано из ваших судов.','The ship is removed from your ships.'));
+        if(chShipCtx===ctx){
+            if(ctx.imo)chShipRender();
+            else { var host=document.getElementById('ch-ship-set'); if(host)host.outerHTML=''; chShipCtx=null; }
+        }
+        chMyShipsRender();
+    },function(){ showToast(chT('Не удалось убрать судно. Проверьте связь и повторите.','Could not remove the ship. Check the connection and try again.'),'warn'); chShipRender(); });
+}
+// «My ships»: the account's records, the way into the card of each.
+function chMyShipsRender(){
+    var host=document.getElementById('ch-my-ships');
+    if(!host)return;
+    var mobile=shouldUseMobileShell();
+    var h=mobile?'<div class="mobile-section-title">'+esc(chT('Мои суда','My ships'))+'</div>':'<div class="chs-group">'+esc(chT('Мои суда','My ships'))+'</div>';
+    if(chShips===null){ host.innerHTML=h+'<p class="chs-note">'+esc(chT('Не удалось прочитать ваши суда. Откройте раздел ещё раз.','Could not read your ships. Open the section again.'))+'</p>'; return; }
+    if(!chShips.length){
+        host.innerHTML=h+'<p class="chs-note" data-qa="ch-my-ships-empty">'+esc(chT('Пока пусто. Найдите судно по номеру ИМО и добавьте его в свои суда.','Nothing here yet. Find a ship by its IMO number and add it to your ships.'))+'</p>';
+        return;
+    }
+    chShips.forEach(function(x){
+        var sub=[x.imo?'IMO '+x.imo:chT('без номера ИМО','no IMO number'),x.ship_type,x.dwt?chT('дедвейт ','DWT ')+x.dwt:'',x.built].filter(Boolean).join(' · ');
+        h+='<div class="chs-row" data-qa="ch-my-ship" onclick="charteringOpenShip(\''+escAttr(String(x.id))+'\')"><div style="min-width:0;"><strong>'+esc(x.name||'')+'</strong><br><small>'+esc(sub)+'</small></div><span>&#8250;</span></div>';
+    });
+    host.innerHTML=h;
+}
+function charteringOpenShip(id){
+    var rec=chShipById(id);
+    if(!rec)return;
+    var mobile=shouldUseMobileShell();
+    var imo=normalizeImo(rec.imo);
+    var input=document.getElementById(mobile?'mobile-vdb-imo':'vdb-imo-input');
+    var result=document.getElementById(mobile?'mobile-vdb-result':'vdb-result');
+    chShipPendingId=rec.id;
+    if(imo&&input){
+        input.value=imo;
+        if(mobile)mobileLookupVesselByImo(false); else lookupVesselByImo(false);
+        return;
+    }
+    if(!result)return;
+    if(input)input.value='';
+    // a record with no IMO number is not tied to the shared base: the card is the account's set alone
+    result.innerHTML=(mobile?'<div class="mobile-card mobile-db-result">':'')+'<div class="vdb-hero"><h2>'+esc(rec.name||'')+'</h2><div class="vdb-badges"><span class="badge badge-none">'+esc(chT('Без номера ИМО — не связано с общей базой судов','No IMO number — not tied to the shared vessel base'))+'</span></div></div>'
+        +charteringVesselBlock('',null)+(mobile?'</div>':'');
+    try{ result.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
+}
+function chVesselSearchHtml(mobile){
+    var ph=chT('например, 9855552','e.g. 9855552'), label=chT('Номер ИМО','IMO number'), go=chT('Найти','Search');
+    if(mobile)return '<div class="mobile-card"><div class="mobile-field"><label>'+esc(label)+'</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" inputmode="numeric" maxlength="7" placeholder="'+escAttr(ph)+'" onkeydown="if(event.key===\'Enter\')mobileLookupVesselByImo(false)"><button class="btn btn-accent" type="button" onclick="mobileLookupVesselByImo(false)">'+esc(go)+'</button></div></div></div>';
+    return '<div class="vdb-lookup-row"><div class="field"><label>'+esc(label)+'</label><input id="vdb-imo-input" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="'+escAttr(ph)+'" onkeydown="if(event.key===\'Enter\')lookupVesselByImo(false)"></div>'
+        +'<button class="btn btn-accent" id="vdb-search-btn" type="button" onclick="lookupVesselByImo(false)">'+esc(go)+'</button></div>';
+}
+// Vessel DB of a chartering account (vessel-db.js hands the screen over): search in the shared base, the card, «My ships».
+function charteringShowVesselDb(){
+    chShipCtx=null;
+    var mobile=shouldUseMobileShell();
+    if(mobile){
+        mobileMainHtml('<div class="mobile-card" data-qa="ch-vessel-db"><div class="mobile-card-title">'+esc(chT('База судов','Vessel DB'))+'</div><div class="mobile-card-sub">'+esc(chT('Найдите судно в базе Skipi по номеру ИМО или откройте одно из своих.','Find a ship in the Skipi base by its IMO number, or open one of yours.'))+'</div></div>'
+            +chVesselSearchHtml(true)+'<div id="mobile-vdb-result"></div><div id="ch-my-ships"></div>');
+    }else{
+        document.getElementById('scr-content').innerHTML='<div class="editor-narrow vdb-lookup-shell" data-qa="ch-vessel-db">'+chVesselSearchHtml(false)+'<div class="vdb-result" id="vdb-result"></div><div id="ch-my-ships"></div></div>';
+        show('scr-content'); updateTabs(chT('База судов','Vessel DB'));
+    }
+    chShips=null;
+    chShipsLoad(true).then(chMyShipsRender,chMyShipsRender);
+}
+// [chartering-vessel-set:end]
 // tasks/032: the workplace is open while the account's access lasts. When it is paused the
 // server keeps the records and answers nothing else, so the page says so instead of mounting
 // the module. Any other answer — or none (no connection) — opens the module, which speaks for itself.
