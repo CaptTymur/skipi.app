@@ -53,13 +53,15 @@ const calls = [];
 const shown = [];
 const tile = () => { const on = new Set(); return { on, classList: { add: (c) => on.add(c), remove: (c) => on.delete(c) } }; };
 const tiles = { 'mt-role-chartering-bazar': tile(), 'mt-role-chartering-ships': tile() };
-let access = 'trial', mobile = false;
+let access = 'trial', mobile = false, offer = { product: null }, purchase = () => Promise.reject('cancelled');
 const el = { innerHTML: '', isConnected: true, className: '', classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], clientWidth: 1200, offsetWidth: 1200 };
 const sandbox = {
   console, Promise, Date, setTimeout, clearTimeout,
   getUiLang: () => 'ru',
   showToast: () => {},
+  hostPlatform: 'linux',
+  esc: (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
   isNativeMobile: () => mobile,
   shouldUseMobileShell: () => mobile,
   roleShowModule: (k) => { shown.push(k); },
@@ -67,6 +69,8 @@ const sandbox = {
   openExternalUrlSafe: () => {},
   invoke: (cmd, args) => {
     calls.push([cmd, args]);
+    if (cmd === 'store_offer') return Promise.resolve(offer);
+    if (cmd === 'store_purchase' || cmd === 'store_restore') return purchase();
     if (cmd === 'chartering_access') return access === 'offline' ? Promise.reject('offline') : Promise.resolve({ state: access, until: '2026-12-11' });
     return Promise.resolve({ cargoes: [], positions: [], items: [] });
   },
@@ -133,7 +137,41 @@ ok(el.innerHTML.includes('data-qa="chartering-paused"') && el.innerHTML.includes
 ok(el.innerHTML.includes("openExternalUrlSafe('https://assistant.skipi.app/app/account')"), 'on a computer a button opens the Skipi account in the browser');
 mobile = true; sandbox.charteringMount(); await tick(); await tick();
 ok(el.innerHTML.includes('data-qa="chartering-paused"') && !el.innerHTML.includes('openExternalUrlSafe'), 'on a phone the same words, without a link out of the app');
-mobile = false; access = 'trial';
+mobile = false;
+
+// ---- tasks/035: on an iPhone the paused page sells the subscription through the App Store ----
+ok(['store_offer', 'store_purchase', 'store_restore'].every((c) => lib.includes('store::' + c + ',')), 'the store commands are registered natively');
+ok(!calls.some((c) => c[0].startsWith('store_')), 'off the iPhone the paused page never asks the store');
+sandbox.hostPlatform = 'ios'; mobile = true; offer = { product: null }; calls.length = 0;
+sandbox.charteringMount(); await tick(); await tick(); await tick();
+ok(calls.some((c) => c[0] === 'store_offer') && !el.innerHTML.includes('data-qa="chartering-store"') && el.innerHTML.includes('assistant.skipi.app'),
+  'iPhone, nothing on sale: the page stays as it was');
+offer = { product: 'p.monthly', price: '$29.99<', name: 'Skipi Chartering' };
+sandbox.charteringMount(); await tick(); await tick(); await tick();
+ok(el.innerHTML.includes('data-qa="chartering-subscribe"') && el.innerHTML.includes('data-qa="chartering-restore"') && el.innerHTML.includes('$29.99&lt; в месяц'),
+  'iPhone, subscription on sale: «Subscribe» and «Restore purchases» with the store\'s price, escaped');
+ok(el.innerHTML.includes('продлевается автоматически') && el.innerHTML.includes('stdeula') && el.innerHTML.includes('privacy.html'),
+  'the page says the subscription renews by itself and links the terms and the privacy policy');
+ok(!el.innerHTML.includes('assistant.skipi.app'), 'and no longer sends the user to the site to pay');
+const note = { textContent: '' };
+sandbox.document.getElementById = (id) => (id === 'chartering-root' ? el : id === 'chartering-store-note' ? note : null);
+purchase = () => Promise.reject('cancelled'); calls.length = 0;
+sandbox.charteringStoreAct('store_purchase'); await tick(); await tick();
+ok(same(calls.map((c) => c[0]), ['store_purchase']) && calls[0][1] === undefined && note.textContent === '', 'a cancelled purchase says nothing; the page names no product itself');
+purchase = () => Promise.reject('other_account');
+sandbox.charteringStoreAct('store_restore'); await tick(); await tick();
+ok(note.textContent.includes('другой аккаунт Skipi'), 'a subscription that pays for another account is named so');
+purchase = () => Promise.reject('offline');
+sandbox.charteringStoreAct('store_purchase'); await tick(); await tick();
+ok(note.textContent.includes('Восстановить покупки'), 'a failed hand-over points to «Restore purchases»');
+sandbox.charteringStoreAct('anything_else'); await tick();
+ok(calls.every((c) => c[0] !== 'anything_else'), 'only the two store commands can be asked for');
+purchase = () => Promise.resolve({ state: 'active', until: '2026-12-28' }); access = 'active'; calls.length = 0; el.innerHTML = '';
+sandbox.charteringStoreAct('store_purchase'); await tick(); await tick(); await tick(); await tick();
+ok(calls[0][0] === 'store_purchase' && calls[1][0] === 'chartering_access' && el.innerHTML.includes('Базар'), 'a purchase the server accepted opens the workplace');
+sandbox.hostPlatform = 'linux'; mobile = false;
+sandbox.document.getElementById = (id) => (id === 'chartering-root' ? el : null);
+access = 'trial';
 
 const deps = sandbox.charteringDeps();
 const api = deps.api;

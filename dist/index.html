@@ -12017,20 +12017,72 @@ function charteringOpenSettings(){ closeSettings(); if(typeof window.closeUnifie
 // tasks/032: the workplace is open while the account's access lasts. When it is paused the
 // server keeps the records and answers nothing else, so the page says so instead of mounting
 // the module. Any other answer — or none (no connection) — opens the module, which speaks for itself.
-function charteringPausedHtml(){
+function charteringPausedHtml(offer){
     var ru=getUiLang()==='ru';
     return '<div class="role-stub" data-qa="chartering-paused"><h2>'+(ru?'Доступ к рабочему месту приостановлен':'Access to the workplace is paused')+'</h2>'
-        +'<div>'+(ru?'Ваши записи сохранены. Продолжить можно в аккаунте Skipi на сайте assistant.skipi.app.':'Your records are kept. You can continue from your Skipi account at assistant.skipi.app.')+'</div>'
+        +(offer?charteringStoreHtml(offer)
+            :'<div>'+(ru?'Ваши записи сохранены. Продолжить можно в аккаунте Skipi на сайте assistant.skipi.app.':'Your records are kept. You can continue from your Skipi account at assistant.skipi.app.')+'</div>')
         +(isNativeMobile()?'':'<div style="margin-top:18px;"><button class="btn btn-outline" data-qa="chartering-open-account" onclick="openExternalUrlSafe(\'https://assistant.skipi.app/app/account\')">'+(ru?'Открыть аккаунт Skipi':'Open Skipi account')+'</button></div>')
         +'</div>';
 }
+// [app-store-offer:begin] tasks/035, owner 28.11.2026: on an iPhone the paused page sells the
+// workplace through the App Store. What is sold and for how much comes from the server and the
+// store (`store_offer`), never from the page; buying or restoring ends with the account's access
+// as the server sees it, and an open access mounts the workplace. Everything that names buying
+// stays between these two markers — tests/bundled_plugin_isolation_harness.mjs (NOPAY) reads
+// the rest of the dist as before.
+function charteringStoreHere(){ return typeof hostPlatform!=='undefined'&&hostPlatform==='ios'; }
+function charteringStoreHtml(offer){
+    var ru=getUiLang()==='ru';
+    return '<div>'+(ru?'Ваши записи сохранены. Чтобы продолжить, оформите подписку.':'Your records are kept. Subscribe to continue.')+'</div>'
+        +'<div data-qa="chartering-store" style="margin-top:18px;">'
+        +'<div><b>Skipi Chartering</b> — '+esc(offer.price)+(ru?' в месяц':' per month')+'</div>'
+        +'<div style="font-size:13px;margin-top:4px;">'+(ru?'Подписка продлевается автоматически каждый месяц, пока вы не отмените её в настройках App Store.':'The subscription renews automatically every month until you cancel it in App Store settings.')+'</div>'
+        +'<div style="margin-top:14px;"><button class="btn btn-primary" data-qa="chartering-subscribe" onclick="charteringStoreAct(\'store_purchase\')">'+(ru?'Оформить подписку':'Subscribe')+'</button></div>'
+        +'<div style="margin-top:8px;"><button class="btn btn-outline" data-qa="chartering-restore" onclick="charteringStoreAct(\'store_restore\')">'+(ru?'Восстановить покупки':'Restore purchases')+'</button></div>'
+        +'<div data-qa="chartering-store-note" id="chartering-store-note" style="margin-top:10px;font-size:13px;"></div>'
+        +'<div style="margin-top:14px;font-size:12px;"><a href="#" onclick="openExternalUrlSafe(\'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/\');return false;">'+(ru?'Условия использования':'Terms of Use')+'</a> · '
+        +'<a href="#" onclick="openExternalUrlSafe(\'https://skipi.app/privacy.html\');return false;">'+(ru?'Политика конфиденциальности':'Privacy Policy')+'</a></div>'
+        +'</div>';
+}
+function charteringStoreWord(code){
+    var ru=getUiLang()==='ru';
+    if(code==='cancelled')return '';
+    if(code==='pending')return ru?'Покупка ждёт подтверждения. Доступ откроется, когда App Store её подтвердит.':'The purchase is waiting for approval. The workplace opens once the App Store confirms it.';
+    if(code==='nothing_to_restore')return ru?'Покупок для восстановления не найдено.':'No purchases to restore were found.';
+    if(code==='other_account')return ru?'Эта подписка App Store уже оплачивает другой аккаунт Skipi.':'This App Store subscription already pays for another Skipi account.';
+    if(code==='sign_in')return ru?'Войдите в аккаунт Skipi и повторите.':'Sign in to your Skipi account and try again.';
+    if(code==='offline')return ru?'Нет связи. Если покупка прошла, нажмите «Восстановить покупки», когда связь появится.':'No connection. If the purchase went through, tap «Restore purchases» once you are back online.';
+    return ru?'Не получилось. Если покупка прошла, нажмите «Восстановить покупки».':'That did not work. If the purchase went through, tap «Restore purchases».';
+}
+var charteringStoreBusy=false;
+function charteringStoreAct(cmd){
+    if(charteringStoreBusy||(cmd!=='store_purchase'&&cmd!=='store_restore'))return;
+    charteringStoreBusy=true;
+    var say=function(text){ var n=document.getElementById('chartering-store-note'); if(n)n.textContent=text; };
+    say('');
+    invoke(cmd).then(function(st){
+        charteringStoreBusy=false;
+        if(st&&st.state&&st.state!=='paused'){ charteringMount(); return; }
+        say(charteringStoreWord('failed'));
+    },function(err){
+        charteringStoreBusy=false;
+        say(charteringStoreWord(String(err||'')));
+    });
+}
+// [app-store-offer:end]
 function charteringMount(){
     var el=document.getElementById('chartering-root');
     if(!el||!window.SkipiChartering)return;
     invoke('chartering_access').then(function(st){ return !!st&&st.state==='paused'; },function(){ return false; }).then(function(paused){
         if(document.getElementById('chartering-root')!==el)return; // the user has already gone elsewhere
-        if(paused){ el.innerHTML=charteringPausedHtml(); return; }
-        window.SkipiChartering.mount(el, charteringDeps());
+        if(!paused){ window.SkipiChartering.mount(el, charteringDeps()); return; }
+        el.innerHTML=charteringPausedHtml();
+        if(!charteringStoreHere())return;
+        invoke('store_offer').then(function(offer){
+            if(document.getElementById('chartering-root')!==el||!el.innerHTML.includes('data-qa="chartering-paused"'))return;
+            if(offer&&offer.product&&offer.price)el.innerHTML=charteringPausedHtml(offer);
+        },function(){});
     });
 }
 // The account cache of a crewing / broker account: created empty, without the seafarer
