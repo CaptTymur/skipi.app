@@ -7942,6 +7942,14 @@ async function s1Boot(map, consent, opts) {
       ok(String(status.innerHTML).includes('No connection to Vessel DB') && String(status.innerHTML).includes('Retry') && !String(status.innerHTML).includes('Vessel not found'), 'phone: no connection is told apart from «not found»');
       ok(asked.filter((x) => x === '9811000').length === 1, 'phone: an answered IMO is not asked twice');
     }
+    // ---- the flag list is the whole list, and says so (owner 30.11: «вижу количество флагов ограничено»)
+    {
+      const { sandbox } = await boot042();
+      const flags = Array.from(sandbox.MARITIME_FLAGS);
+      ok(flags.length > 200 && flags.slice(0, 3).join('|') === 'Panama|Liberia|Marshall Islands', 'flags: the whole list, the most used first');
+      ok(/class="combobox-more"/.test(HTML) && /filtered\.length>COMBOBOX_VISIBLE_ROWS/.test(HTML) && /in the list — scroll or start typing/.test(HTML), 'flags: a list longer than the visible rows says how many there are and how to reach them');
+      ok(/\.combobox-more \{[^}]*position:sticky[^}]*bottom:0/.test(HTML), 'flags: the line stays at the bottom of the open list');
+    }
     // ---- the Experience page reads short (case 207)
     {
       const html = HTML;

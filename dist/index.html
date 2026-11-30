@@ -733,6 +733,8 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .combobox-item:hover, .combobox-item.highlighted { background:var(--bg2); color:var(--accent); }
 .combobox-empty { padding:8px 10px; color:var(--text2); font-size:12px; font-style:italic; }
 .combobox-note { margin-top:4px; font-size:11px; color:var(--text2); }
+/* a long list says so: the phone shows no scrollbar, and ten visible rows read as «that is all» */
+.combobox-more { position:sticky; bottom:0; padding:6px 10px; font-size:12px; color:var(--text2); background:var(--bg2); border-top:1px solid var(--border); }
 
 /* Dashboard */
 .dash-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px,1fr)); gap:8px; margin-bottom:24px; }
@@ -10210,6 +10212,7 @@ var CURRENCIES = ["USD","EUR","GBP","CHF","JPY","AUD","NOK","SEK","DKK"];
 // is cleared. Used for the airport fields so users can't enter free-text
 // airport names (which would break future downstream lookups).
 function attachClosedCombobox(inputEl, list, opts){
+    var COMBOBOX_VISIBLE_ROWS=9; // rows that fit in the open list
     if(!inputEl || inputEl.dataset.comboboxReady==='1') return;
     // opts is opt-in so the existing call sites (airport hubs) keep their exact
     // behaviour: labelOf lets the dropdown show a different string than the one
@@ -10265,6 +10268,12 @@ function attachClosedCombobox(inputEl, list, opts){
             // data-val stays the CANONICAL value; only the visible text is the label.
             var lbl=String(labelOf(filtered[i])).replace(/&/g,'&amp;').replace(/</g,'&lt;');
             h+='<div class="combobox-item'+cls+'" data-idx="'+i+'" data-val="'+v+'">'+lbl+'</div>';
+        }
+        // More rows than fit: say how many there are and how to reach them (the most used come first).
+        if(filtered.length>COMBOBOX_VISIBLE_ROWS){
+            h+='<div class="combobox-more">'+(getUiLang()==='ru'
+                ?('Всего '+filtered.length+' — листайте или начните вводить')
+                :(filtered.length+' in the list — scroll or start typing'))+'</div>';
         }
         dd.innerHTML=h;
     }
