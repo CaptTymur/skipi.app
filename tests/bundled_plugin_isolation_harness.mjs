@@ -8070,5 +8070,16 @@ async function s1Boot(map, consent, opts) {
   ok(run(false, 'crew_flow') === 'desktop', 'crewing phone: on a computer nothing changes');
 }
 
+// Case 238 (owner 30.11.2026, screenshot): on a wide window the crewing workplace sat in the middle of
+// the page with an empty strip between the tiles and the Crew Flow list — the content area is centred
+// for the seafarer's screens (auto side margins), and the crewing shell inherited that.
+{
+  const rule = HTML.match(/\n\.editor\.crew-host > #scr-content \{([^}]*)\}/);
+  ok(!!rule, 'crewing shell: its content area has its own rule');
+  const css = rule ? rule[1] : '';
+  ok(/margin-left:\s*0\b/.test(css) && /margin-right:\s*0\b/.test(css), 'crewing shell: the content area is not centred — it starts right after the tiles');
+  ok(/max-width:\s*none\b/.test(css), 'crewing shell: the content area takes the whole width');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
