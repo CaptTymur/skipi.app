@@ -8034,5 +8034,17 @@ async function s1Boot(map, consent, opts) {
   });
 }
 
+// Case 238 (owner 30.11.2026): on the phone the two crewing modules are the pilot's phone
+// layout, not a stub.
+{
+  ['crewMobileMount', 'mobileRenderCrewFlow', 'crewMobileIntake', 'crewMobileCompliance', 'crewMobileProfile', 'crewMobileProfileForm', 'crewMobileProfileSave', 'crewMobileProfilePublish', 'crewMobileProfileArchive', 'crewConnect'].forEach((fn) => {
+    ok(new RegExp('\\n(async )?function ' + fn + '\\(').test(HTML), 'crewing phone layout: ' + fn + ' is present');
+  });
+  ok(/function roleModuleHtml\(m\)\{ return m\.live\?\(shouldUseMobileShell\(\)\?crewMobileHostHtml\(\):crewShellHtml\(\)\):roleStubHtml\(m\); \}/.test(HTML), 'a live crewing module has a phone screen and a desktop screen');
+  ok(/mobileMainHtml\(roleModuleHtml\(m\)\);\s*if\(m\.live\)crewMobileMount\(m\.k\);/.test(HTML), 'the crewing phone screen is mounted when its tile opens');
+  ok(/getElementById\(pilotHostIsMobile\(\) \? 'crew-mobile-main' : 'crew-main'\)/.test(HTML), 'the carried-over renderers draw into the crew container, never into the page\'s own #mobile-main');
+  ok(/profileVesselTypeSelectHtml\(p&&p\.vessel_type,false\)/.test(HTML), 'the phone form of a profile has the vessel type publication requires');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
