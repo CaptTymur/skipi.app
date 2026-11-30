@@ -12115,6 +12115,13 @@ var ROLE_MODULES={
         {k:'apps',view:'apps',ru:'Приложения',en:'Apps'}
     ]
 };
+// Own icons of the role modules that have no seafarer tab to borrow one from (case 236).
+var ROLE_MODULE_ICONS={
+    crewflow:'<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="15" r="3"/><path d="M20.2 17.2 22 19"/>',
+    compliance:'<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+    seafarers:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>'
+};
+function roleModuleIconPaths(m){ return ROLE_MODULE_ICONS[m.k]||ROLE_MODULE_ICON; }
 var ROLE_MODULE_ICON='<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>';
 var roleStubKey='';
 function roleModules(){ return ROLE_MODULES[currentAccountType]||null; }
@@ -12137,7 +12144,7 @@ function roleStubHtml(m){
 function roleModuleIconSvg(m){
     var tab=document.getElementById('mt-'+(m.view||m.k));
     var ico=tab&&typeof tab.querySelector==='function'?tab.querySelector('.mod-ico'):null;
-    return ico&&ico.innerHTML?ico.innerHTML:'<svg viewBox="0 0 24 24">'+ROLE_MODULE_ICON+'</svg>';
+    return ico&&ico.innerHTML?ico.innerHTML:'<svg viewBox="0 0 24 24">'+roleModuleIconPaths(m)+'</svg>';
 }
 // ===== CREWING PILOT MODULES START =====================================================
 // Crew Flow and Compliance Profile of the crewing role are the pilot's modules, carried over from the Skipi Crewing
@@ -12491,7 +12498,7 @@ async function renderComplianceProfilesTree(opts) {
     + '</div>'
     + '<div class="panel-search"><label style="display:flex;align-items:center;gap:7px;margin:0;color:var(--text);font-size:12px;">'
     + '<input type="checkbox" id="cp-include-archived" '+(crewState.includeArchivedProfiles?'checked':'')+' onchange="crewState.includeArchivedProfiles=this.checked;crewState.complianceProfilesLoaded=false;renderComplianceProfilesTree({force:true});renderComplianceProfilesEmptyMain();"> '
-    + 'Показывать архив</label></div>'
+    + (getUiLang()==='ru'?'Показывать архив':'Show archived')+'</label></div>'
     + '<div class="panel-tree" id="crew-panel-tree">'
     + (crewState.complianceProfilesLoaded ? '' : '<div class="tree-empty">Loading...</div>')
     + '</div>';
@@ -12514,7 +12521,7 @@ function renderComplianceProfilesTreeBody() {
   if (!tree) return;
   var profiles = crewState.complianceProfiles || [];
   if (!profiles.length) {
-    tree.innerHTML = '<div class="tree-empty">Профилей пока нет.<br><br><button onclick="crewShowView(\'new_profile\')">'+crewTr('common.new')+'</button></div>';
+    tree.innerHTML = '<div class="tree-empty">'+(getUiLang()==='ru'?'Профилей пока нет.':'No profiles yet.')+'<br><br><button onclick="crewShowView(\'new_profile\')">'+crewTr('common.new')+'</button></div>';
     return;
   }
   var html = '';
@@ -12540,14 +12547,15 @@ function openComplianceProfileById(id) {
 
 function renderComplianceProfilesEmptyMain() {
   var m = document.getElementById('crew-main');
-  m.innerHTML = '<h1>Профиль соответствия</h1>'
-    + '<div class="sub">Переиспользуемые шаблоны требований к кандидату. Кандидаты из Crew Flow сравниваются с этими профилями; оценка хранится в карточке кандидата.</div>'
+  var ru = getUiLang() === 'ru';
+  m.innerHTML = '<h1>' + (ru ? 'Профиль соответствия' : 'Compliance Profile') + '</h1>'
+    + '<div class="sub">' + (ru ? 'Переиспользуемые шаблоны требований к кандидату. Кандидаты из Crew Flow сравниваются с этими профилями; оценка хранится в карточке кандидата.' : 'Reusable sets of requirements for a candidate. Candidates in Crew Flow are compared against these profiles; the result is kept in the candidate card.') + '</div>'
     + '<div class="card">'
-    + '<h3 style="margin-top:0;">Как это используется</h3>'
+    + '<h3 style="margin-top:0;">' + (ru ? 'Как это используется' : 'How it is used') + '</h3>'
     + '<div style="line-height:1.55;color:var(--text2);">'
-    + 'Создайте профиль один раз: обязательные сертификаты как hard gate и дополнительные требования с весом. '
-    + 'После этого откройте кандидата в Crew Flow и нажмите «Сопоставить с профилем» — сравнение сохранится в его карточке. Без профилей Crew Flow работает, но сравнивать будет не с чем.'
-    + '</div><br><button onclick="crewShowView(\'new_profile\')">+ Новый профиль</button></div>';
+    + (ru ? 'Создайте профиль один раз: обязательные сертификаты как hard gate и дополнительные требования с весом. ' : 'Create a profile once: mandatory certificates as a hard gate and extra requirements with a weight. ')
+    + (ru ? 'После этого откройте кандидата в Crew Flow и нажмите «Сопоставить с профилем» — сравнение сохранится в его карточке. Без профилей Crew Flow работает, но сравнивать будет не с чем.' : 'Then open a candidate in Crew Flow and press “Match against a profile” — the comparison is kept in the card. Crew Flow works without profiles, but there is nothing to compare against.')
+    + '</div><br><button onclick="crewShowView(\'new_profile\')">' + (ru ? '+ Новый профиль' : '+ New profile') + '</button></div>';
 }
 
 function renderMandatoryCertList(ids) {
@@ -12787,9 +12795,10 @@ function renderComplianceProfileForm(profile) {
   var m = document.getElementById('crew-main');
   var editing = !!profile;
   var readonly = !!(profile && profile.status === 'archived');
-  var title = editing ? 'Редактировать профиль соответствия' : 'Новый профиль соответствия';
+  var ruForm = getUiLang() === 'ru';
+  var title = ruForm ? (editing ? 'Редактировать профиль соответствия' : 'Новый профиль соответствия') : (editing ? 'Edit compliance profile' : 'New compliance profile');
   m.innerHTML = '<h1>'+title+'</h1>'
-    + '<div class="sub">Выберите обязательные документы и дополнительные требования. Уже сохранённые сравнения кандидатов сами не пересчитываются — нажмите «Сопоставить с профилем» в карточке кандидата.</div>'
+    + '<div class="sub">' + (ruForm ? 'Выберите обязательные документы и дополнительные требования. Уже сохранённые сравнения кандидатов сами не пересчитываются — нажмите «Сопоставить с профилем» в карточке кандидата.' : 'Pick the mandatory documents and the extra requirements. Comparisons already stored are not recalculated — press “Match against a profile” in the candidate card.') + '</div>'
     + '<div class="card">'
     + '<div class="row full"><div><label>Name*</label><input type="text" id="cp-name" maxlength="200" value="'+escapeAttr(profile&&profile.name||'')+'" '+(readonly?'disabled':'')+' placeholder="Greek BC-180k Master"></div></div>'
     + '<div class="row full"><div><label>Rank</label><input type="text" id="cp-rank" maxlength="64" value="'+escapeAttr(profile&&profile.rank||'')+'" '+(readonly?'disabled':'')+' placeholder="Captain"></div></div>'
@@ -18615,7 +18624,7 @@ function renderMobileRoleMenu(){
             });
             return;
         }
-        h+=mobileMenuIconTile('role-tile-'+m.k,"roleShowModule('"+m.k+"')",roleModuleLabel(m),roleModuleLabel(m),ROLE_MODULE_ICON);
+        h+=mobileMenuIconTile('role-tile-'+m.k,"roleShowModule('"+m.k+"')",roleModuleLabel(m),roleModuleLabel(m),roleModuleIconPaths(m));
     });
     h+='</div></div>';
     mobileMainHtml(h);
