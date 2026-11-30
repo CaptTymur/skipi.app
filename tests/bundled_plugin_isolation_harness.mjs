@@ -7856,7 +7856,7 @@ async function s1Boot(map, consent, opts) {
 
       imo.value = '9321483'; sandbox.workImoInput(imo); await settleVm();
       ok(sandbox.workVesselValue() === 'EMMA MAERSK' && sandbox.workTypeValue() === 'Bulk Carrier', 'desktop: another IMO takes the vessel of that IMO');
-      ok(dwtField.style.display !== 'none' && sandbox.workVesselState.dwt === '', 'desktop: a DWT the base lacks is asked, and the previous vessel\'s DWT is not carried over');
+      ok(dwtField.style.display !== 'none' && sandbox.workVesselState.dwt === '' && dwt.value === '', 'desktop: a DWT the base lacks is asked, and the previous vessel\'s DWT is not carried over — neither in the record nor in the field');
       ok(teuField.style.display === 'none', 'desktop: TEU is not asked for a bulk carrier');
 
       imo.value = '9811001'; sandbox.workImoInput(imo); await settleVm();

@@ -14587,7 +14587,7 @@ function expVesselIsContainer(type){return /container/i.test(String(type||''));}
 // The stored name of an untouched IMO is kept (a renamed hull keeps the record it was saved with);
 // a different IMO takes the name, type and DWT of that vessel — or clears them when it is unknown.
 function expVesselApply(state,lk){
-    if(!state||!lk||!lk.imo)return;
+    if(!state||!lk||!lk.imo)return false;
     var changed=state.name_imo!==lk.imo;
     if(lk.status==='found'){
         if(changed||!state.vessel_name)state.vessel_name=lk.name;
@@ -14598,6 +14598,7 @@ function expVesselApply(state,lk){
     }else if(lk.status==='not_found'||lk.status==='error'){
         if(changed){state.vessel_name='';state.vessel_type='';state.dwt='';state.name_imo=lk.imo;}
     }
+    return changed;
 }
 // The line under the IMO field. `inputId` is the id of the vessel-name field shown when the base cannot name the vessel.
 function expVesselStatusHtml(lk,state,inputId,retryCall,ru){
@@ -15464,7 +15465,11 @@ async function workVesselLookup(){
     var lk=await expVesselLookup(n);
     if(st!==workVesselState||normalizeImo(st.imo)!==n)return;
     st.lookup=lk;
-    expVesselApply(st,lk);
+    if(expVesselApply(st,lk)){
+        // another vessel: the DWT typed or shown for the previous one does not belong to it
+        var dwtEl=document.getElementById('wh-dwt');
+        if(dwtEl)dwtEl.value=st.dwt||'';
+    }
     workVesselPaint();
 }
 function workImoInput(el){
