@@ -18697,6 +18697,7 @@ function crewMobileProfileForm(p){
     crewMobileMain('<div class="mobile-card" data-qa="crew-mobile-profile-form">'
       +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Name','Название'))+'*</label><input id="m-cp-name" type="text" value="'+escapeAttr(p&&p.name||'')+'"></div></div>'
       +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Rank','Должность'))+'</label><input id="m-cp-rank" type="text" value="'+escapeAttr(p&&p.rank||'')+'"></div></div>'
+      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewTr('profile.vessel_type'))+'</label>'+profileVesselTypeSelectHtml(p&&p.vessel_type,false)+'</div></div>'
       +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Description','Описание'))+'</label><textarea id="m-cp-desc">'+escapeHtml(p&&p.description||'')+'</textarea></div></div>'
       +'<div class="mobile-folder-title">'+escapeHtml(crewMT('Mandatory certificates','Обязательные сертификаты'))+'</div>'
       +crewMobileCertBoxes((p&&p.mandatory_certs)||[])
@@ -18711,7 +18712,7 @@ async function crewMobileProfileSave(){
     if(!name){ showToast(crewMT('Profile name is required.','Нужно название профиля.'),'error'); return; }
     var mandatory=Array.prototype.slice.call(document.querySelectorAll('input[data-mcp-cert]:checked')).map(function(cb){ return cb.value; });
     var draft={ name:name, rank:get('m-cp-rank')||null, description:get('m-cp-desc')||'', mandatory_certs:mandatory, extra_requirements:(p&&p.extra_requirements)||[] };
-    if(p&&p.vessel_type)draft.vessel_type=p.vessel_type;
+    draft.vessel_type=get('cp-vessel-type')||null;
     try{
         var saved=p?await invoke('update_compliance_profile',{profileId:p.id,draft:draft}):await invoke('create_compliance_profile',{draft:draft});
         crewState.selectedComplianceProfile=saved; crewState.complianceProfilesLoaded=false;
