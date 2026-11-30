@@ -1069,15 +1069,13 @@ if (publishedStruct) {
 const fetchProfilesBody = rustFnBody(jobsRs, 'fetch_published_profiles');
 ok(fetchProfilesBody !== null, 'S7 fetch_published_profiles body found');
 if (fetchProfilesBody) {
-  // U4, native call site: refuse BEFORE the request. `fetch_jobs` above omits
-  // an empty filter from the query string; a surface that answers an absent
-  // filter by not filtering would then return everything.
-  const guardIdx = fetchProfilesBody.search(/is_empty\(\)/);
-  const requestIdx = fetchProfilesBody.indexOf('/api/published-profiles');
-  ok(guardIdx >= 0 && requestIdx >= 0 && guardIdx < requestIdx,
-    'S8 U4 native: an empty rank or vessel type is refused BEFORE the request is built');
-  ok(/return Ok\(Vec::new\(\)\)|return Ok\(vec!\[\]\)/.test(fetchProfilesBody),
-    'S9 U4 native: the refusal answers with an empty list, it does not fall through to an unfiltered query');
+  // Case 354 (owner 30.11.2026): an empty rank or vessel type is no refusal —
+  // the request is made and the empty criterion is left out of the query.
+  ok(!/return Ok\(Vec::new\(\)\)|return Ok\(vec!\[\]\)/.test(fetchProfilesBody),
+    'S8 native: an empty rank or vessel type does not answer an empty list without asking');
+  ok(/if !rank\.is_empty\(\)\s*\{\s*path\.push_str\(&format!\("&rank=\{\}"/.test(fetchProfilesBody)
+    && /if !vessel_type\.is_empty\(\)\s*\{\s*path\.push_str\(&format!\("&vessel_type=\{\}"/.test(fetchProfilesBody),
+    'S9 native: rank and vessel type go into the query only when set');
 }
 
 section('S. the vacancy board is untouched (IMO filter not weakened, no invented IMO)');
@@ -1229,7 +1227,7 @@ for (const [label, personal] of [
   ok(!!gate, 'V14f the readiness gate asks for nothing');
 }
 
-section('V. U4 — the seafarer\'s own rank or vessel type unset: the section is not shown at all');
+section('V. U4 (case 354, owner 30.11.2026) — the seafarer\'s own rank or vessel type unset: the feed is shown all the same');
 
 for (const [label, patch] of [
   ['no rank', { rank: '' }],
@@ -1238,16 +1236,17 @@ for (const [label, patch] of [
 ]) {
   const personal = { ...PERSONAL_READY, ...patch };
   const u4 = await renderJobsScreen({ personal, profiles: [PROFILE_MATCH] });
-  ok(u4.sectionHtml === '', `V15 U4 (${label}) the section is empty`);
-  ok(u4.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 0,
-    `V16 U4 (${label}) the surface is never asked without both of the seafarer's own criteria`);
+  ok(u4.sectionHtml.includes(PROFILE_MATCH.profile_id), `V15 U4 (${label}) the published profile is shown`);
+  ok(u4.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 1,
+    `V16 U4 (${label}) the surface is asked once`);
+}
+{
+  const bare = await renderJobsScreen({ personal: {}, profiles: [PROFILE_MATCH] });
+  ok(bare.sectionHtml.includes(PROFILE_MATCH.profile_id), 'V16b an empty seafarer profile sees the published profile');
 }
 
-// The loader's own guard, driven directly: the screen path above also passes
-// through jobsReadinessGate, which would hide the section for its own reasons.
-// This asserts the rule at THIS call site, so removing it here is red even
-// though the neighbouring gate still exists.
-section('V. U3/U4 at the loader\'s own call site, independent of jobsReadinessGate');
+// The loader driven directly, without the screen around it.
+section('V. U4 at the loader\'s own call site: nothing is refused');
 
 for (const [label, personal] of [
   ['own rank unset', { ...PERSONAL_READY, rank: '' }],
@@ -1261,9 +1260,9 @@ for (const [label, personal] of [
   } catch (e) { err = e; }
   await settle();
   ok(!err, `V17 (${label}) loadJobsProfiles runs${err ? ': ' + err.message : ''}`);
-  ok(booted.profilesHost.innerHTML === '', `V18 (${label}) the loader clears the section rather than leaving it standing`);
-  ok(booted.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 0,
-    `V19 (${label}) the loader asks nothing`);
+  ok(booted.profilesHost.innerHTML.includes(PROFILE_MATCH.profile_id), `V18 (${label}) the loader draws the published profile`);
+  ok(booted.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 1,
+    `V19 (${label}) the loader asks the surface once`);
 }
 
 // ------------------------------------ R. "what else this profile requires" --

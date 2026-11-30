@@ -23233,17 +23233,15 @@ function jobsConcreteVesselItems(items){
 //   U1  jobsProfileRankKnown          - the PROFILE's rank is unknown
 //   U2  jobsProfileVesselTypeKnown    - the PROFILE's vessel type is unknown
 //   U3  jobsProfilesReadyForOffers    - the SEAFARER's readiness is off OR unset
-//   U4  jobsProfilesOwnCriteriaKnown  - the SEAFARER's own rank / vessel type is unset
+//   U4  (removed)                     - the SEAFARER's own rank / vessel type is unset
 //
-// U3 and U4 remove the whole section; U1 and U2 remove one row from it.
+// U1 and U2 remove one row from the section.
 //
-// U4 IS AN INVERSION THAT ALREADY EXISTS NEXT DOOR. fetch_jobs puts rank /
-// vessel_type into the query string only when the string is non-empty, and a
-// list route that answers an absent filter by not filtering hands a seafarer
-// with a half-filled profile every published row there is. The refusal is
-// therefore stated twice on the way out - here, and again in
-// fetch_published_profiles before the request is built - and that is the
-// intent, not duplication to be tidied away.
+// U3 AND U4 NO LONGER HIDE ANYTHING (owner 30.11.2026, case 354): the seafarer
+// opens Jobs and sees the feed of published profiles, whatever his own profile
+// says; whether he fits is decided on the crewing side. His own rank and
+// vessel type, when set, are still sent - the server uses them only to put the
+// matching profiles first.
 //
 // WHY THIS DOES NOT REUSE readyProfileMissingListHtml. That helper exists in
 // five places and lists what the SEAFARER'S OWN profile is missing. It is not
@@ -23265,11 +23263,6 @@ function jobsProfilesOwnRank(sp){
 // the field is a comma-separated list and the first entry is the primary one.
 function jobsProfilesOwnVesselType(sp){
     return String((sp && sp.preferred_vessel_types) || '').split(',')[0].trim();
-}
-
-// U4.
-function jobsProfilesOwnCriteriaKnown(sp){
-    return !!(jobsProfilesOwnRank(sp) && jobsProfilesOwnVesselType(sp));
 }
 
 // U1.
@@ -24009,9 +24002,6 @@ async function loadJobsProfiles(sp){
     // an empty state would say "nothing matches you", which is a claim, and
     // this app has not been told it may look.
     if(!jobsProfilesReadyForOffers(sp)){ host.innerHTML=''; return []; }
-    // U4 - the seafarer's own rank or vessel type unset: no section at all,
-    // and nothing is asked of the server.
-    if(!jobsProfilesOwnCriteriaKnown(sp)){ host.innerHTML=''; return []; }
     var items=[];
     try{
         items=await invoke('fetch_published_profiles',{

@@ -280,7 +280,7 @@ pub fn fetch_jobs(
     Ok(parsed.items)
 }
 
-/// Published crewing matching profiles that fit this seafarer.
+/// Published crewing matching profiles — the whole feed, for every seafarer.
 ///
 /// A SEPARATE SURFACE FROM `fetch_jobs` ABOVE, ON PURPOSE. Both sides of the
 /// product hold `/api/vacancies` to concrete vessel offers — the server drops
@@ -291,14 +291,12 @@ pub fn fetch_jobs(
 /// are forbidden outright. The profiles get their own route; the seafarer
 /// still sees them inside the Jobs module he already has, as a section of it.
 ///
-/// THE FOURTH UNKNOWN, AT ITS NATIVE CALL SITE. `fetch_jobs` appends a filter
-/// to the query string only when the string is non-empty, and a list route
-/// that answers an absent filter by not filtering hands a seafarer with a
-/// half-filled profile EVERY published row there is — the direct inversion of
-/// the rule, visible on the first screen. So an empty rank or vessel type is
-/// refused HERE, before the request exists, and the refusal is an empty list
-/// rather than a fall-through. The server refuses the same way; two
-/// independent refusals is the intent, not a duplication to be tidied away.
+/// NO REFUSAL FOR AN EMPTY PROFILE (owner 30.11.2026, case 354). The seafarer
+/// sees every published profile and decides himself whether to answer; whether
+/// he fits is decided on the crewing side. His rank and vessel type, when set,
+/// are sent so the server can put the matching profiles first; an empty one is
+/// left out of the query. Before this the command answered an empty list
+/// unless both were set.
 #[tauri::command]
 pub fn fetch_published_profiles(
     rank: Option<String>,
@@ -308,14 +306,13 @@ pub fn fetch_published_profiles(
     let rank = rank.trim();
     let vessel_type = vessel_type.unwrap_or_default();
     let vessel_type = vessel_type.trim();
-    if rank.is_empty() || vessel_type.is_empty() {
-        return Ok(Vec::new());
+    let mut path = "/api/published-profiles?limit=50".to_string();
+    if !rank.is_empty() {
+        path.push_str(&format!("&rank={}", urlencoding(rank)));
     }
-    let path = format!(
-        "/api/published-profiles?limit=50&rank={}&vessel_type={}",
-        urlencoding(rank),
-        urlencoding(vessel_type)
-    );
+    if !vessel_type.is_empty() {
+        path.push_str(&format!("&vessel_type={}", urlencoding(vessel_type)));
+    }
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .connect_timeout(std::time::Duration::from_secs(4))
