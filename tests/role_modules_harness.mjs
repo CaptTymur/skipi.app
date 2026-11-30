@@ -77,6 +77,15 @@ for (const role of ['crewing', 'broker']) {
   // Modules not carried over yet answer in words; no command without a Rust side is called.
   assert.ok(!/invoke\('save_seafarer_from_bundle'/.test(html) && !/invoke\('rank_compliance_candidate'/.test(html), 'no call into a module that is not here yet');
 }
+// Case 238: on the phone the two crewing modules are the pilot's phone layout, not a stub.
+{
+  for (const fn of ['crewMobileMount', 'mobileRenderCrewFlow', 'crewMobileIntake', 'crewMobileCompliance', 'crewMobileProfile', 'crewMobileProfileForm', 'crewMobileProfileSave', 'crewMobileProfilePublish', 'crewMobileProfileArchive', 'crewConnect']) {
+    assert.ok(new RegExp('\\nfunction ' + fn + '\\(|\\nasync function ' + fn + '\\(').test(html), `${fn} is present`);
+  }
+  assert.ok(/function roleModuleHtml\(m\)\{ return m\.live\?\(shouldUseMobileShell\(\)\?crewMobileHostHtml\(\):crewShellHtml\(\)\):roleStubHtml\(m\); \}/.test(html), 'a live module has a phone screen and a desktop screen');
+  assert.ok(/mobileMainHtml\(roleModuleHtml\(m\)\);\s*if\(m\.live\)crewMobileMount\(m\.k\);/.test(html), 'the phone screen is mounted when the tile opens');
+  assert.ok(/getElementById\(pilotHostIsMobile\(\) \? 'crew-mobile-main' : 'crew-main'\)/.test(html), 'the carried-over renderers draw into the crew container, never into the app\'s own #mobile-main');
+}
 assert.ok(/if\(res&&res\.profile_mismatch\)\{[\s\S]{0,200}close_vault/.test(html), 'a login of another role closes the open cache');
 assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\);return;\}/.test(html), 'role accounts skip the seafarer restore');
 console.log('role_modules_harness: ok');
