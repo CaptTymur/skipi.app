@@ -14021,7 +14021,16 @@ async function crewFlowRevealAddressState() {
   return true;
 }
 async function crewFlowRevealAddress() {
-  if (await crewFlowRevealAddressState()) renderCrewFlowView();
+  if (await crewFlowRevealAddressState()) crewFlowAddressRerender();
+}
+// The phone screen has no left panel: there the phone's own screen is redrawn, and only while
+// it is the one on screen (the address screen opened from Crew Flow stays where it is).
+function crewFlowAddressRerender() {
+  if (pilotHostIsMobile()) {
+    if (crewState.view === 'mobile-crew_flow' && typeof mobileRenderCrewFlow === 'function') mobileRenderCrewFlow();
+    return;
+  }
+  renderCrewFlowView();
 }
 async function crewFlowCopyAddressState() {
   var p = crewState.intakePilot, rv = p && p.revealedAddress;
@@ -14031,7 +14040,7 @@ async function crewFlowCopyAddressState() {
   return true;
 }
 async function crewFlowCopyAddress() {
-  if (await crewFlowCopyAddressState()) renderCrewFlowView();
+  if (await crewFlowCopyAddressState()) crewFlowAddressRerender();
 }
 function crewFlowLiveMainHtml(mode) {
   var head = '<div data-qa="crew-flow-view">' + crewFlowHeadHtml(mode);
