@@ -594,6 +594,12 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .pw-eye-wrap > input { padding-right:36px !important; }
 .pw-eye-btn { position:absolute; top:0; right:0; height:100%; width:34px; padding:0; margin:0; border:0; background:transparent; color:var(--text2); cursor:pointer; display:flex; align-items:center; justify-content:center; }
 .pw-eye-btn:hover, .pw-eye-btn[aria-pressed="true"] { color:var(--text); }
+.exp-vessel-status { margin-top:6px; font-size:13px; color:var(--text2); }
+.exp-vessel-status.found strong { color:var(--text); }
+.exp-vessel-status.found .exp-vessel-check { color:var(--green); font-weight:800; }
+.exp-vessel-status.miss { color:var(--orange); }
+.exp-vessel-retry { border:0; background:transparent; padding:0 0 0 6px; color:var(--accent); font:inherit; text-decoration:underline; cursor:pointer; }
+.exp-vessel-name { margin-top:6px; width:100%; }
 .exp-vessel-db-strip { margin-top:7px; }
 .chs .chs-note, #ch-my-ships .chs-note { font-size:12px; color:var(--text2); margin:0 0 10px; }
 .chs-group { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text2); margin:14px 0 6px; }
@@ -733,6 +739,8 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .combobox-item:hover, .combobox-item.highlighted { background:var(--bg2); color:var(--accent); }
 .combobox-empty { padding:8px 10px; color:var(--text2); font-size:12px; font-style:italic; }
 .combobox-note { margin-top:4px; font-size:11px; color:var(--text2); }
+/* a long list says so: the phone shows no scrollbar, and ten visible rows read as «that is all» */
+.combobox-more { position:sticky; bottom:0; padding:6px 10px; font-size:12px; color:var(--text2); background:var(--surface); border-top:1px solid var(--border); }
 
 /* Dashboard */
 .dash-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px,1fr)); gap:8px; margin-bottom:24px; }
@@ -7152,7 +7160,9 @@ function mobileExperiencePick(entry,prefill,key){
 function mobileExperienceInitialState(entry,prefill){
     entry=entry||{};prefill=prefill||{};
     return {
-        id:entry.id||'',step:1,saving:false,
+        id:entry.id||'',step:1,saving:false,lookup:null,
+        // the IMO the stored name belongs to (null for a new record: the base names the vessel)
+        name_imo:mobileExperiencePick(entry,prefill,'vessel_name')?normalizeImo(mobileExperiencePick(entry,prefill,'imo')):null,
         vessel_name:mobileExperiencePick(entry,prefill,'vessel_name'),
         imo:mobileExperiencePick(entry,prefill,'imo'),
         position:mobileExperiencePick(entry,prefill,'position'),
@@ -7183,11 +7193,10 @@ function mobileExperienceSyncStep(){
     var s=mobileExperienceWizardState;
     if(!s)return;
     if(s.step===1){
-        s.vessel_name=mobileExperienceRead('mwh-vessel');
         s.imo=mobileExperienceRead('mwh-imo');
+        if(document.getElementById('mwh-vessel'))s.vessel_name=mobileExperienceRead('mwh-vessel');
     }else if(s.step===2){
         s.position=mobileExperienceRead('mwh-position');
-        s.vessel_type=mobileExperienceRead('mwh-type');
     }else if(s.step===3){
         s.flag=mobileExperienceRead('mwh-flag');
         s.company=mobileExperienceRead('mwh-company');
@@ -7195,8 +7204,9 @@ function mobileExperienceSyncStep(){
         s.sign_on=mobileExperienceRead('mwh-on');
         s.sign_off=mobileExperienceRead('mwh-off');
     }else if(s.step===5){
-        s.dwt=mobileExperienceRead('mwh-dwt');
-        s.teu=mobileExperienceRead('mwh-teu');
+        // DWT / TEU are asked only when the vessel card does not carry them — a hidden field is not an empty answer
+        if(document.getElementById('mwh-dwt'))s.dwt=mobileExperienceRead('mwh-dwt');
+        if(document.getElementById('mwh-teu'))s.teu=mobileExperienceRead('mwh-teu');
         s.notes=mobileExperienceRead('mwh-notes');
     }
 }
@@ -7209,8 +7219,12 @@ function mobileExperienceValidateStep(step){
     if(!s)return false;
     var ru=getUiLang()==='ru';
     if(step===1){
-        if(!s.vessel_name){showToast(ru?'Укажите название судна':'Vessel name is required','warn');return false;}
         if(!normalizeImo(s.imo)){showToast(ru?'IMO должен содержать 7 цифр':'IMO number must contain exactly 7 digits','warn');return false;}
+        if(!s.vessel_name){
+            if(s.lookup&&s.lookup.status==='loading')showToast(ru?'Ищу судно…':'Searching for the vessel…','warn');
+            else showToast(ru?'Укажите название судна':'Vessel name is required','warn');
+            return false;
+        }
     }
     if(step===2&&!s.position){showToast(ru?'Укажите должность':'Position is required','warn');return false;}
     if(step===4){
@@ -7218,6 +7232,38 @@ function mobileExperienceValidateStep(step){
         if(s.sign_on&&s.sign_off&&s.sign_off<s.sign_on){showToast(ru?'Дата списания не может быть раньше посадки':'Sign off cannot be before sign on','warn');return false;}
     }
     return true;
+}
+function mobileExperienceVesselState(){
+    var s=mobileExperienceWizardState||{};
+    return expVesselStatusHtml(s.lookup,s,'mwh-vessel','mobileExperienceLookup()',getUiLang()==='ru');
+}
+function mobileExperiencePaintVessel(){
+    var host=document.getElementById('mwh-vessel-status');
+    if(host)host.innerHTML=mobileExperienceVesselState();
+}
+async function mobileExperienceLookup(){
+    var s=mobileExperienceWizardState;
+    if(!s)return;
+    var n=normalizeImo(s.imo);
+    if(!n){s.lookup=null;mobileExperiencePaintVessel();return;}
+    s.lookup={status:'loading',imo:n};
+    mobileExperiencePaintVessel();
+    var lk=await expVesselLookup(n);
+    // the seafarer may have typed another IMO or left the wizard while the base was answering
+    if(s!==mobileExperienceWizardState||normalizeImo(s.imo)!==n)return;
+    s.lookup=lk;
+    expVesselApply(s,lk);
+    if(s.step===1)mobileExperiencePaintVessel();
+}
+function mobileExperienceImoInput(el){
+    var s=mobileExperienceWizardState;
+    if(!s||!el)return;
+    var digits=String(el.value||'').replace(/\D/g,'').slice(0,7);
+    if(el.value!==digits)el.value=digits;
+    if(digits===s.imo&&s.lookup)return;
+    if(document.getElementById('mwh-vessel'))s.vessel_name=mobileExperienceRead('mwh-vessel');
+    s.imo=digits;
+    mobileExperienceLookup();
 }
 function mobileExperienceNext(){
     mobileExperienceSyncStep();
@@ -7263,20 +7309,19 @@ function mobileRenderExperienceWizard(){
     if(!s)return renderMobileExperience();
     mobileView='experience';
     var ru=getUiLang()==='ru';
-    var titles=['',ru?'Судно и IMO':'Vessel and IMO',ru?'Должность':'Position',ru?'Компания и флаг':'Company and flag',ru?'Даты контракта':'Contract dates',ru?'Размеры и заметки':'Size and notes',ru?'Проверка':'Review'];
-    var subs=['',ru?'IMO связывает ваш опыт с базой судов и отзывами.':'IMO links your sea service to Vessel DB and assessments.',ru?'Минимум нужна должность на этом контракте.':'At minimum, add your position for this contract.',ru?'Можно оставить пустым, если не помните.':'Optional if you do not remember.',ru?'Даты помогают посчитать sea time.':'Dates help Skipi calculate sea time.',ru?'Необязательные поля можно пропустить.':'Optional fields can be skipped.',ru?'После сохранения Skipi предложит оценить судно.':'After saving, Skipi will offer to assess the vessel.'];
-    var h='<div class="mobile-card"><div class="mobile-dispatch-step">'+mobileEsc(ru?'Шаг ':'Step ')+s.step+' / '+MOBILE_EXPERIENCE_TOTAL_STEPS+'</div>'+mobileExperienceProgress()+'<div class="mobile-card-title">'+mobileEsc(titles[s.step])+'</div><div class="mobile-card-sub">'+mobileEsc(subs[s.step])+'</div></div>';
+    var asksDwt=!(s.lookup&&s.lookup.status==='found'&&s.lookup.dwt);
+    var asksTeu=expVesselIsContainer(s.vessel_type)||!!s.teu;
+    var titles=['','IMO',ru?'Должность':'Position',ru?'Компания и флаг':'Company and flag',ru?'Даты контракта':'Contract dates',(asksDwt||asksTeu)?(ru?'Размеры и заметки':'Size and notes'):(ru?'Заметки':'Notes'),ru?'Проверка':'Review'];
+    var h='<div class="mobile-card"><div class="mobile-dispatch-step">'+mobileEsc(ru?'Шаг ':'Step ')+s.step+' / '+MOBILE_EXPERIENCE_TOTAL_STEPS+'</div>'+mobileExperienceProgress()+'<div class="mobile-card-title">'+mobileEsc(titles[s.step])+'</div></div>';
     if(s.step===1){
         h+='<div class="mobile-card">';
-        h+=mobileExperienceInput('mwh-vessel',ru?'Название судна':'Vessel name',s.vessel_name,'placeholder="MV Example" autocomplete="off"');
-        h+=mobileExperienceInput('mwh-imo','IMO',s.imo,'inputmode="numeric" maxlength="7" placeholder="1234567"');
+        h+='<div class="mobile-field"><label>IMO</label><input id="mwh-imo" value="'+escAttr(s.imo||'')+'" inputmode="numeric" maxlength="7" placeholder="1234567" autocomplete="off" oninput="mobileExperienceImoInput(this)"><div id="mwh-vessel-status">'+mobileExperienceVesselState()+'</div></div>';
         h+='</div>';
     }else if(s.step===2){
         h+='<div class="mobile-card">';
         h+=mobileExperienceInput('mwh-position',ru?'Должность':'Position',s.position,'placeholder="Master, 2nd Officer, Deck Cadet..." autocomplete="off"');
         h+='<div class="mobile-rank-chips-label">'+mobileEsc(ru?'Быстрый выбор:':'Quick pick:')+'</div>';
         h+=mobileRankChipsHtml();
-        h+=mobileExperienceInput('mwh-type',ru?'Тип судна':'Vessel type',s.vessel_type,'placeholder="Bulk Carrier, Tanker, Container..." autocomplete="off"');
         h+='</div>';
     }else if(s.step===3){
         h+='<div class="mobile-card">';
@@ -7290,8 +7335,8 @@ function mobileRenderExperienceWizard(){
         h+='</div>';
     }else if(s.step===5){
         h+='<div class="mobile-card">';
-        h+=mobileExperienceInput('mwh-dwt','DWT',s.dwt,'inputmode="numeric" placeholder="'+mobileEsc(ru?'необязательно':'optional')+'"');
-        h+=mobileExperienceInput('mwh-teu','TEU',s.teu,'inputmode="numeric" placeholder="'+mobileEsc(ru?'для контейнеровозов':'container ships')+'"');
+        if(asksDwt)h+=mobileExperienceInput('mwh-dwt','DWT',s.dwt,'inputmode="numeric"');
+        if(asksTeu)h+=mobileExperienceInput('mwh-teu','TEU',s.teu,'inputmode="numeric"');
         h+='<div class="mobile-field"><label>'+mobileEsc(ru?'Заметки':'Notes')+'</label><textarea id="mwh-notes" placeholder="'+mobileEsc(ru?'Маршрут, контракт, важный контекст':'Route, contract, onboard context')+'">'+mobileEsc(s.notes||'')+'</textarea></div>';
         h+='</div>';
     }else{
@@ -7299,7 +7344,8 @@ function mobileRenderExperienceWizard(){
         h+=mobileExperienceSummaryRow(ru?'Судно':'Vessel',s.vessel_name);
         h+=mobileExperienceSummaryRow('IMO',normalizeImo(s.imo)||s.imo);
         h+=mobileExperienceSummaryRow(ru?'Должность':'Position',s.position);
-        h+=mobileExperienceSummaryRow(ru?'Тип судна':'Vessel type',s.vessel_type);
+        if(s.vessel_type)h+=mobileExperienceSummaryRow(ru?'Тип судна':'Vessel type',s.vessel_type);
+        if(s.dwt)h+=mobileExperienceSummaryRow('DWT',s.dwt);
         h+=mobileExperienceSummaryRow(ru?'Флаг':'Flag',s.flag);
         h+=mobileExperienceSummaryRow(ru?'Компания':'Company',s.company);
         h+=mobileExperienceSummaryRow(ru?'Период':'Period',(s.sign_on||'?')+' - '+(s.sign_off||'present'));
@@ -7315,6 +7361,8 @@ function mobileRenderExperienceWizard(){
     h+='</div>';
     mobileMainHtml(h);
     attachMaritimeFlagCombobox('mwh-flag', s.flag);
+    // an IMO that is already there (edit, prefill) is looked up without a tap
+    if(s.step===1&&!s.lookup&&normalizeImo(s.imo))mobileExperienceLookup();
 }
 async function mobileShowExperienceForm(entryId,prefill){
     mobileView='experience';
@@ -10170,6 +10218,7 @@ var CURRENCIES = ["USD","EUR","GBP","CHF","JPY","AUD","NOK","SEK","DKK"];
 // is cleared. Used for the airport fields so users can't enter free-text
 // airport names (which would break future downstream lookups).
 function attachClosedCombobox(inputEl, list, opts){
+    var COMBOBOX_VISIBLE_ROWS=9; // rows that fit in the open list
     if(!inputEl || inputEl.dataset.comboboxReady==='1') return;
     // opts is opt-in so the existing call sites (airport hubs) keep their exact
     // behaviour: labelOf lets the dropdown show a different string than the one
@@ -10225,6 +10274,12 @@ function attachClosedCombobox(inputEl, list, opts){
             // data-val stays the CANONICAL value; only the visible text is the label.
             var lbl=String(labelOf(filtered[i])).replace(/&/g,'&amp;').replace(/</g,'&lt;');
             h+='<div class="combobox-item'+cls+'" data-idx="'+i+'" data-val="'+v+'">'+lbl+'</div>';
+        }
+        // More rows than fit: say how many there are and how to reach them (the most used come first).
+        if(filtered.length>COMBOBOX_VISIBLE_ROWS){
+            h+='<div class="combobox-more">'+(getUiLang()==='ru'
+                ?('Всего '+filtered.length+' — листайте или начните вводить')
+                :(filtered.length+' in the list — scroll or start typing'))+'</div>';
         }
         dd.innerHTML=h;
     }
@@ -14570,6 +14625,68 @@ function normalizeImo(imo){
     return /^\d{7}$/.test(s)?s:null;
 }
 
+// ---- Experience: the vessel is found by IMO in the one Vessel DB (tasks/042, cases 338 / 207) ----
+// The name, the type and the DWT come from the vessel card; the seafarer types the IMO only.
+// «Not in the base» and «no connection» are different answers, and neither is a dead end:
+// both open a plain vessel-name field so the record can still be saved against the IMO.
+var expVesselLookupCache={};
+function expVesselFromPayload(imo,p){
+    p=p||{};
+    var name=String(p.name_current||'').trim();
+    if(!name)return {status:'not_found',imo:imo};
+    var type=String(p.vessel_type||'').trim();
+    var dwt=(p.dwt!=null&&Number(p.dwt)>0)?String(Math.round(Number(p.dwt))):'';
+    return {status:'found',imo:imo,name:name,type:type?(typeof vdbLabel==='function'?vdbLabel(type):type):'',dwt:dwt};
+}
+async function expVesselLookup(imo){
+    var n=normalizeImo(imo);
+    if(!n)return {status:'bad'};
+    if(expVesselLookupCache[n])return expVesselLookupCache[n];
+    var out;
+    try{
+        var r=await requestVesselProjection(n);
+        if(r&&r.status==='ok')out=expVesselFromPayload(n,r.payload);
+        else if(r&&r.status==='not_found')out={status:'not_found',imo:n};
+        else out={status:'error',imo:n};
+    }catch(e){out={status:'error',imo:n};}
+    if(out.status!=='error')expVesselLookupCache[n]=out;
+    return out;
+}
+function expVesselIsContainer(type){return /container/i.test(String(type||''));}
+// Fold a lookup answer into a form state {imo, vessel_name, vessel_type, dwt, name_imo}.
+// The stored name of an untouched IMO is kept (a renamed hull keeps the record it was saved with);
+// a different IMO takes the name, type and DWT of that vessel — or clears them when it is unknown.
+function expVesselApply(state,lk){
+    if(!state||!lk||!lk.imo)return false;
+    var changed=state.name_imo!==lk.imo;
+    if(lk.status==='found'){
+        if(changed||!state.vessel_name)state.vessel_name=lk.name;
+        if(changed||!state.vessel_type)state.vessel_type=lk.type||'';
+        if(lk.dwt&&(changed||!state.dwt))state.dwt=lk.dwt;
+        else if(changed)state.dwt='';
+        state.name_imo=lk.imo;
+    }else if(lk.status==='not_found'||lk.status==='error'){
+        if(changed){state.vessel_name='';state.vessel_type='';state.dwt='';state.name_imo=lk.imo;}
+    }
+    return changed;
+}
+// The line under the IMO field. `inputId` is the id of the vessel-name field shown when the base cannot name the vessel.
+function expVesselStatusHtml(lk,state,inputId,retryCall,ru){
+    lk=lk||{};state=state||{};
+    var name=String(state.vessel_name||'');
+    if(lk.status==='loading')return '<div class="exp-vessel-status">'+esc(ru?'Поиск…':'Searching…')+'</div>';
+    if(lk.status==='found'){
+        return '<div class="exp-vessel-status found"><span class="exp-vessel-check">&#10003;</span> <strong>'+esc(name||lk.name)+'</strong>'+(lk.type?' <span>· '+esc(lk.type)+'</span>':'')+'</div>';
+    }
+    if(lk.status==='not_found'||lk.status==='error'){
+        var h='<div class="exp-vessel-status miss">'+esc(lk.status==='error'?(ru?'Нет связи с базой судов':'No connection to Vessel DB'):(ru?'Судна нет в базе':'Vessel not found'));
+        if(lk.status==='error')h+=' <button type="button" class="exp-vessel-retry" onclick="'+retryCall+'">'+esc(ru?'Повторить':'Retry')+'</button>';
+        h+='</div><input id="'+inputId+'" class="exp-vessel-name" autocomplete="off" placeholder="'+escAttr(ru?'Название судна':'Vessel name')+'" value="'+escAttr(name)+'">';
+        return h;
+    }
+    return '';
+}
+
 async function getSeaServiceUnlockState(){
     var profile=null, error=null;
     try{profile=await invoke('get_profile_status');}catch(e){error=String(e);}
@@ -14605,9 +14722,9 @@ function renderSeaServiceLock(gate,title){
     if(gate.error){
         h+='<p>Skipi cannot read the current profile status: '+esc(gate.error)+'</p>';
     }else if(!gate.required_count){
-        h+='<p>Create or complete the seafarer framework first. Sea Service and vessel-database contributions need an active minimum document structure.</p>';
+        h+='<p>Complete your document structure first.</p>';
     }else{
-        h+='<p>Sea Service becomes available after every document in the active minimum structure has an attached file. This keeps the Vessel Database tied to real seafarer profiles instead of anonymous free-form edits.</p>';
+        h+='<p>Attach a file to every required document to add Sea Service.</p>';
         if(missing.length){
             h+='<div class="sea-lock-list">';
             missing.slice(0,10).forEach(function(m){h+='<span>'+esc(m.title||m.id)+'</span>';});
@@ -15241,11 +15358,10 @@ async function showWorkHistory(){
     if(gate.ok)h+='<button class="btn btn-accent" onclick="showAddWork()">+ Add Entry</button>';
     else h+='<button class="btn btn-outline" onclick="showMissing()">Complete profile</button>';
     h+='</div>';
-    h+='<p style="color:var(--text2);font-size:12px;margin-bottom:16px;">Your career track. Add each contract with dates and vessel details. Attach supporting documents (contract, discharge letter, sea service letter, flight tickets) to build a verifiable record.</p>';
     if(entries.length)h+=renderReviewNudgeCard(reviewStats,'experience');
     if(!gate.ok)h+=renderSeaServiceLock(gate,'Sea Service is locked');
     if(!entries.length){
-        h+='<p style="color:var(--text2)">'+(gate.ok?'No entries yet. Click "Add Entry" to start building your sea service record.':'No entries yet. Complete the minimum document structure first, then add your contracts.')+'</p>';
+        h+='<p style="color:var(--text2)">'+'No entries yet.'+'</p>';
     }else{
         for(var i=0;i<entries.length;i++){
             var e=entries[i];
@@ -15362,7 +15478,7 @@ async function hydrateWorkFormFiles(entryId){
     h+='<button class="btn btn-outline btn-sm" onclick="attachWorkFile(\''+escAttr(entryId)+'\',true)">+ Attach</button>';
     h+='</div>';
     if(!files.length){
-        h+='<div style="font-size:11px;color:var(--text2);">No files attached yet. Add contract, sea service letter, discharge, flight ticket, or other voyage evidence.</div>';
+        h+='<div style="font-size:11px;color:var(--text2);">No files attached yet.</div>';
     }else{
         files.forEach(function(f){
             var kind=f.kind?' <span style="font-size:10px;color:var(--text2);">['+esc(f.kind)+']</span>':'';
@@ -15381,81 +15497,70 @@ function workFormListWithCurrent(list,current){
     if(current&&list.indexOf(current)===-1)list.unshift(current);
     return list;
 }
-var workVesselPresets=[];
-function syncWorkVesselCustom(focus){
-    var sel=document.getElementById('wh-vessel');
-    var custom=document.getElementById('wh-vessel_custom');
-    if(!sel||!custom)return;
-    var show=sel.value==='__new__';
-    custom.style.display=show?'block':'none';
-    custom.required=show;
-    if(!show)custom.value='';
-    if(show&&focus)custom.focus();
+// Desktop / web Sea Service form: the vessel is the IMO (tasks/042). The name, type and DWT come
+// from the Vessel DB card; the name field appears only when the base cannot name the vessel.
+var workVesselState=null;
+function workVesselInit(entry){
+    entry=entry||{};
+    var name=String(entry.vessel_name||'').trim();
+    workVesselState={
+        imo:String(entry.imo||''),lookup:null,
+        name_imo:name?normalizeImo(entry.imo):null,
+        vessel_name:name,vessel_type:String(entry.vessel_type||'').trim(),
+        dwt:entry.dwt!=null?String(entry.dwt):'',teu:entry.teu!=null?String(entry.teu):''
+    };
+    workVesselPaint();
+    if(normalizeImo(workVesselState.imo))workVesselLookup();
+}
+function workVesselPaint(){
+    var st=workVesselState;
+    if(!st)return;
+    var host=document.getElementById('wh-vessel-status');
+    if(host)host.innerHTML=expVesselStatusHtml(st.lookup,st,'wh-vessel-name','workVesselLookup()',false);
+    var asksDwt=!(st.lookup&&st.lookup.status==='found'&&st.lookup.dwt);
+    var asksTeu=expVesselIsContainer(st.vessel_type)||!!st.teu;
+    var dwtField=document.getElementById('wh-dwt-field'),teuField=document.getElementById('wh-teu-field');
+    if(dwtField)dwtField.style.display=asksDwt?'':'none';
+    if(teuField)teuField.style.display=asksTeu?'':'none';
+    var dwtEl=document.getElementById('wh-dwt');
+    if(dwtEl&&!asksDwt)dwtEl.value=st.dwt||'';
+}
+async function workVesselLookup(){
+    var st=workVesselState;
+    if(!st)return;
+    var n=normalizeImo(st.imo);
+    if(!n){st.lookup=null;workVesselPaint();return;}
+    st.lookup={status:'loading',imo:n};
+    workVesselPaint();
+    var lk=await expVesselLookup(n);
+    if(st!==workVesselState||normalizeImo(st.imo)!==n)return;
+    st.lookup=lk;
+    if(expVesselApply(st,lk)){
+        // another vessel: the DWT typed or shown for the previous one does not belong to it
+        var dwtEl=document.getElementById('wh-dwt');
+        if(dwtEl)dwtEl.value=st.dwt||'';
+    }
+    workVesselPaint();
+}
+function workImoInput(el){
+    var st=workVesselState;
+    if(!st||!el)return;
+    var digits=String(el.value||'').replace(/\D/g,'').slice(0,7);
+    if(el.value!==digits)el.value=digits;
+    if(digits===st.imo&&st.lookup)return;
+    var nameEl=document.getElementById('wh-vessel-name');
+    if(nameEl)st.vessel_name=String(nameEl.value||'').trim();
+    st.imo=digits;
+    workVesselLookup();
 }
 function workVesselValue(){
-    var sel=document.getElementById('wh-vessel');
-    if(!sel)return '';
-    if(sel.value==='__new__'){
-        var custom=document.getElementById('wh-vessel_custom');
-        return custom?(custom.value||'').trim():'';
-    }
-    return (sel.value||'').trim();
+    var st=workVesselState||{};
+    var nameEl=document.getElementById('wh-vessel-name');
+    if(nameEl)st.vessel_name=String(nameEl.value||'').trim();
+    return String(st.vessel_name||'').trim();
 }
-function applyWorkVesselPreset(){
-    var sel=document.getElementById('wh-vessel');
-    if(!sel||sel.value==='__new__'||!sel.value)return;
-    var picked=null;
-    for(var i=0;i<workVesselPresets.length;i++){
-        if(workVesselPresets[i].vessel_name===sel.value){picked=workVesselPresets[i];break;}
-    }
-    if(!picked)return;
-    function fillIfEmpty(id,val){
-        var el=document.getElementById(id);
-        if(el&&!String(el.value||'').trim()&&val!=null)el.value=String(val);
-    }
-    fillIfEmpty('wh-imo',picked.imo);
-    if(!workTypeValue()&&picked.vessel_type)populateWorkTypeControl(workTypeList,picked.vessel_type);
-    fillIfEmpty('wh-flag',picked.flag);
-    fillIfEmpty('wh-company',picked.company);
-}
-async function populateWorkVesselControl(entry){
-    var sel=document.getElementById('wh-vessel');
-    if(!sel)return;
-    entry=entry||{};
-    var current=String(entry.vessel_name||'').trim();
-    var entries=[];
-    try{entries=await invoke('get_work_history')||[];}catch(e){entries=[];}
-    var seen={};
-    workVesselPresets=[];
-    (entries||[]).forEach(function(row){
-        var name=String(row&&row.vessel_name||'').trim();
-        if(!name)return;
-        var key=name.toLowerCase();
-        if(seen[key])return;
-        seen[key]=true;
-        workVesselPresets.push(row);
-    });
-    if(current&&!seen[current.toLowerCase()]){
-        workVesselPresets.unshift({vessel_name:current,imo:entry.imo,vessel_type:entry.vessel_type,flag:entry.flag,company:entry.company});
-        seen[current.toLowerCase()]=true;
-    }
-    workVesselPresets.sort(function(a,b){return String(a.vessel_name||'').localeCompare(String(b.vessel_name||''));});
-    var html='';
-    if(workVesselPresets.length)html+='<option value="">-- Select vessel --</option>';
-    workVesselPresets.forEach(function(row){
-        var name=String(row.vessel_name||'');
-        html+='<option value="'+esc(name)+'"'+(current===name?' selected':'')+'>'+esc(name)+'</option>';
-    });
-    html+='<option value="__new__"'+(!current?' selected':'')+'>+ New vessel...</option>';
-    sel.innerHTML=html;
-    var custom=document.getElementById('wh-vessel_custom');
-    if(custom)custom.value='';
-    if(current&&!seen[current.toLowerCase()]){
-        sel.value='__new__';
-        if(custom)custom.value=current;
-    }
-    if(!current&&!workVesselPresets.length)sel.value='__new__';
-    syncWorkVesselCustom(false);
+function workTypeValue(){
+    return String((workVesselState&&workVesselState.vessel_type)||'').trim()||null;
 }
 function workPositionList(list){
     list=(list||[]).slice();
@@ -15494,40 +15599,6 @@ function workPositionValue(){
     return (sel.value||'').trim();
 }
 
-// Vessel type: the list plus «Other» with a typed value — the phone form takes free text, so a type
-// typed there (Tug, Dredger, …) must stay editable and enterable on the desktop too.
-var workTypeList=[];
-function populateWorkTypeControl(list,current){
-    var sel=document.getElementById('wh-type');
-    if(!sel)return;
-    current=String(current||'').trim();
-    workTypeList=workPositionList(list);
-    var known=current&&workTypeList.indexOf(current)!==-1;
-    populateSelect(sel,workTypeList,known?current:'','-- Select type --');
-    var custom=document.getElementById('wh-type_custom');
-    if(custom)custom.value=current&&!known?current:'';
-    if(current&&!known)sel.value='Other';
-    syncWorkTypeCustom(false);
-}
-function syncWorkTypeCustom(focus){
-    var sel=document.getElementById('wh-type');
-    var custom=document.getElementById('wh-type_custom');
-    if(!sel||!custom)return;
-    var show=sel.value==='Other';
-    custom.style.display=show?'block':'none';
-    if(!show)custom.value='';
-    if(show&&focus)custom.focus();
-}
-function workTypeValue(){
-    var sel=document.getElementById('wh-type');
-    if(!sel)return '';
-    if(sel.value==='Other'){
-        var custom=document.getElementById('wh-type_custom');
-        return custom?(custom.value||'').trim():'';
-    }
-    return (sel.value||'').trim();
-}
-
 function renderWorkEntryForm(entry){
     oneAccountCapture('experience',entry,true);
     entry=entry||null;
@@ -15538,47 +15609,33 @@ function renderWorkEntryForm(entry){
     var h='<h2 style="font-size:18px;margin-bottom:16px;">'+title+'</h2>';
     h+='<div style="max-width:480px;">';
     h+='<div class="field-grid">';
-    h+='<div class="field"><label>Vessel Name *</label><select id="wh-vessel" onchange="syncWorkVesselCustom(true);applyWorkVesselPreset()"></select><input id="wh-vessel_custom" placeholder="Type vessel name" autocomplete="off" value="'+val('vessel_name')+'" style="display:none;margin-top:6px;"></div>';
-    h+='<div class="field"><label>IMO Number *</label><input id="wh-imo" inputmode="numeric" placeholder="1234567" required value="'+val('imo')+'"><div style="font-size:10px;color:var(--text2);margin-top:3px;">7 digits required for vessel database and reviews.</div></div>';
-    h+='<div class="field"><label>Vessel Type</label><select id="wh-type" onchange="syncWorkTypeCustom(true)"></select><input id="wh-type_custom" placeholder="Type vessel type" autocomplete="off" style="display:none;margin-top:6px;"></div>';
-    h+='<div class="field"><label>DWT</label><input id="wh-dwt" type="text" inputmode="numeric" placeholder="e.g. 82000" value="'+val('dwt')+'"></div>';
-    h+='<div class="field"><label>TEU</label><input id="wh-teu" type="text" inputmode="numeric" placeholder="container ships" value="'+val('teu')+'"></div>';
+    h+='<div class="field"><label>IMO *</label><input id="wh-imo" inputmode="numeric" maxlength="7" placeholder="1234567" autocomplete="off" required value="'+val('imo')+'" oninput="workImoInput(this)"><div id="wh-vessel-status"></div></div>';
+    h+='<div class="field"><label>Position *</label><select id="wh-position" onchange="syncWorkPositionCustom(true)"></select><input id="wh-position_custom" placeholder="Type position" style="display:none;margin-top:6px;"></div>';
+    h+='<div class="field" id="wh-dwt-field"><label>DWT</label><input id="wh-dwt" type="text" inputmode="numeric" value="'+val('dwt')+'"></div>';
+    h+='<div class="field" id="wh-teu-field" style="display:none;"><label>TEU</label><input id="wh-teu" type="text" inputmode="numeric" value="'+val('teu')+'"></div>';
     h+='<div class="field"><label>Flag</label><input id="wh-flag" placeholder="Start typing… (Panama, Liberia, Marshall Islands, …)" autocomplete="off" value="'+val('flag')+'"></div>';
     h+='<div class="field"><label>Company</label><input id="wh-company" placeholder="Shipping Co." value="'+val('company')+'"></div>';
-    h+='<div class="field"><label>Position *</label><select id="wh-position" onchange="syncWorkPositionCustom(true)"></select><input id="wh-position_custom" placeholder="Type position" style="display:none;margin-top:6px;"></div>';
     h+='<div class="field"><label>Sign On</label><input id="wh-on" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)" value="'+val('sign_on')+'"></div>';
     h+='<div class="field"><label>Sign Off</label><input id="wh-off" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)" value="'+val('sign_off')+'"></div>';
     h+='</div>';
     h+='<div class="field"><label>Notes</label><input id="wh-notes" placeholder="Route, remarks..." value="'+val('notes')+'"></div>';
     if(isEdit){
         h+='<div id="wh-files" style="margin-top:12px;padding:10px;border:1px dashed var(--border);border-radius:6px;background:var(--bg2);font-size:12px;color:var(--text2);">Loading supporting documents...</div>';
-    }else{
-        h+='<p style="color:var(--text2);font-size:11px;margin:8px 0 0;">Save this entry first, then attach supporting documents (contract, sea service letter, discharge, flight ticket).</p>';
     }
     h+='<div class="actions" style="margin-top:12px;"><button class="btn btn-accent" onclick="'+saveCall+'">'+(isEdit?'Save changes':'Save')+'</button> <button class="btn btn-outline" onclick="showWorkHistory()">Cancel</button></div>';
     h+='</div>';
     return h;
 }
 
-function workVesselTypeList(){
-    var list=((types&&types.vessel_types&&types.vessel_types.length)?types.vessel_types:
-        ["Bulk Carrier","Container Ship","Tanker","Oil Tanker","Chemical Tanker","Product Tanker","LNG Carrier","LPG Carrier","General Cargo","Ro-Ro","Car Carrier","Reefer","Passenger","Cruise Ship","Ferry","Offshore Support","AHTS","PSV","Tug","OSV","Yacht","Other"]).slice();
-    // Tugs are common enough to be a listed type, not only a typed «Other».
-    if(list.indexOf('Tug')===-1)list.push('Tug');
-    return list;
-}
 async function populateWorkEntryFormControls(entry){
     entry=entry||{};
     // Populate dropdowns from loaded taxonomies
-    var vList=workVesselTypeList();
     var pList=(types&&types.ranks&&types.ranks.length)?types.ranks:RANKS;
-    await populateWorkVesselControl(entry);
-    populateWorkTypeControl(vList,entry.vessel_type||'');
+    workVesselInit(entry);
     populateWorkPositionControl(pList,entry.position||'');
     var flagEl=document.getElementById('wh-flag');
     if(flagEl){
         var flagList=workFormListWithCurrent(MARITIME_FLAGS,entry.flag||'');
-        (workVesselPresets||[]).forEach(function(row){flagList=workFormListWithCurrent(flagList,row&&row.flag);});
         attachClosedCombobox(flagEl,flagList,maritimeFlagComboOptions());
     }
 }
@@ -15630,14 +15687,18 @@ async function populatePrevVesselsDatalist(){
 
 function readWorkFormPayload(){
     var v=function(id){return document.getElementById(id).value.trim()||null;};
-    var vessel=workVesselValue(),pos=workPositionValue();
-    if(!vessel||!pos){alert('Vessel name and Position are required');return null;}
     var imo=normalizeImo(v('wh-imo'));
     if(!imo){
-        showToast('IMO Number is required and must contain exactly 7 digits','warn');
+        showToast('IMO number must contain exactly 7 digits','warn');
         var imoEl=document.getElementById('wh-imo');if(imoEl)imoEl.focus();
         return null;
     }
+    var vessel=workVesselValue(),pos=workPositionValue();
+    if(!vessel){
+        showToast((workVesselState&&workVesselState.lookup&&workVesselState.lookup.status==='loading')?'Searching for the vessel…':'Vessel name is required','warn');
+        return null;
+    }
+    if(!pos){showToast('Position is required','warn');return null;}
     return {
         vesselName:vessel,
         vesselType:workTypeValue(),
