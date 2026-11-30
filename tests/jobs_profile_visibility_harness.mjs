@@ -1200,17 +1200,33 @@ ok(!uSnap.sectionHtml.includes(PROFILE_NO_VERSION.profile_id),
 ok(uSnap.sectionHtml.includes('data-profile-version="7"'),
   'V11 the published version of the criteria is on screen (they belong to a publication, not to the live row)');
 
-section('V. U3 — readiness off OR unset: the section is not shown at all');
+section('V. U3 (case 354, owner 30.11.2026) — there is no «ready for offers» switch: the old value, off or unset, hides nothing');
 
+// Owner 30.11.2026: «вакансии будут приходить независимо от того поставил эту галочку или нет. нужно вообще ее убрать» and
+// «это ненужный барьер». The value may still sit in a profile saved by an older build; it no longer decides anything.
 for (const [label, personal] of [
   ['off', { ...PERSONAL_READY, ready_for_offers: 'false' }],
   ['unset', (() => { const p = { ...PERSONAL_READY }; delete p.ready_for_offers; return p; })()],
 ]) {
   const u3 = await renderJobsScreen({ personal, profiles: [PROFILE_MATCH] });
-  ok(u3.sectionHtml === '', `V12 U3 (${label}) the section is empty — not an empty state, no section`);
-  ok(!u3.screenHtml.includes('jobs-profiles-host'), `V13 U3 (${label}) the Jobs screen does not even emit the section host`);
-  ok(u3.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 0,
-    `V14 U3 (${label}) the surface is never asked while readiness is not an explicit yes`);
+  ok(u3.sectionHtml.includes(PROFILE_MATCH.profile_id), `V12 U3 (${label}) the published profile is shown`);
+  ok(u3.screenHtml.includes('jobs-profiles-host') && u3.screenHtml.includes('id="jobs-feed"'), `V13 U3 (${label}) the Jobs screen shows the feed and the section host`);
+  ok(u3.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 1,
+    `V14 U3 (${label}) the surface is asked once`);
+  ok(!u3.screenHtml.includes('jobs-master-toggle') && !/Ready for offers|Готов к предложениям/.test(u3.screenHtml), `V14b U3 (${label}) the Jobs screen has no switch`);
+  ok(u3.state.calls.filter((c) => c[0] === 'set_seafarer_personal').length === 0, `V14c U3 (${label}) opening Jobs writes nothing into the profile`);
+}
+
+{
+  section('V. case 354 — nothing has to be filled in first, and the switch is gone from every screen');
+  const empty = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'Bulk Carrier' }, profiles: [PROFILE_MATCH] });
+  ok(empty.screenHtml.includes('id="jobs-feed"') && !/What is required before receiving jobs|Что нужно перед получением вакансий/.test(empty.screenHtml),
+    'V14d a profile with only a rank and a vessel type sees the feed, no «required before» card');
+  for (const id of ['fp-ready_for_offers', 'sp-ready_for_offers', 'mobile-setup-ready_for_offers', 'jobs-master-toggle', 'mobile-jobs-ready-toggle']) {
+    ok(!new RegExp('id="' + id + '"').test(html), 'V14e no switch ' + id + ' in the page');
+  }
+  const gate = html.match(/\nasync function jobsReadinessGate\(data\)\{\n    return \{ok:true,missing:\[\]\};\n\}/);
+  ok(!!gate, 'V14f the readiness gate asks for nothing');
 }
 
 section('V. U4 — the seafarer\'s own rank or vessel type unset: the section is not shown at all');
@@ -1234,8 +1250,6 @@ for (const [label, patch] of [
 section('V. U3/U4 at the loader\'s own call site, independent of jobsReadinessGate');
 
 for (const [label, personal] of [
-  ['readiness unset', (() => { const p = { ...PERSONAL_READY }; delete p.ready_for_offers; return p; })()],
-  ['readiness off', { ...PERSONAL_READY, ready_for_offers: 'false' }],
   ['own rank unset', { ...PERSONAL_READY, rank: '' }],
   ['own vessel type unset', { ...PERSONAL_READY, preferred_vessel_types: '' }],
 ]) {
