@@ -7958,6 +7958,28 @@ async function s1Boot(map, consent, opts) {
     }
   } catch (e) { ok(false, 'tasks/042 drill crashed: ' + (e && e.stack || e)); }
 
+  section('case 319 — show password: every password field gets an eye button');
+  try {
+    const { sandbox, doc } = bootApp({ seed: {} });
+    await settleVm();
+    sandbox.getUiLang = () => 'en';
+    ok(/input\[type="password"\]:not\(\[data-pw-eye\]\)/.test(HTML) && /new MutationObserver\(/.test(HTML), 'fields built later from strings are picked up when they appear (scan + observer)');
+    const input = doc._make('input', { id: 'pw-drill', type: 'password' }); input.type = 'password';
+    const btn = doc._make('button', { id: 'pw-drill-btn' });
+    sandbox.pwEyePaint(input, btn);
+    ok(btn.getAttribute('aria-label') === 'Show password' && btn.getAttribute('aria-pressed') === 'false' && String(btn.innerHTML).includes('<svg'), 'a hidden password shows the «Show password» eye');
+    input.value = 'Secret-123';
+    sandbox.pwEyeToggle(input, btn);
+    ok(input.type === 'text' && input.value === 'Secret-123' && btn.getAttribute('aria-label') === 'Hide password' && btn.getAttribute('aria-pressed') === 'true', 'a tap shows what was typed and keeps it');
+    sandbox.pwEyeToggle(input, btn);
+    ok(input.type === 'password' && btn.getAttribute('aria-pressed') === 'false', 'a second tap hides it again');
+    sandbox.getUiLang = () => 'ru';
+    sandbox.pwEyePaint(input, btn);
+    ok(btn.getAttribute('aria-label') === 'Показать пароль', 'the label follows the interface language');
+    const plain = doc._make('input', { id: 'pw-plain', type: 'text' }); plain.type = 'text';
+    ok(sandbox.pwEyeAttach(plain) === false, 'a plain text field gets no eye');
+  } catch (e) { ok(false, 'show-password drill crashed: ' + (e && e.stack || e)); }
+
   section('Tester feedback 24.11 — desktop Profile: the phone field is not locked behind «Ready to accept job offers»');
   try {
     const { sandbox } = bootApp({ seed: {} });
