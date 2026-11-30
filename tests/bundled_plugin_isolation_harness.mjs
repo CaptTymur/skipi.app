@@ -8046,5 +8046,29 @@ async function s1Boot(map, consent, opts) {
   ok(/profileVesselTypeSelectHtml\(p&&p\.vessel_type,false\)/.test(HTML), 'the phone form of a profile has the vessel type publication requires');
 }
 
+// Case 238 (30.11.2026): the phone screen of Crew Flow has no left panel. When the inbound
+// address arrives (or is copied) the redraw must be the phone's own — the desktop redraw
+// writes into a panel that is not there and the phone showed «Unhandled: Cannot set
+// properties of null (setting 'innerHTML')».
+{
+  const fn = HTML.match(/\nfunction crewFlowAddressRerender\(\) \{[\s\S]*?\n\}/);
+  ok(!!fn, 'crewing phone: the address redraw has one entry');
+  ['crewFlowRevealAddress', 'crewFlowCopyAddress'].forEach((name) => {
+    const body = HTML.match(new RegExp('\\nasync function ' + name + '\\(\\) \\{[\\s\\S]*?\\n\\}'));
+    ok(!!body && /crewFlowAddressRerender\(\)/.test(body[0]) && !/renderCrewFlowView\(\)/.test(body[0]), 'crewing phone: ' + name + ' redraws through that entry');
+  });
+  const run = (mobile, view) => {
+    if (!fn) return 'missing';
+    const seen = [];
+    const box = { crewState: { view }, pilotHostIsMobile: () => mobile,
+      mobileRenderCrewFlow: () => seen.push('phone'), renderCrewFlowView: () => seen.push('desktop') };
+    vm.runInNewContext(fn[0] + '\ncrewFlowAddressRerender();', box);
+    return seen.join(',');
+  };
+  ok(run(true, 'mobile-crew_flow') === 'phone', 'crewing phone: on the phone the phone screen is redrawn');
+  ok(run(true, 'mobile-intake_pilot') === '', 'crewing phone: the address screen opened from Crew Flow is not replaced by the queue');
+  ok(run(false, 'crew_flow') === 'desktop', 'crewing phone: on a computer nothing changes');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
