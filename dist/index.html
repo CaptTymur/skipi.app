@@ -577,6 +577,29 @@ body.lp-resizing { cursor: col-resize; user-select: none; }
 .editor.crew-host { padding:0; overflow:hidden; display:flex; flex-direction:column; }
 .editor.crew-host > #scr-content { flex:1; min-height:0; display:flex; flex-direction:column; }
 .crew-shell { flex:1; }
+/* the pilot's phone layout of the crewing modules (case 238) */
+.crew-shell.crew-mobile { display:block; height:auto; padding:0 2px 24px; }
+.crew-mobile .crew-mobile-back { margin:0 0 10px; }
+.crew-shell .mobile-primary, .crew-shell .mobile-danger { min-width:0; min-height:40px; border-radius:8px; padding:0 12px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-weight:700; cursor:pointer; }
+.crew-shell .mobile-primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+.crew-shell .mobile-danger { border-color:rgba(239,68,68,0.7); color:var(--err); }
+.crew-shell .mobile-status { display:inline-flex; align-items:center; gap:6px; min-height:24px; padding:3px 8px; border-radius:12px; border:1px solid var(--border); color:var(--text2); font-size:11px; }
+.crew-shell .mobile-status.ok { color:var(--ok); border-color:rgba(34,197,94,0.35); }
+.crew-shell .mobile-status.warn { color:var(--warn); border-color:rgba(245,158,11,0.35); }
+.crew-shell .mobile-list-title { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; font-weight:750; font-size:14px; line-height:1.25; }
+.crew-shell .mobile-toolbar { display:flex; gap:8px; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.crew-shell .mobile-toolbar .mobile-primary, .crew-shell .mobile-toolbar .mobile-secondary { flex:0 0 auto; }
+.crew-shell .mobile-chip { display:inline-flex; align-items:center; min-height:22px; padding:2px 8px; border-radius:11px; border:1px solid var(--border); color:var(--text2); font-size:11px; }
+.crew-shell .mobile-chip.ok { color:var(--ok); border-color:rgba(34,197,94,0.35); background:rgba(34,197,94,0.08); }
+.crew-shell .mobile-chip.warn { color:var(--warn); border-color:rgba(245,158,11,0.35); }
+.crew-shell .mobile-kv { min-width:0; }
+.crew-shell .mobile-kv div { overflow-wrap:anywhere; line-height:1.35; }
+.crew-shell .mobile-folder-title { margin:14px 2px 8px; color:var(--text2); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; }
+.crew-shell .mobile-cert-list { display:grid; gap:8px; max-height:46dvh; overflow-y:auto; padding-right:2px; }
+.crew-shell .mobile-cert-list label { display:flex; gap:8px; align-items:flex-start; padding:8px; border:1px solid var(--border); border-radius:8px; font-size:12px; line-height:1.35; }
+.crew-shell .mobile-cert-list input { width:auto; flex:none; margin:2px 0 0; }
+.crew-shell .mobile-detail-actions { display:grid; grid-template-columns:1fr; gap:8px; }
+.crew-shell .mobile-detail-actions button { width:100%; }
 /* ===== CREWING PILOT MODULES CSS END ===== */
 .modules-bar .mb-spacer { flex:1; }
 /* case 262: left rail */
@@ -13503,7 +13526,7 @@ function crewFlowRefreshQueue() {
   pilotLoadQueue((p && p.queue && p.queue.offset) || 0);
 }
 function crewFlowOpenPilot() {
-  if (pilotHostIsMobile()) { if (typeof mobileShow === 'function') mobileShow('intake_pilot'); return; }
+  if (pilotHostIsMobile()) { crewMobileIntake(); return; }
   crewShowView('intake_pilot');
 }
 function crewFlowOpenCandidate(intakeId) {
@@ -14970,7 +14993,7 @@ function pilotIsHostView(view) {
 function pilotHostIsMobile() { return String(crewState.view || '').indexOf('mobile-') === 0; }
 function pilotCrewFlowHost() { return crewState.view === 'crew_flow' || crewState.view === 'mobile-crew_flow'; }
 function pilotViewActive() { return pilotIsHostView(crewState.view); }
-function pilotContainer() { return document.getElementById(pilotHostIsMobile() ? 'mobile-main' : 'crew-main'); }
+function pilotContainer() { return document.getElementById(pilotHostIsMobile() ? 'crew-mobile-main' : 'crew-main'); }
 function pilotContextStillCurrent(context) {
   return pilotViewActive() && pilotContextKey(context) === pilotContextKey(pilotContextSnapshot());
 }
@@ -18486,7 +18509,7 @@ function crewShellHtml(){
       +'<main id="crew-main"></main></div></div>';
 }
 function crewShellNote(text,detail,retry){
-    var main=document.getElementById('crew-main');
+    var main=document.getElementById('crew-main')||document.getElementById('crew-mobile-main');
     if(!main)return;
     var ru=getUiLang()==='ru';
     main.innerHTML='<div class="empty-state" data-qa="crew-shell-note"><div>'+escapeHtml(text)+'</div>'
@@ -18503,6 +18526,10 @@ async function crewShellReady(key){
     if(host.parentElement)host.parentElement.classList.add('crew-host');
     initLeftPanelResizer();
     var lp=document.getElementById('crew-left-panel'); if(lp)lp.style.display='';
+    return crewConnect(key);
+}
+// The workspace of the signed-in account, asked once per sign-in (desktop panels and phone screen alike).
+async function crewConnect(key){
     if(!crewState.settings){
         if(crewConnecting)return false;
         crewConnecting=true;
@@ -18536,6 +18563,7 @@ async function crewComplianceMount(){
     crewShowView(v);
 }
 function crewModuleMount(){
+    if(shouldUseMobileShell())return crewMobileMount(roleCurrentKey);
     if(roleCurrentKey==='compliance')return crewComplianceMount();
     return crewFlowMount();
 }
@@ -18548,7 +18576,182 @@ function crewFlowLeave(forget){
 }
 // ===== CREWING PILOT MODULES END =======================================================
 // What a role module without an existing view shows: its live screen, or the honest stub.
-function roleModuleHtml(m){ return (m.live&&!shouldUseMobileShell())?crewShellHtml():roleStubHtml(m); }
+function roleModuleHtml(m){ return m.live?(shouldUseMobileShell()?crewMobileHostHtml():crewShellHtml()):roleStubHtml(m); }
+// ===== Crewing modules on the phone (case 238) ==========================================
+// The pilot (skipi-crewing 4b82cd8) has its own phone layout of Crew Flow and Compliance Profile:
+// one column, the queue or the list first, a card or a form on its own screen. Crew Flow reuses the
+// carried-over renderers (crewFlowLiveMobileHtml, pilotRenderCard); the Compliance screens are the
+// pilot's mobileRenderCompliance* with this page's names. One container: #crew-mobile-main.
+function crewMobileHostHtml(){
+    return '<div class="crew-shell crew-mobile" data-qa="crew-mobile"><div id="crew-mobile-nav"></div><div id="crew-mobile-main"></div></div>';
+}
+function crewMT(en,ru){ return getUiLang()==='ru'?ru:en; }
+function crewMobileNav(label,js){
+    var nav=document.getElementById('crew-mobile-nav'); if(!nav)return;
+    nav.innerHTML=label?'<button type="button" class="mobile-secondary crew-mobile-back" data-qa="crew-mobile-back" onclick="'+js+'">← '+escapeHtml(label)+'</button>':'';
+}
+function crewMobileMain(html){ var m=document.getElementById('crew-mobile-main'); if(m)m.innerHTML=html; }
+async function crewMobileMount(key){
+    var v=key==='compliance'?'mobile-compliance':'mobile-crew_flow';
+    if(key==='compliance'&&pilotIsHostView(crewState.view))pilotLeave();
+    crewState.view=v;
+    crewMobileNav('','');
+    if(!(await crewConnect(key))||crewState.view!==v)return;
+    if(key==='compliance')crewMobileCompliance(); else mobileRenderCrewFlow();
+}
+// Crew Flow: the queue, or the card of the opened candidate with the operator actions above it.
+function mobileRenderCrewFlow(){
+    var host=document.getElementById('crew-mobile-main'); if(!host)return;
+    if(crewState.view!=='mobile-crew_flow'){ crewState.view='mobile-crew_flow'; }
+    crewFlowEnsureLiveQueue();
+    var p=crewState.intakePilot;
+    if(p&&p.detail){
+        crewMobileNav('','');
+        pilotRenderCard(host);
+        host.innerHTML=crewFlowActionsHtml(p.detail.intakeId)+host.innerHTML;
+        return;
+    }
+    crewMobileNav('','');
+    host.innerHTML=crewFlowLiveMobileHtml(crewFlowMode());
+}
+// The intake screen (the forwarding address) opened from Crew Flow.
+function crewMobileIntake(){
+    crewState.view='mobile-intake_pilot';
+    crewMobileNav('Crew Flow','crewMobileMount(\'crewflow\')');
+    pilotEnter();
+}
+// Compliance Profile: list → profile → form.
+function crewMobileCompliance(){
+    crewState.view='mobile-compliance';
+    crewMobileNav('','');
+    crewMobileMain('<div class="mobile-card">'
+      +'<div class="mobile-toolbar"><span class="mobile-status ok">'+escapeHtml(crewMT('Compliance Profile','Профиль соответствия'))+'</span>'
+      +'<button class="mobile-primary" data-qa="crew-mobile-profile-new" onclick="crewMobileProfileForm(null)">'+escapeHtml(crewMT('+ New','+ Новый'))+'</button></div>'
+      +'<div class="mobile-muted">'+escapeHtml(crewMT('Requirements a candidate is compared against.','Требования, с которыми сравнивается кандидат.'))+'</div></div>'
+      +'<div id="mobile-compliance-list"><div class="mobile-empty">'+escapeHtml(crewMT('Loading…','Загрузка…'))+'</div></div>');
+    crewMobileComplianceLoad(false);
+}
+async function crewMobileComplianceLoad(force){
+    var host=document.getElementById('mobile-compliance-list'); if(!host)return;
+    if(!force&&crewState.complianceProfilesLoaded){ crewMobileComplianceList(); return; }
+    try{ await refreshComplianceProfiles(true); crewMobileComplianceList(); }
+    catch(e){
+        host=document.getElementById('mobile-compliance-list'); if(!host)return;
+        host.innerHTML='<div class="mobile-card"><span class="mobile-status warn">'+escapeHtml(crewMT('Could not load','Не удалось загрузить'))+'</span><div class="mobile-muted" style="margin-top:8px;">'+escapeHtml(''+e)+'</div></div>';
+    }
+}
+function crewMobileComplianceList(){
+    var host=document.getElementById('mobile-compliance-list'); if(!host)return;
+    var rows=(crewState.complianceProfiles||[]).slice().sort(function(a,b){
+        if(a.status!==b.status)return a.status==='active'?-1:1;
+        return String(a.name||'').localeCompare(String(b.name||''));
+    });
+    if(!rows.length){
+        host.innerHTML='<div class="mobile-empty">'+escapeHtml(crewMT('No profiles yet.','Профилей пока нет.'))+'</div>';
+        return;
+    }
+    host.innerHTML=rows.map(function(p){
+        var meta=profileMandatoryCount(p)+' '+crewMT('mandatory','обязательных')+' · '+profileExtrasCount(p)+' '+crewMT('extras','дополнительных');
+        return '<button class="mobile-list-item" data-qa="crew-mobile-profile-row" onclick="crewMobileProfileOpen(\''+escapeAttr(escapeJsString(p.id))+'\')">'
+          +'<div class="mobile-list-title"><span>'+escapeHtml(p.name||'Untitled')+'</span><span class="mobile-chip '+(p.status==='active'?'ok':'warn')+'">'+escapeHtml(p.status||'')+'</span></div>'
+          +'<div class="mobile-list-meta">'+escapeHtml(meta)+'</div>'
+          +(p.description?'<div class="mobile-list-meta">'+escapeHtml(String(p.description).slice(0,120))+'</div>':'')
+          +'</button>';
+    }).join('');
+}
+function crewMobileProfileOpen(id){
+    crewState.selectedComplianceProfile=(crewState.complianceProfiles||[]).find(function(p){ return String(p.id)===String(id); })||null;
+    crewMobileProfile();
+}
+function crewMobileProfile(){
+    var p=crewState.selectedComplianceProfile;
+    if(!p)return crewMobileCompliance();
+    var archived=p.status==='archived', published=p.publication_state==='published';
+    crewMobileNav(crewMT('Profiles','Профили'),'crewMobileCompliance()');
+    crewMobileMain('<div class="mobile-card" data-qa="crew-mobile-profile">'
+      +'<div class="mobile-detail-head"><h1>'+escapeHtml(p.name||'Untitled')+'</h1><span class="mobile-status '+(archived?'warn':'ok')+'">'+escapeHtml(p.status||'')+'</span></div>'
+      +'<div class="mobile-muted">'+escapeHtml([p.rank,p.vessel_type].filter(Boolean).join(' · '))+'</div>'
+      +(p.description?'<div class="mobile-kv" style="margin-top:12px;"><div style="white-space:pre-wrap;">'+escapeHtml(p.description)+'</div></div>':'')
+      +'</div>'
+      +'<div class="mobile-card"><div class="mobile-folder-title" style="margin-top:0;">'+escapeHtml(crewMT('Mandatory certificates','Обязательные сертификаты'))+'</div>'+renderMandatoryCertList(p.mandatory_certs||[])+'</div>'
+      +'<div class="mobile-card"><div class="mobile-folder-title" style="margin-top:0;">'+escapeHtml(crewMT('Extra requirements','Дополнительные требования'))+'</div>'+renderExtrasList(p.extra_requirements||[])+'</div>'
+      +'<div class="mobile-card"><div class="mobile-actions mobile-detail-actions">'
+      +'<button class="mobile-secondary" data-qa="crew-mobile-profile-edit" onclick="crewMobileProfileForm(crewState.selectedComplianceProfile)">'+escapeHtml(crewMT('Edit','Изменить'))+'</button>'
+      +(archived?'':'<button class="mobile-secondary" data-qa="crew-mobile-profile-publish" onclick="crewMobileProfilePublish('+(published?'false':'true')+')">'+escapeHtml(published?crewMT('Unpublish','Снять с публикации'):crewMT('Publish','Опубликовать'))+'</button>')
+      +(archived
+        ?'<button class="mobile-primary" onclick="crewMobileProfileRestore()">'+escapeHtml(crewMT('Restore','Вернуть'))+'</button>'
+        :'<button class="mobile-danger" data-qa="crew-mobile-profile-archive" onclick="crewMobileProfileArchive()">'+escapeHtml(crewMT('Archive','В архив'))+'</button>')
+      +'</div></div>');
+}
+function crewMobileCertBoxes(selected){
+    var on={}; (selected||[]).forEach(function(id){ on[id]=true; });
+    var items=taxonomyItems('certs')||[];
+    if(!items.length)return '<div class="mobile-muted">'+escapeHtml(crewMT('The certificate list is not loaded.','Список сертификатов не загружен.'))+'</div>';
+    return '<div class="mobile-cert-list">'+items.map(function(c){
+        return '<label><input type="checkbox" data-mcp-cert="1" value="'+escapeAttr(c.id)+'" '+(on[c.id]?'checked':'')+'><span>'+escapeHtml(c.label||c.id)+'</span></label>';
+    }).join('')+'</div>';
+}
+function crewMobileProfileForm(p){
+    crewState.selectedComplianceProfile=p||null;
+    crewMobileNav(crewMT('Back','Назад'),p?'crewMobileProfile()':'crewMobileCompliance()');
+    crewMobileMain('<div class="mobile-card" data-qa="crew-mobile-profile-form">'
+      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Name','Название'))+'*</label><input id="m-cp-name" type="text" value="'+escapeAttr(p&&p.name||'')+'"></div></div>'
+      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Rank','Должность'))+'</label><input id="m-cp-rank" type="text" value="'+escapeAttr(p&&p.rank||'')+'"></div></div>'
+      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Description','Описание'))+'</label><textarea id="m-cp-desc">'+escapeHtml(p&&p.description||'')+'</textarea></div></div>'
+      +'<div class="mobile-folder-title">'+escapeHtml(crewMT('Mandatory certificates','Обязательные сертификаты'))+'</div>'
+      +crewMobileCertBoxes((p&&p.mandatory_certs)||[])
+      +(p&&profileExtrasCount(p)?'<div class="mobile-muted" style="margin-top:10px;">'+escapeHtml(crewMT('Existing extra requirements are kept.','Имеющиеся дополнительные требования сохраняются.'))+'</div>':'')
+      +'<div class="mobile-actions" style="margin-top:12px;"><button class="mobile-primary" data-qa="crew-mobile-profile-save" onclick="crewMobileProfileSave()">'+escapeHtml(crewMT('Save','Сохранить'))+'</button></div>'
+      +'</div>');
+}
+async function crewMobileProfileSave(){
+    var p=crewState.selectedComplianceProfile||null;
+    var get=function(id){ var e=document.getElementById(id); return e?String(e.value||'').trim():''; };
+    var name=get('m-cp-name');
+    if(!name){ showToast(crewMT('Profile name is required.','Нужно название профиля.'),'error'); return; }
+    var mandatory=Array.prototype.slice.call(document.querySelectorAll('input[data-mcp-cert]:checked')).map(function(cb){ return cb.value; });
+    var draft={ name:name, rank:get('m-cp-rank')||null, description:get('m-cp-desc')||'', mandatory_certs:mandatory, extra_requirements:(p&&p.extra_requirements)||[] };
+    if(p&&p.vessel_type)draft.vessel_type=p.vessel_type;
+    try{
+        var saved=p?await invoke('update_compliance_profile',{profileId:p.id,draft:draft}):await invoke('create_compliance_profile',{draft:draft});
+        crewState.selectedComplianceProfile=saved; crewState.complianceProfilesLoaded=false;
+        await refreshComplianceProfiles(true);
+        crewMobileProfile();
+    }catch(e){ showToast(crewMT('Save failed: ','Не сохранено: ')+e,'error'); }
+}
+async function crewMobileProfileArchive(){
+    var p=crewState.selectedComplianceProfile; if(!p)return;
+    var ok=await uiConfirm(crewTr('confirm.profile_archive'),{confirmLabel:crewTr('confirm.archive')});
+    if(!ok)return;
+    try{
+        crewState.selectedComplianceProfile=await invoke('archive_compliance_profile',{profileId:p.id});
+        crewState.complianceProfilesLoaded=false; await refreshComplianceProfiles(true); crewMobileProfile();
+    }catch(e){ showToast(crewMT('Archive failed: ','Не удалось: ')+e,'error'); }
+}
+async function crewMobileProfileRestore(){
+    var p=crewState.selectedComplianceProfile; if(!p)return;
+    try{
+        crewState.selectedComplianceProfile=await invoke('update_compliance_profile',{profileId:p.id,draft:{status:'active'}});
+        crewState.complianceProfilesLoaded=false; await refreshComplianceProfiles(true); crewMobileProfile();
+    }catch(e){ showToast(crewMT('Restore failed: ','Не удалось: ')+e,'error'); }
+}
+async function crewMobileProfilePublish(on){
+    var p=crewState.selectedComplianceProfile; if(!p)return;
+    var context=pilotContextSnapshot();
+    if(!pilotContextReady(context)){ showToast(crewTr('profile.publish_not_connected'),'error'); return; }
+    try{
+        var saved=await invoke('crewing_intake_matching_profile_publication',Object.assign(pilotExpected(context),{profileId:p.id,published:!!on}));
+        if(saved&&saved.id===p.id)crewState.selectedComplianceProfile=Object.assign({},p,{publication_state:saved.publication_state,published_snapshot:saved.published_snapshot});
+        crewState.complianceProfilesLoaded=false;
+        showToast(crewTr(on?'profile.published_ok':'profile.unpublished_ok'),'success');
+        crewMobileProfile();
+    }catch(error){
+        var err=(error&&typeof error==='object')?error:{};
+        var key=PROFILE_PUBLISH_REFUSALS[err.detail];
+        showToast(key?crewTr(key):(crewTr('profile.publish_failed')+': '+(err.detail||err.kind||error)),'error');
+    }
+}
+// ===== Crewing modules on the phone END ==================================================
 var roleCurrentKey='';
 // Desktop: swap the seafarer tabs for the role's tabs (or back, when a seafarer cache opens).
 function roleShellApply(){
@@ -18634,6 +18837,7 @@ function renderMobileRoleStub(){
     if(!m){ mobileView='home'; return renderMobileRoleMenu(); }
     if(m.k==='chartering'){ mobileMainHtml('<div id="chartering-root" class="scm-mobile"></div>'); return charteringMount(); }
     mobileMainHtml(roleModuleHtml(m));
+    if(m.live)crewMobileMount(m.k);
 }
 // «Фрахтование» (owner 27.11.2026, case 280, tasks/031): the workplace of a chartering account is
 // the module @skipi/chartering (dist/skipi-chartering.js + css, pin dist/CHARTERING_VERSION). The
