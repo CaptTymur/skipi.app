@@ -12497,7 +12497,7 @@ async function renderComplianceProfilesTree(opts) {
     + '<span class="actions"><button onclick="crewShowView(\'new_profile\')" style="padding:4px 10px;font-size:11px;">'+crewTr('common.new')+'</button></span>'
     + '</div>'
     + '<div class="panel-search"><label style="display:flex;align-items:center;gap:7px;margin:0;color:var(--text);font-size:12px;">'
-    + '<input type="checkbox" id="cp-include-archived" '+(crewState.includeArchivedProfiles?'checked':'')+' onchange="crewState.includeArchivedProfiles=this.checked;crewState.complianceProfilesLoaded=false;renderComplianceProfilesTree({force:true});renderComplianceProfilesEmptyMain();"> '
+    + '<input type="checkbox" id="cp-include-archived" style="width:auto;flex:none;margin:0;padding:0;" '+(crewState.includeArchivedProfiles?'checked':'')+' onchange="crewState.includeArchivedProfiles=this.checked;crewState.complianceProfilesLoaded=false;renderComplianceProfilesTree({force:true});renderComplianceProfilesEmptyMain();"> '
     + (getUiLang()==='ru'?'Показывать архив':'Show archived')+'</label></div>'
     + '<div class="panel-tree" id="crew-panel-tree">'
     + (crewState.complianceProfilesLoaded ? '' : '<div class="tree-empty">Loading...</div>')
