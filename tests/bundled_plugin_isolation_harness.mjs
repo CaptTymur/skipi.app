@@ -6380,15 +6380,17 @@ async function bootA5Experience({ work = A5_WORK, lang = 'en' } = {}) {
 {
   section('A5-I (7) — VM drill: Experience is newest-first and undated sinks (mutations (7a) sort removed, (7b) empty sign_on, (7d) NULL sign_on)');
   try {
-    const { html, sandbox } = await bootA5Experience();
+    const { html, sandbox, doc } = await bootA5Experience();
     ok(html.indexOf('MV TWENTYFOUR') >= 0 && html.indexOf('MV NINETEEN') >= 0, 'all fixture cards rendered');
     ok(a5Increasing(html, ['MV TWENTYFOUR', 'MV TWENTYTWO', 'MV NINETEEN']), '(7a) dated contracts read newest-first: 2024 → 2022 → 2019 (the fixture arrives 2024 → 2022 → 2019 only AFTER sorting; Rust hands them over with the undated one on top)');
     const lastDated = Math.max.apply(null, ['MV TWENTYFOUR', 'MV TWENTYTWO', 'MV NINETEEN'].map((n) => html.indexOf(n)));
     ok(html.indexOf('MV NODATE') > lastDated, '(7d) the entry with sign_on = NULL is below EVERY dated contract (Rust puts it on top via COALESCE → created_at; the card wants it at the bottom)');
     ok(html.indexOf('MV EMPTY') > lastDated, "(7b) the entry with sign_on = '' is below every dated contract too");
     ok(a5Increasing(html, A5_WORK_ORDER), '(7) full order: ' + A5_WORK_ORDER.join(' → ') + ' (undated between themselves by created_at DESC)');
-    ok(html.includes('<strong>5</strong><span>Records</span>'), 'PRESERVE: the stats row still counts all 5 records (sorting is not filtering)');
-    ok(/mobileStartAssessment\('w-2019'\)/.test(html), 'PRESERVE: the «Assess» button is still rendered on a past contract card (the manual way in)');
+    ok(html.includes('5 vessels'), 'PRESERVE: the summary still counts all 5 vessels (sorting is not filtering)');
+    await sandbox.mobileExperienceOpenShip('imo9999993');
+    await settleVm();
+    ok(/mobileStartAssessment\('w-2019'\)/.test(mobileHtml(doc)), 'PRESERVE: the «rate» button is still rendered on a past contract — in the vessel card (the manual way in)');
     // H2 from the step-0 hypotheses, as a direct unit assert on the comparator.
     const eq = sandbox.sortWorkEntries([{ vessel_name: 'A', sign_on: '2023-01-01' }, { vessel_name: 'B', sign_on: '2023-01-01' }]);
     ok(eq.map((e) => e.vessel_name).join('') === 'AB', '(7/H2) equal sign_on → stable: the order Rust returned is preserved, not shuffled');
@@ -6428,7 +6430,7 @@ async function bootA5Experience({ work = A5_WORK, lang = 'en' } = {}) {
   ok(/sortWorkEntries\(/.test(fnSource('renderMobileExperience')), '(7a) call site 1: renderMobileExperience');
   ok(/sortWorkEntries\(/.test(cvFnSource('renderMobileCv')), '(7c) call site 2: renderMobileCv (the A4 form on the phone) sorts before it hands the rows over');
   ok(/sortWorkEntries\(/.test(fnSource('mobileCvWorkRows')), '(7c) call site 3: mobileCvWorkRows sorts the rows it draws');
-  ok((HTML.match(/sortWorkEntries\(/g) || []).length === 4, 'exactly four sortWorkEntries occurrences in dist: the definition plus the three mobile call sites');
+  ok((HTML.match(/sortWorkEntries\(/g) || []).length === 5 && /sortWorkEntries\(/.test(fnSource('expShipGroups')), 'exactly five sortWorkEntries occurrences in dist: the definition, the three mobile call sites and the grouping into ships (tasks/044)');
   ok(/ORDER BY COALESCE\(wh\.sign_on, wh\.created_at\) DESC/.test(fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'db.rs'), 'utf8')), 'PRESERVE: the Rust ORDER BY is untouched — the fix is dist-only');
 }
 
@@ -6533,7 +6535,7 @@ async function bootA5Save({ signOn, signOff, lang = 'en', entryId = '' } = {}) {
   ok(/mobileShouldAutoAssess\(/.test(fnSource('mobileSaveExperience')), '(8a) mobileSaveExperience asks the rule instead of calling the assessment unconditionally');
   ok(!/if\(newId\)setTimeout/.test(fnSource('mobileSaveExperience')), '(8a) the old unconditional `if(newId)setTimeout(...)` is gone');
   ok(!/mobileShouldAutoAssess/.test(fnSource('mobileStartAssessment')), 'PRESERVE: mobileStartAssessment itself carries no date condition — the manual «Assess» button always works');
-  ok(/mobileStartAssessment\(/.test(fnSource('mobileWorkEntryCard')), 'PRESERVE: the card still renders the «Assess» button that the new toast points at');
+  ok(/rate:'mobileStartAssessment'/.test(HTML) && /o\.rate\+/.test(fnSource('expContractRow')), 'PRESERVE: the contract row of the vessel card still renders the «rate» button (mobileStartAssessment) that the new toast points at');
 }
 
 // A5-II / 280: actual callers; every external side effect is stubbed by bootApp.
@@ -6840,15 +6842,23 @@ for (const lang of ['en','ru']) {
   }catch(e){ok(false,'tiles layout '+e.message);}
   try {
     const app=await bootA5Experience({lang,work:A5_WORK});
-    const labels=lang==='ru'?['Опыт','Добавить стаж','Записи','С IMO','Оценено','Оценить','База судов']:['Experience','Add sea service','Records','With IMO','Assessed','Assess','Vessel DB'];
+    const labels=lang==='ru'?['Опыт','Добавить судно','5 судов']:['Experience','Add vessel','5 vessels'];
     for(const label of labels)ok(app.html.includes(label),'280 Experience '+lang+' '+label);
+    ok((app.html.match(/data-qa="exp-ship"/g)||[]).length===5,'044 one ship per vessel '+lang);
+    await app.sandbox.mobileExperienceOpenShip('imo9999981');await settleVm();
+    const cardHtml=mobileHtml(app.doc);
+    for(const label of (lang==='ru'?['Оценить судно','База судов','Мои контракты','Контракт на этом судне']:['Rate vessel','Vessel DB','My contracts','Contract on this vessel']))ok(cardHtml.includes(label),'044 vessel card '+lang+' '+label);
+    ok(cardHtml.includes('MV TWENTYFOUR')&&cardHtml.includes('C/O')&&cardHtml.includes('2024-02-01'),'044 vessel card shows the contract '+lang);
     ok(app.sandbox.mobileWorkDuration({sign_on:'2020-01-01',sign_off:'2020-06-01'})===(lang==='ru'?'5 мес.':'5m'),'280 duration unit '+lang);
     ok(app.sandbox.mobileWorkPeriod({sign_on:'2020-01-01'}).includes(lang==='ru'?'по настоящее время':'present'),'280 current period '+lang);
     const warnings=[];app.sandbox.showToast=s=>warnings.push(s);
     await app.sandbox.mobileStartAssessment('not-present');
     ok(warnings.includes(lang==='ru'?'Запись о стаже не найдена':'Sea Service entry not found'),'280 actual manual assessment missing-entry warning '+lang);
     const empty=await bootA5Experience({lang,work:[]});
-    ok(empty.html.includes(lang==='ru'?'Пока нет стажа':'No sea service yet'),'280 Experience empty '+lang);
+    ok(empty.html.includes(lang==='ru'?'Ваше первое судно':'Your first vessel')&&!empty.html.includes('data-qa="exp-ship"'),'280 Experience empty '+lang);
+    const twice=await bootA5Experience({lang,work:[{id:'a',vessel_name:'MV TWICE',position:'2/O',imo:'9999993',sign_on:'2019-03-01',sign_off:'2019-11-01'},{id:'b',vessel_name:'MV TWICE',position:'C/O',imo:'9999993',sign_on:'2021-03-01',sign_off:'2021-11-01'},{id:'c',vessel_name:'MV ONCE',position:'C/O',imo:'9999981',sign_on:'2020-03-01',sign_off:'2020-11-01'}]});
+    ok((twice.html.match(/data-qa="exp-ship"/g)||[]).length===2&&twice.html.includes('×2')&&twice.html.includes('2019–2021'),'044 two contracts on one IMO are one ship with ×2 and its years '+lang);
+    ok(twice.html.indexOf('MV TWICE')<twice.html.indexOf('MV ONCE'),'044 ships stand by their latest contract, newest first '+lang);
     app.sandbox.invoke=async()=>{throw Error('fixture-error');};
     await app.sandbox.renderMobileExperience();
     ok(app.doc.getElementById('mobile-main').innerHTML.includes(lang==='ru'?'Не удалось загрузить стаж.':'Could not load sea service.'),'280 Experience error '+lang);
