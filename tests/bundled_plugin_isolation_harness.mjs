@@ -7809,28 +7809,154 @@ async function s1Boot(map, consent, opts) {
     s.oneAccountSyncRender({ enabled: false, state: 'disabled', profile_open: true, logged_in: true, consent_context: 'ctx-3', conflicts: [] }, panel);
     ok(!panel.innerHTML.includes('data-sync-action'), 'Settings → Sync: a profile about to join shows no «Enable» switch');
   }
-  section('Tester feedback 24.11 — desktop Sea Service: vessel type accepts a typed value («Other»), like the phone');
+  section('tasks/042 (cases 338 / 207) — Experience: the vessel is found by IMO; no name field, no type field');
   try {
-    const { sandbox, doc } = bootApp({ seed: {} });
-    await settleVm();
-    const html = String(sandbox.renderWorkEntryForm(null));
-    ok(html.includes('id="wh-type_custom"') && html.includes("syncWorkTypeCustom(true)"), 'the form has a «Type vessel type» input next to the #wh-type select');
-    const sel = doc._make('select', { id: 'wh-type' });
-    const custom = doc._make('input', { id: 'wh-type_custom' });
-    sandbox.populateWorkTypeControl(['Bulk Carrier', 'Oil Tanker'], 'Tug');
-    ok(String(sel.innerHTML).includes('<option value="Other"'), 'the list ends with «Other»');
-    ok(sel.value === 'Other' && custom.value === 'Tug' && custom.style.display === 'block', 'a type typed on the phone («Tug») opens as Other + the typed text');
-    ok(sandbox.workTypeValue() === 'Tug', 'the typed type is what gets saved');
-    sel.value = 'Oil Tanker'; // the VM select does not derive .value from the «selected» option the way a browser does
-    sandbox.populateWorkTypeControl(['Bulk Carrier', 'Oil Tanker'], 'Oil Tanker');
-    ok(String(sel.innerHTML).includes('<option value="Oil Tanker" selected>'), 'a listed type is preselected in the list');
-    ok(custom.style.display === 'none' && custom.value === '', 'a listed type keeps the plain select (no text input)');
-    ok(sandbox.workTypeValue() === 'Oil Tanker', 'a listed type is saved as picked');
-    sandbox.types = { vessel_types: ['Bulk Carrier', 'Oil Tanker', 'Passenger Ship'], ranks: [] };
-    const list = Array.from(sandbox.workVesselTypeList());
-    ok(list.includes('Tug') && list.indexOf('Tug') === list.lastIndexOf('Tug'), '«Tug» is in the vessel type list (once), on top of the vault types');
-    ok(list.slice(0, 3).join('|') === 'Bulk Carrier|Oil Tanker|Passenger Ship', 'PRESERVE: the vault types keep their order');
-  } catch (e) { ok(false, 'vessel type drill crashed: ' + e.message); }
+    const base = {
+      '9811000': { status: 'ok', payload: { imo: 9811000, name_current: 'EVER GIVEN', vessel_type: 'container', dwt: 199489 } },
+      '9321483': { status: 'ok', payload: { imo: 9321483, name_current: 'EMMA MAERSK', vessel_type: 'bulk_carrier', dwt: null } },
+      '9074729': { status: 'ok', payload: { imo: 9074729, name_current: null, vessel_type: 'Bulk Carrier' } },
+      '9811001': { status: 'not_found' },
+      '9999993': { status: 'error', error: 'network error' },
+    };
+    const boot042 = async () => {
+      const app = bootApp({ seed: {} });
+      await settleVm();
+      const asked = [];
+      app.sandbox.vdbLabel = (v) => String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      app.sandbox.requestVesselProjection = async (imo) => { asked.push(String(imo)); return base[String(imo)] || { status: 'not_found' }; };
+      app.sandbox.getUiLang = () => 'en';
+      return { ...app, asked };
+    };
+
+    // ---- desktop / web form
+    {
+      const { sandbox, doc, asked } = await boot042();
+      const html = String(sandbox.renderWorkEntryForm(null));
+      ok(html.includes('id="wh-imo"') && html.includes('workImoInput(this)') && html.includes('id="wh-vessel-status"'), 'desktop: the form asks for the IMO and has a place for the answer of the base');
+      ok(!html.includes('Vessel Name') && !html.includes('id="wh-vessel"') && !html.includes('wh-vessel_custom'), 'desktop: there is no vessel-name control in the form');
+      ok(!html.includes('wh-type') && !html.includes('Vessel Type'), 'desktop: there is no vessel-type control in the form');
+      ok(!html.includes('Save this entry first'), 'case 207: the form carries no explanatory paragraph');
+      ok(html.indexOf('id="wh-imo"') < html.indexOf('id="wh-position"') && html.indexOf('id="wh-position"') < html.indexOf('id="wh-dwt"'), 'desktop: IMO first, then the position');
+      const status = doc._make('div', { id: 'wh-vessel-status' });
+      const dwtField = doc._make('div', { id: 'wh-dwt-field' });
+      const teuField = doc._make('div', { id: 'wh-teu-field' });
+      const dwt = doc._make('input', { id: 'wh-dwt' });
+      const imo = doc._make('input', { id: 'wh-imo' });
+      sandbox.workVesselInit(null);
+      ok(asked.length === 0 && String(status.innerHTML) === '', 'desktop: an empty IMO asks the base nothing and shows nothing');
+
+      imo.value = '98110'; sandbox.workImoInput(imo); await settleVm();
+      ok(asked.length === 0, 'desktop: an incomplete IMO is not looked up');
+      imo.value = '9811000'; sandbox.workImoInput(imo); await settleVm();
+      ok(asked.join() === '9811000', 'desktop: seven digits → one lookup in the Vessel DB');
+      ok(String(status.innerHTML).includes('EVER GIVEN') && String(status.innerHTML).includes('found') && !String(status.innerHTML).includes('<input'), 'desktop: a found vessel shows its name, with no field to type');
+      ok(sandbox.workVesselValue() === 'EVER GIVEN' && sandbox.workTypeValue() === 'Container', 'desktop: the name and the type come from the vessel card');
+      ok(dwtField.style.display === 'none' && dwt.value === '199489', 'desktop: a DWT the base knows is not asked — and is saved from the card');
+      ok(teuField.style.display !== 'none', 'desktop: TEU is asked for a container ship');
+
+      imo.value = '9321483'; sandbox.workImoInput(imo); await settleVm();
+      ok(sandbox.workVesselValue() === 'EMMA MAERSK' && sandbox.workTypeValue() === 'Bulk Carrier', 'desktop: another IMO takes the vessel of that IMO');
+      ok(dwtField.style.display !== 'none' && sandbox.workVesselState.dwt === '' && dwt.value === '', 'desktop: a DWT the base lacks is asked, and the previous vessel\'s DWT is not carried over — neither in the record nor in the field');
+      ok(teuField.style.display === 'none', 'desktop: TEU is not asked for a bulk carrier');
+
+      imo.value = '9811001'; sandbox.workImoInput(imo); await settleVm();
+      const miss = String(status.innerHTML);
+      ok(miss.includes('Vessel not found') && miss.includes('id="wh-vessel-name"') && !miss.includes('Retry'), 'desktop: a vessel the base does not have → «Vessel not found» + a name field');
+      ok(sandbox.workVesselValue() === '', 'desktop: the previous vessel\'s name is not kept for an unknown IMO');
+      const nameEl = doc._make('input', { id: 'wh-vessel-name' }); nameEl.value = 'MV NEWBUILD';
+      ok(sandbox.workVesselValue() === 'MV NEWBUILD', 'desktop: the typed name is what gets saved — not a dead end');
+      doc._ids.delete('wh-vessel-name');
+
+      imo.value = '9074729'; sandbox.workImoInput(imo); await settleVm();
+      ok(String(status.innerHTML).includes('Vessel not found'), 'desktop: a card without a name counts as «not found»');
+
+      imo.value = '9999993'; sandbox.workImoInput(imo); await settleVm();
+      const err = String(status.innerHTML);
+      ok(err.includes('No connection to Vessel DB') && err.includes('Retry') && err.includes('id="wh-vessel-name"') && !err.includes('Vessel not found'), 'desktop: no connection is told apart from «not found», offers a retry and still lets the name be typed');
+      const before = asked.length;
+      await sandbox.workVesselLookup(); await settleVm();
+      ok(asked.length === before + 1, 'desktop: a failed lookup is not cached — Retry asks the base again');
+      imo.value = '9811000'; sandbox.workImoInput(imo); await settleVm();
+      ok(asked.filter((x) => x === '9811000').length === 1, 'desktop: an answered IMO is not asked twice');
+    }
+    // ---- editing a stored record keeps its name; a changed IMO replaces it
+    {
+      const { sandbox, doc } = await boot042();
+      doc._make('div', { id: 'wh-vessel-status' }); doc._make('div', { id: 'wh-dwt-field' }); doc._make('div', { id: 'wh-teu-field' });
+      doc._make('input', { id: 'wh-dwt' }); const imo = doc._make('input', { id: 'wh-imo' });
+      sandbox.workVesselInit({ vessel_name: 'EVER GIVEN (EX-NAME)', imo: '9811000', vessel_type: 'Container Ship', dwt: '200000' });
+      await settleVm();
+      ok(sandbox.workVesselValue() === 'EVER GIVEN (EX-NAME)' && sandbox.workTypeValue() === 'Container Ship', 'edit: the stored name and type of an untouched IMO are kept');
+      ok(sandbox.workVesselState.dwt === '200000', 'edit: the stored DWT is kept');
+      sandbox.workVesselInit({ vessel_name: 'OLD OFFLINE NAME', imo: '9999993', vessel_type: 'Tug' });
+      await settleVm();
+      ok(sandbox.workVesselValue() === 'OLD OFFLINE NAME' && sandbox.workTypeValue() === 'Tug', 'edit: with no connection the stored name and type survive');
+      imo.value = '9321483'; sandbox.workImoInput(imo); await settleVm();
+      ok(sandbox.workVesselValue() === 'EMMA MAERSK', 'edit: a changed IMO takes the vessel of the new IMO');
+    }
+    // ---- phone wizard
+    {
+      const { sandbox, doc, asked } = await boot042();
+      const toasts = []; sandbox.showToast = (m) => toasts.push(String(m));
+      sandbox.applyMobileMode();
+      const status = doc._make('div', { id: 'mwh-vessel-status' });
+      const imo = doc._make('input', { id: 'mwh-imo' });
+      sandbox.mobileExperienceWizardState = sandbox.mobileExperienceInitialState(null, null);
+      const st = sandbox.mobileExperienceWizardState;
+      sandbox.mobileRenderExperienceWizard();
+      const step1 = String((doc.getElementById('mobile-main') || {}).innerHTML || '');
+      ok(step1.includes('id="mwh-imo"') && step1.includes('mobileExperienceImoInput(this)') && !step1.includes('id="mwh-vessel"') && !step1.includes('MV Example'), 'phone step 1: the IMO only, no vessel-name field');
+      ok(!step1.includes('IMO links your sea service'), 'case 207: the step carries no explanatory line');
+      sandbox.mobileExperienceNext();
+      ok(st.step === 1 && toasts.some((t) => /7 digits/.test(t)), 'phone step 1: Next without an IMO stays on the step');
+      imo.value = '9811000'; sandbox.mobileExperienceImoInput(imo); await settleVm();
+      ok(String(status.innerHTML).includes('EVER GIVEN') && st.vessel_name === 'EVER GIVEN' && st.vessel_type === 'Container' && st.dwt === '199489', 'phone step 1: the base names the vessel; type and DWT come with it');
+      sandbox.mobileExperienceNext();
+      ok(st.step === 2, 'phone step 1: a found vessel → Next goes on, nothing else to do');
+      const step2 = String((doc.getElementById('mobile-main') || {}).innerHTML || '');
+      ok(step2.includes('id="mwh-position"') && !step2.includes('mwh-type') && !/Vessel type/.test(step2), 'phone step 2: the position only, no vessel-type field');
+      st.position = 'Master'; st.step = 5; sandbox.mobileRenderExperienceWizard();
+      const step5 = String((doc.getElementById('mobile-main') || {}).innerHTML || '');
+      ok(!step5.includes('id="mwh-dwt"') && step5.includes('id="mwh-teu"'), 'phone step 5: a known DWT is not asked; TEU is asked for a container ship');
+      sandbox.mobileExperienceSyncStep();
+      ok(st.dwt === '199489', 'phone step 5: a hidden DWT field does not wipe the DWT of the card');
+      const payload = sandbox.mobileExperiencePayloadFromState();
+      ok(payload && payload.vesselName === 'EVER GIVEN' && payload.imo === '9811000' && payload.vesselType === 'Container' && payload.dwt === '199489' && payload.position === 'Master', 'phone: the record is saved against the IMO with the name, type and DWT of the card');
+
+      // unknown vessel: told so, name typed, goes on
+      st.step = 1; sandbox.mobileRenderExperienceWizard();
+      imo.value = '9811001'; sandbox.mobileExperienceImoInput(imo); await settleVm();
+      ok(String(status.innerHTML).includes('Vessel not found') && String(status.innerHTML).includes('id="mwh-vessel"') && st.vessel_name === '' && st.dwt === '', 'phone: an unknown IMO → «Vessel not found», a name field, nothing left from the previous vessel');
+      toasts.length = 0; sandbox.mobileExperienceNext();
+      ok(st.step === 1 && toasts.some((t) => /Vessel name is required/.test(t)), 'phone: an unknown vessel needs a name before Next');
+      const nameEl = doc._make('input', { id: 'mwh-vessel' }); nameEl.value = 'MV NEWBUILD';
+      sandbox.mobileExperienceNext();
+      ok(st.step === 2 && st.vessel_name === 'MV NEWBUILD', 'phone: with the name typed the record goes on — not a dead end');
+      doc._ids.delete('mwh-vessel');
+      st.step = 5; sandbox.mobileRenderExperienceWizard();
+      const step5b = String((doc.getElementById('mobile-main') || {}).innerHTML || '');
+      ok(step5b.includes('id="mwh-dwt"') && !step5b.includes('id="mwh-teu"'), 'phone step 5: DWT is asked when the base does not know it; TEU is not asked without a container type');
+
+      st.step = 1; sandbox.mobileRenderExperienceWizard();
+      imo.value = '9999993'; sandbox.mobileExperienceImoInput(imo); await settleVm();
+      ok(String(status.innerHTML).includes('No connection to Vessel DB') && String(status.innerHTML).includes('Retry') && !String(status.innerHTML).includes('Vessel not found'), 'phone: no connection is told apart from «not found»');
+      ok(asked.filter((x) => x === '9811000').length === 1, 'phone: an answered IMO is not asked twice');
+    }
+    // ---- the flag list is the whole list, and says so (owner 30.11: «вижу количество флагов ограничено»)
+    {
+      const { sandbox } = await boot042();
+      const flags = Array.from(sandbox.MARITIME_FLAGS);
+      ok(flags.length > 200 && flags.slice(0, 3).join('|') === 'Panama|Liberia|Marshall Islands', 'flags: the whole list, the most used first');
+      ok(/class="combobox-more"/.test(HTML) && /filtered\.length>COMBOBOX_VISIBLE_ROWS/.test(HTML) && /in the list — scroll or start typing/.test(HTML), 'flags: a list longer than the visible rows says how many there are and how to reach them');
+      ok(/\.combobox-more \{[^}]*position:sticky[^}]*bottom:0/.test(HTML), 'flags: the line stays at the bottom of the open list');
+    }
+    // ---- the Experience page reads short (case 207)
+    {
+      const html = HTML;
+      ok(!html.includes('Your career track. Add each contract'), 'case 207: the Sea Service page has no introduction paragraph');
+      ok(!html.includes('This keeps the Vessel Database tied to real seafarer profiles'), 'case 207: the lock card says what to do in one line');
+    }
+  } catch (e) { ok(false, 'tasks/042 drill crashed: ' + (e && e.stack || e)); }
 
   section('Tester feedback 24.11 — desktop Profile: the phone field is not locked behind «Ready to accept job offers»');
   try {
