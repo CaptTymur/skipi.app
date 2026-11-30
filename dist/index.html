@@ -2064,10 +2064,6 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
             </div>
         </div>
         <div class="field" style="margin-top:8px;"><label>Home address *</label><input id="fp-home_address" placeholder="Street, city, country, ZIP"></div>
-        <div style="margin-top:14px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;"><input type="checkbox" id="fp-ready_for_offers" onchange="fpToggleReady(this.checked)" style="width:16px;height:16px;accent-color:var(--accent);"> Ready to accept job offers</label>
-            <div style="margin:4px 0 0 24px;font-size:11px;color:var(--text2);">On adds availability fields (phones, airports, available date, salary). Turn off to finish with just the basics.</div>
-        </div>
         <div style="margin-top:16px;display:flex;gap:8px;justify-content:space-between;align-items:center;">
             <button class="btn btn-outline" onclick="closeForcedProfile()">Skip for now</button>
             <button class="btn btn-accent" onclick="fpSubmit()">Save &amp; Continue</button>
@@ -5673,8 +5669,6 @@ function mobileVaultWizardNext(){
         if(!s.email||!s.homeAddress){showToast(mobileSetupText('Enter email and home address','Укажите email и домашний адрес'),'error');return;}
     }
     if(s.step===8){
-        var rdy=document.getElementById('mobile-setup-ready_for_offers');
-        s.readyForOffers=!!(rdy&&rdy.checked);
         s.phones=mobileSetupRead('mobile-setup-phones');
         s.preferredMessenger=mobileSetupRead('mobile-setup-preferred_messenger')||'WhatsApp';
         s.nearestAirport=mobileSetupRead('mobile-setup-nearest_airport');
@@ -5682,10 +5676,6 @@ function mobileVaultWizardNext(){
         s.availableFrom=mobileSetupRead('mobile-setup-available_from');
         s.minSalary=mobileSetupRead('mobile-setup-min_salary');
         s.currency=mobileSetupRead('mobile-setup-currency')||'USD';
-        if(s.readyForOffers&&(!s.phones||!s.nearestAirport||!s.nearestIntlAirport||!s.availableFrom||!s.minSalary)){
-            showToast(mobileSetupText('Complete phone, airports, availability and salary','Заполните телефон, аэропорты, дату готовности и зарплату'),'error');
-            return;
-        }
     }
     if(s.step<MOBILE_SETUP_TOTAL_STEPS){s.step++;renderMobileVaultWizard();}
 }
@@ -5747,7 +5737,7 @@ function mobileSetupAfterRender(){
         var msgr=document.getElementById('mobile-setup-preferred_messenger');
         if(msgr)msgr.value=s.preferredMessenger||'WhatsApp';
         populateAirportDatalist();
-        mobileSetupToggleReady(!!s.readyForOffers);
+        mobileSetupToggleReady(true);
     }
 }
 function mobileSetupPersonalFields(){
@@ -5763,12 +5753,12 @@ function mobileSetupPersonalFields(){
         home_address:s.homeAddress,
         rank:rank,
         preferred_vessel_types:(s.vessel_leaf||s.vessel_root),
-        phones:s.readyForOffers?s.phones:'',
+        phones:s.phones,
         preferred_messenger:s.preferredMessenger||'WhatsApp',
-        nearest_airport:s.readyForOffers?s.nearestAirport:'',
-        nearest_intl_airport:s.readyForOffers?s.nearestIntlAirport:'',
-        available_from:s.readyForOffers?s.availableFrom:'',
-        min_salary:s.readyForOffers?s.minSalary:'',
+        nearest_airport:s.nearestAirport,
+        nearest_intl_airport:s.nearestIntlAirport,
+        available_from:s.availableFrom,
+        min_salary:s.minSalary,
         currency:s.currency||'USD',
         // A fresh mobile vault cannot be truly "ready for offers" yet: the
         // backend requires mandatory docs and sea service first. Save the
@@ -5875,10 +5865,6 @@ function renderMobileVaultWizard(){
         h+='</div>';
     } else if(s.step===8){
         h+='<div class="mobile-card">';
-        h+='<label class="mobile-ready-toggle"><input id="mobile-setup-ready_for_offers" type="checkbox" '+(s.readyForOffers?'checked ':'')+'onchange="mobileVaultWizardState.readyForOffers=this.checked;mobileSetupToggleReady(this.checked)"><span>'+mobileEsc(ru?'Готов принимать предложения':'Ready for job offers')+'</span></label>';
-        h+='<div class="mobile-ready-note">'+mobileEsc(ru?'Когда выключено, Skipi сохранит профиль, но не будет требовать зарплату, телефон и аэропорты.':'When off, Skipi saves the profile without requiring salary, phone and airports.')+'</div>';
-        h+='</div>';
-        h+='<div class="mobile-card">';
         h+=mobileSetupInput('mobile-setup-phones',ru?'Телефон':'Phone',s.phones,'placeholder="+XX XXX..." inputmode="tel" autocomplete="tel"');
         h+='<div class="mobile-field"><label>'+mobileEsc(ru?'Мессенджер':'Messenger')+'</label><select id="mobile-setup-preferred_messenger"><option value="WhatsApp">WhatsApp</option><option value="Telegram">Telegram</option><option value="Viber">Viber</option><option value="Signal">Signal</option><option value="Other">Other</option></select></div>';
         h+=mobileSetupInput('mobile-setup-nearest_airport',ru?'Ближайший аэропорт':'Nearest airport',s.nearestAirport,'placeholder="'+mobileEsc(ru?'Начните вводить':'Start typing')+'"');
@@ -5895,7 +5881,6 @@ function renderMobileVaultWizard(){
         h+='<div class="mobile-setup-review-row"><span>'+mobileEsc(ru?'Тип судна':'Vessel type')+'</span><strong>'+mobileEsc(mobileSetupVesselLabel())+'</strong></div>';
         h+='<div class="mobile-setup-review-row"><span>'+mobileEsc(ru?'Должность':'Position')+'</span><strong>'+mobileEsc(mobileSetupPositionDisplayLabel())+'</strong></div>';
         h+='<div class="mobile-setup-review-row"><span>Email</span><strong>'+mobileEsc(s.email)+'</strong></div>';
-        h+='<div class="mobile-setup-review-row"><span>'+mobileEsc(ru?'Офферы':'Offers')+'</span><strong>'+mobileEsc(s.readyForOffers?(ru?'готов после документов':'ready after documents'):(ru?'не готов':'not ready'))+'</strong></div>';
         h+='</div>';
         h+='<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(ru?'Что произойдет дальше':'What happens next')+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Skipi создаст vault, сохранит профиль и добавит набор документов под эту должность и тип судна. Индикатор заполненности начнется с реально загруженных документов.':'Skipi will create the vault, save the profile, and add the document structure for this position and vessel type. Completeness starts from real attached documents.')+'</div></div>';
     }
@@ -5965,7 +5950,7 @@ async function mobileFinishProfileVault(){
         await mobileRefreshProfileMeter();
         mobileView='profile';
         renderMobileShell();
-        showToast(requestedReady
+        showToast(false
             ? mobileSetupText('Vault created. Add required documents and sea service before enabling offers.','Vault создан. Добавьте обязательные документы и опыт перед включением офферов.')
             : mobileSetupText('Mobile vault created with profile and document structure','Vault создан с профилем и структурой документов'),'success');
     }catch(e){
@@ -7138,10 +7123,6 @@ function mobileRenderJobsContent(sp,gate,on){
     var rank=sp.rank||sp.position||'';
     var salary=[sp.min_salary,sp.min_salary_currency||sp.currency].filter(Boolean).join(' ');
     var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">'+mobileEsc(info.title)+'</div><div class="mobile-card-sub">'+mobileEsc(info.sub)+'</div></div><span class="mobile-action-icon" style="width:38px;height:38px;font-size:18px;">'+info.icon+'</span></div></div>';
-    h+='<div class="mobile-ready-card '+(on?'on':'')+'">';
-    h+='<label class="mobile-ready-toggle"><input id="mobile-jobs-ready-toggle" type="checkbox" '+(on?'checked ':'')+'onchange="mobileSetJobsReady(this.checked)"><span>'+mobileEsc(ru?'Готов принимать предложения':'Ready for offers')+'</span></label>';
-    h+='<div class="mobile-ready-note">'+mobileEsc(mobileJobsStatusText(on))+'</div>';
-    h+='</div>';
     h+='<div class="mobile-card"><div class="mobile-row"><div><div class="mobile-card-title">'+mobileEsc(ru?'Сигнал профиля':'Profile signal')+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Готовность профиля влияет на подбор вакансий и рассылки.':'Profile completeness drives matching and mailing limits.')+'</div></div><span class="mobile-pill ok">'+pct+'%</span></div></div>';
     h+='<div class="mobile-card">';
     h+='<div class="mobile-card-title">'+mobileEsc(ru?'Параметры подбора':'Matching fields')+'</div>';
@@ -7872,13 +7853,9 @@ async function renderMobileJobs(){
     try{
         var sp={};
         try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
-        var on=sp.ready_for_offers==='true';
+        // Owner 30.11.2026 (case 354): Jobs is open to everyone — no «ready for offers» switch, nothing to fill in first.
+        var on=true;
         var gate=await jobsReadinessGate(sp);
-        if(on&&!gate.ok){
-            on=false;
-            sp.ready_for_offers='false';
-            try{await invoke('set_seafarer_personal',{fields:{ready_for_offers:'false'}});}catch(e){}
-        }
         if(mobileView!=='jobs')return;
         mobileRenderJobsContent(sp,gate,on);
         if(on&&gate.ok)setTimeout(function(){mobileLoadJobsFeed(sp);},0);
@@ -10938,32 +10915,10 @@ async function jobsDocumentReadinessEntries(data){
     }catch(e){}
     return [];
 }
+// Owner 30.11.2026 (case 354): «это ненужный барьер» — nothing has to be filled in before a seafarer sees jobs or
+// responds. Whether he fits is decided on the crewing side, by the comparison with the Compliance Profile.
 async function jobsReadinessGate(data){
-    data=data||{};
-    var missing=readyProfileMissing(data).map(function(m){
-        return {kind:'profile',key:m.key,label:m.label,detail:getUiLang()==='ru'?'Поле профиля':'Profile field'};
-    });
-    var docs=await jobsDocumentReadinessEntries(data);
-    var seenDoc={};
-    docs.forEach(function(d){
-        var key=(d.cert_id||d.label||'').toLowerCase()+'|'+(d.reason||'');
-        if(seenDoc[key])return;
-        seenDoc[key]=true;
-        missing.push(d);
-    });
-    var rank=data.rank||'';
-    if(!jobsExperienceOptionalRank(rank)){
-        var entries=[];
-        try{entries=await invoke('get_work_history')||[];}catch(e){entries=[];}
-        if(!entries.some(workHistoryEntryHasContent)){
-            missing.push({
-                kind:'experience',
-                label:getUiLang()==='ru'?'Морской опыт / опыт работы':'Sea service / work experience',
-                detail:getUiLang()==='ru'?'Добавьте хотя бы одну запись опыта':'Add at least one experience entry'
-            });
-        }
-    }
-    return {ok:missing.length===0,missing:missing};
+    return {ok:true,missing:[]};
 }
 function closeReadyProfileRequired(){
     var el=document.getElementById('ready-profile-required-overlay');
@@ -11050,7 +11005,7 @@ async function openForcedProfile(forceOpen){
         var minSal=String(data.min_salary||localStorage.getItem('skipi-sp-min_salary')||'');
         if(!forceOpen){
             var allSet=true;
-            fpRequiredKeys(data.ready_for_offers==='true').forEach(function(k){
+            fpRequiredKeys(false).forEach(function(k){
                 var v=k==='min_salary'?minSal:(data[k]||'');
                 if(!v||!String(v).trim())allSet=false;
             });
@@ -11076,10 +11031,7 @@ async function openForcedProfile(forceOpen){
         if(ms)ms.value=minSal;
         var msgr=document.getElementById('fp-preferred_messenger');
         if(msgr)msgr.value=data.preferred_messenger||'WhatsApp';
-        var rdy=document.getElementById('fp-ready_for_offers');
-        var rdyVal=data.ready_for_offers==='true';
-        if(rdy){rdy.checked=rdyVal;}
-        fpToggleReady(rdyVal);
+        fpToggleReady(true);
     }catch(e){logError('openForcedProfile',e);}
 }
 // Dismiss the forced profile so the user can explore without filling it. It is
@@ -11131,14 +11083,15 @@ async function fpSubmit(){
     var fields={};
     var missing=[];
     var labelMap={surname:'Surname',first_name:'First name',date_of_birth:'Date of birth',place_of_birth:'Place of birth',nationality:'Citizenship',phones:'Phones',email:'Email',rank:'Rank',preferred_vessel_types:'Vessel type',nearest_airport:'Nearest airport',nearest_intl_airport:'Nearest intl airport',available_from:'Available from',home_address:'Home address',min_salary:'Minimum salary'};
-    var rdy=document.getElementById('fp-ready_for_offers');
-    var readyOn=!!(rdy&&rdy.checked);
+    // The availability fields (phones, airports, date, salary) are saved when filled and never required (case 354).
+    var required=fpRequiredKeys(false);
     var missingEls=[];
-    fpRequiredKeys(readyOn).forEach(function(k){
+    fpRequiredKeys(true).forEach(function(k){
         var el=document.getElementById('fp-'+k);
         var v=k==='rank'?rankValueFromControl('fp'):(el?(el.value||'').trim():'');
-        if(!v){missing.push(labelMap[k]||k);if(el)missingEls.push(el);}
-        fpMarkField(el,!v);
+        var need=required.indexOf(k)>=0;
+        if(!v&&need){missing.push(labelMap[k]||k);if(el)missingEls.push(el);}
+        fpMarkField(el,!v&&need);
         if(k==='min_salary')fields.min_salary=v;
         else fields[k]=v;
     });
@@ -11152,20 +11105,11 @@ async function fpSubmit(){
         return;
     }
     if(errEl)errEl.style.display='none';
-    fields.ready_for_offers=rdy&&rdy.checked?'true':'false';
     var msgr=document.getElementById('fp-preferred_messenger');
     if(msgr)fields.preferred_messenger=msgr.value;
     var cs=document.getElementById('fp-min_salary_currency');
     if(cs&&cs.value)fields.currency=cs.value;
     var readinessWarning=null;
-    if(fields.ready_for_offers==='true'){
-        var gate=await jobsReadinessGate(fields);
-        if(!gate.ok){
-            fields.ready_for_offers='false';
-            readinessWarning=gate;
-            if(rdy)rdy.checked=false;
-        }
-    }
     try{
         var result=await invoke('set_seafarer_personal',{fields:fields});
         var ms=document.getElementById('fp-min_salary');
@@ -22973,14 +22917,9 @@ async function doAddCustomDoc(){
 async function showJobs(){
     var sp={};
     try{ sp=await invoke('get_seafarer_personal'); }catch(e){}
-    var on = sp.ready_for_offers==='true';
+    var on = true;   // owner 30.11.2026 (case 354): Jobs is open to everyone, there is no «ready for offers» switch
     var ru=getUiLang()==='ru';
     var readinessGate = await jobsReadinessGate(sp);
-    if(on && !readinessGate.ok){
-        on=false;
-        sp.ready_for_offers='false';
-        try{await invoke('set_seafarer_personal',{fields:{ready_for_offers:'false'}});}catch(e){}
-    }
     var rankTxt = sp.rank || 'seafarer';
     var ship  = (sp.preferred_vessel_types||'').split(',')[0].trim();
     var minSal = sp.min_salary || '';
@@ -22993,8 +22932,7 @@ async function showJobs(){
 
     h += '<div class="jobs-status-strip '+(on?'on':'off')+'">';
     h += '<div class="jobs-status-main">';
-    h += '<label><input type="checkbox" id="jobs-master-toggle"'+(on?' checked':'')+' onchange="setJobsToggle(this.checked)">'+esc(ru?'Готов к предложениям':'Ready for offers')+'</label>';
-    h += '<div class="jobs-status-text">'+esc(on?(ru?'Подбор вакансий активен. Skipi проверяет только общие фильтры: должность, тип судна, доступность и зарплату.':'Vacancy matching is active. Skipi checks broad filters only: rank, vessel type, availability and salary.'):(ru?'Не ищет предложения. Подбор, уведомления и offer-feedback выключены, пока тумблер не активен.':'Off market. Matching, vacancy alerts and offer-related feedback stay quiet until you turn this on.'))+'</div>';
+    h += '<div class="jobs-status-text">'+esc(ru?'Вакансии подбираются по должности и типу судна из профиля. Откликаться или нет — решаете вы.':'Jobs are matched by the rank and vessel type in your profile. Whether to respond is up to you.')+'</div>';
     h += '</div>';
     h += '<button class="btn btn-outline btn-sm" onclick="openSettings(\'seafarer\')">'+esc(getUiLang()==='ru'?'Профиль':'Profile')+'</button>';
     h += '</div>';
@@ -23177,7 +23115,6 @@ function clearJobsBadge(){ setJobsBadge(0); }
 async function checkNewJobsBackground(){
     try {
         var sp = await invoke('get_seafarer_personal');
-        if (sp.ready_for_offers !== 'true') { clearJobsBadge(); return; }
         var gate = await jobsReadinessGate(sp);
         if(!gate.ok){
             clearJobsBadge();
@@ -23253,7 +23190,7 @@ async function prewarmJobsFeedIfReady(){
     if (currentView === 'jobs') return;
     try {
         var sp = await invoke('get_seafarer_personal');
-        if (sp && sp.ready_for_offers === 'true' && (await jobsReadinessGate(sp)).ok) {
+        if (sp) {
             await loadJobsFeed();
         }
     } catch(e) {}
@@ -23317,7 +23254,7 @@ function jobsConcreteVesselItems(items){
 // and undefined are all "not an explicit yes" - the rule is "off OR unknown",
 // so this is deliberately === 'true' and not a truthiness test.
 function jobsProfilesReadyForOffers(sp){
-    return !!(sp && sp.ready_for_offers === 'true');
+    return true;   // owner 30.11.2026 (case 354): the feed is shown without a «ready for offers» switch
 }
 
 function jobsProfilesOwnRank(sp){
@@ -27176,7 +27113,6 @@ function seafarerProfileFormHtml(){
     h += '<div class="field"><label>Minimum salary per month</label><div style="display:flex;gap:6px;"><input id="sp-min_salary" type="number" min="0" style="flex:1;min-width:0;"><select id="sp-min_salary_currency" style="width:80px;flex:0 0 80px;"></select></div></div>';
     h += '</div>';
     h += '<div class="field"><label>Home address</label><input id="sp-home_address" placeholder="Street, city, country, ZIP"></div>';
-    h += '<div style="margin-top:14px;display:flex;align-items:center;gap:10px;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;"><input type="checkbox" id="sp-ready_for_offers" onchange="spToggleReady(this.checked)" style="width:16px;height:16px;accent-color:var(--accent);"> Ready to accept job offers</label></div>';
     h += '<div style="margin-top:16px;display:flex;gap:8px;"><button class="btn btn-accent btn-sm" onclick="spSave()">Save</button><button class="btn btn-outline btn-sm" onclick="spLoad()">Reload</button></div>';
     h += '</div>';
     h += '</div>';
@@ -27639,9 +27575,7 @@ async function spLoad(){
         // Messenger + ready toggle
         var msgr=document.getElementById('sp-preferred_messenger');
         if(msgr)msgr.value=data.preferred_messenger||'WhatsApp';
-        var rdy=document.getElementById('sp-ready_for_offers');
-        var rdyVal=data.ready_for_offers==='true';
-        if(rdy){rdy.checked=rdyVal;spToggleReady(rdyVal);}
+        spToggleReady(true);
         // Photo — fetched as a data URL so we don't depend on the asset
         // protocol (which would need an extra capability + vault scope).
         await spLoadPhoto();
@@ -27713,8 +27647,6 @@ async function spSave(){
         fields[k]=el?el.value:'';
     });
     fields.rank=rankValueFromControl('sp');
-    var rdy=document.getElementById('sp-ready_for_offers');
-    fields.ready_for_offers=rdy&&rdy.checked?'true':'false';
     var msgr=document.getElementById('sp-preferred_messenger');
     if(msgr)fields.preferred_messenger=msgr.value;
     var vt=document.getElementById('sp-preferred_vessel_type');
@@ -27723,15 +27655,6 @@ async function spSave(){
     if(ms)fields.min_salary=ms.value.trim();
     var cs=document.getElementById('sp-min_salary_currency');
     if(cs&&cs.value)fields.currency=cs.value;
-    if(fields.ready_for_offers==='true'){
-        var gate=await jobsReadinessGate(fields);
-        if(!gate.ok){
-            fields.ready_for_offers='false';
-            if(rdy)rdy.checked=false;
-            showReadyProfileRequired(gate.missing);
-            showToast(getUiLang()==='ru'?'Подготовьте профиль, документы и опыт перед включением вакансий':'Complete profile, documents, and experience before enabling job offers','warn');
-        }
-    }
     try{
         var result=await invoke('set_seafarer_personal',{fields:fields});
         if(ms)localStorage.setItem('skipi-sp-min_salary',ms.value.trim());
