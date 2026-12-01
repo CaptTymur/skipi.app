@@ -15,13 +15,13 @@ const lock = fs.readFileSync('src-tauri/Cargo.lock', 'utf8');
 const tauri = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8'));
 
 const iosPlist = JSON.parse(execFileSync('python3', ['-c', 'import plistlib,json; print(json.dumps(plistlib.load(open("src-tauri/gen/apple/skipi_iOS/Info.plist","rb"))))'], {encoding:'utf8'}));
-const validIosBuild = (plist) => plist.CFBundleShortVersionString === '0.4.206' && /^\d+$/.test(plist.CFBundleVersion) && plist.CFBundleVersion === '4210';
-ok(validIosBuild(iosPlist), 'actual tracked iOS plist carries version0.4.206 and integer build4210');
+const validIosBuild = (plist) => plist.CFBundleShortVersionString === '0.4.207' && /^\d+$/.test(plist.CFBundleVersion) && plist.CFBundleVersion === '4211';
+ok(validIosBuild(iosPlist), 'actual tracked iOS plist carries version0.4.207 and integer build4211');
 ok(!validIosBuild({...iosPlist, CFBundleVersion:'0.4.194'}), 'R330 mutation: semver in the iOS build field is rejected');
 
 console.log('# Stack v1 Stage 4 build metadata contract');
 ok(html.includes("component: 'Seafarer'"), 'one UI build-metadata input names Seafarer');
-ok(html.includes("component_version: '0.4.206'"), 'build-metadata input carries component version 0.4.206');
+ok(html.includes("component_version: '0.4.207'"), 'build-metadata input carries component version 0.4.207');
 ok(html.includes("stack_id: 'SKIPI-2026.08-R1'"), 'build-metadata input carries Stack ID');
 ok(html.includes("source_identifier: 'unknown'"), 'source identifier starts honest and is not a candidate SHA literal');
 ok(html.includes('function setBuildMetadata(info)'), 'runtime build metadata is accepted through one input function');
@@ -38,10 +38,10 @@ ok(rust.includes('pub stack_id: String'), 'native build metadata includes Stack 
 ok(rust.includes('pub source_identifier: String'), 'native build metadata includes source identifier');
 ok(rust.includes('pub verification_status: String'), 'native build metadata includes honest verification status');
 
-ok(cargo.includes('version = "0.4.206"'), 'Cargo package version is 0.4.206');
-ok(lock.includes('name = "skipi"\nversion = "0.4.206"'), 'Cargo lock root package version is 0.4.206');
-ok(tauri.version === '0.4.206', 'Tauri component version is 0.4.206');
-ok(tauri.bundle.android.versionCode === 4210 && tauri.bundle.iOS.bundleVersion === '4210', 'both mobile builds use fresh4210 under marketing0.4.206 (4195 is taken by the shipped 0.4.194)');
+ok(cargo.includes('version = "0.4.207"'), 'Cargo package version is 0.4.207');
+ok(lock.includes('name = "skipi"\nversion = "0.4.207"'), 'Cargo lock root package version is 0.4.207');
+ok(tauri.version === '0.4.207', 'Tauri component version is 0.4.207');
+ok(tauri.bundle.android.versionCode === 4211 && tauri.bundle.iOS.bundleVersion === '4211', 'both mobile builds use fresh4211 under marketing0.4.207 (4195 is taken by the shipped 0.4.194)');
 ok(tauri.identifier === 'app.skipi.desktop', 'desktop app identity is preserved');
 ok(!/devtools/.test(cargo), 'Cargo manifest never enables the tauri devtools feature, so release builds ship no WebView inspector (267)');
 
