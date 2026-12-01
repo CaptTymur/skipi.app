@@ -11570,6 +11570,18 @@ async function _hasLoginToken(){
     try{ var st=await invoke('app_login_status'); return !!(st&&st.logged_in); }catch(e){ return false; }
 }
 
+// Sign-in methods (case 378): password and Google are linked and unlinked on the account page; this
+// row leads there. Kept ABOVE the delete-account block on purpose: that path must stay inside the app.
+// Not shown in the phone app: the stores do not allow leading out of the app to the account page.
+function signinMethodsRowHtml(){
+    var phoneApp=false; try{ phoneApp=isNativeMobile(); }catch(e){}
+    if(phoneApp) return '';
+    var ru=_adRu();
+    var h='<div class="setting-row" data-qa="settings-signin-methods"><div class="setting-info"><div class="setting-label">'+esc(ru?'Способы входа':'Sign-in methods')+'</div>';
+    h+='<div class="setting-desc">'+esc(ru?'Пароль и Google. Привязать или отвязать способ входа можно на странице аккаунта.':'Password and Google. Link or unlink a way to sign in on your account page.')+'</div></div>';
+    h+='<div class="setting-control"><button class="btn btn-outline btn-sm" type="button" data-qa="signin-methods-open" onclick="openExternalUrlSafe(\'https://account.skipi.app/app/account#account\')">'+esc(ru?'Открыть':'Open')+'</button></div></div>';
+    return h;
+}
 // ========== Delete Skipi account — App Store Guideline 5.1.1(v) (OWNER 06.09) ==========
 // An app that lets a user CREATE an account must let the same user DELETE it from inside
 // the app. Skipi Seafarer shows a Register door on its first screen, so the rule applies
@@ -11605,7 +11617,7 @@ function accountDeleteTexts(){
     var ru=_adRu(); var dev=_adDeviceWord();
     if(ru) return {
         section:'Аккаунт Skipi',
-        sectionDesc:'Вход в это приложение и аккаунт на assistant.skipi.app — одно и то же. Здесь аккаунт можно удалить, не выходя из приложения.',
+        sectionDesc:'Вход в это приложение и аккаунт на account.skipi.app — одно и то же. Здесь аккаунт можно удалить, не выходя из приложения.',
         who:'Проверяем, под каким аккаунтом вы вошли…',
         whoAs:'Вы вошли как ',
         whoUnknown:'Вы вошли в аккаунт Skipi.',
@@ -11629,7 +11641,7 @@ function accountDeleteTexts(){
     };
     return {
         section:'Skipi account',
-        sectionDesc:'Signing in to this app and your account on assistant.skipi.app are the same thing. You can delete that account here, without leaving the app.',
+        sectionDesc:'Signing in to this app and your account on account.skipi.app are the same thing. You can delete that account here, without leaving the app.',
         who:'Checking which account you are signed in to…',
         whoAs:'Signed in as ',
         whoUnknown:'You are signed in to a Skipi account.',
@@ -11662,6 +11674,7 @@ function accountDeleteSectionHtml(){
     var h='<div class="settings-section" data-qa="settings-account">';
     h+='<h3>'+esc(t.section)+'</h3>';
     h+='<div class="section-desc">'+esc(t.sectionDesc)+'</div>';
+    h+=signinMethodsRowHtml();
     h+='<div class="setting-row"><div class="setting-info"><div class="setting-label">'+esc(t.deleteRow)+'</div>';
     h+='<div class="setting-desc" data-qa="account-delete-who" id="account-delete-who">'+esc(t.who)+'</div>';
     h+='<div class="setting-desc">'+esc(t.deleteRowDesc)+'</div></div>';

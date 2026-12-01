@@ -5017,6 +5017,10 @@ async function adSectionHtml(app, host, mode) {
     ok(h.includes('data-qa="settings-account"'), 'DEL1 (' + mode + '): the account section renders');
     ok(h.includes('data-qa="account-delete-open"'), 'DEL1 (' + mode + '): and it carries the delete entry');
     ok(/onclick="openAccountDelete\(\)"/.test(h), 'DEL1 (' + mode + '): which opens the in-app confirmation screen');
+    // Case 378: sign-in methods (password, Google) are managed on the account page; the row leads there.
+    ok(h.includes('data-qa="signin-methods-open"') && h.includes('https://account.skipi.app/app/account#account'),
+      'SIGNIN1 (' + mode + '): the account section carries «Sign-in methods» leading to the account page');
+    ok(!h.includes('assistant.skipi.app'), 'SIGNIN1 (' + mode + '): the section no longer names the old address');
   }
   // The legacy About tab (the adapter's fail-closed fallback) carries the SAME block,
   // so a user who lands there is not left without a way to delete the account.
@@ -5027,6 +5031,8 @@ async function adSectionHtml(app, host, mode) {
     'DEL1 (legacy fallback tab): the same account block is on the About tab');
   ok(/\['vaults','seafarer','sync','appearance','about'\]/.test(HTML),
     'and «about» is one of the five tabs the MOBILE legacy nav offers, so the fallback is reachable on a phone too');
+  ok(/function signinMethodsRowHtml\(\)\{[\s\S]{0,120}if\(phoneApp\) return '';/.test(HTML),
+    'SIGNIN1: the row is not drawn in the phone app (the stores do not allow leading out to the account page)');
   // negatives
   const noSection = HTML.replace(/(appSpecificSections:\s*\[[^\]]*),\s*accountSection\(\)/, '$1');
   ok(noSection !== HTML, 'the negative mutation really unregistered the section');
