@@ -76,6 +76,12 @@ pub struct ServerComplianceProfile {
     pub publication_state: String,
     #[serde(default)]
     pub published_snapshot: Option<serde_json::Value>,
+    /// Case 358, READ-ONLY: whether the seafarer feed delivers a published
+    /// profile, and the feed's reason when it does not.
+    #[serde(default)]
+    pub visible_to_seafarers: Option<bool>,
+    #[serde(default)]
+    pub hidden_reason: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
