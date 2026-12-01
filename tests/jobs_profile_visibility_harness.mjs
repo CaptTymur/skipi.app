@@ -1069,15 +1069,13 @@ if (publishedStruct) {
 const fetchProfilesBody = rustFnBody(jobsRs, 'fetch_published_profiles');
 ok(fetchProfilesBody !== null, 'S7 fetch_published_profiles body found');
 if (fetchProfilesBody) {
-  // U4, native call site: refuse BEFORE the request. `fetch_jobs` above omits
-  // an empty filter from the query string; a surface that answers an absent
-  // filter by not filtering would then return everything.
-  const guardIdx = fetchProfilesBody.search(/is_empty\(\)/);
-  const requestIdx = fetchProfilesBody.indexOf('/api/published-profiles');
-  ok(guardIdx >= 0 && requestIdx >= 0 && guardIdx < requestIdx,
-    'S8 U4 native: an empty rank or vessel type is refused BEFORE the request is built');
-  ok(/return Ok\(Vec::new\(\)\)|return Ok\(vec!\[\]\)/.test(fetchProfilesBody),
-    'S9 U4 native: the refusal answers with an empty list, it does not fall through to an unfiltered query');
+  // Case 354 (owner 30.11.2026): an empty rank or vessel type is no refusal —
+  // the request is made and the empty criterion is left out of the query.
+  ok(!/return Ok\(Vec::new\(\)\)|return Ok\(vec!\[\]\)/.test(fetchProfilesBody),
+    'S8 native: an empty rank or vessel type does not answer an empty list without asking');
+  ok(/if !rank\.is_empty\(\)\s*\{\s*path\.push_str\(&format!\("&rank=\{\}"/.test(fetchProfilesBody)
+    && /if !vessel_type\.is_empty\(\)\s*\{\s*path\.push_str\(&format!\("&vessel_type=\{\}"/.test(fetchProfilesBody),
+    'S9 native: rank and vessel type go into the query only when set');
 }
 
 section('S. the vacancy board is untouched (IMO filter not weakened, no invented IMO)');
@@ -1229,7 +1227,7 @@ for (const [label, personal] of [
   ok(!!gate, 'V14f the readiness gate asks for nothing');
 }
 
-section('V. U4 — the seafarer\'s own rank or vessel type unset: the section is not shown at all');
+section('V. U4 (case 354, owner 30.11.2026) — the seafarer\'s own rank or vessel type unset: the feed is shown all the same');
 
 for (const [label, patch] of [
   ['no rank', { rank: '' }],
@@ -1238,16 +1236,17 @@ for (const [label, patch] of [
 ]) {
   const personal = { ...PERSONAL_READY, ...patch };
   const u4 = await renderJobsScreen({ personal, profiles: [PROFILE_MATCH] });
-  ok(u4.sectionHtml === '', `V15 U4 (${label}) the section is empty`);
-  ok(u4.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 0,
-    `V16 U4 (${label}) the surface is never asked without both of the seafarer's own criteria`);
+  ok(u4.sectionHtml.includes(PROFILE_MATCH.profile_id), `V15 U4 (${label}) the published profile is shown`);
+  ok(u4.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 1,
+    `V16 U4 (${label}) the surface is asked once`);
+}
+{
+  const bare = await renderJobsScreen({ personal: {}, profiles: [PROFILE_MATCH] });
+  ok(bare.sectionHtml.includes(PROFILE_MATCH.profile_id), 'V16b an empty seafarer profile sees the published profile');
 }
 
-// The loader's own guard, driven directly: the screen path above also passes
-// through jobsReadinessGate, which would hide the section for its own reasons.
-// This asserts the rule at THIS call site, so removing it here is red even
-// though the neighbouring gate still exists.
-section('V. U3/U4 at the loader\'s own call site, independent of jobsReadinessGate');
+// The loader driven directly, without the screen around it.
+section('V. U4 at the loader\'s own call site: nothing is refused');
 
 for (const [label, personal] of [
   ['own rank unset', { ...PERSONAL_READY, rank: '' }],
@@ -1261,9 +1260,9 @@ for (const [label, personal] of [
   } catch (e) { err = e; }
   await settle();
   ok(!err, `V17 (${label}) loadJobsProfiles runs${err ? ': ' + err.message : ''}`);
-  ok(booted.profilesHost.innerHTML === '', `V18 (${label}) the loader clears the section rather than leaving it standing`);
-  ok(booted.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 0,
-    `V19 (${label}) the loader asks nothing`);
+  ok(booted.profilesHost.innerHTML.includes(PROFILE_MATCH.profile_id), `V18 (${label}) the loader draws the published profile`);
+  ok(booted.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 1,
+    `V19 (${label}) the loader asks the surface once`);
 }
 
 // ------------------------------------ R. "what else this profile requires" --
@@ -1428,20 +1427,27 @@ ok(senderBody !== null && !/retryable|is_server_error/.test(senderBody),
   'T16 an HTTP answer ends the walk: a stand 4xx/5xx is not re-asked of a different host');
 
 // The GET side obeys the same rule, and the release build keeps today's path.
-const getBranch = blockAfter(
-  String(rustFnBody(jobsRs, 'get_json_for_response_path') || ''),
-  'if jobs_non_production_base().is_some()'
-);
-ok(getBranch !== null, 'T17 the published-profiles GET branches on the SAME one predicate as the POST side');
-ok(getBranch !== null && !/api_bases|PRIMARY_API|RU_API|api\.skipi\.app/.test(getBranch),
-  'T18 the GET non-production branch mentions no production host either');
+// Case 354 (owner 01.12.2026: "the next release goes for the feed, the Skipi ID and
+// the response straight to the crewing server"): the GET no longer branches at all —
+// every build reads the list over response_bases(), exactly as the POST side does.
+const getBody = withoutLineComments(String(rustFnBody(jobsRs, 'get_json_for_response_path') || ''));
+ok(getBody.includes('send_on_response_bases(') && !/\bif\s+jobs_/.test(getBody),
+  'T17 the published-profiles GET goes over the SAME bases as the POST side, on every build, without a branch');
+ok(!/api_bases|PRIMARY_API|RU_API|api\.skipi\.app|api::/.test(getBody),
+  'T18 the GET mentions no host of the other server and never reaches api::');
 // The whole point of U: this branch must not narrow back to the stand alone, or
 // an installed pilot build would read the published profiles from PRODUCTION
 // while responding to the pilot.
 ok(!String(rustFnBody(jobsRs, 'get_json_for_response_path') || '').includes('jobs_test_api_base()'),
   'T17b and it does not branch on the stand alone — a pilot build would otherwise GET from production');
-ok(String(rustFnBody(jobsRs, 'get_json_for_response_path') || '').includes('api::get_json'),
-  'T19 with no stand the GET is today\'s api::get_json — the release build cannot tell the difference');
+{
+  const basesBody = withoutLineComments(String(rustFnBody(jobsRs, 'response_bases') || ''));
+  ok(/vec!\[JOBS_PROFILES_API\.to_string\(\)\]/.test(basesBody) && !/api::|PRIMARY_API|RU_API/.test(basesBody),
+    'T19 a shipping build has ONE base for this flow — the crewing server — and no fallback to the other server');
+  ok(/pub\(crate\) const JOBS_PROFILES_API: &str = "https:\/\/crewing\.skipi\.app";/.test(jobsRs)
+    && countOf(jobsRs.replace(/^\s*\/\/.*$/gm, ''), '"https://crewing.skipi.app"') === 1,
+    'T19b that base is one https literal, declared once');
+}
 
 section('U. the PILOT address an INSTALLED build may carry (DECISIONS (869))');
 
@@ -2092,7 +2098,7 @@ const fnsReachingApi = jobsFnNames
   .filter((n) => API_SENDERS.some((s) => withoutLineComments(rustFnBody(jobsRs, n) || '').includes(s)))
   .sort();
 const API_BASELINE = ['bump_counter', 'fetch_jobs', 'fetch_mailing_requests', 'fetch_recent_vessel_reviews',
-  'fetch_vessel_projection', 'get_json_for_response_path', 'mailing_request_send_click', 'response_bases'];
+  'fetch_vessel_projection', 'mailing_request_send_click'];   // case 354: the profile flow left api:: entirely
 ok(JSON.stringify(fnsReachingApi) === JSON.stringify(API_BASELINE.slice().sort()),
   `I10 the ONLY functions of jobs.rs that reach api:: are the pre-existing public-board ones — the identity path is not among them (found ${fnsReachingApi.join(',')})`);
 ['ensure_seafarer_identity', 'seafarer_identity_entry_state'].forEach((n) => {
@@ -3243,8 +3249,8 @@ ok(!x6prod.sectionHtml.includes('This server keeps its own Skipi ID'),
   'X6h and the new sentence is absent there, so it is not a second sentence for everyone');
 // SOURCE (mutation M2: the global row always). The scoped name must be
 // reachable, and it must be reached through the pair of flags.
-ok(/if\s+endpoint\.stand\s*\|\|\s*endpoint\.pilot/.test(keyFn),
-  'X6i the decision is the PAIR of flags, as everywhere else in this contract');
+ok(!/\bif\b/.test(withoutLineComments(keyFn)) && /endpoint\s*\.base/.test(keyFn.replace(/\s+/g, '')),
+  'X6i (case 354) the row is named by the endpoint base on EVERY build — the shipping build talks to the crewing registry too');
 ok(keyFn.includes('format!('),
   'X6j and a non-production base really produces a name of its own');
 // SOURCE (mutation M7: skip the claim when the row is empty). The positive path
@@ -3311,11 +3317,10 @@ ok(bareKeyPatterns('skipi_public_seafarer_id').some((p) => identityRsFlat.includ
   'X8d CALIBRATION — and the bare read that legitimately lives in identity.rs');
 // The production branch itself: the bare name is returned, and it is returned
 // OUTSIDE the non-production branch (mutation M1: scoped always).
-const x8if = keyFn.search(/if\s+endpoint\.stand\s*\|\|\s*endpoint\.pilot/);
 const x8scoped = keyFn.indexOf('format!(');
 const x8bare = keyFn.indexOf('name.to_string()');
-ok(x8if >= 0 && x8scoped > x8if && x8bare > x8scoped,
-  `X8e the production build gets the bare name, after the non-production branch (if@${x8if}, scoped@${x8scoped}, bare@${x8bare})`);
+ok(x8scoped >= 0 && x8bare < 0,
+  `X8e (case 354) no build gets the bare name from this function: the bare rows belong to the other registry (scoped@${x8scoped}, bare@${x8bare})`);
 // And nothing about the eight rows leaked into the files this card may not touch.
 ['commands/profile.rs', 'commands/messaging.rs', 'src/identity.rs'].forEach((f) => {
   const entry = allRustSrc.find(([p]) => p.endsWith(f));
@@ -3484,8 +3489,8 @@ ok(/else\s+if\s*\(\s*!compact\s*&&\s*nonprod\s*===\s*false\s*\)/.test(x14fn.repl
 ok(keyFn.includes('to_ascii_lowercase()'),
   'X15 (card 15) the row name is built from a case-folded base');
 const x15fold = keyFn.indexOf('to_ascii_lowercase()');
-ok(x15fold >= 0 && x15fold > x8if,
-  'X15b and the folding lives inside the one deciding function, on its non-production branch');
+ok(x15fold >= 0 && x15fold < x8scoped,
+  'X15b and the folding lives inside the one deciding function, before the name is built');
 const pilotBaseFn = withoutLineComments(String(rustFnBody(jobsRs, 'jobs_pilot_api_base') || ''));
 ok(pilotBaseFn.includes("trim_end_matches('/')"),
   'X15c the resolver itself still normalises exactly as it did');
