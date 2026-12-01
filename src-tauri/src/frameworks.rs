@@ -6,16 +6,13 @@ struct DocTemplate {
     category: &'static str,
     title: &'static str,
     has_expiry: bool,
+    // Reference data only: it is never turned into a date on a slot (дело № 212).
+    #[allow(dead_code)]
     typical_years: Option<u32>,
     notes: &'static str,
 }
 
 fn make_record(t: &DocTemplate) -> DocRecord {
-    let valid_to = t.typical_years.map(|y| {
-        let now = chrono::Utc::now();
-        let future = now + chrono::Duration::days(365 * y as i64);
-        future.format("%Y-%m-%d").to_string()
-    });
     DocRecord {
         id: Uuid::new_v4().to_string(),
         category: t.category.to_string(),
@@ -26,7 +23,8 @@ fn make_record(t: &DocTemplate) -> DocRecord {
         file_name: None,
         has_expiry: t.has_expiry,
         is_permanent: false,
-        valid_to,
+        // The expiry date is the seafarer's to enter (дело № 212).
+        valid_to: None,
         notes: if t.notes.is_empty() {
             None
         } else {
@@ -94,6 +92,17 @@ mod tests {
         let template = profiles::doc_template_by_title_or_id("passport").unwrap();
         assert!(template.typical_years.is_some());
         assert!(record_from_profile_template(&template).valid_to.is_none());
+    }
+
+    // Дело № 212, приёмка 01.12.2026: a new account's three starter slots (the path that does
+    // not go through a rank profile) still got «today + typical years» as their expiry.
+    #[test]
+    fn starter_slots_have_no_expiry_date_until_the_seafarer_enters_one() {
+        assert!(SEAFARER_BASE.iter().all(|t| t.typical_years.is_some()));
+        let slots = get_seafarer_framework(None);
+        assert_eq!(slots.len(), 3);
+        assert!(slots.iter().all(|slot| slot.valid_to.is_none()));
+        assert!(get_vessel_framework(Some("Bulk Carrier")).iter().all(|slot| slot.valid_to.is_none()));
     }
 }
 
