@@ -1,6 +1,6 @@
 [package]
 name = "skipi"
-version = "0.4.207"
+version = "0.4.208"
 description = "Skipi - United Seafarers. Maritime Document Management"
 authors = ["Tymur Rudov"]
 license = "MIT"
