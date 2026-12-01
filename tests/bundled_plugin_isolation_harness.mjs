@@ -8090,5 +8090,35 @@ async function s1Boot(map, consent, opts) {
   ok(/max-width:\s*none\b/.test(css), 'crewing shell: the content area takes the whole width');
 }
 
+// Case 359 (owner's review of 0.4.207, 01.12.2026): Settings opened over a screen other than home
+// (Profile → Settings) put their own history marker above that screen's entry. Closing them pops the
+// marker, and the popstate arrives with the state of the screen that is already shown; it was read as
+// «one step back» and threw the user to the home screen, leaving History and the in-app stack out of
+// step. Behavioural check: the mobile navigation block runs against a fake History.
+{
+  const start = HTML.indexOf("var _mobileNavStack=['home'];");
+  const end = HTML.indexOf('});', HTML.indexOf('mobileNavStepBack(!!(st&&st.skipiMobileNav));')) + 3;
+  ok(start > 0 && end > start, 'case 359: the mobile navigation block is found in dist/index.html');
+  const listeners = [];
+  const entries = [null]; // History entries (their states); the last one is current
+  const history = {
+    pushState(state) { entries.push(state); },
+    back() { if (entries.length > 1) { entries.pop(); const st = entries[entries.length - 1]; listeners.forEach((fn) => fn({ state: st })); } },
+    go(n) { for (let i = 0; i < -n; i++) if (entries.length > 1) entries.pop(); },
+  };
+  const win = { addEventListener(type, fn) { if (type === 'popstate') listeners.push(fn); }, history };
+  const run = new Function('window', 'setTimeout', 'logError',
+    'var mobileView="home";function renderMobileShell(){mobileNavTrack(mobileView);}\n' + HTML.slice(start, end) + '\n}' +
+    '\nreturn {show:function(v){mobileView=v;renderMobileShell();},view:function(){return mobileView;},stack:function(){return _mobileNavStack.slice();}};');
+  const app = run(win, (fn) => fn(), () => {});
+  app.show('profile');
+  history.pushState({ skipiUnifiedSettings: true }); // Settings open over Profile
+  history.back();                                     // Settings closed: their marker is consumed
+  ok(app.view() === 'profile' && app.stack().join('>') === 'home>profile', 'case 359: closing Settings opened over Profile leaves the user on Profile');
+  ok(entries.length === 2 && !!entries[1] && entries[1].skipiMobileNav === 'profile', 'case 359: History still holds the Profile entry after Settings are closed');
+  history.back();                                     // the real Back from Profile
+  ok(app.view() === 'home' && app.stack().join('>') === 'home', 'case 359: the next Back from Profile returns to the home screen');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);

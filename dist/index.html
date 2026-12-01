@@ -8158,6 +8158,10 @@ if(typeof window!=='undefined'&&window.addEventListener){
         // Only act when OUR marker is being popped (or when we still have in-app
         // depth to unwind). Overlay markers are handled by their own listeners.
         var st=ev&&ev.state;
+        // Case 359: an overlay (Settings, Assistant) puts its own marker above the entry of the screen
+        // it was opened over. When that marker is popped, the popstate carries the state of the screen
+        // that is already shown — the overlay closed, the user stays where they were, no step back.
+        if(st&&st.skipiMobileNav&&_mobileNavStack.length>1&&st.skipiMobileNav===_mobileNavStack[_mobileNavStack.length-1])return;
         mobileNavStepBack(!!(st&&st.skipiMobileNav));
     });
 }
