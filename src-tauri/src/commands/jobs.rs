@@ -1012,6 +1012,10 @@ fn jobs_non_production_base() -> Option<String> {
     None
 }
 
+/// Where published profiles live on a shipping build: the crewing server, by its
+/// name on 443. One literal; it is not `api.skipi.app` and never falls back to it.
+pub(crate) const JOBS_PROFILES_API: &str = "https://crewing.skipi.app";
+
 /// Every base this slice's requests may use, and NOTHING beyond them.
 ///
 /// When a non-production base is compiled in — a stand OR the pilot — the
@@ -1021,11 +1025,19 @@ fn jobs_non_production_base() -> Option<String> {
 /// — on that list a base that is down is not an error, it is a production write.
 ///
 /// Preference order: stand (debug builds only), then pilot, then production.
+///
+/// PRODUCTION IS ONE BASE TOO, AND IT IS THE CREWING SERVER (owner 01.12.2026,
+/// case 354: "the next release goes for the feed, the Skipi ID and the response
+/// straight to the crewing server"). Published profiles and the responses to
+/// them exist only there; `api.skipi.app` — where this list used to point on a
+/// shipping build — answers 404 on the feed, so a released app showed no
+/// profile at all. The other Jobs features (vacancies, mailing requests, vessel
+/// reviews) stay on `api::` exactly as before.
 fn response_bases() -> Vec<String> {
     if let Some(only) = jobs_non_production_base() {
         return vec![only];
     }
-    api::api_bases()
+    vec![JOBS_PROFILES_API.to_string()]
 }
 
 /// Which host the response path will actually talk to, and WHICH OF THE THREE
@@ -1078,11 +1090,9 @@ pub fn jobs_response_endpoint() -> JobsResponseEndpoint {
     }
 }
 
-/// The GET side of the same rule as the POST side: when ANY non-production base
-/// is compiled in — stand or pilot — the published-profiles list is read from
-/// THAT host and from nowhere else, and a failure there is a failure. With
-/// neither this is byte-for-byte today's `api::get_json`, and the build that
-/// ships cannot tell the difference.
+/// The GET side of the same rule as the POST side: the published-profiles list
+/// is read from `response_bases()` and from nowhere else, and a failure there is
+/// a failure — on a stand, on the pilot and (since case 354) on a shipping build.
 fn get_json_for_response_path<T>(
     client: &reqwest::blocking::Client,
     path: &str,
@@ -1090,14 +1100,11 @@ fn get_json_for_response_path<T>(
 where
     T: serde::de::DeserializeOwned,
 {
-    if jobs_non_production_base().is_some() {
-        let answer = send_on_response_bases(client, false, path, None, None)?;
-        if !(200..300).contains(&answer.status) {
-            return Err(format!("server returned {}: {}", answer.status, answer.body));
-        }
-        return serde_json::from_str(&answer.body).map_err(|e| format!("bad JSON: {e}"));
+    let answer = send_on_response_bases(client, false, path, None, None)?;
+    if !(200..300).contains(&answer.status) {
+        return Err(format!("server returned {}: {}", answer.status, answer.body));
     }
-    api::get_json(client, path)
+    serde_json::from_str(&answer.body).map_err(|e| format!("bad JSON: {e}"))
 }
 
 struct HttpAnswer {
@@ -1795,25 +1802,27 @@ const SCOPED_IDENTITY_KEYS: [&str; 8] = [
 /// base. Two row names for one server would read empty, bring the step back and
 /// make a SECOND claim in the same registry, which DECISIONS (904) forbids.
 ///
-/// The production build gets EXACTLY today's names, so it cannot tell this
-/// function is here.
+/// THE SHIPPING BUILD IS SCOPED TOO (case 354, owner 01.12.2026). Its profile
+/// flow now talks to the crewing server, and the UNSCOPED rows of a vault were
+/// written by the other registry (`api.skipi.app`, through the profile screen
+/// and messaging, which still use it). Reading those here would be exactly the
+/// dead end described above — an id the crewing server has never heard of — so
+/// every build keeps this registry's answer under this registry's name. The
+/// unscoped rows are left alone for the code that owns them.
 fn identity_vault_key(endpoint: &JobsResponseEndpoint, name: &str) -> String {
     debug_assert!(
         SCOPED_IDENTITY_KEYS.contains(&name),
         "identity_vault_key is for the eight registry-scoped rows and no others"
     );
-    if endpoint.stand || endpoint.pilot {
-        // The same normalisation the URL itself is given by both resolvers
-        // (`trim`, no trailing slash), plus the case-folding above, so that one
-        // server is one row.
-        let base = endpoint
-            .base
-            .trim()
-            .trim_end_matches('/')
-            .to_ascii_lowercase();
-        return format!("{name}:{base}");
-    }
-    name.to_string()
+    // The same normalisation the URL itself is given by both resolvers
+    // (`trim`, no trailing slash), plus the case-folding above, so that one
+    // server is one row.
+    let base = endpoint
+        .base
+        .trim()
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
+    format!("{name}:{base}")
 }
 
 /// Everything a claim answer leaves in the vault, in the ORDER it was left in
@@ -2360,29 +2369,26 @@ mod live_published_profiles_contract {
         fn test_1_the_row_name_is_scoped_off_production_and_bare_on_it() {
             let stand = ep("http://127.0.0.1:8099", true, false);
             let pilot = ep("https://api.skipi.app:8444", false, true);
-            let prod = ep("https://api.skipi.app", false, false);
+            let prod = ep(JOBS_PROFILES_API, false, false);
 
-            // Production: EXACTLY today's two names, spelled out here rather than
-            // taken from the constants the same change introduced.
+            // Case 354 (owner 01.12.2026): the shipping build talks to the
+            // crewing server for this flow, so its rows are scoped to that
+            // registry as well. The bare rows belong to the other registry
+            // (`api.skipi.app`) and are never read through this function.
             assert_eq!(
                 identity_vault_key(&prod, KEY_PUBLIC_SEAFARER_ID),
-                "skipi_public_seafarer_id"
+                "skipi_public_seafarer_id:https://crewing.skipi.app"
             );
-            assert_eq!(
-                identity_vault_key(&prod, IDENTITY_KEY_REGISTERED_AT),
-                "skipi_identity_key_registered_at"
-            );
-            // And all eight of them, so "the production path is unchanged" is a
-            // statement about the whole set and not about its first member.
             for name in SCOPED_IDENTITY_KEYS {
                 assert_eq!(
                     identity_vault_key(&prod, name),
-                    name,
-                    "production must keep the bare name of {name}"
+                    format!("{name}:https://crewing.skipi.app"),
+                    "production must keep {name} under the crewing registry's name"
                 );
+                assert_ne!(identity_vault_key(&prod, name), name, "never the bare row of {name}");
+                assert_ne!(identity_vault_key(&prod, name), identity_vault_key(&pilot, name));
             }
 
-            // A stand and the pilot each get a name of their own.
             assert_eq!(
                 identity_vault_key(&pilot, KEY_PUBLIC_SEAFARER_ID),
                 "skipi_public_seafarer_id:https://api.skipi.app:8444"
@@ -2583,8 +2589,8 @@ mod live_published_profiles_contract {
             // CALIBRATION: the body was really found, so the absences below are
             // absences in code and not in an empty string.
             assert!(
-                body.contains("endpoint.stand") && body.contains("endpoint.pilot"),
-                "the body must be the one that branches on the pair of flags"
+                body.contains("endpoint") && body.contains(".base") && !body.contains("if "),
+                "the body names the row by the endpoint's base, for every build, without a branch"
             );
             for word in [
                 "status",
