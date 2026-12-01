@@ -753,6 +753,12 @@ pub(crate) struct MatchingProfilePublication {
     pub publication_state: String,
     #[serde(default)]
     pub published_snapshot: Option<Value>,
+    /// Case 358: does the seafarer feed really deliver the profile, and if
+    /// not, why. `None` from an older server or for an unpublished profile.
+    #[serde(default)]
+    pub visible_to_seafarers: Option<bool>,
+    #[serde(default)]
+    pub hidden_reason: Option<String>,
 }
 
 fn snapshot_context(
@@ -885,6 +891,13 @@ fn safe_detail(value: &Value) -> Option<String> {
         // missing instead of "something is wrong".
         "publication needs a rank on the profile",
         "publication needs a vessel type on the profile",
+        // Case 358: the agency name is asked for at the first publication, and
+        // a publication the seafarer feed would not deliver is refused with
+        // the feed's own reason.
+        "publication needs the agency name",
+        "publication would not reach seafarers: agency_name_missing",
+        "publication would not reach seafarers: agency_not_admitted",
+        "publication would not reach seafarers: snapshot_broken",
     ];
     SAFE.contains(&detail).then(|| detail.to_string())
 }
@@ -1526,6 +1539,7 @@ pub(crate) async fn crewing_intake_matching_profile_publication(
     expected_context: PilotExpectedContext,
     profile_id: String,
     published: bool,
+    agency_name: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<MatchingProfilePublication, PilotBridgeError> {
     let context = context_from_state(&state, &expected_context).await?;
@@ -1533,7 +1547,13 @@ pub(crate) async fn crewing_intake_matching_profile_publication(
     if profile_id.is_empty() {
         return Err(invalid_request("profile_id_missing"));
     }
-    let body = json!({ "published": published });
+    // Case 358: the name travels only when the operator has just typed it; the
+    // server writes it only while the agency has none.
+    let agency_name = agency_name.map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
+    let body = match agency_name {
+        Some(name) => json!({ "published": published, "agency_name": name }),
+        None => json!({ "published": published }),
+    };
     without_blocking_ui(move || {
         let url = fixed_url(
             &context,

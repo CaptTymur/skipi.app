@@ -79,4 +79,69 @@ for (const role of ['crewing', 'broker']) {
 }
 assert.ok(/if\(res&&res\.profile_mismatch\)\{[\s\S]{0,200}close_vault/.test(html), 'a login of another role closes the open cache');
 assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\);return;\}/.test(html), 'role accounts skip the seafarer restore');
+// Case 358 (owner, 01.12.2026): the agency name is asked for at the first publication, and
+// «published» is said only for what the seafarer feed really delivers.
+{
+  const grab = (name) => {
+    const at = html.search(new RegExp('\\n(async )?function ' + name + '\\('));
+    assert.ok(at >= 0, `${name} is present`);
+    const end = html.indexOf('\n}\n', at);
+    return html.slice(at, end + 3);
+  };
+  const src = ['profileIsPublished', 'profileIsHidden', 'profileHiddenWord', 'profilePublicationRequest', 'profilePublicationErrorWord', 'profilePublicationToast', 'profilePublishButtonHtml']
+    .map(grab).join('\n') + "\nvar PROFILE_PUBLISH_NEEDS_AGENCY_NAME = 'publication needs the agency name';\n"
+    + html.match(/var PROFILE_PUBLISH_REFUSALS = \{[\s\S]*?\n\};/)[0];
+  const calls = []; const toasts = []; let typed = 'Blue Anchor Crewing'; let named = false;
+  const box = {
+    crewTr: (k) => k, escapeHtml: (x) => String(x), escapeAttr: (x) => String(x), escapeJsString: (x) => String(x),
+    pilotExpected: () => ({ expectedContext: {} }),
+    showToast: (text, kind) => toasts.push([kind, text]),
+    uiPrompt: async () => typed,
+    invoke: async (cmd, args) => {
+      calls.push(Object.assign({}, args));
+      if (args.published && !named && !args.agencyName) throw { detail: 'publication needs the agency name' };
+      if (args.agencyName) named = true;
+      return { id: args.profileId, publication_state: args.published ? 'published' : 'unpublished', visible_to_seafarers: args.published ? true : null, hidden_reason: null };
+    },
+  };
+  vm.runInNewContext(src, box);
+  // a nameless agency: refused by the word → the operator types the name → the same request goes again with it
+  const saved = await box.profilePublicationRequest({}, 'p1', true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].agencyName, undefined);
+  assert.equal(calls[1].agencyName, 'Blue Anchor Crewing');
+  assert.equal(saved.visible_to_seafarers, true);
+  // no name typed → no second request, the refusal reaches the operator in words
+  named = false; typed = '   '; calls.length = 0;
+  await assert.rejects(() => box.profilePublicationRequest({}, 'p1', true));
+  assert.equal(calls.length, 1);
+  assert.equal(box.profilePublicationErrorWord({ detail: 'publication needs the agency name' }), 'profile.publish_needs_agency_name');
+  assert.ok(box.profilePublicationErrorWord({ detail: 'publication would not reach seafarers: agency_not_admitted' }).includes('profile.hidden.agency_not_admitted'));
+  // success is said only for a delivered profile
+  box.profilePublicationToast({ visible_to_seafarers: true }, true);
+  box.profilePublicationToast({ visible_to_seafarers: false, hidden_reason: 'agency_name_missing' }, true);
+  assert.deepEqual(toasts[0], ['success', 'profile.published_visible_ok']);
+  assert.equal(toasts[1][0], 'error');
+  assert.ok(toasts[1][1].includes('profile.hidden.agency_name_missing'));
+  // a published profile no seafarer sees keeps the Publish button: the same press repairs it
+  const hiddenRow = { id: 'p1', publication_state: 'published', visible_to_seafarers: false, hidden_reason: 'agency_name_missing' };
+  assert.equal(box.profileIsHidden(hiddenRow), true);
+  assert.ok(/'p1',true\)/.test(box.profilePublishButtonHtml(hiddenRow)), 'hidden → Publish again');
+  assert.ok(/'p1',false\)/.test(box.profilePublishButtonHtml({ id: 'p1', publication_state: 'published', visible_to_seafarers: true })), 'visible → Unpublish');
+  for (const fn of ['publishComplianceProfile', 'crewMobileProfilePublish']) {
+    assert.ok(/profilePublicationRequest\(/.test(grab(fn)) && /profilePublicationToast\(/.test(grab(fn)), `${fn} goes through the one publication request`);
+  }
+  const intake = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_intake.rs', import.meta.url), 'utf8');
+  assert.ok(/agency_name: Option<String>,/.test(intake) && /"agency_name": name/.test(intake), 'the command carries the agency name to the server');
+  assert.ok(/"publication needs the agency name",/.test(intake), 'the refusal word reaches the page');
+  const comp358 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_compliance.rs', import.meta.url), 'utf8');
+  assert.ok(/pub visible_to_seafarers: Option<bool>,/.test(comp358) && /pub hidden_reason: Option<String>,/.test(comp358), 'the profile list carries what the feed does with the profile');
+  for (const lang of ['Publication failed', 'Опубликовать не удалось']) {
+    const at = html.indexOf('"profile.publish_failed":"' + lang + '"');
+    const part = html.slice(at, at + 1600);
+    for (const k of ['profile.publish_agency_name', 'profile.publish_needs_agency_name', 'profile.published_visible_ok', 'profile.published_hidden', 'profile.publish_not_delivered', 'profile.hidden.agency_name_missing', 'profile.hidden.agency_not_admitted', 'profile.hidden.other']) {
+      assert.ok(part.includes('"' + k + '":"'), `${k} has a text (${lang})`);
+    }
+  }
+}
 console.log('role_modules_harness: ok');
