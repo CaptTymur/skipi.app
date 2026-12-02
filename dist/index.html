@@ -936,11 +936,6 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .jobs-status-main label { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:800; color:var(--text); white-space:nowrap; }
 .jobs-status-main input { width:17px; height:17px; accent-color:var(--accent); cursor:pointer; }
 .jobs-status-text { color:var(--text2); font-size:12px; line-height:1.35; min-width:180px; }
-.sea-lock { border:1px solid var(--border); border-radius:6px; padding:14px 16px; background:var(--surface); margin-bottom:14px; }
-.sea-lock h3 { font-size:15px; margin:0 0 6px; }
-.sea-lock p { color:var(--text2); font-size:12px; line-height:1.45; margin:0 0 10px; }
-.sea-lock-list { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 12px; }
-.sea-lock-list span { border:1px solid var(--border); border-radius:4px; padding:3px 7px; color:var(--text2); font-size:11px; background:var(--bg); }
 
 /* Review form modal */
 #review-form-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:99996; align-items:flex-start; justify-content:center; overflow-y:auto; padding:calc(24px + env(safe-area-inset-top,0px)) 12px calc(24px + env(safe-area-inset-bottom,0px)); }
@@ -4182,6 +4177,12 @@ function mobileRankChipsHtml(){
 }
 function mobileExperiencePickRank(rank){
     var el=document.getElementById('mwh-position');
+    // case 443: «Other» is not a position — it opens the field for the seafarer's own wording.
+    if(rank==='Other'){
+        if(el){el.value='';el.placeholder=getUiLang()==='ru'?'Впишите свою должность':'Type your position';if(el.focus)el.focus();}
+        if(mobileExperienceWizardState)mobileExperienceWizardState.position='';
+        return;
+    }
     if(el)el.value=rank;
     if(mobileExperienceWizardState)mobileExperienceWizardState.position=rank;
 }
@@ -7541,6 +7542,7 @@ function mobileExperienceValidateStep(step){
         }
     }
     if(step===2&&!s.position){showToast(ru?'Укажите должность':'Position is required','warn');return false;}
+    if(step===2&&/^other$/i.test(s.position)){showToast(ru?'Впишите свою должность':'Type your position','warn');return false;}
     if(step===4){
         if(!mobileExperienceValidDate(s.sign_on)||!mobileExperienceValidDate(s.sign_off)){showToast(ru?'Дата должна быть в формате YYYY-MM-DD':'Dates must be in YYYY-MM-DD format','warn');return false;}
         if(s.sign_on&&s.sign_off&&s.sign_off<s.sign_on){showToast(ru?'Дата списания не может быть раньше посадки':'Sign off cannot be before sign on','warn');return false;}
@@ -21924,61 +21926,7 @@ function expVesselStatusHtml(lk,state,inputId,retryCall,ru){
     return '';
 }
 
-async function getSeaServiceUnlockState(){
-    var profile=null, error=null;
-    try{profile=await invoke('get_profile_status');}catch(e){error=String(e);}
-    var required=(profile&&Array.isArray(profile.required))?profile.required:[];
-    var docs=[];
-    try{
-        docs=await invoke('get_documents')||[];
-        allDocs=docs;
-    }catch(e){
-        docs=allDocs||[];
-        if(!error)error=String(e);
-    }
-    var byTemplate={};
-    docs.forEach(function(d){
-        if(d&&d.template_id&&d.file_name)byTemplate[d.template_id]=true;
-    });
-    // SECURITY_COVERAGE: a required id is also closed by an attached document
-    // of a covering id (same byTemplate rule applied to the covering id).
-    var missing=required.filter(function(r){return !byTemplate[r.id]&&!securityCoveredByAttached(r.id,docs);});
-    return {
-        ok:!error&&required.length>0&&missing.length===0,
-        profile:profile,
-        error:error,
-        required_count:required.length,
-        missing:missing
-    };
-}
-function renderSeaServiceLock(gate,title){
-    gate=gate||{};
-    var missing=gate.missing||[];
-    var h='<div class="sea-lock">';
-    h+='<h3>'+esc(title||'Minimum profile required')+'</h3>';
-    if(gate.error){
-        h+='<p>Skipi cannot read the current profile status: '+esc(gate.error)+'</p>';
-    }else if(!gate.required_count){
-        h+='<p>Complete your document structure first.</p>';
-    }else{
-        h+='<p>Attach a file to every required document to add Sea Service.</p>';
-        if(missing.length){
-            h+='<div class="sea-lock-list">';
-            missing.slice(0,10).forEach(function(m){h+='<span>'+esc(m.title||m.id)+'</span>';});
-            if(missing.length>10)h+='<span>+'+(missing.length-10)+' more</span>';
-            h+='</div>';
-        }
-    }
-    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;">';
-    h+='<button class="btn btn-accent btn-sm" onclick="showMissing()">Show missing documents</button>';
-    h+='<button class="btn btn-outline btn-sm" onclick="showView(\'files\')">Open documents</button>';
-    h+='</div></div>';
-    return h;
-}
-function showSeaServiceLock(gate,title,tabTitle){
-    document.getElementById('scr-content').innerHTML=renderSeaServiceLock(gate,title);
-    show('scr-content');updateTabs(tabTitle||'Locked');
-}
+
 
 
 
@@ -22224,12 +22172,6 @@ async function openReviewForm(workEntry){
     if(localReviewLocked(workEntry.local_review)){
         showToast('This review can be changed after '+formatLocalReviewDate(workEntry.local_review.lock_until),'warn');
         showLocalReviewDetailsForEntry(workEntry);
-        return;
-    }
-    var gate=await getSeaServiceUnlockState();
-    if(!gate.ok){
-        showToast('Complete the minimum document structure before adding vessel reviews','warn');
-        showSeaServiceLock(gate,'Vessel reviews are locked','Sea Service locked');
         return;
     }
     var schema;
@@ -22490,8 +22432,6 @@ function renderReviewForm(){
 async function submitReviewForm(){
     var s=REVIEW_FORM_STATE;if(!s||s.submitting)return;
     var v=validateReviewForm();if(!v.ok){showToast(v.errors[0],'warn');return;}
-    var gate=await getSeaServiceUnlockState();
-    if(!gate.ok){showToast('Complete the minimum document structure before submitting vessel reviews','warn');return;}
     s.submitting=true;
     try{
         var pubkey=await invoke('get_or_create_review_pubkey');
@@ -22587,13 +22527,9 @@ async function submitReviewForm(){
 async function showWorkHistory(){
     var entries=[];
     try{entries=await invoke('get_work_history')||[];}catch(e){showToast('Error: '+e,'error');logError('op',e);return;}
-    var gate=await getSeaServiceUnlockState();
     window._vesselReviewStats=vesselReviewContributionStats(entries||[]);
-    // tasks/044: the same row of ships as on the phone; a locked profile still shows its ships.
-    var calls=EXP_DESKTOP_CALLS;
-    if(!gate.ok){calls={};for(var k in EXP_DESKTOP_CALLS)calls[k]=EXP_DESKTOP_CALLS[k];calls.add='showMissing()';}
-    var h=expFleetHtml(entries,calls);
-    if(!gate.ok)h+=renderSeaServiceLock(gate,'Sea Service is locked');
+    // tasks/044: the same row of ships as on the phone.
+    var h=expFleetHtml(entries,EXP_DESKTOP_CALLS);
     document.getElementById('scr-content').innerHTML=h;show('scr-content');updateTabs('Sea Service');
     expFleetHydrate();
     if(vesselReviewHighlightEntryId){
@@ -22807,12 +22743,6 @@ async function populateWorkEntryFormControls(entry){
 }
 
 async function showAddWork(pre){
-    var gate=await getSeaServiceUnlockState();
-    if(!gate.ok){
-        showToast('Complete the minimum document structure before adding Sea Service','warn');
-        showSeaServiceLock(gate,'Sea Service is locked','Sea Service locked');
-        return;
-    }
     document.getElementById('scr-content').innerHTML=renderWorkEntryForm(null);show('scr-content');
     // tasks/044: «+ Contract on this vessel» opens the same empty form with the vessel already filled in.
     if(pre){
@@ -22888,12 +22818,6 @@ function readWorkFormPayload(){
 async function saveWork(){
     var payload=readWorkFormPayload();
     if(!payload)return;
-    var gate=await getSeaServiceUnlockState();
-    if(!gate.ok){
-        showToast('Complete the minimum document structure before adding Sea Service','warn');
-        showSeaServiceLock(gate,'Sea Service is locked','Sea Service locked');
-        return;
-    }
     try{
         var newId=await invoke('add_work_history',payload);
         vesselReviewHighlightEntryId=newId||null;
@@ -22907,10 +22831,6 @@ async function updateWork(id){
     var payload=readWorkFormPayload();
     if(!payload)return;
     payload.id=id;
-    var gate=await getSeaServiceUnlockState();
-    if(!gate.ok){
-        showToast('Minimum documents are incomplete now, but this existing Sea Service record can still be edited','warn');
-    }
     try{
         await invoke('update_work_history',payload);
         await showWorkHistory();
