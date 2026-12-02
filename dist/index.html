@@ -3386,12 +3386,12 @@ function trustScoreDetailsHtml(st){
         h+='<span style="display:block;font-size:13px;'+grey+'margin-top:4px;">'+esc(step.sub)+'</span>';
         h+='<button class="btn btn-outline" type="button" data-qa="trust-score-step" onclick="trustScoreStepRun(this,\''+step.key+'\',\''+jsString(step.id)+'\')" style="width:100%;margin-top:10px;min-height:44px;white-space:normal;">'+esc(step.title)+'</button></div>';
     }else h+='<div style="height:14px;"></div>';
-    var counts=row(trustScoreT('Added by you','Добавлено вами'),trustScoreT('Sea service: ','Морской стаж: ')+st.entries+trustScoreT(' record(s). Not confirmed automatically.',' записей. Автоматически не подтверждается.'));
+    var counts=row(trustScoreT('Added by you','Добавлено вами'),trustScoreT('Sea service records: ','Записей о морском стаже: ')+st.entries+trustScoreT('. Not confirmed automatically.','. Автоматически не подтверждаются.'));
     if(st.live||st.demo)counts+=row(trustScoreT('Verified','Проверено'),trustScoreT('Confirmed by a vessel or a company: ','Подтверждено судном или компанией: ')+st.confirmed);
     counts+='<div style="font-size:11px;'+grey+'margin:8px 0;">'+esc(trustScoreT('Only what a vessel or a company has confirmed counts towards the rating. Confirmation is not available yet.','В рейтинге учитывается только то, что подтвердили судно или компания. Подтверждение пока недоступно.'))+(st.missing?' '+esc(st.missing):'')+'</div>';
     h+=fold('trust-score-counts',trustScoreT('What counts','Что учитывается'),counts);
     var prof=tick(st.basics,trustScoreT('Citizenship, rank and vessel type','Гражданство, должность и тип судна'));
-    prof+=tick(st.entries>0,trustScoreT('Sea service: ','Морской стаж: ')+st.entries+trustScoreT(' record(s)',' записей'));
+    prof+=tick(st.entries>0,trustScoreT('Sea service records: ','Записей о морском стаже: ')+st.entries);
     prof+=tick(st.docsPct!==null&&st.docsPct>=100,trustScoreT('Required documents: ','Обязательные документы: ')+(st.docsPct===null?'—':st.docsPct+'%'),trustScoreT('An uploaded document is not a verified one, and no company sees it.','Загруженный документ не считается проверенным, и компании его не видят.'));
     prof+='<div style="font-size:11px;'+grey+'margin:8px 0;">'+esc(trustScoreT('Profile completeness is separate from the trust rating.','Заполненность профиля — отдельно от рейтинга доверия.'))+'</div>';
     h+=fold('trust-score-profile',trustScoreT('Profile completeness','Заполненность профиля'),prof);
