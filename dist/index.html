@@ -12071,6 +12071,10 @@ function accountDeleteTexts(){
         passLabel:'Текущий пароль от аккаунта Skipi',
         passHint:'Пароль нужен, чтобы аккаунт не смог удалить никто, кроме вас, с уже открытого приложения.',
         cancel:'Отмена',
+        noPass:'У этого аккаунта нет пароля: вы входите через Google или Apple. Подтвердите удаление так же — откроется страница в браузере, вы войдёте ещё раз и скажете там «да», затем вернётесь сюда.',
+        withProvider:'Подтвердить через ',
+        providerWait:'Ждём вашего подтверждения в браузере… Вернитесь сюда после подтверждения.',
+        providerExpired:'Подтверждение не завершено вовремя — аккаунт НЕ удалён. Начните заново.',
         confirm:'Удалить навсегда',
         working:'Удаляем…',
         needPass:'Введите пароль, чтобы подтвердить удаление.',
@@ -12095,6 +12099,10 @@ function accountDeleteTexts(){
         passLabel:'Your current Skipi account password',
         passHint:'The password is asked for so that nobody but you can delete the account from an app that is already open.',
         cancel:'Cancel',
+        noPass:'This account has no password: you sign in with Google or Apple. Confirm the deletion the same way — a browser page opens, you sign in once more and say yes there, then come back here.',
+        withProvider:'Confirm with ',
+        providerWait:'Waiting for your confirmation in the browser… Come back here after you confirm.',
+        providerExpired:'The confirmation was not completed in time — the account was NOT deleted. Start again.',
         confirm:'Delete permanently',
         working:'Deleting…',
         needPass:'Enter your password to confirm the deletion.',
@@ -12159,7 +12167,7 @@ function accountDeleteConfirmHtml(){
     // not from a footnote and not after.
     h+='<div data-qa="account-delete-remains" style="font-size:13px;line-height:1.5;color:var(--text);margin-bottom:12px;"><b>'+esc(t.remainsTitle)+'.</b> '+esc(t.remains)+'</div>';
     h+='<div data-qa="account-delete-local-note" style="font-size:13px;line-height:1.5;font-weight:700;color:var(--text);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:6px;padding:10px 12px;margin:0 0 14px;">'+esc(t.local)+'</div>';
-    h+='<div class="field"><label for="account-delete-password">'+esc(t.passLabel)+'</label>';
+    h+='<div class="field" id="account-delete-password-field"><label for="account-delete-password">'+esc(t.passLabel)+'</label>';
     h+='<input type="password" id="account-delete-password" data-qa="account-delete-password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:5px;color:var(--text);font-size:13px;box-sizing:border-box;">';
     h+='<div style="font-size:11px;color:var(--text2);margin-top:6px;">'+esc(t.passHint)+'</div></div>';
     h+='<div id="account-delete-error" data-qa="account-delete-error" style="display:none;white-space:pre-line;font-size:12px;color:var(--red);margin:10px 0 0;"></div>';
@@ -12170,12 +12178,74 @@ function accountDeleteConfirmHtml(){
     return h;
 }
 function closeAccountDelete(){
+    _adProviderRun++;
     var el=document.getElementById('account-delete-overlay');
     if(el && el.remove) el.remove();
 }
+// An account created through Google / Apple has NO password, so the password field is a dead end
+// for it. The screen asks the server how this account can confirm; when the answer is «no password,
+// these providers», the field is replaced by one button per linked provider. No answer (offline, an
+// older server) → the password path stays exactly as it was.
+var _adProviderRun=0, _adOptionsRun=0;
+async function accountDeleteLoadOptions(){
+    var run=++_adOptionsRun, opt=null;
+    try{ opt=await invoke('delete_account_options'); }catch(e){ return; }
+    if(run!==_adOptionsRun||!opt||opt.password!==false||!Array.isArray(opt.providers))return;
+    var names={google:'Google',apple:'Apple'}, list=opt.providers.filter(function(p){ return !!names[p]; });
+    var field=document.getElementById('account-delete-password-field'), btn=document.getElementById('account-delete-confirm');
+    if(!list.length||!field)return;
+    var t=accountDeleteTexts();
+    var h='<div data-qa="account-delete-nopass" style="font-size:13px;line-height:1.5;color:var(--text);margin-bottom:10px;">'+esc(t.noPass)+'</div>';
+    list.forEach(function(p){
+        h+='<button class="btn btn-outline btn-sm btn-red" type="button" data-qa="account-delete-provider" data-provider="'+p+'" onclick="accountDeleteWithProvider(\''+p+'\')" style="min-height:40px;margin:0 8px 8px 0;">'+esc(t.withProvider+names[p])+'</button>';
+    });
+    h+='<div id="account-delete-provider-note" data-qa="account-delete-provider-note" style="display:none;font-size:12px;color:var(--text2);margin-top:4px;"></div>';
+    field.innerHTML=h;
+    if(btn)btn.style.display='none';
+}
+// The person confirms at the provider he signs in with. The address is the one the native command
+// returned for THIS account (a provider sign-in page); the deletion itself is finished here, by the
+// app, and only after the server says the person confirmed. Closing the screen stops the wait.
+// ---- provider confirmation: the one step of the delete path that opens the system browser ----
+async function accountDeleteWithProvider(provider){
+    var t=accountDeleteTexts(), run=++_adProviderRun;
+    function note(text){ var n=document.getElementById('account-delete-provider-note'); if(n){ n.textContent=text||''; n.style.display=text?'block':'none'; } }
+    function fail(msg){
+        if(msg)logError('account_delete',msg);
+        var e2=document.getElementById('account-delete-error');
+        if(e2){ e2.textContent=msg||''; e2.style.display=msg?'block':'none'; }
+    }
+    fail(''); note('');
+    try{
+        var st=await invoke('delete_account_social_start',{provider:provider});
+        await openExternalUrlSafe(st.url);
+        note(t.providerWait);
+        var until=Date.now()+Number(st.expires_in||900)*1000;
+        while(run===_adProviderRun&&Date.now()<until){
+            await new Promise(function(r){setTimeout(r,2500);});
+            if(run!==_adProviderRun||!document.getElementById('account-delete-overlay'))return;
+            var res=await invoke('delete_account_social_finish',{handoff:st.handoff,claim:st.claim});
+            if(res&&res.waiting)continue;
+            closeAccountDelete();
+            var when=(res&&res.completes_at)?String(res.completes_at):'';
+            try{ showToast(when?(t.doneWhen+when):t.done,'info'); }catch(e){}
+            try{ if(typeof closeUnifiedSettings==='function') closeUnifiedSettings(); }catch(e){}
+            try{ if(typeof closeSettings==='function') closeSettings(); }catch(e){}
+            await appLogoutToGate();
+            return;
+        }
+        if(run===_adProviderRun){ note(''); fail(t.providerExpired); }
+    }catch(e){
+        note('');
+        fail(String((e&&e.message)?e.message:e));
+        try{ logError('delete_account',e); }catch(_e){}
+    }
+}
+// ---- end of provider confirmation ----
 function openAccountDelete(){
     closeAccountDelete();
     document.body.insertAdjacentHTML('beforeend',accountDeleteConfirmHtml());
+    accountDeleteLoadOptions();
     try{
         var phone=false; try{ phone=isNativeMobile(); }catch(e){}
         if(!phone){
