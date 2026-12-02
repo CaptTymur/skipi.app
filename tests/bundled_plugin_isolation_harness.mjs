@@ -6896,7 +6896,8 @@ for (const lang of ['en','ru']) {
   try {
     const app=await bootA5II(lang);
     const h=app.sandbox.accountDeleteSectionHtml();
-    ok(h.includes(lang==='ru'?'Аккаунт Skipi':'Skipi account'),'280 accepted account section '+lang);
+    // Owner 02.12.2026: deletion is one quiet line — no heading, no description, no red button.
+    ok(!/<h3>/.test(h)&&!/btn-red/.test(h)&&!/section-desc|setting-desc/.test(h)&&/data-qa="account-delete-open"/.test(h),'280 account deletion is a quiet line, not a block '+lang);
     ok(h.includes(lang==='ru'?'Удалить аккаунт…':'Delete account…'),'280 accepted account action '+lang);
     ok(app.invokeCalls.filter(([c])=>c==='app_account_delete').length===0,'280 rendering never deletes account '+lang);
   }catch(e){ok(false,'280 account '+e.message);}
@@ -6926,7 +6927,9 @@ for(const lang of ['en','ru']){
       app.sandbox.allDocs=[{id:'wrong-allDocs',title:'Wrong allDocs fixture',file_name:null}];
       app.sandbox.renderMobileProfile();
       const main=app.doc.getElementById('mobile-main').innerHTML;
-      ok(/<button[^>]+id="mobile-profile-completeness-card"[^>]+onclick="mobileToggleProfileMissing\(\)"/.test(main),'A5II native keyboard/mouse completeness button '+lang+' '+kind);
+      // Owner 02.12.2026: «Profile completeness» is not kept on this screen any more (it is «Trust rating»); the
+      // completeness list below is still driven through its own host, as before.
+      ok(!/id="mobile-profile-completeness-card"/.test(main)&&/data-qa="trust-score-card"/.test(main),'A5II the screen is the trust rating, without the completeness card '+lang+' '+kind);
       const host=app.doc.createElement('div');host.setAttribute('id','mobile-profile-missing');app.doc.body.appendChild(host);
       const button=app.doc.createElement('button');button.setAttribute('id','mobile-profile-completeness-card');app.doc.body.appendChild(button);
       await app.sandbox.mobileRefreshProfileSummary();
@@ -8055,15 +8058,17 @@ async function s1Boot(map, consent, opts) {
   // Cases 297 / 277 (owner, 28.11.2026): there is no «vault» in the architecture — data lives on the
   // server, the device holds a cache. The profile screen speaks about the account, not a vault.
   section('Profile screen — account instead of «vault»');
-  const at = HTML.indexOf('data-qa="mobile-profile-account"');
-  const screen = at > 0 ? HTML.slice(HTML.lastIndexOf('mobileProfileSummary=null;', at), HTML.indexOf('mobileMainHtml(h);', at)) : '';
-  ok(at > 0, 'the profile screen carries an account card');
-  ok(/data-account-email/.test(screen) && /appLogoutToGate\(\)/.test(screen) && /openAccountDelete\(\)/.test(screen), 'the card shows the account and offers Sign out and Delete account');
+  // Owner 02.12.2026: the screen is «Trust rating» only — no account card, no «Account profile», no counters.
+  const at = HTML.indexOf('function renderMobileProfile(){');
+  const screen = at > 0 ? HTML.slice(at, HTML.indexOf('mobileMainHtml(h);', at)) : '';
+  ok(at > 0 && !/mobile-profile-account|data-account-email|appLogoutToGate\(\)|openAccountDelete\(\)|btn-red/.test(screen), 'the trust rating screen carries no account card, Sign out or «Delete account»');
+  ok(!/mobile-stats|mobile-profile-completeness-card|mobileVaultLabel\(\)/.test(screen), 'nor «Account profile», the document counters or «Profile completeness»');
+  ok(/openAccountDelete\(\)/.test(String(HTML.match(/function accountDeleteSectionHtml\(\)[\s\S]{0,2500}/) || '')), 'account deletion is still reachable inside the app, in Settings (store rules)');
   ['Local-first seafarer vault', 'Stored locally on this phone', 'Export / share backup', 'Switch vault', 'Delete this vault'].forEach((gone) => {
     ok(screen.indexOf(gone) === -1, 'the profile screen no longer says «' + gone + '»');
   });
   ok(!/mobileRefreshIdentityTrust\(\);\s*\}\s*async function mobileRefreshProfileSummary/.test(HTML), 'the «Identity looks unique» block is not loaded on the profile screen');
-  ok(/<div id="mobile-identity-trust" hidden><\/div>/.test(screen), 'its host stays hidden (identity harness drives it directly)');
+  ok(/<div id="mobile-identity-trust" hidden><\/div>/.test(HTML.slice(at, at + 1500)), 'its host stays hidden (identity harness drives it directly)');
   ['Your private vault, CV', "compassText('private vault'", 'Your profile is not sent to Telegram or the Skipi server', 'Create or open a vault to begin'].forEach((gone) => {
     ok(HTML.indexOf(gone) === -1, 'the page no longer says «' + gone + '»');
   });
@@ -8177,6 +8182,76 @@ async function s1Boot(map, consent, opts) {
   ok(overlay.style.display === 'none', '403: after the three answers the window closes and the app is open');
   calls.length = 0; await s.openForcedProfile(false); await efSettle();
   ok(overlay.style.display === 'none', '403: a seafarer who answered is not asked again, even with the rest of the profile empty');
+}
+
+{
+  section('cases 253/406: the trust rating in the seafarer profile — level in words, completeness apart, one voluntary step');
+  const app = bootApp(); await efSettle(); const s = app.sandbox;
+  const world = (o) => {
+    s.trustContributionDemoModeEnabled = async () => !!o.demo;
+    s.trustContributionCreateSession = async () => { if (!o.live) throw new Error('self identity is not ready'); return 'tok'; };
+    s.apiFetch = async () => ({ ok: true, json: async () => o.live });
+    s.invoke = async (c) => c === 'get_seafarer_personal' ? (o.personal || {}) : c === 'get_work_history' ? (o.work || []) : c === 'get_profile_status' ? (o.status || {}) : null;
+  };
+  const filled = { nationality: 'Ukrainian', rank: 'Master', preferred_vessel_types: 'bulk_carrier' };
+  // A new account: nothing confirmed, nothing reachable → neutral words, never a zero or a bad mark.
+  world({});
+  let st = await s.trustScoreState();
+  ok(st.band === 'provisional' && st.confirmed === 0 && st.live === false && st.demo === false, 'trust: with no confirmed data the state is the neutral start');
+  let card = s.trustScoreCardHtml(st);
+  ok(/not enough confirmed data yet/.test(card) && /Starting out/.test(card) && !/\b0\b\s*(points|%)|low|bad/i.test(card), 'trust: the card says «Starting out · not enough confirmed data yet» — no zero, no bad mark');
+  ok(/data-qa="trust-score-scale" data-band="provisional"/.test(card) && /data-qa="trust-score-level"/.test(card), 'trust: the level is a colour scale AND words');
+  ok(!/\d+\s*(points|баллов|pts)/i.test(card + s.trustScoreDetailsHtml(st)), 'trust: no points or weights are shown anywhere');
+  ok(s.trustScoreNextStep(st).key === 'profile', 'trust: the first voluntary step for an empty profile is the three profile questions');
+  // Sea service typed in by the person: filled in, not confirmed, and the level does not move.
+  world({ personal: filled, work: [{ id: 'w1' }, { id: 'w2' }], status: { stcw_level: 'management', position: 'master', completeness_pct: 40 } });
+  st = await s.trustScoreState();
+  let details = s.trustScoreDetailsHtml(st);
+  ok(st.basics === true && st.entries === 2 && st.docsPct === 40 && st.band === 'provisional', 'trust: own sea service raises completeness, not the trust level');
+  ok(/Entered by you — filled in, not confirmed\./.test(details) && /An uploaded document is not a verified one/.test(details), 'trust: own sea service and uploaded documents are named as not confirmed');
+  ok(details.indexOf('Profile completeness') >= 0 && details.indexOf('Trust rating') > details.indexOf('Profile completeness'), 'trust: completeness and trust are shown as two separate things');
+  ok(s.trustScoreNextStep(st).key === 'review' && (details.match(/data-qa="trust-score-next"/g) || []).length === 1, 'trust: exactly one voluntary next step is offered');
+  ok(/It does not change the trust level/.test(s.trustScoreNextStep(st).sub) && /Confirmation is not available yet\./.test(details) && !/grows from|Check in on your vessel/.test(details), 'trust: the step does not promise a higher level — no action in the app confirms anything yet');
+  world({ personal: filled });
+  ok(s.trustScoreNextStep(await s.trustScoreState()).key === 'experience', 'trust: with the profile answered and no sea service the step is «Add your sea service»');
+  // The account server's own level is shown as it is.
+  world({ personal: filled, work: [{ id: 'w1' }], live: { band: { key: 'verified_contributor' }, summary: { confirmed_event_count: 1 }, what_is_missing: [{ code: 'more_confirmed_events', label_en: 'More confirmed events are needed.', label_ru: 'Нужно больше подтверждённых событий.' }] } });
+  st = await s.trustScoreState();
+  ok(st.live === true && st.band === 'verified_contributor' && st.confirmed === 1, 'trust: the level comes from the server summary');
+  ok(/Verified contributor/.test(s.trustScoreCardHtml(st)) && !/not enough confirmed data/.test(s.trustScoreCardHtml(st)), 'trust: a confirmed level is named, without the «not enough data» note');
+  ok(s.trustScoreNextStep(st).sub === 'More confirmed events are needed.', 'trust: the hint for the next step is the server\'s own wording');
+  world({ personal: filled, work: [{ id: 'w1' }], live: { band: { key: 'established_contributor' }, summary: { confirmed_event_count: 4 }, what_is_missing: [{ code: 'no_action_required' }] } });
+  st = await s.trustScoreState();
+  ok(s.trustScoreNextStep(st) === null && /Nothing is needed right now\./.test(s.trustScoreDetailsHtml(st)), 'trust: at the top level nothing is asked for');
+  world({ personal: filled, live: { band: { key: 'made_up_level' }, summary: { confirmed_event_count: 0 } } });
+  ok((await s.trustScoreState()).band === 'provisional', 'trust: an unknown level from the server is not shown as a level');
+  // Demo: a clearly marked example.
+  world({ demo: true, personal: filled, work: [{ id: 'w1' }] });
+  st = await s.trustScoreState();
+  ok(st.demo === true && /data-qa="trust-score-demo"/.test(s.trustScoreCardHtml(st)) && /Demo data — an example, not your rating\./.test(s.trustScoreDetailsHtml(st)), 'trust: demo data is marked as an example');
+  // Where it is shown and what a tap does.
+  ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /trustScoreDetailsHtml\(st\)/.test(String(s.trustScoreRefreshScreen)) && /data-qa="trust-score-step"/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, with the one step as a button');
+  ok(/isSeafarerVault\(\)\)\{try\{trustState=await trustScoreState\(\)/.test(String(s.showDashboard)), 'trust: the card is on the desktop dashboard of a seafarer only');
+  ok(/onclick="trustScoreOpen\(\)"/.test(s.trustScoreCardShell()), 'trust: the card can be tapped');
+  world({ personal: filled });
+  const went = []; let asked = null;
+  s.uiConfirm = async (html, o) => { asked = { html, o }; return true; }; s.isMobileMode = () => true; s.mobileShow = (v) => went.push(v);
+  await s.trustScoreOpen();
+  ok(asked && /data-qa="trust-score-details"/.test(asked.html) && asked.o.confirmLabel === 'Add your sea service' && went.join() === 'experience', 'trust: the tap shows what counts, and the one step leads straight to its screen');
+  s.uiConfirm = async () => false; went.length = 0; await s.trustScoreOpen();
+  ok(went.length === 0, 'trust: closing the window does nothing — the step is voluntary');
+  ok(s.trustContributionEnabled() === false, 'trust: the old flagged «My contribution» screen is left as it was');
+  {
+    // Owner 02.12.2026: the ship seen from the bow is «My Vessel»; Experience is four small ships; and the
+    // figures are the same in every Skipi shell — the desktop / web rail copies the phone tiles' icons.
+    const icon = (id) => ((HTML.split('\n').find((l) => l.includes('id="' + id + '"')) || '').match(/<svg viewBox="0 0 24 24">.*?<\/svg>/) || [''])[0];
+    ok(/M9\.3 6\.7V5\.6h5\.4/.test(icon('mhb-myvessel')), 'My Vessel tile: the ship seen from the bow');
+    ok((icon('mhb-experience').match(/q-1\.5 0-1\.6-1\.5z/g) || []).length === 4, 'Experience tile: four small ships');
+    ok(/'mt-exp':'experience'/.test(HTML) && /'mt-myvessel':'myvessel'/.test(HTML) && /svg\.cloneNode\(true\)/.test(String(HTML.match(/function desktopRailIcons\(\)[\s\S]{0,900}/) || '')), 'the desktop and web rail take the very same icons from the phone tiles');
+  }
+  ok(/id="mhb-ports"[\s\S]{0,700}<ellipse cx="8\.6" cy="5"/.test(HTML) && /id="mhb-ports"[\s\S]{0,900}M16\.9 21\.4s-3\.5-3\.2/.test(HTML), 'Port DB tile: the icon is a database with a place mark (owner 02.12.2026)');
+  ok(/id="mhb-vessels"[\s\S]{0,700}<ellipse cx="8\.6" cy="5"/.test(HTML) && /id="mhb-vessels"[\s\S]{0,900}M12\.8 15\.4h7\.8/.test(HTML), 'Vessel DB tile: the icon is a database with a ship (owner 02.12.2026)');
+  ok(/mobileMenuIconTile\('menu-tile-profile',"mobileShow\('profile'\)",ru\?'Рейтинг доверия':'Trust rating',/.test(HTML), 'trust: the home tile is called «Trust rating» (owner 02.12.2026) and opens the same screen');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
