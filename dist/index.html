@@ -8608,8 +8608,8 @@ function renderMobileMenu(){
     // number moved from a chip into the Profile hint, no status chips left.
     h+='<div class="fam-app-grid mobile-menu-extra">'
       +mobileMenuIconTile('menu-tile-profile',"mobileShow('profile')",ru?'Рейтинг доверия':'Trust rating',
-          (ru?'Заполненность профиля и документов':'Profile completeness and details')+' — '+pct+'%',
-          '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0115 0"/>')
+          ru?'Уровень доверия и что поможет дальше':'Your trust level and what helps next',
+          '<path d="M12 3l7 3v5.5c0 4.3-2.9 7.8-7 9-4.1-1.2-7-4.7-7-9V6l7-3z"/><path d="M8.8 12.2l2.3 2.3 4.2-4.6"/>')
       +'</div>';
     mobileMainHtml(h);
     mobileHomeLocalizeModules();
@@ -9371,34 +9371,28 @@ function mobileRenderProfileMissing(){
     host.innerHTML=h;
 }
 function renderMobileProfile(){
-    var st=mobileStats();
-    var pct='…';
     mobileProfileSummary=null;
     mobileProfileSummaryError=false;
     mobileProfileMissingExpanded=false;
-    // Дела № 297, № 277 (слово владельца 28.11.2026): «волта» в архитектуре нет — данные на сервере,
-    // на устройстве кэш. С экрана профиля убраны подпись «local-first vault», блок «Identity looks
-    // unique» и блок «Vault» (экспорт ZIP, переключение, удаление волта); вместо него — аккаунт.
-    var h='<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(mobileVaultLabel())+'</div><div class="mobile-card-sub">'+mobileSetupText('Your data is kept in your Skipi account. This phone holds a copy.','Данные хранятся в аккаунте Skipi. На телефоне — их копия.')+'</div></div>';
-    if(false&&mobilePostCreateVaultHint){
-        h+='<div class="mobile-card"><div class="mobile-card-title">Vault created</div><div class="mobile-card-sub">To open this profile on desktop, export a ZIP backup and import it in Skipi desktop from Settings -> Vaults -> Import vault backup.</div><div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-accent mobile-grow" type="button" onclick="mobileExportVaultBackup(true)">Share to desktop</button><button class="btn btn-outline mobile-grow" type="button" onclick="mobilePostCreateVaultHint=false;mobileShow(\'docs\')">Continue</button></div></div>';
-    }
-    h+='<div class="mobile-stats"><div class="mobile-stat"><strong>'+st.total+'</strong><span>Total</span></div><div class="mobile-stat"><strong>'+st.uploaded+'</strong><span>Files</span></div><div class="mobile-stat"><strong>'+st.missing+'</strong><span>Missing</span></div></div>';
-    h+='<button class="mobile-card" id="mobile-profile-completeness-card" type="button" onclick="mobileToggleProfileMissing()" aria-expanded="false" aria-controls="mobile-profile-missing" style="width:100%;text-align:left;color:inherit;"><span class="mobile-row"><span><span class="mobile-card-title" style="display:block;">'+mobileSetupText('Profile completeness','Полнота профиля')+'</span><span class="mobile-card-sub" style="display:block;">'+mobileSetupText('Show missing required documents','Показать недостающие обязательные документы')+'</span></span><span class="mobile-pill ok" id="mobile-profile-card-pct">'+pct+'</span></span></button><div class="mobile-card" id="mobile-profile-missing" hidden></div>';
-    // Блок «Identity looks unique» человеку больше не показывается (дело № 297). Скрытый хост
-    // остаётся: через него харнес jobs_profile_visibility (X14f) проверяет, что карточка не
-    // предлагает регистрацию личности; уйдёт вместе с полным удалением волта (дело № 310).
-    h+='<div id="mobile-identity-trust" hidden></div>';
-    h+=trustScoreCardShell();
+    // Owner 02.12.2026: this screen is «Trust rating» and nothing else. The account card (Settings,
+    // Sign out), «Account profile», the document counters and «Profile completeness» are not kept here:
+    // Settings and Sign out live behind the gear, completeness is shown inside the rating itself.
+    // The hidden hosts stay for the code and the checks that look them up.
+    var h='<div id="mobile-identity-trust" hidden></div><div id="mobile-profile-missing" hidden></div>';
+    h+='<div class="mobile-card" id="trust-score-card" data-qa="trust-score-card">'+trustScoreCardHtml({demo:false,band:'provisional',confirmed:0})+'</div>';
     if(trustContributionEnabled()){
-        h+='<button class="mobile-primary-action" type="button" data-qa="my-contribution-mobile-entry" onclick="mobileShow(\'contribution\')"><span class="mobile-action-icon">&#10003;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileEsc(getUiLang()==='ru'?'Мой вклад':'My contribution')+'</span><span class="mobile-action-sub">'+mobileEsc(getUiLang()==='ru'?'Приватный прогресс по подтверждённым событиям.':'Private progress from confirmed events.')+'</span></span></button>';
+        h+='<button class="mobile-primary-action" type="button" data-qa="my-contribution-mobile-entry" onclick="mobileShow(\'contribution\')"><span class="mobile-action-icon">&#10003;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileEsc(getUiLang()==='ru'?'Мой вклад':'My contribution')+'</span></span></button>';
     }
-    h+='<button class="mobile-primary-action" type="button" onclick="mobileShow(\'add\')"><span class="mobile-action-icon">+</span><span class="mobile-action-copy"><span class="mobile-action-title">Add more documents</span><span class="mobile-action-sub">Scan or attach files from this phone.</span></span></button>';
-    h+='<div class="mobile-card" data-qa="mobile-profile-account"><div class="mobile-card-title">'+mobileSetupText('Skipi account','Аккаунт Skipi')+'</div><div class="mobile-card-sub" data-account-email>…</div><div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-outline mobile-grow" onclick="openSettings()">'+mobileSetupText('Settings','Настройки')+'</button><button class="btn btn-outline mobile-grow" type="button" data-account-logout onclick="appLogoutToGate()">'+mobileSetupText('Sign out','Выйти')+'</button></div><div class="mobile-actions" style="margin-top:8px;"><button class="btn btn-outline btn-red mobile-grow" type="button" onclick="openAccountDelete()">'+mobileEsc(accountDeleteTexts().deleteBtn)+'</button></div></div>';
     mobileMainHtml(h);
-    mobileRefreshProfileSummary();
-    trustScoreRefreshCard();
-    refreshAppAccountControls();
+    trustScoreRefreshScreen();
+}
+// The whole rating is on the screen at once: level, what counts, and the one voluntary step as a button.
+async function trustScoreRefreshScreen(){
+    try{
+        var st=await trustScoreState(), el=document.getElementById('trust-score-card'), step=trustScoreNextStep(st);
+        if(!el)return;
+        el.innerHTML=trustScoreDetailsHtml(st)+(step?'<div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-accent mobile-grow" type="button" data-qa="trust-score-step" onclick="trustScoreGo(\''+step.key+'\')">'+esc(step.title)+'</button></div>':'');
+    }catch(e){ logError('trust_score_screen',e); }
 }
 async function mobileRefreshProfileSummary(){
     var request=++mobileProfileSummaryRequest;

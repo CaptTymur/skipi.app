@@ -6926,7 +6926,9 @@ for(const lang of ['en','ru']){
       app.sandbox.allDocs=[{id:'wrong-allDocs',title:'Wrong allDocs fixture',file_name:null}];
       app.sandbox.renderMobileProfile();
       const main=app.doc.getElementById('mobile-main').innerHTML;
-      ok(/<button[^>]+id="mobile-profile-completeness-card"[^>]+onclick="mobileToggleProfileMissing\(\)"/.test(main),'A5II native keyboard/mouse completeness button '+lang+' '+kind);
+      // Owner 02.12.2026: «Profile completeness» is not kept on this screen any more (it is «Trust rating»); the
+      // completeness list below is still driven through its own host, as before.
+      ok(!/id="mobile-profile-completeness-card"/.test(main)&&/data-qa="trust-score-card"/.test(main),'A5II the screen is the trust rating, without the completeness card '+lang+' '+kind);
       const host=app.doc.createElement('div');host.setAttribute('id','mobile-profile-missing');app.doc.body.appendChild(host);
       const button=app.doc.createElement('button');button.setAttribute('id','mobile-profile-completeness-card');app.doc.body.appendChild(button);
       await app.sandbox.mobileRefreshProfileSummary();
@@ -8055,15 +8057,17 @@ async function s1Boot(map, consent, opts) {
   // Cases 297 / 277 (owner, 28.11.2026): there is no «vault» in the architecture — data lives on the
   // server, the device holds a cache. The profile screen speaks about the account, not a vault.
   section('Profile screen — account instead of «vault»');
-  const at = HTML.indexOf('data-qa="mobile-profile-account"');
-  const screen = at > 0 ? HTML.slice(HTML.lastIndexOf('mobileProfileSummary=null;', at), HTML.indexOf('mobileMainHtml(h);', at)) : '';
-  ok(at > 0, 'the profile screen carries an account card');
-  ok(/data-account-email/.test(screen) && /appLogoutToGate\(\)/.test(screen) && /openAccountDelete\(\)/.test(screen), 'the card shows the account and offers Sign out and Delete account');
+  // Owner 02.12.2026: the screen is «Trust rating» only — no account card, no «Account profile», no counters.
+  const at = HTML.indexOf('function renderMobileProfile(){');
+  const screen = at > 0 ? HTML.slice(at, HTML.indexOf('mobileMainHtml(h);', at)) : '';
+  ok(at > 0 && !/mobile-profile-account|data-account-email|appLogoutToGate\(\)|openAccountDelete\(\)|btn-red/.test(screen), 'the trust rating screen carries no account card, Sign out or «Delete account»');
+  ok(!/mobile-stats|mobile-profile-completeness-card|mobileVaultLabel\(\)/.test(screen), 'nor «Account profile», the document counters or «Profile completeness»');
+  ok(/openAccountDelete\(\)/.test(String(HTML.match(/function accountDeleteSectionHtml\(\)[\s\S]{0,2500}/) || '')), 'account deletion is still reachable inside the app, in Settings (store rules)');
   ['Local-first seafarer vault', 'Stored locally on this phone', 'Export / share backup', 'Switch vault', 'Delete this vault'].forEach((gone) => {
     ok(screen.indexOf(gone) === -1, 'the profile screen no longer says «' + gone + '»');
   });
   ok(!/mobileRefreshIdentityTrust\(\);\s*\}\s*async function mobileRefreshProfileSummary/.test(HTML), 'the «Identity looks unique» block is not loaded on the profile screen');
-  ok(/<div id="mobile-identity-trust" hidden><\/div>/.test(screen), 'its host stays hidden (identity harness drives it directly)');
+  ok(/<div id="mobile-identity-trust" hidden><\/div>/.test(HTML.slice(at, at + 1500)), 'its host stays hidden (identity harness drives it directly)');
   ['Your private vault, CV', "compassText('private vault'", 'Your profile is not sent to Telegram or the Skipi server', 'Create or open a vault to begin'].forEach((gone) => {
     ok(HTML.indexOf(gone) === -1, 'the page no longer says «' + gone + '»');
   });
@@ -8224,7 +8228,7 @@ async function s1Boot(map, consent, opts) {
   st = await s.trustScoreState();
   ok(st.demo === true && /data-qa="trust-score-demo"/.test(s.trustScoreCardHtml(st)) && /Demo data — an example, not your rating\./.test(s.trustScoreDetailsHtml(st)), 'trust: demo data is marked as an example');
   // Where it is shown and what a tap does.
-  ok(String(s.renderMobileProfile).includes('trustScoreCardShell()') && String(s.renderMobileProfile).includes('trustScoreRefreshCard()'), 'trust: the card is on the phone profile screen');
+  ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /trustScoreDetailsHtml\(st\)/.test(String(s.trustScoreRefreshScreen)) && /data-qa="trust-score-step"/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, with the one step as a button');
   ok(/isSeafarerVault\(\)\)\{try\{trustState=await trustScoreState\(\)/.test(String(s.showDashboard)), 'trust: the card is on the desktop dashboard of a seafarer only');
   ok(/onclick="trustScoreOpen\(\)"/.test(s.trustScoreCardShell()), 'trust: the card can be tapped');
   world({ personal: filled });
