@@ -5021,6 +5021,18 @@ async function adSectionHtml(app, host, mode) {
     ok(h.includes('data-qa="account-delete-open"'), 'DEL1 (' + mode + '): and it carries the delete entry');
     ok(/onclick="openAccountDelete\(\)"/.test(h), 'DEL1 (' + mode + '): which opens the in-app confirmation screen');
   }
+  // case 433 (owner, 02.12.2026): the account settings lead to the account page on account.skipi.app
+  {
+    const hd = await adSectionHtml(app, cap.host, 'desktop');
+    ok(hd.includes('data-qa="settings-account-page"') && hd.includes("openExternalUrlSafe('https://account.skipi.app/app/account')"),
+      'case 433: the account settings carry a row that opens the account page');
+    ok(hd.indexOf('data-qa="settings-account-page"') < hd.indexOf('data-qa="account-delete-open"'),
+      'case 433: the row stands above the quiet delete line');
+    const was = app.sandbox.hostPlatform;
+    app.sandbox.hostPlatform = 'ios';
+    ok(String(app.sandbox.accountPageRowHtml()) === '', 'case 433: the phone app does not lead out to the account page');
+    app.sandbox.hostPlatform = was;
+  }
   // The legacy About tab (the adapter's fail-closed fallback) carries the SAME block,
   // so a user who lands there is not left without a way to delete the account.
   app.sandbox.settingsTab = 'about';
