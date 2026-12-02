@@ -143,6 +143,16 @@ fn check_sync_account(conn: &Connection, account: Option<&str>) -> Result<(), St
     Ok(())
 }
 
+/// An accepted sign-in is written into the open cache only when that cache is this account's own:
+/// same role, and either not bound to an account yet or bound to this one. Any other open cache —
+/// another role, or ANOTHER ACCOUNT of the same role — is stepped aside (`profile_mismatch`): the
+/// frontend closes it, its data stays on the device, and this account's own cache opens instead.
+/// Owner 02.12.2026: a new person signing in on a device where someone else had been signed in got
+/// «This local profile is linked to another account» and could not get in at all.
+fn fits_open_cache(conn: &Connection, role: &str, account: Option<&str>) -> bool {
+    vault_role(conn) == role && check_sync_account(conn, account).is_ok()
+}
+
 /// Move a parked pre-vault login into the open vault. Returns Ok(true) when
 /// the pending login was written. A token already stored in the vault wins
 /// (the vault is the authoritative store); the slot is cleared either way so
@@ -391,8 +401,7 @@ async fn store_login(
             ));
         }
         match lock.as_ref() {
-            Some(conn) if vault_role(conn) == role => {
-                check_sync_account(conn, ok.account_id.as_deref()).map_err(LoginError::rejected)?;
+            Some(conn) if fits_open_cache(conn, role, ok.account_id.as_deref()) => {
                 write_login(conn, &ok.token, &email, &login_at, role)?;
                 Ok((false, false))
             }
@@ -551,6 +560,23 @@ mod tests {
         (path, conn)
     }
 
+    #[test]
+    fn a_cache_of_another_account_is_stepped_aside_not_a_dead_end() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE vault_info(key TEXT PRIMARY KEY,value TEXT)")
+            .unwrap();
+        db::set_vault_info(&conn, "account_type", "seafarer").unwrap();
+        assert!(fits_open_cache(&conn, "seafarer", Some("public-B")), "a cache not bound yet takes the sign-in");
+        db::set_vault_info(&conn, "sync_account_id", "public-A").unwrap();
+        assert!(fits_open_cache(&conn, "seafarer", Some("public-A")), "the account's own cache takes the sign-in");
+        assert!(!fits_open_cache(&conn, "seafarer", Some("public-B")), "another account's cache does not — it is closed and this account's cache opens");
+        assert!(!fits_open_cache(&conn, "crewing", Some("public-A")), "nor does a cache of another role");
+        // and the sign-in command no longer turns that into a refusal the person cannot act on
+        let src = include_str!("app_login.rs");
+        let store = &src[src.find("async fn store_login(").unwrap()..src.find("/// Log out: best-effort").unwrap()];
+        assert!(store.contains("fits_open_cache(conn, role, ok.account_id.as_deref())"));
+        assert!(!store.contains("check_sync_account(conn, ok.account_id.as_deref()).map_err(LoginError::rejected)"));
+    }
     #[test]
     fn pending_other_account_cannot_open_an_already_bound_vault() {
         let conn = Connection::open_in_memory().unwrap();
