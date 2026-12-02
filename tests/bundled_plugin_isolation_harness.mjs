@@ -7953,6 +7953,21 @@ async function s1Boot(map, consent, opts) {
       ok(st.step === 2, 'phone step 1: a found vessel → Next goes on, nothing else to do');
       const step2 = String((doc.getElementById('mobile-main') || {}).innerHTML || '');
       ok(step2.includes('id="mwh-position"') && !step2.includes('mwh-type') && !/Vessel type/.test(step2), 'phone step 2: the position only, no vessel-type field');
+      // case 443 (owner, 02.12.2026): «Other» is not a position — it opens the field for the seafarer's own words
+      {
+        const pos = doc._make('input', { id: 'mwh-position' });
+        sandbox.mobileExperiencePickRank('Bosun');
+        ok(pos.value === 'Bosun' && st.position === 'Bosun', 'case 443: a listed rank still fills the field');
+        sandbox.mobileExperiencePickRank('Other');
+        ok(pos.value === '' && st.position === '' && /your position/i.test(String(pos.placeholder || '')), 'case 443: «Other» empties the field and asks for the position in own words');
+        toasts.length = 0; sandbox.mobileExperienceNext();
+        ok(st.step === 2 && toasts.some((x) => /Position is required/.test(x)), 'case 443: Next with nothing typed stays on the step');
+        pos.value = 'other'; toasts.length = 0; sandbox.mobileExperienceNext();
+        ok(st.step === 2 && toasts.some((x) => /Type your position/.test(x)), 'case 443: the bare word «Other» is not saved as a position');
+        pos.value = 'Crane Operator'; sandbox.mobileExperienceNext();
+        ok(st.step === 3 && st.position === 'Crane Operator', 'case 443: the typed position is kept as written');
+        doc._ids.delete('mwh-position');
+      }
       st.position = 'Master'; st.step = 5; sandbox.mobileRenderExperienceWizard();
       const step5 = String((doc.getElementById('mobile-main') || {}).innerHTML || '');
       ok(!step5.includes('id="mwh-dwt"') && step5.includes('id="mwh-teu"'), 'phone step 5: a known DWT is not asked; TEU is asked for a container ship');
