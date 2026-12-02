@@ -7227,7 +7227,7 @@ async function s1Boot(map, consent, opts) {
   const { doc, spies, calls } = app;
   ok(s1Restores(calls).length === 1, 'S1-5: the empty verdict comes from a real restoration result');
   ok(spies.mobileStartVaultWizard.length === 0 && spies.loadVault.length === 1 && efCalled(calls, 'create_vault', (a) => a && a.accountType === 'seafarer' && a.path === '/synthetic/vaults/Skipi Seafarer - synthetic@example.invalid').length === 1, 'S1-5 (№976): an empty account creates ONE empty cache named after the account and loads it — no wizard, no form before the app');
-  ok(spies.showWelcome.length === 0 && mobileHtml(doc).includes('data-qa="mobile-menu-screen"') && mobileHtml(doc).includes('data-qa="empty-profile-banner"') && mobileHtml(doc).includes("openSettings('seafarer')"), 'S1-5 (№976): the native home is on screen with the one invitation to fill the profile inside the app (→ Profile form)');
+  ok(spies.showWelcome.length === 0 && mobileHtml(doc).includes('data-qa="mobile-menu-screen"') && mobileHtml(doc).includes('data-qa="empty-profile-banner"') && mobileHtml(doc).includes("openForcedProfile(true)"), 'S1-5 (№976, 403): the native home is on screen with the one invitation — the three start questions');
 }
 {
   section('707 S1 — "Create profile" chosen before sign-in keeps its own errand (accountFirstSignIn continuation)');

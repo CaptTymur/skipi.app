@@ -8257,12 +8257,25 @@ function mobileDemoFlagSelfCheck(){
         if(d!==mobileIsDemo||empty!==mobileProfileEmpty){mobileIsDemo=d;mobileProfileEmpty=empty;mobileAssistantRerender();}
     }).catch(function(){});}catch(e){}
 }
-// The empty-profile banner (№976) — same shape as the demo banner; the button opens the
-// profile form inside the app (openSettings('seafarer'), the same door as «Edit profile»).
+// Case 403: on the phone the three start questions come up by themselves once per account, right
+// after the first sign-in; later only the home banner invites — never a window on every launch.
+async function mobileSoftStartOnce(){
+    try{
+        if(typeof mobileIsDemo!=='undefined'&&mobileIsDemo)return;
+        var st=await invoke('app_login_status'), who=String((st&&st.email)||'').trim().toLowerCase();
+        if(!st||st.logged_in!==true||!who)return;
+        var key='skipi-soft-start-shown:'+who;
+        if(localStorage.getItem(key)==='1')return;
+        localStorage.setItem(key,'1');
+        await openForcedProfile(false);
+    }catch(e){ logError('mobile_soft_start',e); }
+}
+// The empty-profile banner (№976) — same shape as the demo banner. Case 403 (owner 02.12.2026): the
+// button opens the three start questions, not the 20-field profile form.
 function mobileEmptyProfileBannerHtml(){
     var ru=getUiLang()==='ru';
-    return '<div class="mobile-assistant-banner" data-qa="empty-profile-banner">'+mobileEsc(ru?'Профиль ещё не заполнен. Укажите должность и данные о себе — документы и вакансии подстроятся под вас.':'Your profile is not filled in yet. Add your rank and details — documents and jobs will follow.')
-        +'<button class="btn btn-outline btn-sm" type="button" data-qa="empty-profile-fill" onclick="openSettings(\'seafarer\')">'+mobileEsc(ru?'Заполнить профиль':'Fill in profile')+'</button></div>';
+    return '<div class="mobile-assistant-banner" data-qa="empty-profile-banner">'+mobileEsc(ru?'Гражданство, должность и тип судна — этого достаточно, чтобы начать. Документы и вакансии подстроятся под вас.':'Citizenship, rank and vessel type are enough to start. Documents and jobs will follow.')
+        +'<button class="btn btn-outline btn-sm" type="button" data-qa="empty-profile-fill" onclick="openForcedProfile(true)">'+mobileEsc(ru?'Ответить на три вопроса':'Answer three questions')+'</button></div>';
 }
 // The demo banner — «Create my profile» (ONB1) and, natively, «Sign in» back to the fork (D7/D11) —
 // one markup source for the chat and the native home grid.
@@ -11452,6 +11465,7 @@ async function fpSubmit(){
         var result=await invoke('set_seafarer_personal',{fields:fields});
         await refreshDocsAfterFrameworkChange();
         _forcedProfileActive=false;
+        if(typeof mobileProfileEmpty!=='undefined'&&mobileProfileEmpty){ mobileProfileEmpty=false; try{ mobileAssistantRerender(); }catch(e0){} }
         var overlay=document.getElementById('forced-profile-overlay');
         if(overlay)overlay.style.display='none';
         showRequirementChangeNotice(result);
@@ -19965,6 +19979,7 @@ async function loadVault(info){
 	    maybePromptForFeedback(isSeafarer?'seafarer-vault':'vault');
 	    // If this is a Seafarer vault with an incomplete profile, force completion.
 	    if(isSeafarer&&!isMobileMode()){ setTimeout(function(){ openForcedProfile(false); },400); }
+	    else if(isSeafarer){ setTimeout(function(){ mobileSoftStartOnce(); },600); }
 	}
 
 // ========== App feedback gate ==========
