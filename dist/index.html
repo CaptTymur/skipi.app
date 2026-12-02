@@ -11378,7 +11378,10 @@ function _lgTxt(){
         net:'Нет связи с сервером Skipi. Проверьте интернет и повторите.',
         creds:'Неверный email или пароль.',
         rate:'Слишком много попыток. Подождите минуту.',
-        failed:'Не удалось войти. Повторите позже.'
+        failed:'Не удалось войти. Повторите позже.',
+        google:'Продолжить с Google', apple:'Продолжить с Apple',
+        socialWait:'Закончите вход в браузере и вернитесь в Skipi.',
+        socialExpired:'Вход не был завершён. Нажмите кнопку ещё раз.'
     } : {
         title:'Sign in to Skipi', sub:'Use your Skipi account email and password.',
         email:'Email', pass:'Password', submit:'Sign in', signing:'Signing in…',
@@ -11388,7 +11391,10 @@ function _lgTxt(){
         net:'Cannot reach the Skipi server. Check your internet connection and try again.',
         creds:'Wrong email or password.',
         rate:'Too many attempts. Wait a minute and try again.',
-        failed:'Could not sign in. Try again later.'
+        failed:'Could not sign in. Try again later.',
+        google:'Continue with Google', apple:'Continue with Apple',
+        socialWait:'Finish signing in in your browser, then come back to Skipi.',
+        socialExpired:'The sign-in was not finished. Tap the button again.'
     };
 }
 function _lgApplyI18n(){
@@ -11413,6 +11419,30 @@ function _lgApplyI18n(){
         reg.parentNode.appendChild(row);
     }
     if(fg)fg.textContent=t.forgot;
+    // Google and Apple (case 378): the browser does the sign-in, the app waits for its key.
+    var sub=document.getElementById('lg-submit');
+    ['apple','google'].forEach(function(pr){   // each goes right under «Sign in»: Google ends up first, as on the site
+        var b=document.getElementById('lg-social-'+pr);
+        if(!b&&sub&&sub.parentNode){
+            b=document.createElement('button');
+            b.setAttribute('id','lg-social-'+pr);
+            b.setAttribute('type','button');
+            b.className='btn';
+            b.style.cssText='width:100%;margin-top:10px;';
+            b.onclick=function(){doAppSocialLogin(pr);};
+            var before=document.getElementById('lg-social-note')||sub.nextSibling;
+            sub.parentNode.insertBefore(b,before);
+        }
+        if(b)b.textContent=t[pr];
+    });
+    var note=document.getElementById('lg-social-note');
+    if(!note&&sub&&sub.parentNode){
+        note=document.createElement('div');
+        note.setAttribute('id','lg-social-note');
+        note.style.cssText='display:none;margin-top:10px;font-size:12px;color:var(--text2);text-align:center;';
+        var last=document.getElementById('lg-social-apple');
+        sub.parentNode.insertBefore(note,last?last.nextSibling:sub.nextSibling);
+    }
     // «Show password» (owner 17.11): lets the user check what was typed. Created here for the same
     // reason as «Forgot password?». A successful sign-in puts the field back to dots.
     var pw=document.getElementById('lg-password');
@@ -11478,6 +11508,54 @@ function hideLoginGate(){
     if(o)o.style.display='none';
     _efGateClosed();
 }
+// Success: clear the password field, hide the gate, resume the shell.
+async function _lgSignedIn(res){
+    var pwEl=document.getElementById('lg-password');if(pwEl){pwEl.value='';pwEl.type='password';}
+    hideLoginGate();
+    var resume=_loginGatePending;_loginGatePending=null;
+    var next=_loginGateNext;_loginGateNext=null;
+    // tasks/018: the account's role differs from the cache that was open behind the gate
+    // (a crewing account after a seafarer one, or back). That cache is closed — its data
+    // stays on disk — and the cache of this account's role opens instead.
+    if(res&&res.profile_mismatch){
+        try{ await invoke('close_vault',{forget:true}); }catch(e){}
+        resume=null; next=function(){ return initNoVaultLanding(true); };
+    }
+    if(resume){ await loadVault(resume); }
+    else if(next){ await next(); }
+    else { showWelcome(); }
+}
+// Google / Apple (case 378). The app asks the account server for a browser address, opens it and
+// waits: the person signs in at the provider and confirms «sign in to the app» on our page; only
+// then the server hands this app its key — once. Nothing is typed in the app.
+var _lgSocialRun=0;
+async function doAppSocialLogin(provider){
+    var t=_lgTxt(), run=++_lgSocialRun;
+    var note=document.getElementById('lg-social-note');
+    function say(text){ if(note){ note.textContent=text||''; note.style.display=text?'block':'none'; } }
+    _lgError(''); say('');
+    try{
+        var st=await invoke('app_social_start',{provider:provider,role:null});
+        await openExternalUrlSafe(st.url);
+        say(t.socialWait);
+        var until=Date.now()+Number(st.expires_in||900)*1000;
+        while(run===_lgSocialRun&&Date.now()<until){
+            await new Promise(function(r){setTimeout(r,2500);});
+            var o=document.getElementById('login-gate-overlay');
+            if(!o||o.style.display==='none')return;
+            var res=await invoke('app_social_claim',{handoff:st.handoff,claim:st.claim});
+            if(res&&res.waiting)continue;
+            say('');
+            await _lgSignedIn(res);
+            return;
+        }
+        if(run===_lgSocialRun){ say(''); _lgError(t.socialExpired); }
+    }catch(e){
+        say('');
+        if(e&&typeof e==='object'&&e.code==='expired')_lgError(t.socialExpired);
+        else _lgErrorFor(e);
+    }
+}
 async function doAppLogin(){
     var t=_lgTxt();
     var em=(document.getElementById('lg-email')||{}).value||'';
@@ -11489,21 +11567,7 @@ async function doAppLogin(){
     _lgError('');
     try{
         var res=await invoke('app_login',{email:em,password:pw});
-        // Success: clear the password field, hide the gate, resume the shell.
-        var pwEl=document.getElementById('lg-password');if(pwEl){pwEl.value='';pwEl.type='password';}
-        hideLoginGate();
-        var resume=_loginGatePending;_loginGatePending=null;
-        var next=_loginGateNext;_loginGateNext=null;
-        // tasks/018: the account's role differs from the cache that was open behind the gate
-        // (a crewing account after a seafarer one, or back). That cache is closed — its data
-        // stays on disk — and the cache of this account's role opens instead.
-        if(res&&res.profile_mismatch){
-            try{ await invoke('close_vault',{forget:true}); }catch(e){}
-            resume=null; next=function(){ return initNoVaultLanding(true); };
-        }
-        if(resume){ await loadVault(resume); }
-        else if(next){ await next(); }
-        else { showWelcome(); }
+        await _lgSignedIn(res);
     }catch(e){
         _lgErrorFor(e);
     }finally{

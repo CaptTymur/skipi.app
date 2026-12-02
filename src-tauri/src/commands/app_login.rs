@@ -230,6 +230,36 @@ struct AppLoginOk {
     account_id: Option<String>,
 }
 
+/// The token, role and account id of a successful sign-in answer — the same
+/// shape from `/api/app/login` and `/api/app/social/claim`.
+fn login_ok_from(parsed: &Value) -> Result<AppLoginOk, LoginError> {
+    let token = parsed
+        .get("token")
+        .and_then(|t| t.as_str())
+        .unwrap_or("")
+        .to_string();
+    if token.is_empty() {
+        return Err(LoginError::other("assistant.skipi.app returned no token"));
+    }
+    // role may be absent/null (legacy or brand-new seafarer with no
+    // declared role yet) — treated as "unset" by the policy check.
+    let role = parsed
+        .get("role")
+        .and_then(|r| r.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let account_id = parsed
+        .get("account_id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    Ok(AppLoginOk {
+        token,
+        role,
+        account_id,
+    })
+}
+
 /// POST {base}/api/app/login {email,password,label} → token + role.
 /// Wrong password AND unknown email both return a uniform 403 from the server
 /// (no email-existence leak); both map to one code, `credentials`.
@@ -250,35 +280,34 @@ fn post_app_login(
     let body = resp.text().unwrap_or_default();
     match status.as_u16() {
         code if (200..300).contains(&code) => {
-            let parsed: Value = serde_json::from_str(&body)
-                .map_err(|e| LoginError::other(format!("bad JSON: {e}")))?;
-            let token = parsed
-                .get("token")
-                .and_then(|t| t.as_str())
-                .unwrap_or("")
-                .to_string();
-            if token.is_empty() {
-                return Err(LoginError::other("assistant.skipi.app returned no token"));
-            }
-            // role may be absent/null (legacy or brand-new seafarer with no
-            // declared role yet) — treated as "unset" by the policy check.
-            let role = parsed
-                .get("role")
-                .and_then(|r| r.as_str())
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            let account_id = parsed
-                .get("account_id")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string);
-            Ok(AppLoginOk {
-                token,
-                role,
-                account_id,
-            })
+            login_ok_from(&serde_json::from_str(&body).map_err(|e| LoginError::other(format!("bad JSON: {e}")))?)
         }
         code => Err(LoginError::from_status(code, &body)),
+    }
+}
+
+/// POST {base}/api/app/social/{step}. 410 = the sign-in was not finished in
+/// time or was already used (`expired`); 404 = the provider is switched off.
+fn post_social(
+    base: &str,
+    client: &reqwest::blocking::Client,
+    step: &str,
+    body: &Value,
+) -> Result<Value, LoginError> {
+    let url = format!("{}/api/app/social/{}", base.trim_end_matches('/'), step);
+    let resp = client
+        .post(&url)
+        .json(body)
+        .send()
+        .map_err(|e| LoginError::new("network", e.to_string()))?;
+    let status = resp.status().as_u16();
+    let text = resp.text().unwrap_or_default();
+    match status {
+        code if (200..300).contains(&code) => {
+            serde_json::from_str(&text).map_err(|e| LoginError::other(format!("bad JSON: {e}")))
+        }
+        410 => Err(LoginError::new("expired", format!("HTTP 410: {}", text.trim()))),
+        code => Err(LoginError::from_status(code, &text)),
     }
 }
 
@@ -337,6 +366,16 @@ pub async fn app_login(
         .await
         .map_err(|e| format!("app login task failed: {}", e))??
     };
+    store_login(&state, epoch, ok, email).await
+}
+
+/// Keep an accepted sign-in: into the open cache of the same role, or parked until one opens.
+async fn store_login(
+    state: &State<'_, AppState>,
+    epoch: u64,
+    ok: AppLoginOk,
+    email: String,
+) -> Result<Value, LoginError> {
     // One app for every role (owner 25.11.2026): seafarer, crewing and broker
     // accounts all sign in here; the role decides the module set. A session is
     // only ever written into a local cache of the SAME role. Signing in over an
@@ -392,6 +431,59 @@ pub async fn app_login(
         "role": role,
         "profile_mismatch": profile_mismatch,
     }))
+}
+
+/// Sign-in with Google or Apple, step 1 (case 378): ask the account server for
+/// the browser address. The frontend opens it and then polls `app_social_claim`;
+/// the `claim` secret never leaves the app.
+#[tauri::command]
+pub async fn app_social_start(provider: String, role: Option<String>) -> Result<Value, LoginError> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<Value, LoginError> {
+        let client = http_client()?;
+        let label = format!("Skipi app ({})", std::env::consts::OS);
+        post_social(
+            &assistant_api_base(),
+            &client,
+            "start",
+            &json!({"provider": provider, "role": role, "label": label}),
+        )
+    })
+    .await
+    .map_err(|e| format!("app login task failed: {}", e))?
+}
+
+/// Step 2: `{"waiting": true}` until the person has confirmed in the browser,
+/// then the same answer as `app_login`. The key is handed out once.
+#[tauri::command]
+pub async fn app_social_claim(
+    state: State<'_, AppState>,
+    handoff: String,
+    claim: String,
+) -> Result<Value, LoginError> {
+    let answer = tauri::async_runtime::spawn_blocking(move || -> Result<Value, LoginError> {
+        let client = http_client()?;
+        post_social(
+            &assistant_api_base(),
+            &client,
+            "claim",
+            &json!({"handoff": handoff, "claim": claim}),
+        )
+    })
+    .await
+    .map_err(|e| format!("app login task failed: {}", e))??;
+    if answer.get("status").and_then(Value::as_str) != Some("ok") {
+        return Ok(json!({"waiting": true}));
+    }
+    // Same order as `app_login`: invalidating the sync moves the epoch, so it is read after.
+    crate::commands::account_sync::vault_sync::invalidate(&state);
+    let epoch = state.sync_epoch.load(std::sync::atomic::Ordering::SeqCst);
+    let email = answer
+        .get("email")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    store_login(&state, epoch, login_ok_from(&answer)?, email).await
 }
 
 /// Log out: best-effort server-side revoke of the token, then clear it
