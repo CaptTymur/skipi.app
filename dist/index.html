@@ -3414,6 +3414,23 @@ async function trustScoreOpen(){
     var st=await trustScoreState();
     await uiConfirm(trustScoreDetailsHtml(st),{allowHtml:true,hideConfirm:true,cancelLabel:trustScoreT('Close','Закрыть')});
 }
+// Case 445 (owner 02.12.2026: «я не вижу траст рейтинг в этой рейке»): the desktop rail carries a
+// «Trust rating» item for a seafarer, next to «My Vessel», with the shield of the phone tile. Built here,
+// not in the static markup. It opens the same window as the card.
+function trustScoreRailTab(show){
+    var tab=document.getElementById('mt-trust'), after=document.getElementById('mt-myvessel');
+    if(!tab){
+        if(!after||!after.parentNode||typeof document.createElement!=='function')return;
+        tab=document.createElement('div');
+        tab.className='mod-tab';tab.id='mt-trust';
+        tab.setAttribute('onclick','trustScoreOpen()');
+        tab.innerHTML='<i class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.8-7 9-4.1-1.2-7-4.7-7-9V6l7-3z"/><path d="M8.8 12.2l2.3 2.3 4.2-4.6"/></svg></i><span></span>';
+        after.parentNode.insertBefore(tab,after.nextSibling);
+    }
+    var label=trustScoreT('Trust rating','Рейтинг доверия'), span=tab.querySelector?tab.querySelector('span'):null;
+    tab.title=label; if(span)span.textContent=label;
+    tab.style.display=show?'flex':'none';
+}
 // The card on the profile screen: drawn at once in the neutral state, then filled with what is known.
 function trustScoreCardShell(){
     return '<button class="mobile-card" id="trust-score-card" data-qa="trust-score-card" type="button" onclick="trustScoreOpen()" style="width:100%;text-align:left;color:inherit;display:block;">'
@@ -19978,6 +19995,7 @@ async function loadVault(info){
     var mtDisp=document.getElementById('mt-disp');if(mtDisp)mtDisp.style.display=isSeafarer?'flex':'none';
     var mtVessels=document.getElementById('mt-vessels');if(mtVessels)mtVessels.style.display=isSeafarer?'flex':'none';
     var mtMyVessel=document.getElementById('mt-myvessel');if(mtMyVessel)mtMyVessel.style.display=isSeafarer?'flex':'none';
+    trustScoreRailTab(isSeafarer);
     var mtInfo=document.getElementById('mt-info');if(mtInfo)mtInfo.style.display=isSeafarer?'flex':'none';
     trustContributionSyncEntryPoints(isSeafarer);
     await loadOptionalCategories();

@@ -8255,6 +8255,7 @@ async function s1Boot(map, consent, opts) {
   ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /el\.innerHTML=trustScoreDetailsHtml\(st\);/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, the action inside it');
   ok(/isSeafarerVault\(\)\)\{try\{trustState=await trustScoreState\(\)/.test(String(s.showDashboard)), 'trust: the card is on the desktop dashboard of a seafarer only');
   ok(/onclick="trustScoreOpen\(\)"/.test(s.trustScoreCardShell()), 'trust: the card can be tapped');
+  ok(/trustScoreRailTab\(isSeafarer\);/.test(HTML) && /tab\.id='mt-trust'/.test(String(s.trustScoreRailTab)) && /setAttribute\('onclick','trustScoreOpen\(\)'\)/.test(String(s.trustScoreRailTab)) && /insertBefore\(tab,after\.nextSibling\)/.test(String(s.trustScoreRailTab)) && /show\?'flex':'none'/.test(String(s.trustScoreRailTab)), 'trust 445: the desktop rail has a «Trust rating» item next to «My Vessel», for a seafarer only, opening the same window');
   world({ personal: filled });
   const went = []; let asked = null;
   s.uiConfirm = async (html, o) => { asked = { html, o }; return false; }; s.isMobileMode = () => true; s.mobileShow = (v) => went.push(v); s.mobileStartAssessment = (id) => went.push('rate:' + id);
