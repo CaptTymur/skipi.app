@@ -4177,6 +4177,12 @@ function mobileRankChipsHtml(){
 }
 function mobileExperiencePickRank(rank){
     var el=document.getElementById('mwh-position');
+    // case 443: «Other» is not a position — it opens the field for the seafarer's own wording.
+    if(rank==='Other'){
+        if(el){el.value='';el.placeholder=getUiLang()==='ru'?'Впишите свою должность':'Type your position';if(el.focus)el.focus();}
+        if(mobileExperienceWizardState)mobileExperienceWizardState.position='';
+        return;
+    }
     if(el)el.value=rank;
     if(mobileExperienceWizardState)mobileExperienceWizardState.position=rank;
 }
@@ -7536,6 +7542,7 @@ function mobileExperienceValidateStep(step){
         }
     }
     if(step===2&&!s.position){showToast(ru?'Укажите должность':'Position is required','warn');return false;}
+    if(step===2&&/^other$/i.test(s.position)){showToast(ru?'Впишите свою должность':'Type your position','warn');return false;}
     if(step===4){
         if(!mobileExperienceValidDate(s.sign_on)||!mobileExperienceValidDate(s.sign_off)){showToast(ru?'Дата должна быть в формате YYYY-MM-DD':'Dates must be in YYYY-MM-DD format','warn');return false;}
         if(s.sign_on&&s.sign_off&&s.sign_off<s.sign_on){showToast(ru?'Дата списания не может быть раньше посадки':'Sign off cannot be before sign on','warn');return false;}
