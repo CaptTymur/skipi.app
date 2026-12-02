@@ -175,12 +175,16 @@ pub mod vault_sync {
                     .chain(EXTRA_PROFILE.iter())
                     .chain(["personal_photo_path", "sync_photo_edit_counter"].iter())
                 {
-                    m.insert(
-                        (*k).into(),
-                        db::get_vault_info_value(conn, k)
-                            .map(Value::String)
-                            .unwrap_or(Value::Null),
-                    );
+                    // A value that was never written and an empty one are the same to the person;
+                    // `personal_ready_for_offers` is derived by every finished sync ("false" unless
+                    // switched on). Neither may read as «someone edited the profile».
+                    let v = db::get_vault_info_value(conn, k).unwrap_or_default();
+                    let v = if *k == "personal_ready_for_offers" {
+                        (if truthy_flag(&v) { "true" } else { "false" }).to_string()
+                    } else {
+                        v
+                    };
+                    m.insert((*k).into(), Value::String(v));
                 }
                 Value::Object(m)
             }
@@ -2510,6 +2514,30 @@ pub mod vault_sync {
             assert!(state.login_pending.lock().unwrap().is_none());
             drop(state);
             fs::remove_dir_all(root).unwrap();
+        }
+        // Owner 02.12.2026: a brand-new account filled in its first profile and got «This item changed
+        // since you opened it». Nobody had edited it: the first completed sync wrote the derived
+        // `personal_ready_for_offers = "false"` (and a pulled empty profile writes "" into every key)
+        // into a cache where those keys did not exist yet — and that alone moved the revision.
+        #[test]
+        fn a_sync_that_changes_nothing_does_not_move_the_profile_revision() {
+            let conn = Connection::open_in_memory().unwrap();
+            conn.execute_batch("CREATE TABLE vault_info(key TEXT PRIMARY KEY,value TEXT)").unwrap();
+            let opened = edit_revision(&conn, "profile", "main").unwrap();
+            db::set_vault_info(&conn, "personal_ready_for_offers", "false").unwrap();
+            assert_eq!(edit_revision(&conn, "profile", "main").unwrap(), opened, "the derived flag written by a finished sync is not an edit");
+            for k in PROFILE_WIRE_KEYS.iter().chain(EXTRA_PROFILE.iter()) {
+                if *k != "personal_ready_for_offers" {
+                    db::set_vault_info(&conn, k, "").unwrap();
+                }
+            }
+            assert_eq!(edit_revision(&conn, "profile", "main").unwrap(), opened, "an empty value is the same as no value");
+            assert!(require_edit_revision(&conn, "profile", "main", Some(&json!(opened))).is_ok());
+            db::set_vault_info(&conn, "personal_surname", "Other Device").unwrap();
+            assert_ne!(edit_revision(&conn, "profile", "main").unwrap(), opened, "a real edit still moves it");
+            let edited = edit_revision(&conn, "profile", "main").unwrap();
+            db::set_vault_info(&conn, "personal_ready_for_offers", "true").unwrap();
+            assert_ne!(edit_revision(&conn, "profile", "main").unwrap(), edited, "switching «ready for offers» on is a change");
         }
         #[test]
         fn grant_body_claims_a_notice_only_when_it_was_shown() {

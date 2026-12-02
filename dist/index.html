@@ -10796,6 +10796,23 @@ function fpRequiredKeys(includeOfferFields){
     }
     return keys;
 }
+// Case 403 (owner 01.12.2026): the first window asks a seafarer for three things only — nationality,
+// rank, vessel type. The Jobs readiness list above (fpRequiredKeys) is a different matter and stays.
+function fpStartKeys(){ return ['nationality','rank','preferred_vessel_types']; }
+// The window's markup is the frozen desktop region, so the short form is made here: the three
+// fields stay, everything else in the window — the other fields and the old «vault» doors — is hidden.
+function fpSoftStart(overlay){
+    var ru=getUiLang()==='ru';
+    var h=overlay.querySelector('h2'); if(h)h.textContent=ru?'Три коротких вопроса':'Three quick questions';
+    var note=overlay.querySelector('p');
+    if(note)note.textContent=ru?'Гражданство, должность и тип судна — этого достаточно, чтобы начать. Они хранятся в вашем профиле и синхронизируются с аккаунтом; остальное можно дополнить позже.':'Citizenship, rank and vessel type are enough to start. They are stored in your profile and synchronized with your account; you can add the rest later.';
+    var keep=fpStartKeys().map(function(k){ return document.getElementById('fp-'+k); });
+    Array.prototype.forEach.call(overlay.querySelectorAll('.field'),function(f){
+        f.style.display=keep.some(function(el){ while(el){ if(el===f)return true; el=el.parentNode; } return false; })?'':'none';
+    });
+    var doors=overlay.querySelector('button[onclick="fpBackToVaults()"]');
+    if(doors&&doors.parentNode)doors.parentNode.style.display='none';
+}
 function readyProfileLabels(){
     if(getUiLang()==='ru'){
         return {
@@ -11003,7 +11020,7 @@ async function populateVesselTypeSelect(el,current,placeholder){
     el.innerHTML=html;
 }
 async function openForcedProfile(forceOpen){
-    var profileOverlay=document.getElementById('forced-profile-overlay'),note=profileOverlay&&profileOverlay.querySelector('p');if(note)note.textContent=getUiLang()==='ru'?'Эти данные используются в разделах «Работа» и «Рассылки», хранятся в вашем профиле и синхронизируются, когда включена синхронизация аккаунта. Фото необязательно; этот шаг можно пропустить.':'These details power Jobs and Mailings. They are stored in your profile and synchronized when account sync is enabled. Photo is optional; you can skip this step for now.';
+    var softOverlay=document.getElementById('forced-profile-overlay'); if(softOverlay)fpSoftStart(softOverlay);
     // If already complete, don't force (unless forceOpen=true).
     try{
         var data=await invoke('get_seafarer_personal');
@@ -11011,8 +11028,8 @@ async function openForcedProfile(forceOpen){
         var minSal=String(data.min_salary||localStorage.getItem('skipi-sp-min_salary')||'');
         if(!forceOpen){
             var allSet=true;
-            fpRequiredKeys(false).forEach(function(k){
-                var v=k==='min_salary'?minSal:(data[k]||'');
+            fpStartKeys().forEach(function(k){
+                var v=data[k]||'';
                 if(!v||!String(v).trim())allSet=false;
             });
             if(allSet)return;
@@ -11089,17 +11106,15 @@ async function fpSubmit(){
     var fields={};
     var missing=[];
     var labelMap={surname:'Surname',first_name:'First name',date_of_birth:'Date of birth',place_of_birth:'Place of birth',nationality:'Citizenship',phones:'Phones',email:'Email',rank:'Rank',preferred_vessel_types:'Vessel type',nearest_airport:'Nearest airport',nearest_intl_airport:'Nearest intl airport',available_from:'Available from',home_address:'Home address',min_salary:'Minimum salary'};
-    // The availability fields (phones, airports, date, salary) are saved when filled and never required (case 354).
-    var required=fpRequiredKeys(false);
+    // Only the three start questions are asked and sent: the hidden fields are not touched, so
+    // what the profile already holds is never overwritten with blanks.
     var missingEls=[];
-    fpRequiredKeys(true).forEach(function(k){
+    fpStartKeys().forEach(function(k){
         var el=document.getElementById('fp-'+k);
         var v=k==='rank'?rankValueFromControl('fp'):(el?(el.value||'').trim():'');
-        var need=required.indexOf(k)>=0;
-        if(!v&&need){missing.push(labelMap[k]||k);if(el)missingEls.push(el);}
-        fpMarkField(el,!v&&need);
-        if(k==='min_salary')fields.min_salary=v;
-        else fields[k]=v;
+        if(!v){missing.push(labelMap[k]||k);if(el)missingEls.push(el);}
+        fpMarkField(el,!v);
+        fields[k]=v;
     });
     var errEl=document.getElementById('fp-err');
     if(missing.length){
@@ -11111,16 +11126,9 @@ async function fpSubmit(){
         return;
     }
     if(errEl)errEl.style.display='none';
-    var msgr=document.getElementById('fp-preferred_messenger');
-    if(msgr)fields.preferred_messenger=msgr.value;
-    var cs=document.getElementById('fp-min_salary_currency');
-    if(cs&&cs.value)fields.currency=cs.value;
     var readinessWarning=null;
     try{
         var result=await invoke('set_seafarer_personal',{fields:fields});
-        var ms=document.getElementById('fp-min_salary');
-        localStorage.setItem('skipi-sp-min_salary',ms?ms.value.trim():'');
-        if(cs&&cs.value)localStorage.setItem('skipi-sp-min_salary_currency',cs.value);
         await refreshDocsAfterFrameworkChange();
         _forcedProfileActive=false;
         var overlay=document.getElementById('forced-profile-overlay');
@@ -11128,7 +11136,8 @@ async function fpSubmit(){
         showRequirementChangeNotice(result);
         var added=result&&result.docs_added?parseInt(result.docs_added,10):0;
         var changed=result&&result.framework_changed;
-        showToast(changed?'Profile saved - requirements updated'+(added>0?' (+'+added+' slots)':''):'Profile saved','success');
+        var doneRu=getUiLang()==='ru';
+        showToast((doneRu?'Основной минимум заполнен. Остальное можно дополнить в профиле позже.':'The essentials are in. You can add the rest in your profile later.')+(changed&&added>0?' (+'+added+')':''),'success');
         if(readinessWarning){
             showReadyProfileRequired(readinessWarning.missing);
             showToast(getUiLang()==='ru'?'Профиль сохранён. Для вакансий нужны документы и опыт.':'Profile saved. Add documents and experience before enabling jobs.','warn');
