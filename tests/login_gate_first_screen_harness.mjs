@@ -675,6 +675,10 @@ if (landing !== null) {
   ok(['Continue with Google', 'Continue with Apple', 'Продолжить с Google', 'Продолжить с Apple'].every((t) => html.includes(t)), 'S4: both buttons are on the sign-in screen in both languages');
   ok(html.includes("b.onclick=function(){doAppSocialLogin(pr);}"), 'S4: the buttons start the sign-in');
   ok(['app_social_start', 'app_social_claim'].every((c) => new RegExp('pub async fn ' + c + '\\b').test(rustLogin) && libSrc.includes('app_login::' + c + ',')), 'S5: both commands are defined and registered');
+  // Owner 02.12: the confirmed sign-in ended in «Vault or account changed during sign in» — the claim
+  // read the sync epoch and THEN invalidated the sync (which moves the epoch), so its own check failed.
+  const claimFn = rustFnBody(rustLogin, 'app_social_claim') || '';
+  ok(claimFn.indexOf('vault_sync::invalidate(') >= 0 && claimFn.indexOf('vault_sync::invalidate(') < claimFn.lastIndexOf('sync_epoch.load('), 'S6: a confirmed Google / Apple sign-in reads the sync epoch AFTER it invalidates the sync, as app_login does');
   ok((rustLogin.match(/store_login\(&state, epoch,/g) || []).length === 2, 'S5: password and Google / Apple keep the sign-in the same way');
 }
 

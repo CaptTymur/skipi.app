@@ -460,7 +460,6 @@ pub async fn app_social_claim(
     handoff: String,
     claim: String,
 ) -> Result<Value, LoginError> {
-    let epoch = state.sync_epoch.load(std::sync::atomic::Ordering::SeqCst);
     let answer = tauri::async_runtime::spawn_blocking(move || -> Result<Value, LoginError> {
         let client = http_client()?;
         post_social(
@@ -475,7 +474,9 @@ pub async fn app_social_claim(
     if answer.get("status").and_then(Value::as_str) != Some("ok") {
         return Ok(json!({"waiting": true}));
     }
+    // Same order as `app_login`: invalidating the sync moves the epoch, so it is read after.
     crate::commands::account_sync::vault_sync::invalidate(&state);
+    let epoch = state.sync_epoch.load(std::sync::atomic::Ordering::SeqCst);
     let email = answer
         .get("email")
         .and_then(Value::as_str)
