@@ -8240,7 +8240,9 @@ async function s1Boot(map, consent, opts) {
   s.uiConfirm = async () => false; went.length = 0; await s.trustScoreOpen();
   ok(went.length === 0, 'trust: closing the window does nothing — the step is voluntary');
   ok(s.trustContributionEnabled() === false, 'trust: the old flagged «My contribution» screen is left as it was');
-  ok(/id="mhb-experience"[^>]*>\s*<span[^>]*>\s*<svg viewBox="0 0 24 24"><path d="M12 1v3\.4"\/>/.test(HTML) || /id="mhb-experience"[\s\S]{0,700}M8\.8 5\.8V4\.4h6\.4/.test(HTML), 'Experience tile: the icon is the ship seen from the bow, as in the module (owner 02.12.2026)');
+  ok(/id="mhb-experience"[\s\S]{0,700}M9\.3 6\.7V5\.6h5\.4/.test(HTML), 'Experience tile: the icon is the ship seen from the bow, as in the module (owner 02.12.2026)');
+  ok(/id="mhb-ports"[\s\S]{0,700}<ellipse cx="8\.6" cy="5"/.test(HTML) && /id="mhb-ports"[\s\S]{0,900}M16\.9 21\.4s-3\.5-3\.2/.test(HTML), 'Port DB tile: the icon is a database with a place mark (owner 02.12.2026)');
+  ok(/id="mhb-vessels"[\s\S]{0,700}<ellipse cx="8\.6" cy="5"/.test(HTML) && /id="mhb-vessels"[\s\S]{0,900}M12\.8 15\.4h7\.8/.test(HTML), 'Vessel DB tile: the icon is a database with a ship (owner 02.12.2026)');
   ok(/mobileMenuIconTile\('menu-tile-profile',"mobileShow\('profile'\)",ru\?'Рейтинг доверия':'Trust rating',/.test(HTML), 'trust: the home tile is called «Trust rating» (owner 02.12.2026) and opens the same screen');
 }
 
