@@ -246,20 +246,25 @@ pub mod vault_sync {
     fn deleted(kind: &str, id: &str) -> Value {
         json!({"kind":kind,"id":id,"revision":0,"deleted":true,"data":null,"blob":null})
     }
-    const CONSENT_VERSION: &str = "seafarer-sync-2026-09-15-v1";
+    // Case 222 (02.12.2026): text v2 — «Skipi is not used without this consent». Receipts issued
+    // under v1 stay valid; a new consent is always given under the current text.
+    const CONSENT_VERSION: &str = "seafarer-sync-2026-12-02-v2";
+    const CONSENT_VERSION_V1: &str = "seafarer-sync-2026-09-15-v1";
     const CONSENT_SCOPE: &str = "profile-photo-sea-service-documents";
-    fn consent_hash(language: &str) -> Option<&'static str> {
-        match language {
-            "ru" => Some("a23f120d81b360ca11717893e48997d56ca86c42a5e6665a241005772d87551b"),
-            "en" => Some("7dad3c8d6f3472b4fe8f8b712eeb722e055f1b2334c6d3b8631f067df028b1b8"),
+    fn consent_hash(version: &str, language: &str) -> Option<&'static str> {
+        match (version, language) {
+            (CONSENT_VERSION, "ru") => Some("51bd1314359a05a657afca736ba5abe1c8342cdee3897906ae5bff797131b3e9"),
+            (CONSENT_VERSION, "en") => Some("74a987eac0c1dbc6f3399d950f04f2126f73c3106949cb1ff505cfdc8a829800"),
+            (CONSENT_VERSION_V1, "ru") => Some("a23f120d81b360ca11717893e48997d56ca86c42a5e6665a241005772d87551b"),
+            (CONSENT_VERSION_V1, "en") => Some("7dad3c8d6f3472b4fe8f8b712eeb722e055f1b2334c6d3b8631f067df028b1b8"),
             _ => None,
         }
     }
     fn validate_consent(notice: Option<&Value>) -> Result<&Value, String> {
         let n = notice.ok_or("Current sync and health consent is required")?;
-        if text(n,"notice_version") != CONSENT_VERSION || text(n,"scope") != CONSENT_SCOPE
+        if text(n,"scope") != CONSENT_SCOPE
             || n["sync"] != true || n["health"] != true
-            || consent_hash(text(n,"language")) != Some(text(n,"notice_sha256")) {
+            || consent_hash(text(n,"notice_version"), text(n,"language")) != Some(text(n,"notice_sha256")) {
             return Err("Current sync and health consent is required".into());
         }
         Ok(n)
@@ -280,8 +285,8 @@ pub mod vault_sync {
     /// the account never consented, and only then is the notice shown.
     fn grant_body(device: &str, notice: Option<&Value>) -> Value {
         match notice {
-            Some(n) => json!({"device_id":device,"consent_vault":true,"consent":n}),
-            None => json!({"device_id":device,"consent_vault":true,"consent_account":true}),
+            Some(n) => json!({"device_id":device,"consent_vault":true,"consent":n,"consent_versions":[CONSENT_VERSION,CONSENT_VERSION_V1]}),
+            None => json!({"device_id":device,"consent_vault":true,"consent_account":true,"consent_versions":[CONSENT_VERSION,CONSENT_VERSION_V1]}),
         }
     }
     fn has_current_consent(conn: &Connection) -> bool {
@@ -2545,6 +2550,26 @@ pub mod vault_sync {
             assert_eq!(joined["consent_vault"], true);
             assert_eq!(joined["device_id"], "dev-1");
         }
+        // Case 222: the text changed to v2; a device that consented under v1 keeps synchronizing,
+        // a new consent is given under v2, and the server is told this app knows both texts.
+        #[test]
+        fn receipts_of_both_notice_texts_are_valid_and_the_server_is_told_so() {
+            assert_eq!(current_notice()["notice_version"], "seafarer-sync-2026-12-02-v2");
+            assert!(validate_receipt(&test_receipt("acc", "dev"), "acc", "dev", None).is_ok());
+            let mut old = test_receipt("acc", "dev");
+            old["notice_version"] = json!(CONSENT_VERSION_V1);
+            old["notice_sha256"] = json!(consent_hash(CONSENT_VERSION_V1, "en").unwrap());
+            assert!(validate_receipt(&old, "acc", "dev", None).is_ok());
+            let mut mixed = old.clone();
+            mixed["notice_sha256"] = json!(consent_hash(CONSENT_VERSION, "en").unwrap());
+            assert!(validate_receipt(&mixed, "acc", "dev", None).is_err(), "a hash of another text is not a consent");
+            let mut unknown = old.clone();
+            unknown["notice_version"] = json!("seafarer-sync-2099-v9");
+            assert!(validate_receipt(&unknown, "acc", "dev", None).is_err());
+            for body in [grant_body("dev", None), grant_body("dev", Some(&current_notice()))] {
+                assert_eq!(body["consent_versions"], json!([CONSENT_VERSION, CONSENT_VERSION_V1]));
+            }
+        }
         #[test]
         fn restore_cancel_stale_context_and_existing_profile_do_not_start_http() {
             let (root, state, context) = restore_fixture();
@@ -2945,7 +2970,7 @@ pub mod vault_sync {
             drop(state);fs::remove_dir_all(root).unwrap();
         }
         fn current_notice() -> Value {
-            json!({"notice_version":CONSENT_VERSION,"notice_sha256":consent_hash("en").unwrap(),"language":"en","scope":CONSENT_SCOPE,"sync":true,"health":true})
+            json!({"notice_version":CONSENT_VERSION,"notice_sha256":consent_hash(CONSENT_VERSION,"en").unwrap(),"language":"en","scope":CONSENT_SCOPE,"sync":true,"health":true})
         }
         fn test_receipt(account: &str, device: &str) -> Value {
             let mut v=current_notice();v["id"]=json!("receipt193");v["account_id"]=json!(account);v["device_id"]=json!(device);v["accepted_at"]=json!("2026-09-15T00:00:00Z");v

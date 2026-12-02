@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-const NOTICE='seafarer-sync-2026-09-15-v1';
+const NOTICE='seafarer-sync-2026-12-02-v2';
 const html=fs.readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
 const code=html.match(/\/\/ ONE ACCOUNT SYNC BEGIN([\s\S]*?)\/\/ ONE ACCOUNT SYNC END/)?.[1];
 assert.ok(code,'native shared sync UI must exist');

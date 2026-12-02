@@ -7796,10 +7796,26 @@ async function s1Boot(map, consent, opts) {
     else ok(confirms === 1 && tries.length === 2 && tries[1][1].consent === true && !!tries[1][1].consentNotice, 'invisible (never consented): the notice is shown once and its acceptance is sent');
     ok(calls.some(([c]) => c === 'sync_account_now'), 'invisible: synchronization runs right after joining');
     if (!consented) {
-      enabled = false; confirms = 0; calls.length = 0; s.uiConfirm = async () => { confirms++; return false; };
+      // Case 222 (owner 02.12.2026): Skipi is not used without the consent — declining signs out.
+      let cancelLabel = '', signedOut = 0;
+      enabled = false; confirms = 0; calls.length = 0; s.uiConfirm = async (_h, o) => { confirms++; cancelLabel = String((o && o.cancelLabel) || ''); return false; };
+      s.appLogoutToGate = async () => { signedOut++; };
       s.oneAccountAutoLinkDone = null; await s.oneAccountSyncRun();
       await s.oneAccountSyncRun();
       ok(confirms === 1, 'invisible: a declined notice is not asked again in a loop for the same sign-in');
+      ok(signedOut === 1 && /^(Sign out|Выйти из аккаунта)$/.test(cancelLabel), '222: declining the consent signs the person out, and the button says so');
+      ok(!calls.some(([c, a]) => c === 'enable_account_sync' && a.consent === true), '222: nothing is enabled without the consent');
+      {
+        const N = s.accountSyncNotice, crypto = await import('node:crypto');
+        ok(N.version === 'seafarer-sync-2026-12-02-v2', '222: the notice is the v2 text of the account server');
+        for (const lang of ['ru', 'en']) {
+          const n = N[lang], all = JSON.stringify(n);
+          ok(!/Continue without|Продолжить без|добровольн|voluntary/i.test(all), '222 (' + lang + '): nothing offers to go on without the consent');
+          ok(/без этого согласия пользоваться Skipi нельзя|cannot use Skipi without this consent/.test(all), '222 (' + lang + '): the text says the consent is required');
+          const sha = crypto.createHash('sha256').update([n.title, ...n.paragraphs, n.sync_label, n.health_label, n.privacy_label + ': ' + N.privacy_url].join('\n\n'), 'utf8').digest('hex');
+          ok(sha === n.notice_sha256, '222 (' + lang + '): the hash is the hash of the shown text');
+        }
+      }
     }
   }
   {
