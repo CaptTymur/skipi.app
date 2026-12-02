@@ -632,6 +632,52 @@ if (landing !== null) {
   ok(!/id="lg-err-detail"/.test(html), 'E4: no #lg-err-detail attribute in the static markup (desktop region pin stays valid)');
 }
 
+// S — case 378, stage 2: «Continue with Google / Apple» on the sign-in screen. The real
+// doAppSocialLogin() from dist runs against a fake Tauri bridge: tap → browser → the app
+// waits → signed in the same way as with a password.
+{
+  const libSrc = readFileSync(join(root, 'src-tauri', 'src', 'lib.rs'), 'utf8');
+  const asyncFn = (name) => {
+    const at = html.indexOf('async function ' + name + '(');
+    if (at < 0) return 'async function ' + name + '(){}';
+    let depth = 0, i = html.indexOf('{', at);
+    for (; i < html.length; i++) { if (html[i] === '{') depth++; else if (html[i] === '}' && --depth === 0) break; }
+    return html.slice(at, i + 1);
+  };
+  const world = (answers) => {
+    const calls = [], shown = { error: '', note: '', signedIn: null, opened: null };
+    const note = { style: { display: 'none' }, set textContent(v) { shown.note = v; } };
+    const env = {
+      invoke: async (cmd, args) => { calls.push([cmd, args]); const next = answers[cmd].shift(); if (next && next.code) throw next; return next; },
+      openExternalUrlSafe: async (url) => { shown.opened = url; return true; },
+      _lgTxt: () => ({ socialWait: 'WAIT', socialExpired: 'EXPIRED' }),
+      _lgError: (m) => { shown.error = m; },
+      _lgErrorFor: (e) => { shown.error = 'ERR:' + (e && e.code); },
+      _lgSignedIn: async (res) => { shown.signedIn = res; },
+      document: { getElementById: (id) => (id === 'lg-social-note' ? note : id === 'login-gate-overlay' ? { style: { display: 'flex' } } : null) },
+      setTimeout: (fn) => fn(),
+    };
+    const run = new Function(...Object.keys(env), 'var _lgSocialRun=0;' + asyncFn('doAppSocialLogin') + ';return doAppSocialLogin;')(...Object.values(env));
+    return { run, calls, shown };
+  };
+  const started = { url: 'https://account.skipi.app/auth/social/google/start?intent=login&app=H', handoff: 'H', claim: 'C', expires_in: 900 };
+  let w = world({ app_social_start: [started], app_social_claim: [{ waiting: true }, { waiting: true }, { logged_in: true, role: 'seafarer' }] });
+  await w.run('google');
+  ok(w.shown.opened === started.url, 'S1: the browser opens at the address the account server gave');
+  ok(JSON.stringify(w.calls[1]) === JSON.stringify(['app_social_claim', { handoff: 'H', claim: 'C' }]), 'S1: the app waits for its key with its own secret');
+  ok(w.shown.signedIn && w.shown.signedIn.logged_in === true && w.shown.error === '' && w.shown.note === '', 'S1: once confirmed in the browser the app is signed in, with no note or error left');
+  w = world({ app_social_start: [started], app_social_claim: [{ waiting: true }, { code: 'expired' }] });
+  await w.run('apple');
+  ok(w.shown.error === 'EXPIRED' && w.shown.signedIn === null, 'S2: an unfinished sign-in says so and leaves the screen usable');
+  w = world({ app_social_start: [{ code: 'network' }], app_social_claim: [] });
+  await w.run('google');
+  ok(w.shown.error === 'ERR:network' && w.shown.opened === null, 'S3: no network → the usual sign-in error, no browser, no dead end');
+  ok(['Continue with Google', 'Continue with Apple', 'Продолжить с Google', 'Продолжить с Apple'].every((t) => html.includes(t)), 'S4: both buttons are on the sign-in screen in both languages');
+  ok(html.includes("b.onclick=function(){doAppSocialLogin(pr);}"), 'S4: the buttons start the sign-in');
+  ok(['app_social_start', 'app_social_claim'].every((c) => new RegExp('pub async fn ' + c + '\\b').test(rustLogin) && libSrc.includes('app_login::' + c + ',')), 'S5: both commands are defined and registered');
+  ok((rustLogin.match(/store_login\(&state, epoch,/g) || []).length === 2, 'S5: password and Google / Apple keep the sign-in the same way');
+}
+
 if (fail) {
   console.error('login_gate_first_screen_harness: FAIL');
   process.exit(1);
