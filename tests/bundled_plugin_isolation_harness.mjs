@@ -8179,5 +8179,63 @@ async function s1Boot(map, consent, opts) {
   ok(overlay.style.display === 'none', '403: a seafarer who answered is not asked again, even with the rest of the profile empty');
 }
 
+{
+  section('cases 253/406: the trust rating in the seafarer profile — level in words, completeness apart, one voluntary step');
+  const app = bootApp(); await efSettle(); const s = app.sandbox;
+  const world = (o) => {
+    s.trustContributionDemoModeEnabled = async () => !!o.demo;
+    s.trustContributionCreateSession = async () => { if (!o.live) throw new Error('self identity is not ready'); return 'tok'; };
+    s.apiFetch = async () => ({ ok: true, json: async () => o.live });
+    s.invoke = async (c) => c === 'get_seafarer_personal' ? (o.personal || {}) : c === 'get_work_history' ? (o.work || []) : c === 'get_profile_status' ? (o.status || {}) : null;
+  };
+  const filled = { nationality: 'Ukrainian', rank: 'Master', preferred_vessel_types: 'bulk_carrier' };
+  // A new account: nothing confirmed, nothing reachable → neutral words, never a zero or a bad mark.
+  world({});
+  let st = await s.trustScoreState();
+  ok(st.band === 'provisional' && st.confirmed === 0 && st.live === false && st.demo === false, 'trust: with no confirmed data the state is the neutral start');
+  let card = s.trustScoreCardHtml(st);
+  ok(/not enough confirmed data yet/.test(card) && /Starting out/.test(card) && !/\b0\b\s*(points|%)|low|bad/i.test(card), 'trust: the card says «Starting out · not enough confirmed data yet» — no zero, no bad mark');
+  ok(/data-qa="trust-score-scale" data-band="provisional"/.test(card) && /data-qa="trust-score-level"/.test(card), 'trust: the level is a colour scale AND words');
+  ok(!/\d+\s*(points|баллов|pts)/i.test(card + s.trustScoreDetailsHtml(st)), 'trust: no points or weights are shown anywhere');
+  ok(s.trustScoreNextStep(st).key === 'profile', 'trust: the first voluntary step for an empty profile is the three profile questions');
+  // Sea service typed in by the person: filled in, not confirmed, and the level does not move.
+  world({ personal: filled, work: [{ id: 'w1' }, { id: 'w2' }], status: { stcw_level: 'management', position: 'master', completeness_pct: 40 } });
+  st = await s.trustScoreState();
+  let details = s.trustScoreDetailsHtml(st);
+  ok(st.basics === true && st.entries === 2 && st.docsPct === 40 && st.band === 'provisional', 'trust: own sea service raises completeness, not the trust level');
+  ok(/Entered by you — filled in, not confirmed\./.test(details) && /An uploaded document is not a verified one/.test(details), 'trust: own sea service and uploaded documents are named as not confirmed');
+  ok(details.indexOf('Profile completeness') >= 0 && details.indexOf('Trust rating') > details.indexOf('Profile completeness'), 'trust: completeness and trust are shown as two separate things');
+  ok(s.trustScoreNextStep(st).key === 'checkin' && (details.match(/data-qa="trust-score-next"/g) || []).length === 1, 'trust: exactly one voluntary next step is offered');
+  world({ personal: filled });
+  ok(s.trustScoreNextStep(await s.trustScoreState()).key === 'experience', 'trust: with the profile answered and no sea service the step is «Add your sea service»');
+  // The account server's own level is shown as it is.
+  world({ personal: filled, work: [{ id: 'w1' }], live: { band: { key: 'verified_contributor' }, summary: { confirmed_event_count: 1 }, what_is_missing: [{ code: 'more_confirmed_events', label_en: 'More confirmed events are needed.', label_ru: 'Нужно больше подтверждённых событий.' }] } });
+  st = await s.trustScoreState();
+  ok(st.live === true && st.band === 'verified_contributor' && st.confirmed === 1, 'trust: the level comes from the server summary');
+  ok(/Verified contributor/.test(s.trustScoreCardHtml(st)) && !/not enough confirmed data/.test(s.trustScoreCardHtml(st)), 'trust: a confirmed level is named, without the «not enough data» note');
+  ok(s.trustScoreNextStep(st).sub === 'More confirmed events are needed.', 'trust: the hint for the next step is the server\'s own wording');
+  world({ personal: filled, work: [{ id: 'w1' }], live: { band: { key: 'established_contributor' }, summary: { confirmed_event_count: 4 }, what_is_missing: [{ code: 'no_action_required' }] } });
+  st = await s.trustScoreState();
+  ok(s.trustScoreNextStep(st) === null && /Nothing is needed right now\./.test(s.trustScoreDetailsHtml(st)), 'trust: at the top level nothing is asked for');
+  world({ personal: filled, live: { band: { key: 'made_up_level' }, summary: { confirmed_event_count: 0 } } });
+  ok((await s.trustScoreState()).band === 'provisional', 'trust: an unknown level from the server is not shown as a level');
+  // Demo: a clearly marked example.
+  world({ demo: true, personal: filled, work: [{ id: 'w1' }] });
+  st = await s.trustScoreState();
+  ok(st.demo === true && /data-qa="trust-score-demo"/.test(s.trustScoreCardHtml(st)) && /Demo data — an example, not your rating\./.test(s.trustScoreDetailsHtml(st)), 'trust: demo data is marked as an example');
+  // Where it is shown and what a tap does.
+  ok(String(s.renderMobileProfile).includes('trustScoreCardShell()') && String(s.renderMobileProfile).includes('trustScoreRefreshCard()'), 'trust: the card is on the phone profile screen');
+  ok(/isSeafarerVault\(\)\)\{try\{trustState=await trustScoreState\(\)/.test(String(s.showDashboard)), 'trust: the card is on the desktop dashboard of a seafarer only');
+  ok(/onclick="trustScoreOpen\(\)"/.test(s.trustScoreCardShell()), 'trust: the card can be tapped');
+  world({ personal: filled });
+  const went = []; let asked = null;
+  s.uiConfirm = async (html, o) => { asked = { html, o }; return true; }; s.isMobileMode = () => true; s.mobileShow = (v) => went.push(v);
+  await s.trustScoreOpen();
+  ok(asked && /data-qa="trust-score-details"/.test(asked.html) && asked.o.confirmLabel === 'Add your sea service' && went.join() === 'experience', 'trust: the tap shows what counts, and the one step leads straight to its screen');
+  s.uiConfirm = async () => false; went.length = 0; await s.trustScoreOpen();
+  ok(went.length === 0, 'trust: closing the window does nothing — the step is voluntary');
+  ok(s.trustContributionEnabled() === false, 'trust: the old flagged «My contribution» screen is left as it was');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);

@@ -3303,6 +3303,103 @@ async function trustContributionLoadSummary(){
     return trustContributionUnavailableSummary('live_off');
 }
 
+// ── Trust rating in the seafarer's own profile (cases 253 and 406, owner 02.12.2026) ──────────────
+// The person sees two things side by side and never mixed: how full the profile is, and the trust
+// level. The level is the account server's own band (three named steps, no number); nothing here
+// invents points or weights. No confirmed data yet → a neutral «not enough confirmed data yet», never
+// a zero or a bad mark. Sea service typed in by the person counts as filled in, never as confirmed.
+// Nothing is blocked by any of it. A tap shows what is counted and ONE voluntary next step.
+var TRUST_SCORE_BANDS=['provisional','verified_contributor','established_contributor'];
+function trustScoreT(en,ru){ return getUiLang()==='ru'?ru:en; }
+function trustScoreBandLabel(key){
+    if(key==='established_contributor')return trustScoreT('Established contribution','Устойчивый вклад');
+    if(key==='verified_contributor')return trustScoreT('Verified contributor','Подтверждённый участник');
+    return trustScoreT('Starting out','На старте');
+}
+async function trustScoreState(){
+    var st={demo:false,live:false,band:'provisional',confirmed:0,missing:'',basics:false,entries:0,docsPct:null};
+    var summary=null;
+    try{ st.demo=await trustContributionDemoModeEnabled(); }catch(e){}
+    if(st.demo){
+        summary=trustContributionSafeSummary(trustContributionFixture());
+    }else{
+        try{
+            var bearer=await trustContributionCreateSession();
+            var resp=await apiFetch('/api/me/trust-summary',{method:'GET',headers:{'Accept':'application/json','Authorization':'Bearer '+bearer}},8000);
+            if(resp.ok){ summary=trustContributionSafeSummary(await resp.json()); st.live=true; }
+        }catch(e){ /* no confirmed data reachable: the neutral start state below */ }
+    }
+    if(summary){
+        if(TRUST_SCORE_BANDS.indexOf(summary.band.key)>=0)st.band=summary.band.key;
+        st.confirmed=Number(summary.summary.confirmed_event_count)||0;
+        var miss=summary.what_is_missing[0];
+        if(miss&&!/^no_action/.test(miss.code))st.missing=getUiLang()==='ru'?(miss.label_ru||miss.label_en):(miss.label_en||miss.label_ru);
+    }
+    try{ var p=await invoke('get_seafarer_personal')||{}; st.basics=fpStartKeys().every(function(k){ return !!String(p[k]||'').trim(); }); }catch(e){}
+    try{ st.entries=((await invoke('get_work_history'))||[]).length; }catch(e){}
+    try{ var ps=await invoke('get_profile_status'); if(ps&&ps.stcw_level&&ps.position)st.docsPct=Math.round(ps.completeness_pct||0); }catch(e){}
+    return st;
+}
+// One voluntary step, the first that applies. `null` — nothing to suggest right now.
+function trustScoreNextStep(st){
+    if(!st.basics)return {key:'profile',title:trustScoreT('Answer three profile questions','Ответить на три вопроса профиля'),sub:trustScoreT('Citizenship, rank and vessel type.','Гражданство, должность и тип судна.')};
+    if(!st.entries)return {key:'experience',title:trustScoreT('Add your sea service','Добавить морской стаж'),sub:trustScoreT('The vessels you worked on.','Суда, на которых вы работали.')};
+    if(st.band==='established_contributor')return null;
+    return {key:'checkin',title:trustScoreT('Check in on your vessel','Отметиться на своём судне'),sub:st.missing||trustScoreT('A check-in confirmed on board is what the trust level grows from.','Уровень доверия растёт от чек-ина, подтверждённого на судне.')};
+}
+function trustScoreScaleHtml(st){
+    var at=TRUST_SCORE_BANDS.indexOf(st.band), color=['#8a97a3','#27ae60','#004564'][at]||'#8a97a3', h='<span data-qa="trust-score-scale" data-band="'+esc(st.band)+'" style="display:flex;gap:4px;margin:8px 0 6px;">';
+    TRUST_SCORE_BANDS.forEach(function(_b,i){ h+='<span style="flex:1;height:8px;border-radius:4px;background:'+(i<=at?color:'var(--border,#d8dee4)')+';"></span>'; });
+    return h+'</span>';
+}
+function trustScoreLevelText(st){
+    if(st.band==='provisional'&&!st.confirmed)return trustScoreBandLabel(st.band)+' · '+trustScoreT('not enough confirmed data yet','пока мало подтверждённых данных');
+    return trustScoreBandLabel(st.band);
+}
+function trustScoreCardHtml(st){
+    var demo=st.demo?'<span data-qa="trust-score-demo" style="display:block;font-size:11px;color:var(--text2,#5b6770);margin-top:4px;">'+esc(trustScoreT('Demo data — an example, not your rating.','Демо-данные — пример, не ваш рейтинг.'))+'</span>':'';
+    return '<span style="display:block;font-weight:700;">'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</span>'
+        +trustScoreScaleHtml(st)
+        +'<span data-qa="trust-score-level" style="display:block;font-size:13px;">'+esc(trustScoreLevelText(st))+'</span>'+demo
+        +'<span style="display:block;font-size:12px;color:var(--accent,#004564);margin-top:6px;">'+esc(trustScoreT('What counts and what helps next ›','Что учтено и что поможет дальше ›'))+'</span>';
+}
+function trustScoreDetailsHtml(st){
+    var tick=function(ok,text,note){ return '<div data-qa="trust-score-fact" style="display:flex;gap:8px;margin:6px 0;font-size:13px;"><span style="flex:0 0 18px;font-weight:700;color:'+(ok?'#27ae60':'#8a97a3')+';">'+(ok?'&#10003;':'&#9675;')+'</span><span>'+esc(text)+(note?'<span style="display:block;font-size:11px;color:var(--text2,#5b6770);">'+esc(note)+'</span>':'')+'</span></div>'; };
+    var h='<div data-qa="trust-score-details" style="text-align:left;">';
+    h+='<strong>'+esc(trustScoreT('Profile completeness','Заполненность профиля'))+'</strong>';
+    h+=tick(st.basics,trustScoreT('Citizenship, rank and vessel type','Гражданство, должность и тип судна'));
+    h+=tick(st.entries>0,trustScoreT('Sea service: ','Морской стаж: ')+st.entries+trustScoreT(' record(s)',' записей'),st.entries>0?trustScoreT('Entered by you — filled in, not confirmed.','Указан вами — заполнен, но не подтверждён.'):'');
+    h+=tick(st.docsPct!==null&&st.docsPct>=100,trustScoreT('Required documents: ','Обязательные документы: ')+(st.docsPct===null?'—':st.docsPct+'%'),trustScoreT('An uploaded document is not a verified one, and no company sees it.','Загруженный документ не считается проверенным, и компании его не видят.'));
+    h+='<div style="height:10px;"></div><strong>'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</strong>'+trustScoreScaleHtml(st);
+    h+='<div style="font-size:13px;">'+esc(trustScoreLevelText(st))+'</div>';
+    h+=tick(st.confirmed>0,trustScoreT('Confirmed events: ','Подтверждённые события: ')+st.confirmed,trustScoreT('Only events confirmed by a vessel or a company count here.','Здесь учитываются только события, подтверждённые судном или компанией.'));
+    if(st.demo)h+='<div style="font-size:11px;color:var(--text2,#5b6770);">'+esc(trustScoreT('Demo data — an example, not your rating.','Демо-данные — пример, не ваш рейтинг.'))+'</div>';
+    var step=trustScoreNextStep(st);
+    h+='<div data-qa="trust-score-next" style="margin-top:12px;padding:10px 12px;border:1px solid var(--border,#d8dee4);border-radius:8px;"><span style="display:block;font-size:11px;color:var(--text2,#5b6770);">'+esc(trustScoreT('A next step, if you wish','Следующий шаг — по желанию'))+'</span>';
+    h+=step?'<strong>'+esc(step.title)+'</strong><span style="display:block;font-size:12px;color:var(--text2,#5b6770);">'+esc(step.sub)+'</span>':'<strong>'+esc(trustScoreT('Nothing is needed right now.','Сейчас ничего не требуется.'))+'</strong>';
+    h+='</div><div style="font-size:11px;color:var(--text2,#5b6770);margin-top:8px;">'+esc(trustScoreT('Private: only you see this. It does not limit any module.','Приватно: это видите только вы. Ни один модуль от этого не закрывается.'))+'</div></div>';
+    return h;
+}
+function trustScoreGo(key){
+    var mobile=typeof isMobileMode==='function'&&isMobileMode();
+    if(key==='profile'){ if(mobile)openSettings('seafarer'); else openForcedProfile(true); }
+    else if(key==='experience'){ if(mobile)mobileShow('experience'); else showView('experience'); }
+    else if(key==='checkin'){ if(mobile)mobileShow('myvessel'); else showView('myvessel'); }
+}
+async function trustScoreOpen(){
+    var st=await trustScoreState(), step=trustScoreNextStep(st);
+    var go=await uiConfirm(trustScoreDetailsHtml(st),{allowHtml:true,confirmLabel:step?step.title:trustScoreT('OK','Понятно'),cancelLabel:trustScoreT('Close','Закрыть')});
+    if(go===true&&step)trustScoreGo(step.key);
+}
+// The card on the profile screen: drawn at once in the neutral state, then filled with what is known.
+function trustScoreCardShell(){
+    return '<button class="mobile-card" id="trust-score-card" data-qa="trust-score-card" type="button" onclick="trustScoreOpen()" style="width:100%;text-align:left;color:inherit;display:block;">'
+        +trustScoreCardHtml({demo:false,band:'provisional',confirmed:0})+'</button>';
+}
+async function trustScoreRefreshCard(){
+    try{ var st=await trustScoreState(), el=document.getElementById('trust-score-card'); if(el)el.innerHTML=trustScoreCardHtml(st); }catch(e){ logError('trust_score_card',e); }
+}
+
 var RECOVERY_BIND_FLAG_KEY = 'skipi_seafarer_recovery_bind';
 var RECOVERY_BIND_LIVE_KEY = 'skipi_seafarer_recovery_bind_live';
 var RECOVERY_BIND_STATUS_KEY = 'skipi-seafarer-recovery-bind-status-v1';
@@ -9292,6 +9389,7 @@ function renderMobileProfile(){
     // остаётся: через него харнес jobs_profile_visibility (X14f) проверяет, что карточка не
     // предлагает регистрацию личности; уйдёт вместе с полным удалением волта (дело № 310).
     h+='<div id="mobile-identity-trust" hidden></div>';
+    h+=trustScoreCardShell();
     if(trustContributionEnabled()){
         h+='<button class="mobile-primary-action" type="button" data-qa="my-contribution-mobile-entry" onclick="mobileShow(\'contribution\')"><span class="mobile-action-icon">&#10003;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileEsc(getUiLang()==='ru'?'Мой вклад':'My contribution')+'</span><span class="mobile-action-sub">'+mobileEsc(getUiLang()==='ru'?'Приватный прогресс по подтверждённым событиям.':'Private progress from confirmed events.')+'</span></span></button>';
     }
@@ -9299,6 +9397,7 @@ function renderMobileProfile(){
     h+='<div class="mobile-card" data-qa="mobile-profile-account"><div class="mobile-card-title">'+mobileSetupText('Skipi account','Аккаунт Skipi')+'</div><div class="mobile-card-sub" data-account-email>…</div><div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-outline mobile-grow" onclick="openSettings()">'+mobileSetupText('Settings','Настройки')+'</button><button class="btn btn-outline mobile-grow" type="button" data-account-logout onclick="appLogoutToGate()">'+mobileSetupText('Sign out','Выйти')+'</button></div><div class="mobile-actions" style="margin-top:8px;"><button class="btn btn-outline btn-red mobile-grow" type="button" onclick="openAccountDelete()">'+mobileEsc(accountDeleteTexts().deleteBtn)+'</button></div></div>';
     mobileMainHtml(h);
     mobileRefreshProfileSummary();
+    trustScoreRefreshCard();
     refreshAppAccountControls();
 }
 async function mobileRefreshProfileSummary(){
@@ -21637,6 +21736,9 @@ async function showDashboard(){
         h+='<div style="margin-top:6px;font-size:11px;"><a href="#" onclick="showWorkHistory();return false;" style="color:var(--accent);">Work history</a> &middot; <a href="#" onclick="showView(\'vessels\');return false;" style="color:var(--accent);">База судов</a> &middot; <a href="#" onclick="showMissing();return false;" style="color:var(--accent);">Missing documents</a></div>';
         h+='</div>';
     }
+    var trustState=null;
+    if(isSeafarerVault()){try{trustState=await trustScoreState();}catch(e){}}
+    if(trustState)h+='<div id="trust-score-card" data-qa="trust-score-card" onclick="trustScoreOpen()" style="cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:12px 14px;margin-bottom:16px;">'+trustScoreCardHtml(trustState)+'</div>';
     h+=await renderCareerCompassPanel(profile,uploadedDocs);
     h+=renderDeveloperGroupInviteCard(developerInviteState);
 
