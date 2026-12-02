@@ -295,6 +295,8 @@ pub fn run() {
             app_login::app_login,
             app_login::app_logout,
             app_login::app_login_status,
+            app_login::app_social_start,
+            app_login::app_social_claim,
             crewing::crewing_connection,
             commands::crewing_intake::crewing_intake_alias_list,
             commands::crewing_intake::crewing_intake_alias_reveal,

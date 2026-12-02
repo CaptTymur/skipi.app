@@ -122,8 +122,11 @@ const doLogin = fnBody(html, 'doAppLogin');
 ok(doLogin !== null, 'G3: doAppLogin() found');
 if (doLogin !== null) {
   ok(doLogin.includes("await invoke('app_login'"), 'G3: doAppLogin() still signs in through the native app_login command');
-  ok(/_loginGateNext/.test(doLogin), 'G3: doAppLogin() resumes the startup landing after a pre-vault login');
-  ok(/if\s*\(\s*resume\s*\)\s*\{\s*await\s+loadVault\(resume\)/.test(doLogin), 'G3: doAppLogin() still resumes a pending vault after login');
+  // Case 378: the continuation moved to _lgSignedIn(), shared with the Google / Apple sign-in.
+  const signedIn = fnBody(html, '_lgSignedIn') || '';
+  ok(/await _lgSignedIn\(res\)/.test(doLogin), 'G3: doAppLogin() hands the accepted login to _lgSignedIn()');
+  ok(/_loginGateNext/.test(signedIn), 'G3: an accepted login resumes the startup landing after a pre-vault login');
+  ok(/if\s*\(\s*resume\s*\)\s*\{\s*await\s+loadVault\(resume\)/.test(signedIn), 'G3: an accepted login still resumes a pending vault');
 }
 
 // G4 — loadVault(): per-vault hard gate preserved for every NON-demo vault.
