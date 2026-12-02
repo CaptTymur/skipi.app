@@ -8120,5 +8120,38 @@ async function s1Boot(map, consent, opts) {
   ok(app.view() === 'home' && app.stack().join('>') === 'home', 'case 359: the next Back from Profile returns to the home screen');
 }
 
+{
+  section('case 403: the first window asks a seafarer three questions and has no «vault» doors');
+  const app = bootApp(); await efSettle(); const s = app.sandbox; const calls = [];
+  let stored = { surname: 'Kept', phones: '+100', min_salary: '4500', nationality: '', rank: '', preferred_vessel_types: '' };
+  s.invoke = async (c, a) => { calls.push([c, a]); if (c === 'get_seafarer_personal') return Object.assign({}, stored); if (c === 'set_seafarer_personal') { Object.assign(stored, a.fields); return {}; } return []; };
+  await s.openForcedProfile(false); await efSettle();
+  const overlay = app.doc.getElementById('forced-profile-overlay');
+  ok(overlay.style.display === 'flex', '403: a seafarer without the three answers sees the window');
+  ok(s.fpStartKeys().join(',') === 'nationality,rank,preferred_vessel_types', '403: citizenship, rank and vessel type are asked');
+  // This page model has no parent links, so «what is hidden» is read from the window's markup and the
+  // function that hides: every field block of the window holds exactly one fp- control, and only the
+  // blocks of the three start controls are kept.
+  const win = HTML.slice(HTML.indexOf('<div id="forced-profile-overlay"'), HTML.indexOf('<!-- Hard login gate'));
+  const blocks = win.split('<div class="field"').slice(1).map((b) => (b.match(/id="fp-([a-z_]+)"/) || [])[1]);
+  ok(blocks.length === 14 && blocks.every(Boolean) && ['nationality', 'rank', 'preferred_vessel_types'].every((k) => blocks.includes(k)), '403: each field block of the window is one question (' + blocks.length + ')');
+  const soft = String(s.fpSoftStart);
+  ok(/querySelectorAll\('\.field'\)/.test(soft) && /fpStartKeys\(\)\.map/.test(soft) && /\?'':'none'/.test(soft), '403: nothing else is asked in this window — every other field block is hidden');
+  ok(/button\[onclick="fpBackToVaults\(\)"\]/.test(soft) && /parentNode\.style\.display='none'/.test(soft) && (win.match(/onclick="fpBackToVaults\(\)"/g) || []).length === 1, '403: the «Back to vault selection / Open existing vault / Import backup» doors are not shown');
+  ok(!/vault/i.test(overlay.querySelector('p').textContent) && !/vault/i.test(overlay.querySelector('h2').textContent), '403: the window text does not speak of a vault');
+  await s.fpSubmit(); await efSettle();
+  ok(!calls.some(([c]) => c === 'set_seafarer_personal') && overlay.style.display === 'flex', '403: without the three answers nothing is saved and the window stays');
+  const put = (id, v) => { const el = app.doc.getElementById(id); el.value = v; };
+  put('fp-nationality', 'Ukrainian'); put('fp-preferred_vessel_types', 'bulk_carrier');
+  s.rankValueFromControl = () => 'Master';
+  await s.fpSubmit(); await efSettle();
+  const saved = calls.filter(([c]) => c === 'set_seafarer_personal').map(([, a]) => a.fields)[0];
+  ok(!!saved && Object.keys(saved).sort().join(',') === 'nationality,preferred_vessel_types,rank', '403: exactly the three answers are sent — the rest of the profile is not overwritten with blanks');
+  ok(stored.surname === 'Kept' && stored.phones === '+100' && stored.min_salary === '4500', '403: what the profile already held is still there');
+  ok(overlay.style.display === 'none', '403: after the three answers the window closes and the app is open');
+  calls.length = 0; await s.openForcedProfile(false); await efSettle();
+  ok(overlay.style.display === 'none', '403: a seafarer who answered is not asked again, even with the rest of the profile empty');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
