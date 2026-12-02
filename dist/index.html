@@ -11959,15 +11959,14 @@ function accountDeleteTexts(){
 // present in one shell and missing in the other — which is how a 5.1.1(v) rejection
 // comes back.
 function accountDeleteSectionHtml(){
+    // Owner 02.12.2026: «не надо это держать на глазах… чтобы пользователь лишний раз об этом не думал».
+    // The stores require account deletion to be reachable inside the app, so it stays — as one quiet
+    // line at the bottom of the account settings, without a heading, a description or a red button.
     var t=accountDeleteTexts();
-    var h='<div class="settings-section" data-qa="settings-account">';
-    h+='<h3>'+esc(t.section)+'</h3>';
-    h+='<div class="section-desc">'+esc(t.sectionDesc)+'</div>';
-    h+='<div class="setting-row"><div class="setting-info"><div class="setting-label">'+esc(t.deleteRow)+'</div>';
-    h+='<div class="setting-desc" data-qa="account-delete-who" id="account-delete-who">'+esc(t.who)+'</div>';
-    h+='<div class="setting-desc">'+esc(t.deleteRowDesc)+'</div></div>';
-    h+='<div class="setting-control"><button class="btn btn-outline btn-sm btn-red" type="button" data-qa="account-delete-open" onclick="openAccountDelete()">'+esc(t.deleteBtn)+'</button></div>';
-    h+='</div></div>';
+    var h='<div class="settings-section" data-qa="settings-account" style="margin-top:28px;border:none;background:none;padding:0 4px;">';
+    h+='<span data-qa="account-delete-who" id="account-delete-who" hidden>'+esc(t.who)+'</span>';
+    h+='<button type="button" data-qa="account-delete-open" onclick="openAccountDelete()" style="background:none;border:none;padding:0;font:inherit;font-size:12px;color:var(--text2);text-decoration:underline;cursor:pointer;">'+esc(t.deleteBtn)+'</button>';
+    h+='</div>';
     accountDeleteScheduleWho();
     return h;
 }
