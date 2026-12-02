@@ -8241,7 +8241,14 @@ async function s1Boot(map, consent, opts) {
   s.uiConfirm = async () => false; went.length = 0; await s.trustScoreOpen();
   ok(went.length === 0, 'trust: closing the window does nothing — the step is voluntary');
   ok(s.trustContributionEnabled() === false, 'trust: the old flagged «My contribution» screen is left as it was');
-  ok(/id="mhb-experience"[\s\S]{0,700}M9\.3 6\.7V5\.6h5\.4/.test(HTML), 'Experience tile: the icon is the ship seen from the bow, as in the module (owner 02.12.2026)');
+  {
+    // Owner 02.12.2026: the ship seen from the bow is «My Vessel»; Experience is four small ships; and the
+    // figures are the same in every Skipi shell — the desktop / web rail copies the phone tiles' icons.
+    const icon = (id) => ((HTML.split('\n').find((l) => l.includes('id="' + id + '"')) || '').match(/<svg viewBox="0 0 24 24">.*?<\/svg>/) || [''])[0];
+    ok(/M9\.3 6\.7V5\.6h5\.4/.test(icon('mhb-myvessel')), 'My Vessel tile: the ship seen from the bow');
+    ok((icon('mhb-experience').match(/q-1\.5 0-1\.6-1\.5z/g) || []).length === 4, 'Experience tile: four small ships');
+    ok(/'mt-exp':'experience'/.test(HTML) && /'mt-myvessel':'myvessel'/.test(HTML) && /svg\.cloneNode\(true\)/.test(String(HTML.match(/function desktopRailIcons\(\)[\s\S]{0,900}/) || '')), 'the desktop and web rail take the very same icons from the phone tiles');
+  }
   ok(/id="mhb-ports"[\s\S]{0,700}<ellipse cx="8\.6" cy="5"/.test(HTML) && /id="mhb-ports"[\s\S]{0,900}M16\.9 21\.4s-3\.5-3\.2/.test(HTML), 'Port DB tile: the icon is a database with a place mark (owner 02.12.2026)');
   ok(/id="mhb-vessels"[\s\S]{0,700}<ellipse cx="8\.6" cy="5"/.test(HTML) && /id="mhb-vessels"[\s\S]{0,900}M12\.8 15\.4h7\.8/.test(HTML), 'Vessel DB tile: the icon is a database with a ship (owner 02.12.2026)');
   ok(/mobileMenuIconTile\('menu-tile-profile',"mobileShow\('profile'\)",ru\?'Рейтинг доверия':'Trust rating',/.test(HTML), 'trust: the home tile is called «Trust rating» (owner 02.12.2026) and opens the same screen');
