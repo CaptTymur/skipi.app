@@ -5021,6 +5021,18 @@ async function adSectionHtml(app, host, mode) {
     ok(h.includes('data-qa="account-delete-open"'), 'DEL1 (' + mode + '): and it carries the delete entry');
     ok(/onclick="openAccountDelete\(\)"/.test(h), 'DEL1 (' + mode + '): which opens the in-app confirmation screen');
   }
+  // case 433 (owner, 02.12.2026): the account settings lead to the account page on account.skipi.app
+  {
+    const hd = await adSectionHtml(app, cap.host, 'desktop');
+    ok(hd.includes('data-qa="settings-account-page"') && hd.includes("openExternalUrlSafe('https://account.skipi.app/app/account')"),
+      'case 433: the account settings carry a row that opens the account page');
+    ok(hd.indexOf('data-qa="settings-account-page"') < hd.indexOf('data-qa="account-delete-open"'),
+      'case 433: the row stands above the quiet delete line');
+    const was = app.sandbox.hostPlatform;
+    app.sandbox.hostPlatform = 'ios';
+    ok(String(app.sandbox.accountPageRowHtml()) === '', 'case 433: the phone app does not lead out to the account page');
+    app.sandbox.hostPlatform = was;
+  }
   // The legacy About tab (the adapter's fail-closed fallback) carries the SAME block,
   // so a user who lands there is not left without a way to delete the account.
   app.sandbox.settingsTab = 'about';
@@ -7971,6 +7983,21 @@ async function s1Boot(map, consent, opts) {
       ok(st.step === 2, 'phone step 1: a found vessel → Next goes on, nothing else to do');
       const step2 = String((doc.getElementById('mobile-main') || {}).innerHTML || '');
       ok(step2.includes('id="mwh-position"') && !step2.includes('mwh-type') && !/Vessel type/.test(step2), 'phone step 2: the position only, no vessel-type field');
+      // case 443 (owner, 02.12.2026): «Other» is not a position — it opens the field for the seafarer's own words
+      {
+        const pos = doc._make('input', { id: 'mwh-position' });
+        sandbox.mobileExperiencePickRank('Bosun');
+        ok(pos.value === 'Bosun' && st.position === 'Bosun', 'case 443: a listed rank still fills the field');
+        sandbox.mobileExperiencePickRank('Other');
+        ok(pos.value === '' && st.position === '' && /your position/i.test(String(pos.placeholder || '')), 'case 443: «Other» empties the field and asks for the position in own words');
+        toasts.length = 0; sandbox.mobileExperienceNext();
+        ok(st.step === 2 && toasts.some((x) => /Position is required/.test(x)), 'case 443: Next with nothing typed stays on the step');
+        pos.value = 'other'; toasts.length = 0; sandbox.mobileExperienceNext();
+        ok(st.step === 2 && toasts.some((x) => /Type your position/.test(x)), 'case 443: the bare word «Other» is not saved as a position');
+        pos.value = 'Crane Operator'; sandbox.mobileExperienceNext();
+        ok(st.step === 3 && st.position === 'Crane Operator', 'case 443: the typed position is kept as written');
+        doc._ids.delete('mwh-position');
+      }
       st.position = 'Master'; st.step = 5; sandbox.mobileRenderExperienceWizard();
       const step5 = String((doc.getElementById('mobile-main') || {}).innerHTML || '');
       ok(!step5.includes('id="mwh-dwt"') && step5.includes('id="mwh-teu"'), 'phone step 5: a known DWT is not asked; TEU is asked for a container ship');
@@ -8212,52 +8239,78 @@ async function s1Boot(map, consent, opts) {
     s.invoke = async (c) => c === 'get_seafarer_personal' ? (o.personal || {}) : c === 'get_work_history' ? (o.work || []) : c === 'get_profile_status' ? (o.status || {}) : null;
   };
   const filled = { nationality: 'Ukrainian', rank: 'Master', preferred_vessel_types: 'bulk_carrier' };
-  // A new account: nothing confirmed, nothing reachable → neutral words, never a zero or a bad mark.
+  // Case 445 (owner 02.12.2026, variant A): status first, one available action as a secondary button,
+  // then «What counts» and «Profile completeness» as two separate folded rows.
+  s.vesselReviewHasLocal = (e) => !!(e && e.local_review);
+  const on = (html) => (html.match(/data-on="1"/g) || []).length;
+  // A new account: nothing confirmed, nothing reachable → «Not enough data yet», no active segment.
   world({});
   let st = await s.trustScoreState();
   ok(st.band === 'provisional' && st.confirmed === 0 && st.live === false && st.demo === false, 'trust: with no confirmed data the state is the neutral start');
   let card = s.trustScoreCardHtml(st);
-  ok(/not enough confirmed data yet/.test(card) && /Starting out/.test(card) && !/\b0\b\s*(points|%)|low|bad/i.test(card), 'trust: the card says «Starting out · not enough confirmed data yet» — no zero, no bad mark');
-  ok(/data-qa="trust-score-scale" data-band="provisional"/.test(card) && /data-qa="trust-score-level"/.test(card), 'trust: the level is a colour scale AND words');
-  ok(!/\d+\s*(points|баллов|pts)/i.test(card + s.trustScoreDetailsHtml(st)), 'trust: no points or weights are shown anywhere');
-  ok(s.trustScoreNextStep(st).key === 'profile', 'trust: the first voluntary step for an empty profile is the three profile questions');
-  // Sea service typed in by the person: filled in, not confirmed, and the level does not move.
-  world({ personal: filled, work: [{ id: 'w1' }, { id: 'w2' }], status: { stcw_level: 'management', position: 'master', completeness_pct: 40 } });
-  st = await s.trustScoreState();
+  ok(/Not enough data yet/.test(card) && !/Starting out/.test(card) && !/\b0\b\s*(points|%)|low|bad|error/i.test(card), 'trust 445: the card says «Not enough data yet» — no zero, no low level, no error');
+  ok(/data-qa="trust-score-scale" data-band="none"/.test(card) && on(card) === 0 && /aria-label="Not enough data yet"/.test(card), 'trust 445: with no data no segment of the scale is active, and the scale is named in words');
   let details = s.trustScoreDetailsHtml(st);
-  ok(st.basics === true && st.entries === 2 && st.docsPct === 40 && st.band === 'provisional', 'trust: own sea service raises completeness, not the trust level');
-  ok(/Entered by you — filled in, not confirmed\./.test(details) && /An uploaded document is not a verified one/.test(details), 'trust: own sea service and uploaded documents are named as not confirmed');
-  ok(details.indexOf('Profile completeness') >= 0 && details.indexOf('Trust rating') > details.indexOf('Profile completeness'), 'trust: completeness and trust are shown as two separate things');
-  ok(s.trustScoreNextStep(st).key === 'review' && (details.match(/data-qa="trust-score-next"/g) || []).length === 1, 'trust: exactly one voluntary next step is offered');
-  ok(/It does not change the trust level/.test(s.trustScoreNextStep(st).sub) && /Confirmation is not available yet\./.test(details) && !/grows from|Check in on your vessel/.test(details), 'trust: the step does not promise a higher level — no action in the app confirms anything yet');
-  world({ personal: filled });
-  ok(s.trustScoreNextStep(await s.trustScoreState()).key === 'experience', 'trust: with the profile answered and no sea service the step is «Add your sea service»');
+  ok(!/\d+\s*(points|баллов|pts)/i.test(card + details), 'trust: no points or weights are shown anywhere');
+  ok(details.indexOf('data-qa="trust-score-title"') < details.indexOf('data-qa="trust-score-status"')
+    && details.indexOf('data-qa="trust-score-status"') < details.indexOf('data-qa="trust-score-next"')
+    && details.indexOf('data-qa="trust-score-next"') < details.indexOf('data-qa="trust-score-counts"')
+    && details.indexOf('data-qa="trust-score-counts"') < details.indexOf('data-qa="trust-score-profile"'),
+    'trust 445: title → status → one action → «What counts» → «Profile completeness»');
+  ok(/Only you can see this status\. It doesn’t limit access to Skipi\./.test(details), 'trust 445: the status is private and limits nothing — said next to it');
+  ok(s.trustScoreNextStep(st).key === 'experience' && /Add a sea service entry/.test(details) && /not confirmed automatically/.test(s.trustScoreNextStep(st).sub), 'trust 445: no sea service → «Add a sea service entry», and the caption says it is not confirmed automatically');
+  ok((details.match(/data-qa="trust-score-step"/g) || []).length === 1 && /class="btn btn-outline" type="button" data-qa="trust-score-step"/.test(details) && (details.match(/Add a sea service entry/g) || []).length === 1, 'trust 445: one action, a secondary button, its title not repeated as a heading');
+  ok(/<details data-qa="trust-score-counts"/.test(details) && /<details data-qa="trust-score-profile"/.test(details) && !/<details[^>]* open/.test(details), 'trust 445: the two detail rows are separate and folded');
+  // Sea service typed in by the person: added by you, not confirmed, and the status does not move.
+  world({ personal: filled, work: [{ id: 'w1', imo: '9811000' }, { id: 'w2' }], status: { stcw_level: 'management', position: 'master', completeness_pct: 40 } });
+  st = await s.trustScoreState();
+  details = s.trustScoreDetailsHtml(st);
+  ok(st.basics === true && st.entries === 2 && st.docsPct === 40 && st.band === 'provisional' && on(details) === 0, 'trust: own sea service does not move the status');
+  const counts = (details.match(/<details data-qa="trust-score-counts"[\s\S]*?<\/details>/) || [''])[0];
+  const prof = (details.match(/<details data-qa="trust-score-profile"[\s\S]*?<\/details>/) || [''])[0];
+  ok(/Added by you/.test(counts) && /Not confirmed automatically/.test(counts) && !/Verified</.test(counts) && !/Required documents/.test(counts), 'trust 445: «What counts» names own entries as added by you; no «verified» state without the server; documents are not a trust signal');
+  ok(/Required documents: 40%/.test(prof) && /An uploaded document is not a verified one/.test(prof) && /separate from the trust rating/.test(prof), 'trust 445: documents live under «Profile completeness», apart from the rating');
+  const step = s.trustScoreNextStep(st);
+  ok(step.key === 'review' && step.id === 'w1' && /trustScoreStepRun\(this,'review','w1'\)/.test(details), 'trust 445: a voyage with no confirmation → «Rate a vessel you worked on», for a vessel that can be rated');
+  ok(step.sub === 'Your review helps other seafarers choose a vessel. It doesn’t change your trust rating yet.' && /Confirmation is not available yet\./.test(details) && !/grows from|Check in on your vessel/.test(details), 'trust 445: the action does not promise a higher rating');
+  world({ personal: filled, work: [{ id: 'w1', imo: '9811000', local_review: { overall_rating: 4 } }, { id: 'w2' }] });
+  st = await s.trustScoreState();
+  ok(s.trustScoreNextStep(st) === null && !/data-qa="trust-score-next"/.test(s.trustScoreDetailsHtml(st)), 'trust 445: no vessel left to rate → no action, the block is not shown');
   // The account server's own level is shown as it is.
-  world({ personal: filled, work: [{ id: 'w1' }], live: { band: { key: 'verified_contributor' }, summary: { confirmed_event_count: 1 }, what_is_missing: [{ code: 'more_confirmed_events', label_en: 'More confirmed events are needed.', label_ru: 'Нужно больше подтверждённых событий.' }] } });
+  world({ personal: filled, work: [{ id: 'w1', imo: '9811000' }], live: { band: { key: 'verified_contributor' }, summary: { confirmed_event_count: 1 }, what_is_missing: [{ code: 'more_confirmed_events', label_en: 'More confirmed events are needed.', label_ru: 'Нужно больше подтверждённых событий.' }] } });
   st = await s.trustScoreState();
+  details = s.trustScoreDetailsHtml(st);
   ok(st.live === true && st.band === 'verified_contributor' && st.confirmed === 1, 'trust: the level comes from the server summary');
-  ok(/Verified contributor/.test(s.trustScoreCardHtml(st)) && !/not enough confirmed data/.test(s.trustScoreCardHtml(st)), 'trust: a confirmed level is named, without the «not enough data» note');
-  ok(s.trustScoreNextStep(st).sub === 'More confirmed events are needed.', 'trust: the hint for the next step is the server\'s own wording');
-  world({ personal: filled, work: [{ id: 'w1' }], live: { band: { key: 'established_contributor' }, summary: { confirmed_event_count: 4 }, what_is_missing: [{ code: 'no_action_required' }] } });
-  st = await s.trustScoreState();
-  ok(s.trustScoreNextStep(st) === null && /Nothing is needed right now\./.test(s.trustScoreDetailsHtml(st)), 'trust: at the top level nothing is asked for');
+  ok(/Verified contributor/.test(s.trustScoreCardHtml(st)) && !/Not enough data/.test(s.trustScoreCardHtml(st)) && on(s.trustScoreCardHtml(st)) === 2, 'trust: a confirmed level is named and two segments are active');
+  ok(/Verified<\/span>Confirmed by a vessel or a company: 1/.test(details) && /More confirmed events are needed\./.test(details), 'trust 445: with the server summary «verified» is its own row, with the server\'s own wording of what is missing');
   world({ personal: filled, live: { band: { key: 'made_up_level' }, summary: { confirmed_event_count: 0 } } });
-  ok((await s.trustScoreState()).band === 'provisional', 'trust: an unknown level from the server is not shown as a level');
+  st = await s.trustScoreState();
+  ok(st.band === 'provisional' && /Not enough data yet/.test(s.trustScoreCardHtml(st)), 'trust: an unknown level from the server is not shown as a level');
+  // Russian: the long words fit the same structure.
+  app.sandbox.localStorage.setItem(app.sandbox.UI_LANG_KEY, 'ru');
+  world({ personal: filled, work: [{ id: 'w1', imo: '9811000' }] });
+  details = s.trustScoreDetailsHtml(await s.trustScoreState());
+  ok(/Пока недостаточно данных/.test(details) && /Оценить судно, на котором работали/.test(details) && /white-space:normal/.test(details) && /overflow-wrap:anywhere/.test(details), 'trust 445: Russian text — the button and the block wrap long words');
+  app.sandbox.localStorage.setItem(app.sandbox.UI_LANG_KEY, 'en');
   // Demo: a clearly marked example.
   world({ demo: true, personal: filled, work: [{ id: 'w1' }] });
   st = await s.trustScoreState();
   ok(st.demo === true && /data-qa="trust-score-demo"/.test(s.trustScoreCardHtml(st)) && /Demo data — an example, not your rating\./.test(s.trustScoreDetailsHtml(st)), 'trust: demo data is marked as an example');
   // Where it is shown and what a tap does.
-  ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /trustScoreDetailsHtml\(st\)/.test(String(s.trustScoreRefreshScreen)) && /data-qa="trust-score-step"/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, with the one step as a button');
+  ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /el\.innerHTML=trustScoreDetailsHtml\(st\);/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, the action inside it');
   ok(/isSeafarerVault\(\)\)\{try\{trustState=await trustScoreState\(\)/.test(String(s.showDashboard)), 'trust: the card is on the desktop dashboard of a seafarer only');
   ok(/onclick="trustScoreOpen\(\)"/.test(s.trustScoreCardShell()), 'trust: the card can be tapped');
+  ok(/trustScoreRailTab\(isSeafarer\);/.test(HTML) && /tab\.id='mt-trust'/.test(String(s.trustScoreRailTab)) && /setAttribute\('onclick','trustScoreOpen\(\)'\)/.test(String(s.trustScoreRailTab)) && /insertBefore\(tab,after\.nextSibling\)/.test(String(s.trustScoreRailTab)) && /show\?'flex':'none'/.test(String(s.trustScoreRailTab)), 'trust 445: the desktop rail has a «Trust rating» item next to «My Vessel», for a seafarer only, opening the same window');
   world({ personal: filled });
   const went = []; let asked = null;
-  s.uiConfirm = async (html, o) => { asked = { html, o }; return true; }; s.isMobileMode = () => true; s.mobileShow = (v) => went.push(v);
+  s.uiConfirm = async (html, o) => { asked = { html, o }; return false; }; s.isMobileMode = () => true; s.mobileShow = (v) => went.push(v); s.mobileStartAssessment = (id) => went.push('rate:' + id);
   await s.trustScoreOpen();
-  ok(asked && /data-qa="trust-score-details"/.test(asked.html) && asked.o.confirmLabel === 'Add your sea service' && went.join() === 'experience', 'trust: the tap shows what counts, and the one step leads straight to its screen');
-  s.uiConfirm = async () => false; went.length = 0; await s.trustScoreOpen();
-  ok(went.length === 0, 'trust: closing the window does nothing — the step is voluntary');
+  ok(asked && /data-qa="trust-score-details"/.test(asked.html) && asked.o.hideConfirm === true && asked.o.cancelLabel === 'Close' && went.length === 0, 'trust 445: the desktop window has only «Close» — opening and closing it does nothing');
+  ok(/if\(opts\.hideConfirm\)box\.querySelector\('#uic-ok'\)\.style\.display='none';/.test(HTML), 'trust 445: the window can be shown without a primary button');
+  let closed = 0;
+  s.trustScoreStepRun({ closest: () => ({ querySelector: () => ({ click: () => { closed += 1; } }) }) }, 'experience', '');
+  s.trustScoreStepRun(null, 'review', 'w1');
+  ok(closed === 1 && went.join() === 'experience,rate:w1', 'trust 445: the action closes the window and leads straight to its screen — sea service, or the review of that vessel');
   ok(s.trustContributionEnabled() === false, 'trust: the old flagged «My contribution» screen is left as it was');
   {
     // Owner 02.12.2026: the ship seen from the bow is «My Vessel»; Experience is four small ships; and the
