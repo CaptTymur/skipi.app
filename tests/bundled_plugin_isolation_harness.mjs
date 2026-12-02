@@ -8058,7 +8058,10 @@ async function s1Boot(map, consent, opts) {
   const at = HTML.indexOf('data-qa="mobile-profile-account"');
   const screen = at > 0 ? HTML.slice(HTML.lastIndexOf('mobileProfileSummary=null;', at), HTML.indexOf('mobileMainHtml(h);', at)) : '';
   ok(at > 0, 'the profile screen carries an account card');
-  ok(/data-account-email/.test(screen) && /appLogoutToGate\(\)/.test(screen) && /openAccountDelete\(\)/.test(screen), 'the card shows the account and offers Sign out and Delete account');
+  ok(/data-account-email/.test(screen) && /appLogoutToGate\(\)/.test(screen), 'the card shows the account and offers Sign out');
+  // Owner 02.12.2026: «не надо это держать на глазах» — account deletion is reached from Settings, not from this screen.
+  ok(!/openAccountDelete\(\)/.test(screen) && !/btn-red/.test(screen), 'the profile screen does not keep «Delete account» in view');
+  ok(/openAccountDelete\(\)/.test(String(HTML.match(/function accountDeleteSectionHtml\(\)[\s\S]{0,2500}/) || '')), 'account deletion is still reachable inside the app, in Settings (store rules)');
   ['Local-first seafarer vault', 'Stored locally on this phone', 'Export / share backup', 'Switch vault', 'Delete this vault'].forEach((gone) => {
     ok(screen.indexOf(gone) === -1, 'the profile screen no longer says «' + gone + '»');
   });
