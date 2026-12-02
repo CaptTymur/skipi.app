@@ -369,7 +369,10 @@ if (landing !== null) {
   const home = fnBody(html, 'renderMobileHome') || '';
   const banner = fnBody(html, 'mobileEmptyProfileBannerHtml') || '';
   ok(/mobileProfileEmpty/.test(home) && /mobileEmptyProfileBannerHtml\(\)/.test(home) && home.indexOf('mobileAssistantDemoBannerHtml()') < home.indexOf('mobileEmptyProfileBannerHtml()') && /else\s+if\s*\(\s*mobileProfileEmpty\s*\)/.test(home), 'G9 (№976): the native home shows the empty-profile banner only when the profile is empty AND not the demo (demo banner wins)');
-  ok(/data-qa="empty-profile-banner"/.test(banner) && /openSettings\(\\'seafarer\\'\)/.test(banner) && !/mobileStartVaultWizard|mobileCreateProfile/.test(banner), 'G9 (№976): the banner\'s one button opens the profile form inside the app (openSettings(\'seafarer\')), not the vault wizard');
+  // Case 403 (owner 02.12.2026): the button opens the three start questions — not the 20-field form, not the vault wizard.
+  ok(/data-qa="empty-profile-banner"/.test(banner) && /openForcedProfile\(true\)/.test(banner) && !/openSettings|mobileStartVaultWizard|mobileCreateProfile/.test(banner), 'G9 (№976, 403): the banner\'s one button opens the three start questions inside the app');
+  const softOnce = fnBody(html, 'mobileSoftStartOnce') || '';
+  ok(/skipi-soft-start-shown:/.test(softOnce) && /openForcedProfile\(false\)/.test(softOnce) && /mobileIsDemo/.test(softOnce) && /else if\(isSeafarer\)\{ setTimeout\(function\(\)\{ mobileSoftStartOnce\(\); \},600\); \}/.test(html), 'G9 (403): on the phone the three questions come up once per account after sign-in, never in the demo');
   ok(/mobileProfileEmpty\s*=\s*!\(info&&\(info\.rank\|\|info\.position\)\)/.test(fnBody(html, 'loadVault') || ''), 'G9 (№976): the empty verdict is taken from VaultInfo in loadVault() (no rank, no position)');
   ok(/mobileProfileEmpty/.test(fnBody(html, 'mobileDemoFlagSelfCheck') || ''), 'G9 (№976): the verdict is refreshed with the demo flag from get_profile_status (banner disappears after the first save)');
   // №976 (OWNER 19.11): the download consent after sign-in is ONE tap; the two statements stay in the
