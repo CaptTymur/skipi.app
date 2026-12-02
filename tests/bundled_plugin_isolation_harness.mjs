@@ -8235,6 +8235,7 @@ async function s1Boot(map, consent, opts) {
   s.uiConfirm = async () => false; went.length = 0; await s.trustScoreOpen();
   ok(went.length === 0, 'trust: closing the window does nothing — the step is voluntary');
   ok(s.trustContributionEnabled() === false, 'trust: the old flagged «My contribution» screen is left as it was');
+  ok(/mobileMenuIconTile\('menu-tile-profile',"mobileShow\('profile'\)",ru\?'Рейтинг доверия':'Trust rating',/.test(HTML), 'trust: the home tile is called «Trust rating» (owner 02.12.2026) and opens the same screen');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
