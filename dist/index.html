@@ -11412,7 +11412,7 @@ function _lgApplyI18n(){
     if(fg)fg.textContent=t.forgot;
     // Google and Apple (case 378): the browser does the sign-in, the app waits for its key.
     var sub=document.getElementById('lg-submit');
-    ['google','apple'].forEach(function(pr){
+    ['apple','google'].forEach(function(pr){   // each goes right under «Sign in»: Google ends up first, as on the site
         var b=document.getElementById('lg-social-'+pr);
         if(!b&&sub&&sub.parentNode){
             b=document.createElement('button');
