@@ -3317,7 +3317,7 @@ function trustScoreBandLabel(key){
     return trustScoreT('Starting out','На старте');
 }
 async function trustScoreState(){
-    var st={demo:false,live:false,band:'provisional',confirmed:0,missing:'',basics:false,entries:0,docsPct:null};
+    var st={demo:false,live:false,band:'provisional',confirmed:0,missing:'',basics:false,entries:0,rateId:'',docsPct:null};
     var summary=null;
     try{ st.demo=await trustContributionDemoModeEnabled(); }catch(e){}
     if(st.demo){
@@ -3336,62 +3336,83 @@ async function trustScoreState(){
         if(miss&&!/^no_action/.test(miss.code))st.missing=getUiLang()==='ru'?(miss.label_ru||miss.label_en):(miss.label_en||miss.label_ru);
     }
     try{ var p=await invoke('get_seafarer_personal')||{}; st.basics=fpStartKeys().every(function(k){ return !!String(p[k]||'').trim(); }); }catch(e){}
-    try{ st.entries=((await invoke('get_work_history'))||[]).length; }catch(e){}
+    try{ var wh=(await invoke('get_work_history'))||[]; st.entries=wh.length; var rate=wh.filter(function(e){ return e&&normalizeImo(e.imo)&&!vesselReviewHasLocal(e); })[0]; if(rate)st.rateId=String(rate.id); }catch(e){}
     try{ var ps=await invoke('get_profile_status'); if(ps&&ps.stcw_level&&ps.position)st.docsPct=Math.round(ps.completeness_pct||0); }catch(e){}
     return st;
 }
-// One voluntary step, the first that applies. `null` — nothing to suggest right now.
+// Case 445 (owner 02.12.2026, variant A): status first, then ONE available action as a secondary button,
+// then «What counts» and «Profile completeness» as two separate folded rows.
+// No confirmed level from the server → «Not enough data yet» and no active segment: not a zero, not a
+// low level, not a network error.
+function trustScoreNoData(st){ return !(st.live||st.demo)||(st.band==='provisional'&&!st.confirmed); }
+// One available action, or `null` — then the block is not shown. Confirming sea service is not available
+// in the app yet (checked 02.12.2026), so no step promises a higher rating.
 function trustScoreNextStep(st){
-    if(!st.basics)return {key:'profile',title:trustScoreT('Answer three profile questions','Ответить на три вопроса профиля'),sub:trustScoreT('Citizenship, rank and vessel type.','Гражданство, должность и тип судна.')};
-    if(!st.entries)return {key:'experience',title:trustScoreT('Add your sea service','Добавить морской стаж'),sub:trustScoreT('The vessels you worked on.','Суда, на которых вы работали.')};
-    if(st.band==='established_contributor')return null;
-    // Checked 02.12.2026: no action in the app creates a confirmed event on the server yet, so the step
-    // must not promise a higher level. A review is a real contribution and is offered as just that.
-    return {key:'review',title:trustScoreT('Rate a vessel you worked on','Оценить судно, на котором работали'),sub:st.missing||trustScoreT('Your review helps other seafarers. It does not change the trust level: confirming sea service is not available yet.','Ваш отзыв помогает другим морякам. Уровень доверия он не меняет: подтверждение стажа пока недоступно.')};
-}
-function trustScoreScaleHtml(st){
-    var at=TRUST_SCORE_BANDS.indexOf(st.band), color=['#8a97a3','#27ae60','#004564'][at]||'#8a97a3', h='<span data-qa="trust-score-scale" data-band="'+esc(st.band)+'" style="display:flex;gap:4px;margin:8px 0 6px;">';
-    TRUST_SCORE_BANDS.forEach(function(_b,i){ h+='<span style="flex:1;height:8px;border-radius:4px;background:'+(i<=at?color:'var(--border,#d8dee4)')+';"></span>'; });
-    return h+'</span>';
+    if(!st.entries)return {key:'experience',id:'',title:trustScoreT('Add a sea service entry','Добавить запись о стаже'),sub:trustScoreT('An entry you add is not confirmed automatically.','Запись, которую вы добавите, не подтверждается автоматически.')};
+    if(st.rateId)return {key:'review',id:st.rateId,title:trustScoreT('Rate a vessel you worked on','Оценить судно, на котором работали'),sub:trustScoreT('Your review helps other seafarers choose a vessel. It doesn’t change your trust rating yet.','Ваш отзыв помогает другим морякам выбрать судно. На рейтинг доверия он пока не влияет.')};
+    return null;
 }
 function trustScoreLevelText(st){
-    if(st.band==='provisional'&&!st.confirmed)return trustScoreBandLabel(st.band)+' · '+trustScoreT('not enough confirmed data yet','пока мало подтверждённых данных');
+    if(trustScoreNoData(st))return trustScoreT('Not enough data yet','Пока недостаточно данных');
     return trustScoreBandLabel(st.band);
+}
+function trustScoreScaleHtml(st){
+    var at=trustScoreNoData(st)?-1:TRUST_SCORE_BANDS.indexOf(st.band), color=['#8a97a3','#27ae60','#004564'][at]||'#8a97a3', h='<span data-qa="trust-score-scale" data-band="'+(at<0?'none':esc(st.band))+'" role="img" aria-label="'+esc(trustScoreLevelText(st))+'" style="display:flex;gap:4px;margin:8px 0 6px;">';
+    TRUST_SCORE_BANDS.forEach(function(_b,i){ h+='<span data-on="'+(i<=at?'1':'0')+'" style="flex:1;height:8px;border-radius:4px;background:'+(i<=at?color:'var(--border,#d8dee4)')+';"></span>'; });
+    return h+'</span>';
 }
 function trustScoreCardHtml(st){
     var demo=st.demo?'<span data-qa="trust-score-demo" style="display:block;font-size:11px;color:var(--text2,#5b6770);margin-top:4px;">'+esc(trustScoreT('Demo data — an example, not your rating.','Демо-данные — пример, не ваш рейтинг.'))+'</span>':'';
     return '<span style="display:block;font-weight:700;">'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</span>'
         +trustScoreScaleHtml(st)
         +'<span data-qa="trust-score-level" style="display:block;font-size:13px;">'+esc(trustScoreLevelText(st))+'</span>'+demo
-        +'<span style="display:block;font-size:12px;color:var(--accent,#004564);margin-top:6px;">'+esc(trustScoreT('What counts and what helps next ›','Что учтено и что поможет дальше ›'))+'</span>';
+        +'<span style="display:block;font-size:12px;color:var(--accent,#004564);margin-top:6px;">'+esc(trustScoreT('What counts and what you can do ›','Что учитывается и что можно сделать ›'))+'</span>';
 }
 function trustScoreDetailsHtml(st){
-    var tick=function(ok,text,note){ return '<div data-qa="trust-score-fact" style="display:flex;gap:8px;margin:6px 0;font-size:13px;"><span style="flex:0 0 18px;font-weight:700;color:'+(ok?'#27ae60':'#8a97a3')+';">'+(ok?'&#10003;':'&#9675;')+'</span><span>'+esc(text)+(note?'<span style="display:block;font-size:11px;color:var(--text2,#5b6770);">'+esc(note)+'</span>':'')+'</span></div>'; };
-    var h='<div data-qa="trust-score-details" style="text-align:left;">';
-    h+='<strong>'+esc(trustScoreT('Profile completeness','Заполненность профиля'))+'</strong>';
-    h+=tick(st.basics,trustScoreT('Citizenship, rank and vessel type','Гражданство, должность и тип судна'));
-    h+=tick(st.entries>0,trustScoreT('Sea service: ','Морской стаж: ')+st.entries+trustScoreT(' record(s)',' записей'),st.entries>0?trustScoreT('Entered by you — filled in, not confirmed.','Указан вами — заполнен, но не подтверждён.'):'');
-    h+=tick(st.docsPct!==null&&st.docsPct>=100,trustScoreT('Required documents: ','Обязательные документы: ')+(st.docsPct===null?'—':st.docsPct+'%'),trustScoreT('An uploaded document is not a verified one, and no company sees it.','Загруженный документ не считается проверенным, и компании его не видят.'));
-    h+='<div style="height:10px;"></div><strong>'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</strong>'+trustScoreScaleHtml(st);
-    h+='<div style="font-size:13px;">'+esc(trustScoreLevelText(st))+'</div>';
-    h+=tick(st.confirmed>0,trustScoreT('Confirmed events: ','Подтверждённые события: ')+st.confirmed,trustScoreT('Only events confirmed by a vessel or a company count here. Confirmation is not available yet.','Здесь учитываются только события, подтверждённые судном или компанией. Подтверждение пока недоступно.'));
-    if(st.demo)h+='<div style="font-size:11px;color:var(--text2,#5b6770);">'+esc(trustScoreT('Demo data — an example, not your rating.','Демо-данные — пример, не ваш рейтинг.'))+'</div>';
+    var grey='color:var(--text2,#5b6770);', line='border-top:1px solid var(--border,#d8dee4);';
+    var tick=function(ok,text,note){ return '<div data-qa="trust-score-fact" style="display:flex;gap:8px;margin:6px 0;font-size:13px;"><span style="flex:0 0 18px;font-weight:700;color:'+(ok?'#27ae60':'#8a97a3')+';">'+(ok?'&#10003;':'&#9675;')+'</span><span>'+esc(text)+(note?'<span style="display:block;font-size:11px;'+grey+'">'+esc(note)+'</span>':'')+'</span></div>'; };
+    var row=function(kind,text){ return '<div data-qa="trust-score-count" style="margin:8px 0;font-size:13px;"><span style="display:block;font-size:11px;'+grey+'">'+esc(kind)+'</span>'+esc(text)+'</div>'; };
+    var fold=function(qa,title,body){ return '<details data-qa="'+qa+'" style="'+line+'padding:10px 0 2px;"><summary style="cursor:pointer;font-weight:700;min-height:28px;">'+esc(title)+'</summary>'+body+'</details>'; };
+    var h='<div data-qa="trust-score-details" style="text-align:left;overflow-wrap:anywhere;">';
+    h+='<div data-qa="trust-score-title" style="font-size:20px;font-weight:700;margin-bottom:12px;">'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</div>';
+    h+='<div data-qa="trust-score-status"><span style="display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;'+grey+'">'+esc(trustScoreT('Current status','Текущий статус'))+'</span>';
+    h+='<strong data-qa="trust-score-level" style="display:block;font-size:19px;line-height:1.25;margin-top:2px;">'+esc(trustScoreLevelText(st))+'</strong>'+trustScoreScaleHtml(st);
+    h+='<span style="display:block;font-size:12px;'+grey+'">'+esc(trustScoreT('Only you can see this status. It doesn’t limit access to Skipi.','Этот статус видите только вы. Он не ограничивает доступ к Skipi.'))+'</span>';
+    if(st.demo)h+='<span style="display:block;font-size:11px;'+grey+'margin-top:4px;">'+esc(trustScoreT('Demo data — an example, not your rating.','Демо-данные — пример, не ваш рейтинг.'))+'</span>';
+    h+='</div>';
     var step=trustScoreNextStep(st);
-    h+='<div data-qa="trust-score-next" style="margin-top:12px;padding:10px 12px;border:1px solid var(--border,#d8dee4);border-radius:8px;"><span style="display:block;font-size:11px;color:var(--text2,#5b6770);">'+esc(trustScoreT('A next step, if you wish','Следующий шаг — по желанию'))+'</span>';
-    h+=step?'<strong>'+esc(step.title)+'</strong><span style="display:block;font-size:12px;color:var(--text2,#5b6770);">'+esc(step.sub)+'</span>':'<strong>'+esc(trustScoreT('Nothing is needed right now.','Сейчас ничего не требуется.'))+'</strong>';
-    h+='</div><div style="font-size:11px;color:var(--text2,#5b6770);margin-top:8px;">'+esc(trustScoreT('Private: only you see this. It does not limit any module.','Приватно: это видите только вы. Ни один модуль от этого не закрывается.'))+'</div></div>';
-    return h;
+    if(step){
+        h+='<div data-qa="trust-score-next" style="'+line+'margin-top:14px;padding:12px 0 14px;"><strong style="display:block;">'+esc(trustScoreT('What you can do now','Что можно сделать сейчас'))+'</strong>';
+        h+='<span style="display:block;font-size:13px;'+grey+'margin-top:4px;">'+esc(step.sub)+'</span>';
+        h+='<button class="btn btn-outline" type="button" data-qa="trust-score-step" onclick="trustScoreStepRun(this,\''+step.key+'\',\''+jsString(step.id)+'\')" style="width:100%;margin-top:10px;min-height:44px;white-space:normal;">'+esc(step.title)+'</button></div>';
+    }else h+='<div style="height:14px;"></div>';
+    var counts=row(trustScoreT('Added by you','Добавлено вами'),trustScoreT('Sea service: ','Морской стаж: ')+st.entries+trustScoreT(' record(s). Not confirmed automatically.',' записей. Автоматически не подтверждается.'));
+    if(st.live||st.demo)counts+=row(trustScoreT('Verified','Проверено'),trustScoreT('Confirmed by a vessel or a company: ','Подтверждено судном или компанией: ')+st.confirmed);
+    counts+='<div style="font-size:11px;'+grey+'margin:8px 0;">'+esc(trustScoreT('Only what a vessel or a company has confirmed counts towards the rating. Confirmation is not available yet.','В рейтинге учитывается только то, что подтвердили судно или компания. Подтверждение пока недоступно.'))+(st.missing?' '+esc(st.missing):'')+'</div>';
+    h+=fold('trust-score-counts',trustScoreT('What counts','Что учитывается'),counts);
+    var prof=tick(st.basics,trustScoreT('Citizenship, rank and vessel type','Гражданство, должность и тип судна'));
+    prof+=tick(st.entries>0,trustScoreT('Sea service: ','Морской стаж: ')+st.entries+trustScoreT(' record(s)',' записей'));
+    prof+=tick(st.docsPct!==null&&st.docsPct>=100,trustScoreT('Required documents: ','Обязательные документы: ')+(st.docsPct===null?'—':st.docsPct+'%'),trustScoreT('An uploaded document is not a verified one, and no company sees it.','Загруженный документ не считается проверенным, и компании его не видят.'));
+    prof+='<div style="font-size:11px;'+grey+'margin:8px 0;">'+esc(trustScoreT('Profile completeness is separate from the trust rating.','Заполненность профиля — отдельно от рейтинга доверия.'))+'</div>';
+    h+=fold('trust-score-profile',trustScoreT('Profile completeness','Заполненность профиля'),prof);
+    return h+'</div>';
 }
-function trustScoreGo(key){
+function trustScoreGo(key,id){
     var mobile=typeof isMobileMode==='function'&&isMobileMode();
-    if(key==='profile'){ if(mobile)openSettings('seafarer'); else openForcedProfile(true); }
-    else if(key==='experience'){ if(mobile)mobileShow('experience'); else showView('experience'); }
-    else if(key==='review'){ if(mobile)mobileShow('vessels'); else showView('vessels'); }
+    if(key==='experience'){ if(mobile)mobileShow('experience'); else showView('experience'); }
+    else if(key==='review'){
+        if(!id){ if(mobile)mobileShow('experience'); else showView('experience'); }
+        else if(mobile)mobileStartAssessment(id); else expDesktopRate(id);
+    }
+}
+// The step button lives inside the rating itself; in the desktop window it closes the window first.
+function trustScoreStepRun(el,key,id){
+    try{ var ov=el&&el.closest?el.closest('.skipi-fs-overlay'):null, c=ov?ov.querySelector('#uic-cancel'):null; if(c)c.click(); }catch(e){}
+    trustScoreGo(key,id);
 }
 async function trustScoreOpen(){
-    var st=await trustScoreState(), step=trustScoreNextStep(st);
-    var go=await uiConfirm(trustScoreDetailsHtml(st),{allowHtml:true,confirmLabel:step?step.title:trustScoreT('OK','Понятно'),cancelLabel:trustScoreT('Close','Закрыть')});
-    if(go===true&&step)trustScoreGo(step.key);
+    var st=await trustScoreState();
+    await uiConfirm(trustScoreDetailsHtml(st),{allowHtml:true,hideConfirm:true,cancelLabel:trustScoreT('Close','Закрыть')});
 }
 // The card on the profile screen: drawn at once in the neutral state, then filled with what is known.
 function trustScoreCardShell(){
@@ -9401,12 +9422,12 @@ function renderMobileProfile(){
     mobileMainHtml(h);
     trustScoreRefreshScreen();
 }
-// The whole rating is on the screen at once: level, what counts, and the one voluntary step as a button.
+// The whole rating is on the screen at once: status, the one available action, and the two folded rows.
 async function trustScoreRefreshScreen(){
     try{
-        var st=await trustScoreState(), el=document.getElementById('trust-score-card'), step=trustScoreNextStep(st);
+        var st=await trustScoreState(), el=document.getElementById('trust-score-card');
         if(!el)return;
-        el.innerHTML=trustScoreDetailsHtml(st)+(step?'<div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-accent mobile-grow" type="button" data-qa="trust-score-step" onclick="trustScoreGo(\''+step.key+'\')">'+esc(step.title)+'</button></div>':'');
+        el.innerHTML=trustScoreDetailsHtml(st);
     }catch(e){ logError('trust_score_screen',e); }
 }
 async function mobileRefreshProfileSummary(){
@@ -28372,6 +28393,7 @@ function uiConfirm(msg, opts){
             '<div style="display:flex;gap:8px;justify-content:flex-end;">'+
             '<button class="btn btn-outline btn-sm" id="uic-cancel">'+esc(opts.cancelLabel||'Cancel')+'</button>'+
             '<button class="btn btn-accent btn-sm" id="uic-ok" style="'+okStyle+'">'+esc(opts.confirmLabel||'OK')+'</button></div>';
+        if(opts.hideConfirm)box.querySelector('#uic-ok').style.display='none';
         ov.appendChild(box);document.body.appendChild(ov);
         var required=[];
         if(Array.isArray(opts.requiredChecks)&&opts.requiredChecks.length){
