@@ -282,8 +282,8 @@ fail |= checkNonBlockingContract({
 // never reached the network. app_login_status stays sync ON PURPOSE (no HTTP).
 fail |= checkNonBlockingContract({
   file: 'app_login.rs',
-  asyncCommands: ['app_login', 'app_logout'],
-  netRe: /(?:\bpost_app_login|\bpost_app_logout|\.send)\s*\(/g,
+  asyncCommands: ['app_login', 'app_logout', 'app_social_start', 'app_social_claim'],
+  netRe: /(?:\bpost_app_login|\bpost_app_logout|\bpost_social|\.send)\s*\(/g,
   bugRef: '№162',
 });
 
