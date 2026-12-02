@@ -6896,7 +6896,8 @@ for (const lang of ['en','ru']) {
   try {
     const app=await bootA5II(lang);
     const h=app.sandbox.accountDeleteSectionHtml();
-    ok(h.includes(lang==='ru'?'Аккаунт Skipi':'Skipi account'),'280 accepted account section '+lang);
+    // Owner 02.12.2026: deletion is one quiet line — no heading, no description, no red button.
+    ok(!/<h3>/.test(h)&&!/btn-red/.test(h)&&!/section-desc|setting-desc/.test(h)&&/data-qa="account-delete-open"/.test(h),'280 account deletion is a quiet line, not a block '+lang);
     ok(h.includes(lang==='ru'?'Удалить аккаунт…':'Delete account…'),'280 accepted account action '+lang);
     ok(app.invokeCalls.filter(([c])=>c==='app_account_delete').length===0,'280 rendering never deletes account '+lang);
   }catch(e){ok(false,'280 account '+e.message);}
