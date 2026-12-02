@@ -821,6 +821,48 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-vessel-retry { border:0; background:transparent; padding:0 0 0 6px; color:var(--accent); font:inherit; text-decoration:underline; cursor:pointer; }
 .exp-vessel-name { margin-top:6px; width:100%; }
 .exp-vessel-db-strip { margin-top:7px; }
+/* Experience «ships» (tasks/044): one tile per vessel, the art is one shared silhouette */
+.exp-fleet-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:2px 2px 14px; }
+.exp-fleet-title { font-size:18px; font-weight:800; }
+.exp-fleet-sum { font-size:12px; color:var(--text2); white-space:nowrap; }
+.exp-fleet { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:16px 6px; }
+.exp-ship { position:relative; display:block; border:0; background:transparent; padding:0; margin:0; color:var(--text); font:inherit; text-align:center; cursor:pointer; min-width:0; }
+.exp-ship:active { transform:translateY(1px); }
+.exp-ship-art { display:block; width:78px; height:78px; margin:0 auto; color:#3a9cc4; }
+[data-theme="light"] .exp-ship-art { color:var(--accent); }
+.exp-ship-art.ghost { color:var(--text2); }
+.exp-ship.pending .exp-ship-art, .exp-card-box.pending .exp-ship-art { color:var(--yellow); }
+.exp-ship.filler { cursor:default; pointer-events:none; }
+.exp-ship-name { display:block; margin-top:3px; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.exp-ship-years { display:block; margin-top:1px; font-size:10px; color:var(--text2); min-height:12px; }
+.exp-ship-badge { position:absolute; top:0; right:calc(50% - 46px); background:var(--orange); color:#fff; font-size:11px; font-weight:800; border-radius:10px; padding:1px 6px; }
+.exp-ship.pending .exp-ship-badge { background:var(--yellow); }
+.exp-ship.focus .exp-ship-art { filter:drop-shadow(0 0 6px var(--accent-bg2)); }
+.exp-fleet-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:48px 16px; }
+.exp-fleet-empty .exp-ship-art { width:170px; height:170px; }
+.exp-fleet-empty-title { font-size:17px; font-weight:800; margin-top:8px; }
+.exp-fleet-empty .btn { margin-top:14px; }
+.exp-card { max-width:520px; }
+.exp-card-back { border:0; background:transparent; padding:0; margin:0 0 12px; color:var(--text); font:inherit; font-size:17px; font-weight:800; cursor:pointer; }
+.exp-card-box { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px; }
+.exp-card-hero { display:flex; gap:12px; align-items:center; }
+.exp-card-hero .exp-ship-art { width:74px; height:74px; margin:0; flex:none; }
+.exp-card-name { font-size:15px; font-weight:800; line-height:1.25; }
+.exp-card-sub { font-size:12px; color:var(--text2); line-height:1.4; margin-top:2px; }
+.exp-card-rating { border:0; background:transparent; padding:0; margin:3px 0 0; font:inherit; font-size:12px; color:var(--text2); cursor:pointer; text-align:left; }
+.exp-card-rating .stars { color:var(--yellow); letter-spacing:1px; }
+.exp-card-actions { display:flex; gap:8px; margin-top:11px; }
+.exp-card-actions .btn { flex:1; }
+.exp-card-sec { font-size:11px; color:var(--text2); text-transform:uppercase; letter-spacing:.04em; margin:12px 2px 6px; }
+.exp-contract { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.exp-contract + .exp-contract, .exp-contract + .exp-contract-add { border-top:1px solid var(--border); margin-top:9px; padding-top:9px; }
+.exp-contract-pos { font-size:13px; font-weight:700; }
+.exp-contract-own { color:var(--yellow); letter-spacing:1px; }
+.exp-contract-btns { display:flex; gap:4px; flex:none; }
+.exp-icon-btn { border:1px solid var(--border); background:transparent; color:var(--text); border-radius:6px; min-width:32px; height:32px; font-size:14px; cursor:pointer; }
+.exp-icon-btn.danger { color:var(--red); }
+.exp-contract-add { display:block; width:100%; border:0; background:transparent; text-align:left; font:inherit; font-size:13px; font-weight:700; color:#3a9cc4; cursor:pointer; padding-left:0; padding-right:0; padding-bottom:0; }
+[data-theme="light"] .exp-contract-add { color:var(--accent); }
 .chs .chs-note, #ch-my-ships .chs-note { font-size:12px; color:var(--text2); margin:0 0 10px; }
 .chs-group { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text2); margin:14px 0 6px; }
 .chs-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px 12px; }
@@ -7312,36 +7354,6 @@ function mobileWorkDuration(e){
     if(years)return years+mobileSetupText('y',' г.');
     return months+mobileSetupText('m',' мес.');
 }
-function mobileWorkEntryCard(e){
-    var imo=normalizeImo(e.imo);
-    var cap=formatSeaServiceCapacity(e);
-    var duration=mobileWorkDuration(e);
-    var hasReview=vesselReviewHasLocal(e);
-    var h='<div class="mobile-card">';
-    h+='<div class="mobile-row" style="align-items:flex-start;">';
-    h+='<div style="min-width:0;flex:1;">';
-    h+='<div class="mobile-card-title">'+mobileEsc(e.vessel_name||mobileSetupText('Vessel','Судно'))+'</div>';
-    h+='<div class="mobile-card-sub">'+mobileEsc([e.position,e.vessel_type,e.flag].filter(Boolean).join(' · ')||mobileSetupText('Sea service entry','Запись о стаже'))+'</div>';
-    if(e.company)h+='<div class="mobile-card-sub">'+mobileEsc(e.company)+'</div>';
-    h+='</div>';
-    if(duration)h+='<span class="mobile-pill ok">'+mobileEsc(duration)+'</span>';
-    h+='</div>';
-    h+='<div class="mobile-card-sub" style="margin-top:8px;">'+mobileEsc(mobileWorkPeriod(e))+'</div>';
-    if(imo)h+='<div class="mobile-card-sub">IMO '+mobileEsc(imo)+'</div>';
-    if(cap)h+='<div class="mobile-card-sub">'+mobileEsc(cap)+'</div>';
-    if(e.notes)h+='<div class="mobile-card-sub">'+mobileEsc(e.notes)+'</div>';
-    if(hasReview){
-        h+='<div class="mobile-card-sub" style="color:var(--green);font-weight:800;">'+mobileEsc(localReviewStars(e.local_review.overall_rating)+mobileSetupText(' Your assessment ',' Ваша оценка ')+localReviewRatingText(e.local_review.overall_rating))+'</div>';
-    }
-    h+='<div class="mobile-actions" style="margin-top:11px;">';
-    h+='<button class="btn btn-outline mobile-grow" type="button" onclick="mobileShowExperienceForm(\''+jsString(e.id)+'\')">'+(getUiLang()==='ru'?'✎ Редактировать':'✎ Edit')+'</button>';
-    if(imo){
-        h+='<button class="btn btn-outline mobile-grow" type="button" onclick="mobileOpenVesselFromExperience(\''+jsString(e.id)+'\',\''+jsString(imo)+'\',\''+jsString(e.vessel_name||'')+'\')">'+mobileSetupText('Vessel DB','База судов')+'</button>';
-        h+='<button class="btn btn-accent mobile-grow" type="button" onclick="mobileStartAssessment(\''+jsString(e.id)+'\')">'+(hasReview?mobileSetupText('View / update','Просмотр / правка'):mobileSetupText('Assess','Оценить'))+'</button>';
-    }
-    h+='</div>';
-    return h+'</div>';
-}
 function mobileWorkEntryById(entries,id){
     return (entries||[]).find(function(row){return row&&row.id===id;})||null;
 }
@@ -7647,22 +7659,236 @@ async function mobileSaveExperience(entryId){
         logError('mobile_save_experience',e);
     }
 }
+// ---- Experience «ships» (tasks/044, case 345) ----
+// The seafarer's sea service is a row of ships: one tile per vessel (IMO), newest first, the number of
+// contracts as a badge. A tile opens the vessel card: the vessel from the Vessel DB, its rating, and the
+// contracts (the same work_history records as before — the CV and the sync read them unchanged).
+// One drawing for every vessel: a plain bow-on silhouette in one colour.
+var EXP_SHIP_DEFS='<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'
+    +'<mask id="exp-ship-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><rect width="120" height="120" fill="#fff"/><g fill="#000">'
+    +'<rect x="30" y="31" width="5" height="3.4"/><rect x="37" y="31" width="5" height="3.4"/><rect x="44" y="31" width="5" height="3.4"/><rect x="51" y="31" width="5" height="3.4"/><rect x="58" y="31" width="5" height="3.4"/><rect x="65" y="31" width="5" height="3.4"/><rect x="72" y="31" width="5" height="3.4"/><rect x="79" y="31" width="5" height="3.4"/><rect x="86" y="31" width="5" height="3.4"/>'
+    +'<rect x="40" y="45" width="4" height="3"/><rect x="48" y="45" width="4" height="3"/><rect x="68" y="45" width="4" height="3"/><rect x="76" y="45" width="4" height="3"/>'
+    +'<rect x="8" y="55" width="104" height="1.6"/><rect x="8" y="84" width="104" height="2.4"/>'
+    +'<rect x="38" y="66" width="7" height="6" rx="1"/><rect x="75" y="66" width="7" height="6" rx="1"/>'
+    +'<path d="M60 60l1.6 3.4 3.7.4-2.8 2.5.8 3.7L60 68.100l-3.300 1.900.8-3.700-2.800-2.500 3.700-.400Z"/></g></mask>'
+    +'<symbol id="exp-ship" viewBox="0 0 120 120"><g mask="url(#exp-ship-cut)" fill="currentColor" stroke="currentColor">'
+    +'<g stroke-width="1.6" stroke-linecap="round" fill="none"><line x1="60" y1="4" x2="60" y2="24"/><line x1="52" y1="10" x2="68" y2="10"/><line x1="55" y1="15" x2="65" y2="15"/><line x1="50" y1="24" x2="50" y2="17"/><line x1="70" y1="24" x2="70" y2="17"/></g>'
+    +'<g stroke="none"><rect x="44" y="22" width="32" height="8"/><rect x="10" y="29" width="100" height="8" rx="1"/><path d="M14 37H106L84 47H36Z"/><rect x="34" y="37" width="52" height="19"/><path d="M8 56H112L111 98Q111 114 93 114H27Q9 114 9 98Z"/></g>'
+    +'<g stroke-width="1" fill="none"><path d="M10 56V51H34M86 51H110V56"/><path d="M16 51v5M22 51v5M28 51v5M92 51v5M98 51v5M104 51v5"/></g></g></symbol>'
+    +'<symbol id="exp-ship-ghost" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" stroke-linejoin="round">'
+    +'<line x1="60" y1="5" x2="60" y2="22"/><line x1="52" y1="10" x2="68" y2="10"/><path d="M44 29V22H76V29H110V37L86 47V56H112L111 98Q111 114 93 114H27Q9 114 9 98L8 56H34V47L10 37V29Z"/><line x1="9" y1="86" x2="111" y2="86"/></g></symbol>'
+    +'</defs></svg>';
+function expShipArt(kind,cls,style){
+    return '<svg class="exp-ship-art'+(cls?' '+cls:'')+'" viewBox="0 0 120 120"'+(style?' style="'+style+'"':'')+' aria-hidden="true"><use href="#'+(kind==='ghost'?'exp-ship-ghost':'exp-ship')+'"/></svg>';
+}
+function expT(en,ru){return getUiLang()==='ru'?ru:en;}
+// One group per vessel. The key is the IMO; a record without a valid IMO is a vessel of its own.
+// The order is the order of sortWorkEntries (newest first, undated last) by each vessel's latest contract.
+function expShipGroups(entries){
+    var map={},out=[];
+    sortWorkEntries(entries).forEach(function(e){
+        if(!e)return;
+        var imo=normalizeImo(e.imo);
+        var key=imo?('imo'+imo):('id'+String(e.id||''));
+        var g=map[key];
+        if(!g){g=map[key]={key:key,imo:imo,name:String(e.vessel_name||'').trim(),entries:[]};out.push(g);}
+        g.entries.push(e);
+    });
+    return out;
+}
+function expShipGroupByKey(entries,key){
+    return expShipGroups(entries).filter(function(g){return g.key===key;})[0]||null;
+}
+function expShipYears(g){
+    var ys=[];
+    var year=function(v){var m=/^(\d{4})/.exec(String(v||'').trim());return m?Number(m[1]):null;};
+    (g.entries||[]).forEach(function(e){
+        var a=year(e.sign_on),b=year(e.sign_off);
+        if(a)ys.push(a);
+        if(b)ys.push(b);else if(a)ys.push(new Date().getFullYear());
+    });
+    if(!ys.length)return '';
+    var lo=Math.min.apply(null,ys),hi=Math.max.apply(null,ys);
+    return lo===hi?String(lo):lo+'–'+hi;
+}
+function expMonthsText(months){
+    if(!months)return '';
+    var y=Math.floor(months/12),m=months%12;
+    if(y&&m)return y+expT('y ',' г. ')+m+expT('m',' мес.');
+    if(y)return y+expT('y',' г.');
+    return m+expT('m',' мес.');
+}
+function expFleetSummary(groups){
+    var months=0;
+    groups.forEach(function(g){g.entries.forEach(function(e){months+=workEntryMonths(e)||0;});});
+    var n=groups.length,ru=getUiLang()==='ru';
+    var ships=ru?(n+' '+(n%10===1&&n%100!==11?'судно':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'судна':'судов'))):(n+(n===1?' vessel':' vessels'));
+    var t=expMonthsText(months);
+    return ships+(t?' · '+t:'');
+}
+function expShipTile(g,o){
+    var n=g.entries.length;
+    var h='<button type="button" class="exp-ship" data-qa="exp-ship" data-exp-ship-key="'+escAttr(g.key)+'"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+' onclick="'+o.open+'(\''+jsString(g.key)+'\')">';
+    if(n>1)h+='<span class="exp-ship-badge">×'+n+'</span>';
+    h+=expShipArt('ship');
+    h+='<span class="exp-ship-name">'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>';
+    h+='<span class="exp-ship-years">'+esc(expShipYears(g))+'</span>';
+    return h+'</button>';
+}
+// The whole Experience screen body. `o` carries the platform's calls: {add, open}.
+function expFleetHtml(entries,o){
+    var groups=expShipGroups(entries);
+    var h=EXP_SHIP_DEFS;
+    if(!groups.length){
+        h+='<div class="exp-fleet-head"><div class="exp-fleet-title">'+expT('Experience','Опыт')+'</div></div>';
+        h+='<div class="exp-fleet-empty" data-qa="exp-fleet-empty">'+expShipArt('ghost','ghost');
+        h+='<div class="exp-fleet-empty-title">'+expT('Your first vessel','Ваше первое судно')+'</div>';
+        h+='<button type="button" class="btn btn-accent" onclick="'+o.add+'">+ '+expT('Add vessel','Добавить судно')+'</button></div>';
+        return h;
+    }
+    h+='<div class="exp-fleet-head"><div class="exp-fleet-title">'+expT('Experience','Опыт')+'</div><div class="exp-fleet-sum">'+esc(expFleetSummary(groups))+'</div></div>';
+    h+='<div class="exp-fleet" data-qa="exp-fleet">';
+    h+='<button type="button" class="exp-ship" data-qa="exp-ship-add" onclick="'+o.add+'">'+expShipArt('ghost','ghost')+'<span class="exp-ship-name">+ '+expT('Add vessel','Добавить судно')+'</span><span class="exp-ship-years"></span></button>';
+    groups.forEach(function(g){h+=expShipTile(g,o);});
+    // A short row still looks like a fleet waiting to be filled: fading empty berths after the first ships.
+    if(groups.length<3){
+        for(var k=0;k<5-groups.length;k++)h+='<span class="exp-ship filler" aria-hidden="true">'+expShipArt('ghost','ghost','opacity:'+[0.45,0.3,0.2,0.12][k])+'</span>';
+    }
+    return h+'</div>';
+}
+// After the row is on the screen: the name under each ship is the name in the Vessel DB; a vessel the
+// base does not know yet is drawn as an outline (it becomes a real ship once it is in the base).
+function expFleetHydrate(){
+    if(typeof document==='undefined'||!document.querySelectorAll)return;
+    var seen={};
+    Array.prototype.forEach.call(document.querySelectorAll('[data-exp-ship-imo]'),function(el){
+        var imo=el.getAttribute('data-exp-ship-imo');
+        if(!imo||seen[imo])return;
+        seen[imo]=true;
+        expVesselLookup(imo).then(function(lk){
+            Array.prototype.forEach.call(document.querySelectorAll('[data-exp-ship-imo="'+imo+'"]'),function(host){expShipApplyLookup(host,lk);});
+        }).catch(function(){});
+    });
+}
+function expShipApplyLookup(host,lk){
+    if(!host||!lk)return;
+    var nameEl=host.querySelector('.exp-ship-name,.exp-card-name');
+    if(lk.status==='found'){
+        if(nameEl&&lk.name)nameEl.textContent=lk.name;
+        var typeEl=host.querySelector('[data-exp-ship-type]');
+        if(typeEl&&lk.type&&!typeEl.textContent)typeEl.textContent=lk.type;
+    }else if(lk.status==='not_found'){
+        host.classList.add('pending');
+        var use=host.querySelector('.exp-ship-art use');
+        if(use)use.setAttribute('href','#exp-ship-ghost');
+        var years=host.querySelector('.exp-ship-years,[data-exp-ship-note]');
+        if(years)years.textContent=expT('Not in database','Нет в базе');
+    }
+}
+// The vessel card. `o`: {back, add, open, edit, rate, vessel, addOn, del?}.
+function expShipCardHtml(g,o){
+    var latest=g.entries[0]||{};
+    var ru=getUiLang()==='ru';
+    var h=EXP_SHIP_DEFS+'<div class="exp-card" data-qa="exp-ship-card">';
+    h+='<button type="button" class="exp-card-back" onclick="'+o.back+'">‹ '+expT('Experience','Опыт')+'</button>';
+    h+='<div class="exp-card-box"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+'><div class="exp-card-hero">'+expShipArt('ship');
+    h+='<div style="min-width:0;flex:1;"><div class="exp-card-name">'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</div>';
+    h+='<div class="exp-card-sub"><span data-exp-ship-type>'+esc(latest.vessel_type||'')+'</span>'+(latest.flag?' · '+esc(latest.flag):'')+'</div>';
+    if(g.imo)h+='<div class="exp-card-sub">IMO '+g.imo+' <span data-exp-ship-note></span></div>';
+    if(g.imo)h+='<button type="button" class="exp-card-rating" id="exp-ship-rating" onclick="'+o.vessel+'(\''+jsString(latest.id||'')+'\',\''+g.imo+'\',\''+jsString(g.name||'')+'\')"><span class="stars">☆☆☆☆☆</span></button>';
+    h+='</div></div>';
+    if(g.imo){
+        var own=vesselReviewHasLocal(latest);
+        h+='<div class="exp-card-actions">';
+        h+='<button type="button" class="btn btn-accent" onclick="'+o.rate+'(\''+jsString(latest.id||'')+'\')">★ '+(own?(ru?'Моя оценка ':'My rating ')+esc(localReviewRatingText(latest.local_review.overall_rating)):expT('Rate vessel','Оценить судно'))+'</button>';
+        h+='<button type="button" class="btn btn-outline" onclick="'+o.vessel+'(\''+jsString(latest.id||'')+'\',\''+g.imo+'\',\''+jsString(g.name||'')+'\')">'+expT('Vessel DB','База судов')+'</button>';
+        h+='</div>';
+    }
+    h+='</div>';
+    h+='<div class="exp-card-sec">'+expT('My contracts','Мои контракты')+' · '+g.entries.length+'</div>';
+    h+='<div class="exp-card-box">';
+    g.entries.forEach(function(e){h+=expContractRow(e,o);});
+    h+='<button type="button" class="exp-contract-add" onclick="'+o.addOn+'(\''+jsString(g.key)+'\')">+ '+expT('Contract on this vessel','Контракт на этом судне')+'</button>';
+    h+='</div></div>';
+    return h;
+}
+function expContractRow(e,o){
+    var dur=expMonthsText(workEntryMonths(e)||0);
+    var period=(e.sign_on||'?')+' – '+(e.sign_off||expT('present','по настоящее время'));
+    var h='<div class="exp-contract" data-qa="exp-contract"><div style="min-width:0;">';
+    h+='<div class="exp-contract-pos">'+esc(e.position||expT('Contract','Контракт'))+'</div>';
+    h+='<div class="exp-card-sub">'+esc(period)+(dur?' · '+esc(dur):'')+'</div>';
+    if(e.company)h+='<div class="exp-card-sub">'+esc(e.company)+'</div>';
+    if(vesselReviewHasLocal(e))h+='<div class="exp-card-sub exp-contract-own">'+esc(localReviewStars(e.local_review.overall_rating))+'</div>';
+    h+='</div><div class="exp-contract-btns">';
+    if(normalizeImo(e.imo))h+='<button type="button" class="exp-icon-btn" title="'+expT('Rate vessel','Оценить судно')+'" onclick="'+o.rate+'(\''+jsString(e.id)+'\')">★</button>';
+    h+='<button type="button" class="exp-icon-btn" title="'+expT('Edit','Редактировать')+'" onclick="'+o.edit+'(\''+jsString(e.id)+'\')">✎</button>';
+    if(o.del)h+='<button type="button" class="exp-icon-btn danger" title="'+expT('Delete','Удалить')+'" onclick="'+o.del+'(\''+jsString(e.id)+'\')">×</button>';
+    return h+'</div></div>';
+}
+// The public rating of the vessel under its name (the Vessel DB's own projection, read by call).
+function expShipCardHydrate(g){
+    expFleetHydrate();
+    if(!g||!g.imo||typeof fetchVesselReviewProjection!=='function')return;
+    fetchVesselReviewProjection(g.imo,false).then(function(entry){
+        var host=document.getElementById('exp-ship-rating');
+        if(!host)return;
+        var data=(entry&&entry.payload)||{};
+        var rating=(entry&&entry.status==='ok')?vesselProjectionRatingSummary(data):null;
+        if(rating)host.innerHTML='<span class="stars">'+esc(localReviewStars(rating.value))+'</span> '+esc(rating.value.toFixed(1))+(rating.count?' · '+esc(rating.count):'');
+    }).catch(function(e){logError('exp_ship_rating',e);});
+}
+var EXP_MOBILE_CALLS={add:'mobileShowExperienceForm(\'\')',open:'mobileExperienceOpenShip',back:'renderMobileExperience()',edit:'mobileShowExperienceForm',rate:'mobileStartAssessment',vessel:'mobileOpenVesselFromExperience',addOn:'mobileExperienceAddOnShip'};
+var EXP_DESKTOP_CALLS={add:'showAddWork()',open:'showWorkShip',back:'showWorkHistory()',edit:'showEditWork',rate:'expDesktopRate',vessel:'openVesselFromExperience',addOn:'showAddWorkOnShip',del:'delWork'};
+function expShipPrefill(g){
+    var e=(g&&g.entries[0])||{};
+    return {imo:g.imo||'',vessel_name:g.name||'',vessel_type:e.vessel_type||'',flag:e.flag||'',company:e.company||'',dwt:e.dwt!=null?e.dwt:'',teu:e.teu!=null?e.teu:''};
+}
+async function mobileExperienceOpenShip(key){
+    try{
+        var g=expShipGroupByKey(await invoke('get_work_history'),key);
+        if(mobileView!=='experience')return;
+        if(!g)return renderMobileExperience();
+        var h=expShipCardHtml(g,EXP_MOBILE_CALLS);
+        mobileMainHtml(h);
+        setTimeout(mobileScrollMainTop,0);
+        expShipCardHydrate(g);
+    }catch(e){logError('mobile_experience_ship',e);renderMobileExperience();}
+}
+async function mobileExperienceAddOnShip(key){
+    var g=null;
+    try{g=expShipGroupByKey(await invoke('get_work_history'),key);}catch(e){g=null;}
+    mobileShowExperienceForm('',g?expShipPrefill(g):null);
+}
+async function showWorkShip(key){
+    var entries=[];
+    try{entries=await invoke('get_work_history')||[];}catch(e){showToast('Error: '+e,'error');logError('op',e);return;}
+    var g=expShipGroupByKey(entries,key);
+    if(!g)return showWorkHistory();
+    document.getElementById('scr-content').innerHTML=expShipCardHtml(g,EXP_DESKTOP_CALLS);show('scr-content');updateTabs('Sea Service');
+    expShipCardHydrate(g);
+}
+async function showAddWorkOnShip(key){
+    var entries=[];
+    try{entries=await invoke('get_work_history')||[];}catch(e){entries=[];}
+    var g=expShipGroupByKey(entries,key);
+    return showAddWork(g?expShipPrefill(g):null);
+}
+async function expDesktopRate(entryId){
+    var entries=[];
+    try{entries=await invoke('get_work_history')||[];}catch(e){entries=[];}
+    var e=entries.filter(function(x){return x&&x.id===entryId;})[0];
+    if(e&&vesselReviewHasLocal(e)&&localReviewLocked(e.local_review))return showLocalReviewDetails(entryId);
+    return openReviewFromEntryId(entryId);
+}
 async function renderMobileExperience(){
     mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">'+mobileSetupText('Experience','Опыт')+'</div><div class="mobile-card-sub">'+mobileSetupText('Loading sea service...','Загрузка стажа...')+'</div></div>');
     try{
         var entries=sortWorkEntries(await invoke('get_work_history'));
         if(mobileView!=='experience')return;
-        var withImo=entries.filter(function(e){return !!normalizeImo(e&&e.imo);}).length;
-        var reviewed=entries.filter(vesselReviewHasLocal).length;
-        var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">'+mobileSetupText('Experience','Опыт')+'</div><div class="mobile-card-sub">'+mobileSetupText('Sea service, vessels, contracts and onboard experience.','Стаж, суда, контракты и опыт на борту.')+'</div></div><span class="mobile-action-icon" style="width:38px;height:38px;font-size:18px;">&#9873;</span></div></div>';
-        h+='<button class="mobile-primary-action" type="button" onclick="mobileShowExperienceForm(\'\')"><span class="mobile-action-icon">+</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileSetupText('Add sea service','Добавить стаж')+'</span><span class="mobile-action-sub">'+mobileSetupText('Enter vessel, IMO, rank and dates. Then assess the vessel.','Укажите судно, IMO, должность и даты. Затем оцените судно.')+'</span></span></button>';
-        h+='<div class="mobile-stats"><div class="mobile-stat"><strong>'+entries.length+'</strong><span>'+mobileSetupText('Records','Записи')+'</span></div><div class="mobile-stat"><strong>'+withImo+'</strong><span>'+mobileSetupText('With IMO','С IMO')+'</span></div><div class="mobile-stat"><strong>'+reviewed+'</strong><span>'+mobileSetupText('Assessed','Оценено')+'</span></div></div>';
-        if(!entries.length){
-            h+='<div class="mobile-card"><div class="mobile-card-title">'+mobileSetupText('No sea service yet','Пока нет стажа')+'</div><div class="mobile-card-sub">'+mobileSetupText('Start with your latest contract. The IMO number links your experience to the vessel database.','Начните с последнего контракта. IMO связывает ваш стаж с базой судов.')+'</div></div>';
-        }else{
-            entries.forEach(function(e){h+=mobileWorkEntryCard(e);});
-        }
+        var h=expFleetHtml(entries,EXP_MOBILE_CALLS);
         mobileMainHtml(h);
+        expFleetHydrate();
     }catch(e){
         if(mobileView==='experience'){
             mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">'+mobileSetupText('Experience','Опыт')+'</div><div class="mobile-card-sub">'+mobileSetupText('Could not load sea service.','Не удалось загрузить стаж.')+'</div></div>');
@@ -22248,97 +22474,26 @@ async function submitReviewForm(){
 
 async function showWorkHistory(){
     var entries=[];
-    try{entries=await invoke('get_work_history');}catch(e){showToast('Error: '+e,'error');logError('op',e);return;}
+    try{entries=await invoke('get_work_history')||[];}catch(e){showToast('Error: '+e,'error');logError('op',e);return;}
     var gate=await getSeaServiceUnlockState();
-    var reviewStats=vesselReviewContributionStats(entries||[]);
-    window._vesselReviewStats=reviewStats;
-    var h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">';
-    h+='<h2 style="font-size:18px;">Sea Service Record</h2>';
-    if(gate.ok)h+='<button class="btn btn-accent" onclick="showAddWork()">+ Add Entry</button>';
-    else h+='<button class="btn btn-outline" onclick="showMissing()">Complete profile</button>';
-    h+='</div>';
-    if(entries.length)h+=renderReviewNudgeCard(reviewStats,'experience');
+    window._vesselReviewStats=vesselReviewContributionStats(entries||[]);
+    // tasks/044: the same row of ships as on the phone; a locked profile still shows its ships.
+    var calls=EXP_DESKTOP_CALLS;
+    if(!gate.ok){calls={};for(var k in EXP_DESKTOP_CALLS)calls[k]=EXP_DESKTOP_CALLS[k];calls.add='showMissing()';}
+    var h=expFleetHtml(entries,calls);
     if(!gate.ok)h+=renderSeaServiceLock(gate,'Sea Service is locked');
-    if(!entries.length){
-        h+='<p style="color:var(--text2)">'+'No entries yet.'+'</p>';
-    }else{
-        for(var i=0;i<entries.length;i++){
-            var e=entries[i];
-            var period=(e.sign_on||'?')+' → '+(e.sign_off||'present');
-            var files=[];
-            try{files=await invoke('get_work_files',{entryId:e.id});}catch(err){files=[];}
-            var highlight=e.id===vesselReviewHighlightEntryId;
-            h+='<div id="work-card-'+escAttr(e.id)+'" style="border:1px solid '+(highlight?'var(--accent)':'var(--border)')+';border-radius:6px;padding:12px 14px;margin-bottom:10px;'+(highlight?'box-shadow:0 0 0 3px var(--accent-bg2);':'')+'">';
-            h+='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">';
-            var normImo=normalizeImo(e.imo);
-            var vesselTitle=esc(e.vessel_name);
-            if(normImo){
-                vesselTitle='<button type="button" class="exp-vessel-title" onclick="openVesselFromExperience(\''+escAttr(e.id)+'\',\''+escAttr(normImo)+'\',\''+escAttr(e.vessel_name||'')+'\')" title="Open vessel database">'+esc(e.vessel_name)+'</button>';
-            }
-            h+='<div style="flex:1;min-width:0;"><div style="font-weight:600;">'+vesselTitle+(e.imo?' <span style="color:var(--text2);font-size:11px;">IMO '+esc(e.imo)+'</span>':'')+'</div>';
-            h+='<div style="font-size:12px;color:var(--text2);">'+e.position+(e.vessel_type?' &middot; '+e.vessel_type:'')+(e.flag?' &middot; '+e.flag:'')+'</div>';
-            var cap=formatSeaServiceCapacity(e);
-            if(cap)h+='<div style="font-size:11px;color:var(--text2);">'+cap+'</div>';
-            if(e.company)h+='<div style="font-size:11px;color:var(--text2);">'+e.company+'</div>';
-            h+='<div style="font-size:11px;color:var(--text2);margin-top:2px;">'+period+'</div>';
-            if(e.notes)h+='<div style="font-size:11px;margin-top:4px;">'+e.notes+'</div>';
-            if(normImo){
-                h+='<div class="exp-vessel-db-strip" id="exp-vdb-'+escAttr(e.id)+'" data-exp-vdb-imo="'+normImo+'" data-exp-vdb-entry="'+escAttr(e.id)+'" data-exp-vdb-vessel="'+escAttr(e.vessel_name||'')+'"></div>';
-            }
-            h+=renderOwnVesselReview(e);
-            h+='</div>';
-            h+='<div class="exp-actionbar">';
-            h+='<button class="btn btn-sm btn-accent" onclick="showEditWork(\''+e.id+'\')">Edit</button>';
-            h+='<button class="btn btn-sm btn-outline" onclick="attachWorkFile(\''+e.id+'\')">Attach</button>';
-            h+='<details class="exp-more"><summary>More</summary><div class="exp-more-menu">';
-            if(normImo){
-                var localReview=e.local_review;
-                var hasLocalReview=localReview&&localReview!==null&&localReview.overall_rating!==undefined&&localReview.overall_rating!==null;
-                if(hasLocalReview){
-                    h+='<button onclick="showLocalReviewDetails(\''+e.id+'\')" title="View your saved vessel review">&#9733; View rating</button>';
-                    if(!localReviewLocked(localReview)){
-                        h+='<button onclick="openReviewFromEntryId(\''+e.id+'\')" title="Update this vessel review">Update review</button>';
-                    }
-                }else{
-                    h+='<button onclick="openReviewFromEntryId(\''+e.id+'\')" title="Write a structured review of this vessel">&#9733; Write review</button>';
-                }
-            }
-            h+='<button class="danger" onclick="delWork(\''+e.id+'\')">Delete entry</button>';
-            h+='</div></details>';
-            h+='</div>';
-            h+='</div>';
-            if(normImo){
-                h+='<div class="vrev-strip" id="vrev-'+escAttr(e.id)+'" data-vrev-imo="'+normImo+'"></div>';
-            }
-            // Attached files list
-            if(files.length){
-                h+='<div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);">';
-                h+='<div style="font-size:11px;color:var(--text2);margin-bottom:6px;">Supporting documents ('+files.length+')</div>';
-                files.forEach(function(f){
-                    var kind=f.kind?' <span style="color:var(--text2);font-size:10px;">['+esc(f.kind)+']</span>':'';
-                    h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:12px;">';
-                    h+='<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">&#128196; '+f.file_name+kind+'</span>';
-                    h+='<span style="display:flex;gap:4px;">';
-                    h+='<button class="btn btn-sm btn-outline" onclick="openWorkFile(\''+f.id+'\')">Open</button>';
-                    h+='<button class="btn btn-sm btn-outline btn-red" onclick="delWorkFile(\''+f.id+'\')">&times;</button>';
-                    h+='</span>';
-                    h+='</div>';
-                });
-                h+='</div>';
-            }else{
-                h+='<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);font-size:11px;color:var(--text2);">No voyage documents yet.</div>';
-            }
-            h+='</div>';
-        }
-    }
     document.getElementById('scr-content').innerHTML=h;show('scr-content');updateTabs('Sea Service');
-    hydrateVesselReviews(entries);
+    expFleetHydrate();
     if(vesselReviewHighlightEntryId){
-        setTimeout(function(){
-            var id=vesselReviewHighlightEntryId;
-            vesselReviewHighlightEntryId=null;
-            focusWorkEntry(id);
-        },80);
+        var id=vesselReviewHighlightEntryId;
+        vesselReviewHighlightEntryId=null;
+        var g=expShipGroups(entries).filter(function(x){return x.entries.some(function(e){return e.id===id;});})[0];
+        var tile=g&&document.querySelector('[data-exp-ship-key="'+g.key+'"]');
+        if(tile){
+            tile.classList.add('focus');
+            try{tile.scrollIntoView({block:'center',behavior:'smooth'});}catch(_){}
+            setTimeout(function(){tile.classList.remove('focus');},1800);
+        }
     }
 }
 
@@ -22539,7 +22694,7 @@ async function populateWorkEntryFormControls(entry){
     }
 }
 
-async function showAddWork(){
+async function showAddWork(pre){
     var gate=await getSeaServiceUnlockState();
     if(!gate.ok){
         showToast('Complete the minimum document structure before adding Sea Service','warn');
@@ -22547,7 +22702,12 @@ async function showAddWork(){
         return;
     }
     document.getElementById('scr-content').innerHTML=renderWorkEntryForm(null);show('scr-content');
-    await populateWorkEntryFormControls(null);
+    // tasks/044: «+ Contract on this vessel» opens the same empty form with the vessel already filled in.
+    if(pre){
+        var set=function(id,v){var el=document.getElementById(id);if(el&&v!=null&&v!=='')el.value=v;};
+        set('wh-imo',pre.imo);set('wh-flag',pre.flag);set('wh-company',pre.company);set('wh-dwt',pre.dwt);set('wh-teu',pre.teu);
+    }
+    await populateWorkEntryFormControls(pre||null);
 }
 
 async function showEditWork(id){
