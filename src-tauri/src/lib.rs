@@ -332,6 +332,9 @@ pub fn run() {
             commands::crewing_compliance::archive_compliance_profile,
             // In-app account deletion (App Store 5.1.1(v))
             account_delete::delete_account,
+            account_delete::delete_account_options,
+            account_delete::delete_account_social_start,
+            account_delete::delete_account_social_finish,
             // CV
             cv_commands::get_cv_data,
             cv_commands::export_cv_docx,

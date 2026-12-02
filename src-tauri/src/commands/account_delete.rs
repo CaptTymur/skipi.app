@@ -173,6 +173,39 @@ where
 
 // ── Tauri command ────────────────────────────────────────────────────────
 
+/// The session token of the signed-in account: from the open vault, or from a
+/// login parked before the first vault exists (№162b). The vault lock is held
+/// only for the read and is released before any network call.
+fn session_token(state: &State<'_, AppState>) -> Option<String> {
+    let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
+    match lock.as_ref() {
+        Some(conn) => stored_user_token(conn),
+        None => state
+            .login_pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|p| p.token.clone()),
+    }
+}
+
+/// The account is gone; the token it belonged to is dead. Clear the session so
+/// the app cannot keep pretending to be signed in. Vault DATA untouched. The
+/// ONLY place in this file that writes the session keys — both deletion paths
+/// (password, provider confirmation) reach it through `finish_deletion`.
+fn clear_session(state: &State<'_, AppState>, epoch: u64) -> Result<(), String> {
+    let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
+    if state.sync_epoch.load(std::sync::atomic::Ordering::SeqCst) != epoch { return Ok(()); }
+    crate::commands::account_sync::vault_sync::invalidate(state);
+    if let Some(conn) = lock.as_ref() {
+        for key in SESSION_KEYS.iter().copied().chain(["sync_token", "sync_enabled", "sync_parent_hash"]) {
+            crate::db::set_vault_info(conn, key, "").map_err(|e| e.to_string())?;
+        }
+    }
+    *state.login_pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    Ok(())
+}
+
 /// Delete the signed-in Skipi account on the server, confirming with the
 /// account password. Async for the same reason `app_login` is (№162): the
 /// vault mutex is only held in short-lived scopes, never across the network
@@ -188,22 +221,7 @@ pub async fn delete_account(state: State<'_, AppState>, password: String) -> Res
     }
     crate::commands::account_sync::vault_sync::invalidate(&state);
     let epoch = state.sync_epoch.load(std::sync::atomic::Ordering::SeqCst);
-    // Short-lived lock: read the session token (from the open vault, or from a
-    // login parked before the first vault exists — №162b). Released before any
-    // network call.
-    let token = {
-        let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
-        match lock.as_ref() {
-            Some(conn) => stored_user_token(conn),
-            None => state
-                .login_pending
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_ref()
-                .map(|p| p.token.clone()),
-        }
-    };
-    let token = match token {
+    let token = match session_token(&state) {
         Some(t) => t,
         None => return Err(delete_error_message(401, "")),
     };
@@ -216,28 +234,168 @@ pub async fn delete_account(state: State<'_, AppState>, password: String) -> Res
     .await
     .map_err(|e| format!("account delete task failed: {e}"))?;
 
-    // The account is gone; the token it belonged to is dead. Clear the session so
-    // the app cannot keep pretending to be signed in. Vault DATA untouched. This
-    // is handed to finish_deletion rather than written after the `?` so that «only
+    // Handed to finish_deletion rather than written after the `?` so that «only
     // on success» is a tested property of a function and not an accident of where
     // the lines happen to sit — see the doc comment on finish_deletion.
-    finish_deletion(outcome, || {
-        let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
-        if state.sync_epoch.load(std::sync::atomic::Ordering::SeqCst) != epoch { return Ok(()); }
-        crate::commands::account_sync::vault_sync::invalidate(&state);
-        if let Some(conn) = lock.as_ref() {
-            for key in SESSION_KEYS.iter().copied().chain(["sync_token", "sync_enabled", "sync_parent_hash"]) {
-                crate::db::set_vault_info(conn, key, "").map_err(|e| e.to_string())?;
-            }
-        }
-        *state.login_pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        Ok(())
+    finish_deletion(outcome, || clear_session(&state, epoch))
+}
+
+// ── An account with NO password (created through Google / Apple) ──────────────
+//
+// Such an account has nothing to type into the password field, so the password
+// path above is a dead end for it. It confirms the deletion the way it signs in:
+// the app asks the server for a provider address (`…/social/start`), the person
+// signs in at the same provider and says «yes, delete» on the account page, and
+// the app finishes the deletion with its own key (`…/social/finish`). The
+// address comes from the server; this file names no web address of its own.
+//
+// ```text
+// GET  /api/app/account/delete/options        → {"password": bool, "providers": ["google"|"apple"]}
+// POST /api/app/account/delete/social/start   {"provider","label"} → {"url","handoff","claim","expires_in"}
+// POST /api/app/account/delete/social/finish  {"handoff","claim"}  → {"status":"pending"} | {"deleted": true, …}
+// 401 invalid_token · 404 provider_off · 409 password_required · 410 expired · 429 too_many_attempts
+// ```
+
+fn delete_api_url(base: &str, tail: &str) -> String {
+    format!("{}/{}", delete_url(base), tail)
+}
+
+/// One honest bilingual sentence per answer of the provider-confirmation path.
+pub(crate) fn social_delete_error_message(status: u16, body: &str) -> String {
+    match status {
+        404 => "This sign-in method is not linked to your account — the account was NOT deleted.\n\
+                Этот способ входа не привязан к вашему аккаунту — аккаунт НЕ удалён."
+            .to_string(),
+        409 => "This account has a password — confirm the deletion with the password.\n\
+                У этого аккаунта есть пароль — подтвердите удаление паролем."
+            .to_string(),
+        410 => "The confirmation expired or was not completed — the account was NOT deleted. Start again.\n\
+                Подтверждение устарело или не было завершено — аккаунт НЕ удалён. Начните заново."
+            .to_string(),
+        _ => delete_error_message(status, body),
+    }
+}
+
+/// One call of the provider-confirmation path: status and body, nothing decided here.
+fn call_delete_api(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    url: String,
+    body: Option<Value>,
+) -> Result<(u16, String), String> {
+    let request = match body {
+        Some(b) => client.post(url).json(&b),
+        None => client.get(url),
+    };
+    let resp = request
+        .bearer_auth(token)
+        .send()
+        .map_err(|e| format!("assistant.skipi.app network: {e}"))?;
+    let status = resp.status().as_u16();
+    Ok((status, resp.text().unwrap_or_default()))
+}
+
+fn parse_json_ok(status: u16, body: &str) -> Result<Value, String> {
+    if !(200..300).contains(&status) {
+        return Err(social_delete_error_message(status, body));
+    }
+    serde_json::from_str(body).map_err(|e| format!("assistant.skipi.app sent an unreadable answer: {e}"))
+}
+
+/// The answer of `…/social/finish`: still waiting for the person in the browser,
+/// or a deletion the server itself confirmed (same rule as the password path).
+pub(crate) fn parse_social_finish(status: u16, body: &str) -> Result<Option<Value>, String> {
+    let parsed = parse_json_ok(status, body)?;
+    if parsed.get("status").and_then(|s| s.as_str()) == Some("pending") {
+        return Ok(None);
+    }
+    parse_delete_ok(body).map(Some)
+}
+
+async fn delete_api(
+    state: &State<'_, AppState>,
+    tail: &'static str,
+    body: Option<Value>,
+) -> Result<(u16, String), String> {
+    let token = match session_token(state) {
+        Some(t) => t,
+        None => return Err(delete_error_message(401, "")),
+    };
+    let joined = tauri::async_runtime::spawn_blocking(move || -> Result<(u16, String), String> {
+        let client = http_client()?;
+        call_delete_api(&client, &token, delete_api_url(&assistant_api_base(), tail), body)
     })
+    .await
+    .map_err(|e| format!("account delete task failed: {e}"))?;
+    joined
+}
+
+/// How this account can confirm its deletion: `{"password": bool, "providers": [...]}`.
+#[tauri::command]
+pub async fn delete_account_options(state: State<'_, AppState>) -> Result<Value, String> {
+    let (status, body) = delete_api(&state, "options", None).await?;
+    parse_json_ok(status, &body)
+}
+
+/// Step 1 for an account without a password: the provider address for the browser.
+#[tauri::command]
+pub async fn delete_account_social_start(state: State<'_, AppState>, provider: String) -> Result<Value, String> {
+    let label = format!("Skipi app ({})", std::env::consts::OS);
+    let (status, body) =
+        delete_api(&state, "social/start", Some(json!({"provider": provider, "label": label}))).await?;
+    parse_json_ok(status, &body)
+}
+
+/// Step 2: `{"waiting": true}` until the person has confirmed in the browser; then
+/// the deletion, and — only then — the local session is cleared.
+#[tauri::command]
+pub async fn delete_account_social_finish(
+    state: State<'_, AppState>,
+    handoff: String,
+    claim: String,
+) -> Result<Value, String> {
+    crate::commands::account_sync::vault_sync::invalidate(&state);
+    let epoch = state.sync_epoch.load(std::sync::atomic::Ordering::SeqCst);
+    let (status, body) =
+        delete_api(&state, "social/finish", Some(json!({"handoff": handoff, "claim": claim}))).await?;
+    let outcome = match parse_social_finish(status, &body) {
+        Ok(None) => return Ok(json!({"waiting": true})),
+        Ok(Some(deleted)) => Ok(deleted),
+        Err(e) => Err(e),
+    };
+    finish_deletion(outcome, || clear_session(&state, epoch))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_without_a_password_waits_then_deletes_only_on_the_servers_word() {
+        assert_eq!(
+            delete_api_url("https://assistant.skipi.app/", "social/finish"),
+            "https://assistant.skipi.app/api/app/account/delete/social/finish"
+        );
+        // still waiting for the person in the browser: not a deletion, nothing to clear
+        assert_eq!(parse_social_finish(200, "{\"status\": \"pending\"}").unwrap(), None);
+        // the server's own word is needed, exactly as on the password path
+        let done = parse_social_finish(200, "{\"deleted\": true, \"completes_at\": null}").unwrap().unwrap();
+        assert_eq!(done["deleted"], true);
+        assert!(parse_social_finish(200, "{\"ok\": true}").is_err());
+        // every refusal says the account is still there
+        for code in [404u16, 410, 429, 500] {
+            let msg = parse_social_finish(code, "{\"error\":\"x\"}").unwrap_err();
+            assert!(msg.contains("NOT deleted") && msg.contains("НЕ удалён"), "{code}: {msg}");
+        }
+        assert!(social_delete_error_message(409, "").contains("confirm the deletion with the password"));
+        // an expired confirmation never clears the session
+        let mut cleared = false;
+        let out = finish_deletion(parse_social_finish(410, "").map(|v| v.unwrap_or(Value::Null)), || {
+            cleared = true;
+            Ok(())
+        });
+        assert!(out.is_err() && !cleared);
+    }
 
     #[test]
     fn url_is_the_agreed_endpoint_on_whatever_base_is_configured() {

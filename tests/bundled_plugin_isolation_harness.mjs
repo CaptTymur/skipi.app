@@ -5278,9 +5278,24 @@ async function adSectionHtml(app, host, mode) {
     ['an http(s) address', /https?:\/\//],
     ['an anchor tag', /<a\s/i],
   ];
+  // ONE narrow exception (owner 02.12.2026, «сначала чини все»): an account created through Google /
+  // Apple has no password, so it confirms the deletion at the provider it signs in with. That single
+  // step — accountDeleteWithProvider — opens the address the native command returned for this account.
+  // Everything else on the path, the password path included, still never leaves the app; and the step
+  // itself names no web address of its own and finishes the deletion inside the app.
+  const PROVIDER_STEP = (AD_SRC.match(/\/\/ ---- provider confirmation:[\s\S]*?\/\/ ---- end of provider confirmation ----/) || [''])[0];
+  const AD_REST = AD_SRC.replace(PROVIDER_STEP, '');
+  ok(PROVIDER_STEP.length > 0 && AD_REST.length < AD_SRC.length, 'the provider-confirmation step is one marked block of the delete path');
   for (const [label, re] of EXTERNAL) {
-    ok(!re.test(AD_SRC), 'the delete path source contains no ' + label);
+    ok(!re.test(AD_REST), 'the delete path source contains no ' + label);
   }
+  ok((PROVIDER_STEP.match(/openExternalUrlSafe\s*\(/g) || []).length === 1 && /await openExternalUrlSafe\(st\.url\);/.test(PROVIDER_STEP),
+    'the provider step opens exactly one address — the one the native command returned');
+  for (const [label, re] of EXTERNAL.slice(1)) {
+    ok(!re.test(PROVIDER_STEP), 'the provider step itself contains no ' + label);
+  }
+  ok(/invoke\('delete_account_social_start',\{provider:provider\}\)/.test(PROVIDER_STEP) && /invoke\('delete_account_social_finish',\{handoff:st\.handoff,claim:st\.claim\}\)/.test(PROVIDER_STEP),
+    'and the deletion itself is finished by the native command, inside the app');
   ok(/invoke\('delete_account'/.test(AD_SRC), 'it goes through the native command instead (the scan is not vacuous)');
   const app = bootApp({});
   await AD_SETTLE();
@@ -8258,6 +8273,80 @@ async function s1Boot(map, consent, opts) {
   ok(/id="mhb-ports"[\s\S]{0,700}<ellipse cx="8\.6" cy="5"/.test(HTML) && /id="mhb-ports"[\s\S]{0,900}M16\.9 21\.4s-3\.5-3\.2/.test(HTML), 'Port DB tile: the icon is a database with a place mark (owner 02.12.2026)');
 
   ok(/mobileMenuIconTile\('menu-tile-profile',"mobileShow\('profile'\)",ru\?'Рейтинг доверия':'Trust rating',/.test(HTML), 'trust: the home tile is called «Trust rating» (owner 02.12.2026) and opens the same screen');
+}
+
+{
+  section('DEL6 — an account with no password (created through Google / Apple) can delete itself');
+  const boot = (options, finishAnswers) => {
+    const calls = [], opened = [];
+    const app = bootApp({ invokeOverride: async (cmd, args) => {
+      calls.push([cmd, args]);
+      if (cmd === 'delete_account_options') { if (options instanceof Error) throw options; return options; }
+      if (cmd === 'delete_account_social_start') return { url: 'PROVIDER-ADDRESS', handoff: 'h1', claim: 'c1', expires_in: 900 };
+      if (cmd === 'delete_account_social_finish') { const a = finishAnswers.shift(); if (a instanceof Error) throw a; return a; }
+      if (cmd === 'open_external_url') { opened.push(String(args && args.url)); return true; }
+      return undefined;
+    } });
+    return { app, s: app.sandbox, calls, opened };
+  };
+  const mountScreen = (x) => {
+    const field = x.app.doc._make('div', { id: 'account-delete-password-field' });
+    const btn = x.app.doc._make('button', { id: 'account-delete-confirm' });
+    const err = x.app.doc._make('div', { id: 'account-delete-error' });
+    x.app.doc._make('div', { id: 'account-delete-overlay' });
+    return { field, btn, err };
+  };
+  ok(/id="account-delete-password-field"/.test(String(bootApp({}).sandbox.accountDeleteConfirmHtml())), 'the password field is a named block the screen can replace');
+  ok(/accountDeleteLoadOptions\(\);/.test(String(bootApp({}).sandbox.openAccountDelete)), 'opening the screen asks how this account can confirm');
+  // an account with a password: nothing changes
+  {
+    const x = boot({ password: true, providers: [] }, []); await AD_SETTLE();
+    const el = mountScreen(x); el.field.innerHTML = 'PASSWORD-FIELD';
+    await x.s.accountDeleteLoadOptions();
+    ok(el.field.innerHTML === 'PASSWORD-FIELD' && el.btn.style.display !== 'none', 'with a password the screen stays as it was');
+  }
+  // no answer (offline, older server): the password path stays
+  {
+    const x = boot(new Error('offline'), []); await AD_SETTLE();
+    const el = mountScreen(x); el.field.innerHTML = 'PASSWORD-FIELD';
+    await x.s.accountDeleteLoadOptions();
+    ok(el.field.innerHTML === 'PASSWORD-FIELD' && el.btn.style.display !== 'none', 'with no answer from the server the password path stays');
+  }
+  // no password: provider buttons instead of the field, then the whole confirmation
+  {
+    const x = boot({ password: false, providers: ['google', 'apple'] }, [{ waiting: true }, { deleted: true, completes_at: null }]); await AD_SETTLE();
+    const el = mountScreen(x);
+    const toasts = []; x.s.showToast = (m) => toasts.push(String(m));
+    let gate = 0; x.s.appLogoutToGate = async () => { gate += 1; };
+    x.s.setTimeout = (fn) => { Promise.resolve().then(fn); return 0; };
+    await x.s.accountDeleteLoadOptions();
+    const html = String(el.field.innerHTML);
+    ok(/data-qa="account-delete-nopass"/.test(html) && /This account has no password/.test(html) && !/type="password"/.test(html), 'no password → the screen says so and shows no password field');
+    ok(/accountDeleteWithProvider\('google'\)/.test(html) && /Confirm with Google/.test(html) && /accountDeleteWithProvider\('apple'\)/.test(html) && /Confirm with Apple/.test(html), 'one button per linked provider');
+    ok(el.btn.style.display === 'none', 'and the password «Delete permanently» button is not offered');
+    x.app.doc._make('div', { id: 'account-delete-provider-note' });
+    await x.s.accountDeleteWithProvider('google');
+    const names = x.calls.map(([c]) => c);
+    ok(names.indexOf('delete_account_social_start') >= 0 && x.opened.join() === 'PROVIDER-ADDRESS', 'the tap opens the address the server gave for this account — and nothing else');
+    ok(x.calls.filter(([c]) => c === 'delete_account_social_finish').length === 2 && gate === 1 && toasts.some((m) => /has been deleted/.test(m)),
+      'the app waits for the confirmation, then the account is deleted and the app ends at the sign-in screen');
+    ok(!names.includes('delete_account'), 'the password command is never called on this path');
+  }
+  // a refusal: the account is still there, and the app stays signed in
+  {
+    const x = boot({ password: false, providers: ['google'] }, [new Error('The confirmation expired or was not completed — the account was NOT deleted. Start again.')]); await AD_SETTLE();
+    const el = mountScreen(x);
+    let gate = 0; x.s.appLogoutToGate = async () => { gate += 1; };
+    x.s.setTimeout = (fn) => { Promise.resolve().then(fn); return 0; };
+    x.app.doc._make('div', { id: 'account-delete-provider-note' });
+    await x.s.accountDeleteWithProvider('google');
+    ok(gate === 0 && /NOT deleted/.test(String(el.err.textContent)), 'a refused confirmation says the account was NOT deleted and does not sign the person out');
+  }
+  ok(/fn delete_account_options\(/.test(ACCOUNT_DELETE_RS) && /fn delete_account_social_start\(/.test(ACCOUNT_DELETE_RS) && /fn delete_account_social_finish\(/.test(ACCOUNT_DELETE_RS)
+    && !/https?:\/\/(?!assistant\.skipi\.app)/.test(ACCOUNT_DELETE_RS.replace(/^\s*\/\/.*$/gm, '')),
+    'the native side has the three commands and names no web address of its own');
+  ok(/Ok\(None\) => return Ok\(json!\(\{"waiting": true\}\)\)/.test(ACCOUNT_DELETE_RS) && /finish_deletion\(outcome, \|\| clear_session\(&state, epoch\)\)/.test(ACCOUNT_DELETE_RS),
+    'while the person has not confirmed nothing is cleared; the session is cleared only through finish_deletion');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
