@@ -165,7 +165,9 @@ if (appLogin !== null) {
   const iSpawn = firstIndex(appLogin, 'spawn_blocking');
   ok(iSpawn !== Infinity, 'G5: app_login still does its HTTP in spawn_blocking (№162 non-blocking contract)');
   ok(iNoVault > iSpawn, 'G5: app_login does not refuse to sign in before a vault exists ("No vault open" is not on the path before the network call)');
-  ok(/PendingLogin\s*\{/.test(appLogin), 'G5: app_login parks the accepted login when no vault is open');
+  // Case 378: keeping the accepted login moved to store_login(), shared with the Google / Apple sign-in.
+  const storeLogin = rustFnBody(rustLogin, 'store_login') || '';
+  ok(/store_login\(&state, epoch, ok, email\)/.test(appLogin) && /PendingLogin\s*\{/.test(storeLogin), 'G5: app_login parks the accepted login when no vault is open');
 }
 const status = rustFnBody(rustLogin, 'app_login_status');
 ok(status !== null, 'G5: app_login_status command found');
