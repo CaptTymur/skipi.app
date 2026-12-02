@@ -8210,7 +8210,8 @@ async function s1Boot(map, consent, opts) {
   ok(st.basics === true && st.entries === 2 && st.docsPct === 40 && st.band === 'provisional', 'trust: own sea service raises completeness, not the trust level');
   ok(/Entered by you — filled in, not confirmed\./.test(details) && /An uploaded document is not a verified one/.test(details), 'trust: own sea service and uploaded documents are named as not confirmed');
   ok(details.indexOf('Profile completeness') >= 0 && details.indexOf('Trust rating') > details.indexOf('Profile completeness'), 'trust: completeness and trust are shown as two separate things');
-  ok(s.trustScoreNextStep(st).key === 'checkin' && (details.match(/data-qa="trust-score-next"/g) || []).length === 1, 'trust: exactly one voluntary next step is offered');
+  ok(s.trustScoreNextStep(st).key === 'review' && (details.match(/data-qa="trust-score-next"/g) || []).length === 1, 'trust: exactly one voluntary next step is offered');
+  ok(/It does not change the trust level/.test(s.trustScoreNextStep(st).sub) && /Confirmation is not available yet\./.test(details) && !/grows from|Check in on your vessel/.test(details), 'trust: the step does not promise a higher level — no action in the app confirms anything yet');
   world({ personal: filled });
   ok(s.trustScoreNextStep(await s.trustScoreState()).key === 'experience', 'trust: with the profile answered and no sea service the step is «Add your sea service»');
   // The account server's own level is shown as it is.
