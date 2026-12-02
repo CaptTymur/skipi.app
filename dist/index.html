@@ -27458,6 +27458,13 @@ function renderWelcomeAccount(){
     account.innerHTML=appAccountControlsHtml()+accountRestoreActionHtml();
     refreshAppAccountControls();
 }
+// case 433: the account page (sign-in methods, account settings) lives on account.skipi.app; this row
+// leads there. Not shown in the phone app — it does not lead out of the app to the account page.
+function accountPageRowHtml(){
+    if(isNativeMobile())return '';
+    var ru=getUiLang()==='ru';
+    return '<div class="setting-row" data-qa="settings-account-page"><div class="setting-info"><div class="setting-label">'+(ru?'Личный кабинет':'Account page')+'</div><div class="setting-desc">'+(ru?'Способы входа и настройки аккаунта — на account.skipi.app.':'Sign-in methods and account settings — on account.skipi.app.')+'</div></div><div class="setting-control"><button class="btn btn-outline btn-sm" type="button" data-qa="account-page-open" onclick="openExternalUrlSafe(\'https://account.skipi.app/app/account\')">'+(ru?'Открыть':'Open')+'</button></div></div>';
+}
 function appAccountControlsHtml(){
     var ru=getUiLang()==='ru';
     return '<div class="setting-row" data-account-controls><div class="setting-info"><div class="setting-label">'+(ru?'Аккаунт Skipi':'Skipi Account')+'</div><div class="setting-desc" data-account-email>…</div></div><div class="setting-control"><button class="btn btn-outline btn-sm" type="button" data-account-logout onclick="appLogoutToGate()">'+(ru?'Выйти':'Sign out')+'</button></div></div>';
@@ -29076,7 +29083,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
             order: 50,
             label: (getUiLang()==='ru' ? 'Аккаунт Skipi' : 'Skipi account'),
             icon: '⛓', // chains — the account link this screen can break
-            renderHtml: function(){ setTimeout(refreshAppAccountControls,0);return appAccountControlsHtml()+accountDeleteSectionHtml(); }
+            renderHtml: function(){ setTimeout(refreshAppAccountControls,0);return appAccountControlsHtml()+accountPageRowHtml()+accountDeleteSectionHtml(); }
         };
     }
 
