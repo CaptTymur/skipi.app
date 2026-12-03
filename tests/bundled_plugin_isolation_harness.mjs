@@ -8440,6 +8440,51 @@ async function s1Boot(map, consent, opts) {
   } catch (e) { ok(false, 'tile meter (case 362) crashed before it could assert: ' + e.message); }
 }
 
+// Case 362 (owner 04.12.2026, «тонкой шкалы не видно»): the phone home screen fills the meters itself.
+// The native home has no bottom rail, so nothing may depend on mobileSetBottomNav(true).
+{
+  const made = {};
+  const node = (id) => made[id] || (made[id] = { id, firstChild: { style: {} },
+    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, on) { on ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
+    setAttribute() {} });
+  const wipe = () => { for (const k of Object.keys(made)) delete made[k]; };
+  let gate = null;
+  const home = { setTimeout, getUiLang: () => 'en', mobileEsc: String, mobileIsDemo: false, mobileProfileEmpty: false, allDocs: [],
+    isNativeMobile: () => true, mobileDemoFlagSelfCheck() {}, mobileCompletenessPercent: () => 0, mobileMenuIconTile: () => '',
+    mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {},
+    document: { getElementById: (id) => (/^mhb-(docs|experience)-meter$/.test(id) ? node(id) : null) } };
+  home.invoke = async (cmd) => {
+    if (cmd === 'get_profile_status') return { completeness_pct: 40 };
+    if (cmd === 'get_work_history') { if (gate) await gate; return [{}]; }
+    if (cmd === 'get_seafarer_personal') return { rank: 'Master' };
+    throw new Error(cmd);
+  };
+  const shown = () => node('mhb-docs-meter').classList.contains('on') && node('mhb-docs-meter').firstChild.style.width === '40%'
+    && node('mhb-experience-meter').classList.contains('on') && node('mhb-experience-meter').firstChild.style.width === '50%';
+  const settle = () => new Promise((r) => setTimeout(r, 25));
+  vm.createContext(home);
+  try {
+    for (const re of [/var MOBILE_EXPERIENCE_TILE_FULL\s*=[^;]*;/, /var _mobileProfileMeterBusy\s*=[^;]*;/]) vm.runInContext((HTML.match(re) || [''])[0], home);
+    for (const name of ['readinessRankKey', 'jobsExperienceOptionalRank', 'mobileSetTileMeter', 'mobileExperienceTilePercent', 'mobileRefreshTileMeters', 'mobileRefreshProfileMeter', 'renderMobileMenu', 'renderMobileHome']) {
+      const start = HTML.indexOf('function ' + name + '(');
+      const from = HTML.lastIndexOf('\n', start) + 1;
+      const end = HTML.indexOf('\n}\n', start) + 3;
+      vm.runInContext(HTML.slice(from, end), home);
+    }
+    home.renderMobileHome();
+    await settle();
+    ok(shown(), 'tile meter: opening the phone home screen shows both meters, nothing else is needed');
+    let open; gate = new Promise((r) => { open = r; });
+    home.renderMobileHome();
+    await settle();
+    home.renderMobileHome();
+    await settle();
+    open(); gate = null;
+    await settle();
+    ok(shown(), 'tile meter: a home screen drawn again while the meters were loading still shows both meters');
+  } catch (e) { ok(false, 'tile meter on the phone home crashed before it could assert: ' + e.message); }
+}
+
 // Case 360: while the account data is downloaded, the screen says that work is going on.
 {
   const body = { children: [], appendChild(n) { n.parentNode = body; body.children.push(n); }, removeChild(n) { body.children = body.children.filter((x) => x !== n); n.parentNode = null; } };
