@@ -24114,6 +24114,8 @@ function jobsRespondStatusHtml(state, text){
 // may set any of the three to another value or to «any». A filter he has not
 // touched is `null` and follows the profile; '' is «any»; a string is his choice.
 // (Later the same day: the vessel type follows the profile by default as well.)
+// Owner 04.12.2026: SEVERAL values per filter, all in one feed. `null` follows the
+// profile, an empty list is «any», a list is his choice.
 var jobsFilters={rank:null,cit:null,type:null};
 // The citizenship a requirement profile names is a country code of the closed
 // supply list; the seafarer's profile holds a nationality word. This is the
@@ -24155,13 +24157,19 @@ function jobsVesselTypeLabel(value){
     var token=raw.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
     return _jobsVesselTypeIndex[token]||raw;
 }
-function jobsFilterValue(axis, own){
+function jobsFilterValues(axis, own){
     var v=jobsFilters[axis];
-    if(v!==null&&v!==undefined)return String(v);
-    if(axis==='rank')return String((own&&own.rank)||'').trim();
-    if(axis==='cit')return String((own&&own.cit)||'').trim();
-    // Owner 03.12.2026: his vessel type is a default too.
-    return jobsVesselTypeLabel(own&&own.type);
+    if(Array.isArray(v))return v;
+    var mine=axis==='rank'?String((own&&own.rank)||'').trim()
+        :axis==='cit'?String((own&&own.cit)||'').trim()
+        // Owner 03.12.2026: his vessel type is a default too.
+        :jobsVesselTypeLabel(own&&own.type);
+    return mine?[mine]:[];
+}
+// One key per value: the short and the long form of a rank are one choice.
+function jobsFilterKey(axis, value){
+    var v=String(value==null?'':value).trim();
+    return jobsNormText(axis==='rank'?canonicalRank(v):v);
 }
 function jobsProfileCitizenshipCodes(p){
     var list=p&&p.nationalities;
@@ -24219,11 +24227,11 @@ function jobsProfileMatchText(m){
     return '';
 }
 function jobsFilteredItems(items, own){
-    var rank=jobsFilterValue('rank',own), cit=jobsFilterValue('cit',own), type=jobsFilterValue('type',own);
+    var ranks=jobsFilterValues('rank',own), cits=jobsFilterValues('cit',own), types=jobsFilterValues('type',own);
     return (items||[]).filter(function(p){
-        if(rank&&jobsProfileMatch(p,{rank:rank}).rank!==true)return false;
-        if(type&&jobsProfileMatch(p,{type:type}).type!==true)return false;
-        if(cit&&!jobsProfileAcceptsCitizenship(p,cit))return false;
+        if(ranks.length&&!ranks.some(function(v){ return jobsProfileMatch(p,{rank:v}).rank===true; }))return false;
+        if(types.length&&!types.some(function(v){ return jobsProfileMatch(p,{type:v}).type===true; }))return false;
+        if(cits.length&&!cits.some(function(v){ return jobsProfileAcceptsCitizenship(p,v); }))return false;
         return true;
     });
 }
@@ -24232,53 +24240,84 @@ function jobsFeedRedraw(){
     if(!last)return false;
     return jobsProfilesRerenderIdentity(last.identity||{});
 }
-function jobsFilterSet(axis, value){
-    if(axis!=='rank'&&axis!=='cit'&&axis!=='type')return;
-    jobsFilters[axis]=String(value==null?'':value);
+// Which filter's list of choices is open ('' - none, the feed is shown).
+var jobsFilterPanel='';
+function jobsFilterAxisKnown(axis){ return axis==='rank'||axis==='cit'||axis==='type'; }
+function jobsFilterOpen(axis){
+    if(!jobsFilterAxisKnown(axis))return;
+    jobsFilterPanel=axis;
     jobsFeedRedraw();
 }
-// «Show all»: every filter to «any».
-function jobsFiltersClear(){
-    jobsFilters.rank=''; jobsFilters.cit=''; jobsFilters.type='';
+function jobsFilterClose(){
+    jobsFilterPanel='';
     jobsFeedRedraw();
 }
-// Back to what the profile says.
-function jobsFiltersReset(){
-    jobsFilters.rank=null; jobsFilters.cit=null; jobsFilters.type=null;
+// Adds the value to the choice, or takes it away again.
+function jobsFilterToggle(axis, value){
+    value=String(value==null?'':value).trim();
+    if(!jobsFilterAxisKnown(axis)||!value)return;
+    var own=jobsProfilesLastRender&&jobsProfilesLastRender.own;
+    var now=jobsFilterValues(axis,own), key=jobsFilterKey(axis,value);
+    var rest=now.filter(function(v){ return jobsFilterKey(axis,v)!==key; });
+    jobsFilters[axis]=rest.length===now.length?now.concat([value]):rest;
+    var list=document.getElementById('jobs-filter-options'), at=list?list.scrollTop:0;
+    jobsFeedRedraw();
+    list=document.getElementById('jobs-filter-options');
+    if(list&&at)list.scrollTop=at;
+}
+// «Clear»: this filter to «any».
+function jobsFilterClear(axis){
+    if(!jobsFilterAxisKnown(axis))return;
+    jobsFilters[axis]=[];
     jobsFeedRedraw();
 }
-function jobsFilterSelectHtml(axis, label, anyLabel, options, value){
+function jobsFilterLabel(axis){
+    var ru=getUiLang()==='ru';
+    return axis==='rank'?(ru?'Должность':'Rank'):axis==='cit'?(ru?'Гражданство':'Citizenship'):(ru?'Тип судна':'Vessel type');
+}
+function jobsFilterOptions(axis, items, own){
+    var raw=axis==='rank'?(items||[]).map(function(p){ return p.rank; }).concat([own&&own.rank])
+        :axis==='type'?(items||[]).map(function(p){ return jobsVesselTypeLabel(p.vessel_type); }).concat([jobsVesselTypeLabel(own&&own.type)])
+        :((typeof NATIONALITIES!=='undefined'&&Array.isArray(NATIONALITIES))?NATIONALITIES.filter(function(n){ return n!=='Other'; }):Object.keys(JOBS_CITIZENSHIP_CODE));
     var seen={}, list=[];
-    [value].concat(options||[]).forEach(function(o){
+    jobsFilterValues(axis,own).concat(raw).forEach(function(o){
         o=String(o||'').trim();
-        var k=jobsNormText(axis==='rank'?canonicalRank(o):o);
+        var k=jobsFilterKey(axis,o);
         if(!o||seen[k])return;
         seen[k]=true; list.push(o);
     });
-    var h='<label style="font-size:11px;color:var(--text2);display:inline-flex;flex-direction:column;gap:2px;">'+esc(label)
-      +'<select data-qa="jobs-filter-'+axis+'" onchange="jobsFilterSet(\''+axis+'\',this.value)" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);max-width:190px;">'
-      +'<option value=""'+(value?'':' selected')+'>'+esc(anyLabel)+'</option>';
-    list.forEach(function(o){ h+='<option value="'+escAttr(o)+'"'+(o===value?' selected':'')+'>'+esc(o)+'</option>'; });
-    return h+'</select></label>';
+    // The choice must not jump under the finger: the order does not depend on what is chosen.
+    return list.sort(function(a,b){ return a.toLowerCase()<b.toLowerCase()?-1:(a.toLowerCase()>b.toLowerCase()?1:0); });
 }
-function jobsFiltersHtml(items, own){
-    var ru=getUiLang()==='ru';
-    var rank=jobsFilterValue('rank',own), cit=jobsFilterValue('cit',own), type=jobsFilterValue('type',own);
-    var ranks=(items||[]).map(function(p){ return p.rank; });
-    var types=(items||[]).map(function(p){ return jobsVesselTypeLabel(p.vessel_type); }).concat([jobsVesselTypeLabel(own&&own.type)]);
-    var nations=(typeof NATIONALITIES!=='undefined'&&Array.isArray(NATIONALITIES))?NATIONALITIES.filter(function(n){ return n!=='Other'; }):Object.keys(JOBS_CITIZENSHIP_CODE);
-    var h='<div data-qa="jobs-filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">';
-    h+=jobsFilterSelectHtml('rank', ru?'Должность':'Rank', ru?'Любая':'Any rank', ranks.concat([String((own&&own.rank)||'')]), rank);
-    h+=jobsFilterSelectHtml('cit', ru?'Гражданство':'Citizenship', ru?'Любое':'Any citizenship', nations, cit);
-    h+=jobsFilterSelectHtml('type', ru?'Тип судна':'Vessel type', ru?'Любой':'Any type', types, type);
-    if(rank||cit||type)h+='<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-filters-clear" onclick="jobsFiltersClear()">'+esc(ru?'Показать все':'Show all')+'</button>';
-    var touched=jobsFilters.rank!==null||jobsFilters.cit!==null||jobsFilters.type!==null;
-    if(touched&&(String((own&&own.rank)||'')||String((own&&own.cit)||'')||String((own&&own.type)||'')))h+='<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-filters-reset" onclick="jobsFiltersReset()">'+esc(ru?'Как в моём профиле':'As in my profile')+'</button>';
+function jobsFiltersHtml(own){
+    var h='<div data-qa="jobs-filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">';
+    ['rank','type','cit'].forEach(function(axis){
+        var v=jobsFilterValues(axis,own), on=v.length>0;
+        var text=!on?jobsFilterLabel(axis):(v.length===1?v[0]:jobsFilterLabel(axis)+' · '+v.length);
+        h+='<button type="button" data-qa="jobs-filter-'+axis+'" data-filter-on="'+(on?'1':'0')+'" aria-label="'+escAttr(jobsFilterLabel(axis)+': '+(v.join(', ')||(getUiLang()==='ru'?'любое':'any')))+'" onclick="jobsFilterOpen(\''+axis+'\')"'
+          +' style="font:inherit;font-size:13px;padding:8px 13px;border-radius:18px;cursor:pointer;border:1px solid '+(on?'var(--accent)':'var(--border)')+';background:'+(on?'var(--accent-bg)':'var(--bg)')+';color:var(--text);font-weight:'+(on?'700':'400')+';">'
+          +esc(text)+' ▾</button>';
+    });
     return h+'</div>';
 }
-function jobsProfileDetailsLabel(open){
-    var ru=getUiLang()==='ru';
-    return open?(ru?'Свернуть':'Hide details'):(ru?'Подробнее':'View details');
+function jobsFilterPanelHtml(axis, items, own){
+    var ru=getUiLang()==='ru', chosen={};
+    jobsFilterValues(axis,own).forEach(function(v){ chosen[jobsFilterKey(axis,v)]=true; });
+    var n=jobsFilteredItems(items,own).length;
+    var h='<div data-qa="jobs-filter-panel"><div style="font-size:16px;font-weight:700;margin-bottom:6px;">'+esc(jobsFilterLabel(axis))+'</div>'
+      +'<div id="jobs-filter-options" style="max-height:55vh;overflow-y:auto;border-top:1px solid var(--border);">';
+    jobsFilterOptions(axis,items,own).forEach(function(o){
+        var on=!!chosen[jobsFilterKey(axis,o)];
+        h+='<button type="button" role="checkbox" data-qa="jobs-filter-option" data-value="'+escAttr(o)+'" aria-checked="'+(on?'true':'false')+'" onclick="jobsFilterToggle(\''+axis+'\',this.getAttribute(\'data-value\'))"'
+          +' style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;font-size:15px;padding:12px 4px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);cursor:pointer;">'
+          +'<span aria-hidden="true" style="flex:none;width:20px;height:20px;border-radius:5px;border:2px solid '+(on?'var(--accent)':'var(--border)')+';background:'+(on?'var(--accent)':'none')+';color:#fff;font-size:13px;line-height:16px;text-align:center;">'+(on?'✓':'')+'</span>'
+          +'<span>'+esc(o)+'</span></button>';
+    });
+    h+='</div><div style="display:flex;justify-content:space-between;gap:10px;margin-top:14px;">'
+      +'<button type="button" class="btn btn-outline" data-qa="jobs-filter-clear" onclick="jobsFilterClear(\''+axis+'\')">'+esc(ru?'Очистить':'Clear')+'</button>'
+      +'<button type="button" class="btn btn-accent" data-qa="jobs-filter-done" onclick="jobsFilterClose()">'
+      +esc(ru?('Показать: '+n):('Show '+n+(n===1?' offer':' offers')))+'</button></div>';
+    return h+'</div>';
 }
 // Opens or closes the details of one card IN PLACE: the card is not redrawn,
 // so a status line written by a response in flight stays where it is.
@@ -24290,10 +24329,9 @@ function jobsProfileToggle(pid){
     var box=document.getElementById('jobs-details-'+pid);
     if(box&&box.style)box.style.display=open?'block':'none';
     var btn=document.getElementById('jobs-details-btn-'+pid);
-    if(btn){
-        btn.textContent=jobsProfileDetailsLabel(open);
-        if(btn.setAttribute)btn.setAttribute('aria-expanded',open?'true':'false');
-    }
+    if(btn&&btn.setAttribute)btn.setAttribute('aria-expanded',open?'true':'false');
+    var mark=document.getElementById('jobs-details-mark-'+pid);
+    if(mark)mark.textContent=open?'▴':'▾';
 }
 function jobsProfileRequirementsHtml(rows){
     var ru=getUiLang()==='ru';
@@ -24340,17 +24378,12 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
         return h+'</div>';
     }
     own=own||{};
+    if(jobsFilterPanel)return h+jobsFilterPanelHtml(jobsFilterPanel, items, own)+'</div>';
     var shown=jobsFilteredItems(items, own);
-    h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">';
-    h+='<div data-qa="jobs-feed-count" style="font-size:12px;color:var(--text2);">'
-      +esc(ru?('Предложений: '+shown.length):(shown.length+(shown.length===1?' offer':' offers')))+'</div>';
-    h+=jobsFiltersHtml(items, own);
-    h+='</div>';
+    h+=jobsFiltersHtml(own);
     if(!shown.length){
         h+='<div data-qa="jobs-filter-empty" style="border:1px dashed var(--border);border-radius:8px;padding:16px 18px;color:var(--text2);font-size:12px;">'
-          +'<div style="margin-bottom:8px;">'+esc(ru?'Под эти фильтры сейчас ничего не подходит. На доске есть другие предложения: '+items.length+'.':'No jobs match these filters right now. Offers on the board: '+items.length+'.')+'</div>'
-          +'<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-filter-empty-show-all" onclick="jobsFiltersClear()">'
-          +esc(ru?'Показать все':'Show all')+'</button></div>';
+          +esc(ru?'Под эти фильтры сейчас ничего не подходит. На доске есть другие предложения: '+items.length+'.':'No jobs match these filters right now. Offers on the board: '+items.length+'.')+'</div>';
         return h+'</div>';
     }
     shown.forEach(function(p){
@@ -24360,20 +24393,25 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
         var receipt=jobsProfileReceipt(receipts, pid);
         var open=!!jobsOpenProfiles[pid];
         h+='<div class="jobs-profile-card" data-qa="jobs-published-profile" data-profile-id="'+escAttr(pid)+'" data-profile-version="'+escAttr(String(version))+'" style="border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:10px;background:var(--surface);">';
-        h+='<div data-qa="jobs-profile-rank" style="font-weight:700;font-size:16px;">'+esc(String(p.rank).trim())+'</div>';
-        h+='<div data-qa="jobs-profile-vessel-type" style="font-size:13px;color:var(--text2);margin-top:2px;">'+esc(String(p.vessel_type).trim())+'</div>';
+        // Owner 04.12.2026: the closed card is the rank, the vessel type and the wage if
+        // there is one. The whole card opens the rest, in place.
+        var wage=jobsProfileWageText(p);
+        h+='<button type="button" data-qa="jobs-profile-details-btn" id="jobs-details-btn-'+escAttr(pid)+'" aria-expanded="'+(open?'true':'false')+'" onclick="jobsProfileToggle(\''+jsString(pid)+'\')"'
+          +' style="display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;">'
+          +'<span style="display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;">'
+          +'<span data-qa="jobs-profile-rank" style="font-weight:700;font-size:17px;">'+esc(String(p.rank).trim())+'</span>'
+          +(wage?'<span data-qa="jobs-profile-wage" style="font-weight:700;font-size:15px;">'+esc(wage)+'</span>':'')+'</span>'
+          +'<span style="display:flex;justify-content:space-between;gap:12px;margin-top:3px;font-size:14px;color:var(--text2);">'
+          +'<span data-qa="jobs-profile-vessel-type">'+esc(String(p.vessel_type).trim())+'</span>'
+          +'<span aria-hidden="true" id="jobs-details-mark-'+escAttr(pid)+'">'+(open?'▴':'▾')+'</span></span></button>';
+        if(receipt)h+=jobsProfileChipHtml('jobs-profile-responded', ru?'Отклик отправлен':'Response sent', 'var(--green)');
+        h+='<div data-qa="jobs-profile-details" id="jobs-details-'+escAttr(pid)+'" style="display:'+(open?'block':'none')+';">';
         var match=jobsProfileMatchText(jobsProfileMatch(p, own));
         if(match)h+=jobsProfileChipHtml('jobs-profile-match', match);
-        if(receipt)h+=jobsProfileChipHtml('jobs-profile-responded', ru?'Отклик отправлен':'Response sent', 'var(--green)');
         h+=jobsProfileTermsHtml(p);
-        h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;">';
-        h+=jobsProfileCrewingHtml(p);
-        h+='<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-profile-details-btn" id="jobs-details-btn-'+escAttr(pid)+'"'
-          +' aria-expanded="'+(open?'true':'false')+'" onclick="jobsProfileToggle(\''+jsString(pid)+'\')">'+esc(jobsProfileDetailsLabel(open))+'</button>';
-        h+='</div>';
-        h+='<div data-qa="jobs-profile-details" id="jobs-details-'+escAttr(pid)+'" style="display:'+(open?'block':'none')+';">';
         h+=jobsProfileRequirementsHtml(rows);
         h+='<div data-qa="jobs-profile-not-compliance" style="font-size:11px;color:var(--text2);margin-top:8px;line-height:1.45;">'+esc(tr('jobs.profiles.sub'))+'</div>';
+        h+=jobsProfileCrewingHtml(p);
         h+=jobsProfileRespondHtml(p, endpoint, identity, receipt);
         h+='</div>';
         h+='</div>';
@@ -24411,8 +24449,14 @@ function jobsProfileTermsParts(p){
     }
     return parts;
 }
-// On the card (case 437): when the agency advertised at least one condition,
-// the three are shown side by side and the one it left out says so. When it
+// The wage for the card header; '' when the agency advertised none.
+function jobsProfileWageText(p){
+    var w=jobsProfileTermsParts(p).filter(function(x){ return x.key==='wage'; })[0];
+    return w?w.value:'';
+}
+// In the details (case 437): when the agency advertised at least one condition,
+// the date and the length are shown side by side and the one it left out says so
+// (the wage stands in the card header). When it
 // advertised none, ONE line says that - not three empty fields, and no guess
 // about what kind of search this is.
 function jobsProfileTermsHtml(p){
@@ -24426,7 +24470,7 @@ function jobsProfileTermsHtml(p){
     var by={};
     parts.forEach(function(x){ by[x.key]=x.value; });
     var h='<div data-qa="jobs-profile-terms" style="'+box+'display:flex;flex-wrap:wrap;gap:8px 24px;">';
-    [['joining', ru?'Посадка':'Join date'],['wage', ru?'Ставка':'Pay'],['contract', ru?'Контракт':'Contract']].forEach(function(c){
+    [['joining', ru?'Посадка':'Join date'],['contract', ru?'Контракт':'Contract']].forEach(function(c){
         var has=Object.prototype.hasOwnProperty.call(by,c[0]);
         h+='<div data-term="'+c[0]+'"'+(has?'':' data-term-empty="1"')+' style="min-width:96px;">'
           +'<div style="font-size:11px;color:var(--text2);">'+esc(c[1])+'</div>'
@@ -24985,6 +25029,7 @@ async function jobsRespondToProfile(profileId){
 // quietly stop holding, so the count is asserted in the harness.
 async function loadJobsProfiles(sp){
     var host=document.getElementById('jobs-profiles-host');
+    jobsFilterPanel='';
     if(!host)return [];
     if(!sp){ try{ sp=await invoke('get_seafarer_personal'); }catch(e){ sp={}; } }
     // U3 - readiness off or unknown: no section at all. Not an empty state:

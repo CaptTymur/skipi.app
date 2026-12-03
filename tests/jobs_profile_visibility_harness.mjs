@@ -4398,26 +4398,26 @@ section('PT. the conditions the agency advertised (case 354)');
   const make = (lang) => new Function('lang',
     'var getUiLang=function(){return lang;};var esc=function(s){return String(s);};var escAttr=esc;'
     + grab('jobsProfileTermsParts') + grab('jobsProfileTermsHtml')
-    + 'return {parts:jobsProfileTermsParts,html:jobsProfileTermsHtml};')(lang);
+    + grab('jobsProfileWageText') + 'return {parts:jobsProfileTermsParts,html:jobsProfileTermsHtml,wage:jobsProfileWageText};')(lang);
   const en = make('en'), ru = make('ru');
   const HIRE = { public_terms: { wage_from: 9000, wage_to: 10500, wage_currency: 'USD', wage_period: 'month', joining_date: '2026-12-15', contract_months: 4 } };
   const hire = en.html(HIRE);
-  ok(hire.includes('9000–10500 USD / month'), 'PT1 the wage is printed with its range, currency and period');
+  ok(en.wage(HIRE) === '9000–10500 USD / month' && !hire.includes('9000'), 'PT1 the wage is the card header text with its range, currency and period, and is not repeated in the terms');
   ok(hire.includes('15.12.2026'), 'PT2 the joining date is printed');
   ok(hire.includes('4 months'), 'PT3 the contract length is printed');
-  ok(ru.html(HIRE).includes('в месяц') && ru.html(HIRE).includes('4 мес.'), 'PT4 the block is localised in Russian');
+  ok(ru.wage(HIRE).includes('в месяц') && ru.html(HIRE).includes('4 мес.'), 'PT4 the block is localised in Russian');
   for (const [label, p] of [['no public_terms', {}], ['null', { public_terms: null }], ['empty object', { public_terms: {} }]]) {
     const none = en.html(p);
     ok(none.includes('data-qa="jobs-profile-terms-none"') && !none.includes('data-term=') && !/Not specified/.test(none),
       `PT5 a profile with ${label} prints one line saying so - no fields, nothing invented`);
   }
   const onlyLength = en.html({ public_terms: { contract_months: 6 } });
-  ok(onlyLength.includes('6 months') && (onlyLength.match(/Not specified/g) || []).length === 2 && (onlyLength.match(/data-term-empty="1"/g) || []).length === 2,
-    'PT6 only the typed condition carries a value; the two the agency left out say "Not specified" (case 437)');
+  ok(onlyLength.includes('6 months') && (onlyLength.match(/Not specified/g) || []).length === 1 && (onlyLength.match(/data-term-empty="1"/g) || []).length === 1 && en.wage({ public_terms: { contract_months: 6 } }) === '',
+    'PT6 only the typed condition carries a value; the date the agency left out says "Not specified", a missing wage prints nothing');
   ok(en.parts({ public_terms: { wage_from: 0, wage_currency: 'USD' } }).length === 0, 'PT7 a zero wage is not printed');
   ok(en.parts({ public_terms: { wage_from: 9000 } }).length === 0, 'PT8 a wage without a currency is not printed');
   ok(en.parts({ public_terms: { joining_date: 'soon' } }).length === 0, 'PT9 a joining date that is not a date is not printed');
-  ok(/h\+=jobsProfileTermsHtml\(p\);/.test(html), 'PT10 the card prints the block');
+  ok(/h\+=jobsProfileTermsHtml\(p\);/.test(html), 'PT10 the details print the block');
   ok(/pub public_terms: Option<serde_json::Value>/.test(jobsRs), 'PT11 the app carries public_terms from the feed to the screen');
 }
 
@@ -4483,10 +4483,11 @@ section('J. one feed of cards (case 437)');
   const OTHER = { ...PROFILE_MATCH, profile_id: 'prof-other-rank-0437', rank: 'Chief Engineer', vessel_type: 'LPG Carrier' };
   const HIRE437 = { ...PROFILE_MATCH, profile_id: 'prof-hire-0437', public_terms: { joining_date: '2026-12-18', contract_months: 4 } };
 
+  const openBoard = (r) => { for (const axis of ['rank', 'cit', 'type']) r.sandbox.jobsFilterClear(axis); };
   const first = await renderJobsScreen({ profiles: [PROFILE_MATCH, OTHER] });
   // The feed opens narrowed to the seafarer's own rank (see the filters below);
   // the card checks here look at the whole board.
-  first.sandbox.jobsFiltersClear();
+  openBoard(first);
   first.sectionHtml = first.profilesHost.innerHTML;
   ok(!first.screenHtml.includes('id="jobs-feed"') && !first.state.calls.some((c) => c[0] === 'fetch_jobs'),
     'J1 the old vacancy feed is neither drawn nor asked for');
@@ -4498,8 +4499,14 @@ section('J. one feed of cards (case 437)');
   ok(/data-qa="jobs-profile-rank"[^>]*>Second Officer</.test(first.sectionHtml) && /data-qa="jobs-profile-vessel-type"[^>]*>Bulk Carrier</.test(first.sectionHtml),
     'J4 the card is headed by the rank, then the vessel type');
   ok(!/criteria as published|version \d|версия/i.test(first.sectionHtml), 'J5 no profile version on the card');
-  ok(new RegExp('id="jobs-details-' + PID + '" style="display:none;"').test(first.sectionHtml) && first.sectionHtml.includes('>View details<'),
-    'J6 the details are closed until "View details" is pressed');
+  ok(new RegExp('id="jobs-details-' + PID + '" style="display:none;"').test(first.sectionHtml) && new RegExp('id="jobs-details-btn-' + PID + '"[^>]*aria-expanded="false"').test(first.sectionHtml) && !/View details/.test(first.sectionHtml),
+    'J6 the details are closed until the card itself is pressed');
+  // owner 04.12.2026: the closed card is the rank, the vessel type and the wage if there is one - nothing else
+  const closed = (h, pid) => { const at = h.indexOf('data-profile-id="' + pid + '"'); return visibleText(h.slice(h.indexOf('>', at) + 1, h.indexOf('data-qa="jobs-profile-details"', at)).replace(/<[^>]*$/, '')).replace(/[▾▴]/g, '').replace(/\s+/g, ' ').trim(); };
+  ok(closed(first.sectionHtml, PID) === 'Second Officer Bulk Carrier', `J6a a closed card without a wage is the rank and the vessel type only (got ${closed(first.sectionHtml, PID)})`);
+  const PAID = { ...PROFILE_MATCH, profile_id: 'prof-paid-0437', public_terms: { wage_from: 9500, wage_currency: 'USD', wage_period: 'month', joining_date: '2027-01-15' } };
+  const paid = await renderJobsScreen({ profiles: [PAID] });
+  ok(closed(paid.sectionHtml, PAID.profile_id) === 'Second Officer 9500 USD / month Bulk Carrier', `J6b a published wage stands on the closed card, the other terms do not (got ${closed(paid.sectionHtml, PAID.profile_id)})`);
   ok(first.sectionHtml.includes('Required certificates') && first.sectionHtml.includes('Additional requirements'),
     'J7 the details list required certificates and additional requirements apart');
   ok(first.sectionHtml.includes('data-qa="jobs-respond-btn"') && />Apply</.test(first.sectionHtml), 'J8 the action in the details is Apply');
@@ -4507,7 +4514,7 @@ section('J. one feed of cards (case 437)');
   // the mark
   const chip = (h, pid) => {
     const at = h.indexOf('data-profile-id="' + pid + '"');
-    const end = h.indexOf('data-qa="jobs-profile-details"', at);
+    const end = h.indexOf('data-qa="jobs-profile-respond"', at);
     const m = /data-qa="jobs-profile-match"[^>]*>([^<]*)</.exec(h.slice(at, end));
     return m ? m[1] : '';
   };
@@ -4520,23 +4527,23 @@ section('J. one feed of cards (case 437)');
   const blank = await renderJobsScreen({ personal: {}, profiles: [PROFILE_MATCH, OTHER] });
   ok((blank.sectionHtml.match(/data-qa="jobs-published-profile"/g) || []).length === 2 && chip(blank.sectionHtml, PID) === '',
     'J13 an empty profile sees every card, and no card claims a match');
-  ok(/data-qa="jobs-filter-rank"[^>]*>\s*<option value="" selected>/.test(blank.sectionHtml) && /data-qa="jobs-filter-cit"[^>]*>\s*<option value="" selected>/.test(blank.sectionHtml)
-    && !blank.sectionHtml.includes('data-qa="jobs-filters-clear"'), 'J14 and its filters stand at «any» - there is nothing in the profile to narrow by');
+  ok(!/data-filter-on="1"/.test(blank.sectionHtml) && ['rank', 'cit', 'type'].every((a) => blank.sectionHtml.includes('data-qa="jobs-filter-' + a + '"')),
+    'J14 and its filters stand at «any» - there is nothing in the profile to narrow by');
   const longForm = await renderJobsScreen({ personal: { rank: '2nd Officer', preferred_vessel_types: 'bulk carrier' }, profiles: [PROFILE_MATCH] });
   ok(chip(longForm.sectionHtml, PID) === 'Matches your rank and vessel type', 'J15 the short and the long form of a rank are the same rank');
 
   // the conditions
   const hire = await renderJobsScreen({ profiles: [HIRE437, PROFILE_MATCH] });
   const hireCard = hire.sectionHtml.slice(hire.sectionHtml.indexOf('data-profile-id="' + HIRE437.profile_id + '"'), hire.sectionHtml.indexOf('data-profile-id="' + PID + '"'));
-  ok(hireCard.includes('18.12.2026') && hireCard.includes('4 months') && /data-term="wage" data-term-empty="1"[\s\S]*?Not specified/.test(hireCard),
-    'J16 a hire without a published wage stays a hire: the date and the length are shown, the wage says "Not specified"');
+  ok(hireCard.includes('18.12.2026') && hireCard.includes('4 months') && !hireCard.includes('data-qa="jobs-profile-wage"'),
+    'J16 a hire without a published wage stays a hire: the date and the length are shown, and no wage is invented');
   const poolCard = hire.sectionHtml.slice(hire.sectionHtml.indexOf('data-profile-id="' + PID + '"'));
   ok(poolCard.includes('data-qa="jobs-profile-terms-none"') && !/Not specified/.test(poolCard),
     'J17 a profile with no published conditions is one line, not three empty fields');
 
   // filters (owner 03.12.2026): the seafarer chooses what he is shown; by
   // default - his rank and his citizenship, the vessel type at «any».
-  const sel = (h, axis) => { const m = new RegExp('data-qa="jobs-filter-' + axis + '"[^>]*>([\\s\\S]*?)</select>').exec(h); const o = m && /<option value="([^"]*)" selected>/.exec(m[1]); return o ? o[1] : null; };
+  const sel = (r, axis) => Array.from(r.sandbox.jobsFilterValues(axis, r.sandbox.jobsProfilesLastRender.own)).join(' + ');
   const ids = (h) => (h.match(/data-profile-id="[^"]*"/g) || []).map((x) => x.slice(17, -1));
   const UA_ONLY = { ...PROFILE_MATCH, profile_id: 'prof-ua-only-0437', nationalities: ['UA', 'GE'] };
   const PH_ONLY = { ...PROFILE_MATCH, profile_id: 'prof-ph-only-0437', nationalities: ['PH'] };
@@ -4544,30 +4551,42 @@ section('J. one feed of cards (case 437)');
   const TANKER = { ...PROFILE_MATCH, profile_id: 'prof-tanker-0437', vessel_type: 'Tanker (Chemical)' };
   const BOARD = [PROFILE_MATCH, UA_ONLY, PH_ONLY, MASTER, TANKER];
   const mine = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'Bulk Carrier', nationality: 'Ukrainian' }, profiles: BOARD });
-  ok(sel(mine.sectionHtml, 'rank') === 'Second Officer' && sel(mine.sectionHtml, 'cit') === 'Ukrainian' && sel(mine.sectionHtml, 'type') === 'Bulk Carrier',
+  ok(sel(mine, 'rank') === 'Second Officer' && sel(mine, 'cit') === 'Ukrainian' && sel(mine, 'type') === 'Bulk Carrier',
     'J18 the feed opens on his rank, his citizenship and his vessel type');
-  ok(JSON.stringify(ids(mine.sectionHtml)) === JSON.stringify([PID, UA_ONLY.profile_id]) && mine.sectionHtml.includes('2 offers'),
+  ok(JSON.stringify(ids(mine.sectionHtml)) === JSON.stringify([PID, UA_ONLY.profile_id]),
     `J19 so he sees his rank on his vessel type, where his citizenship is accepted or not restricted (got ${JSON.stringify(ids(mine.sectionHtml))})`);
-  mine.sandbox.jobsFilterSet('type', '');
-  ok(ids(mine.profilesHost.innerHTML).includes(TANKER.profile_id), 'J19a setting the vessel type to «any» lets him look at another type of ship');
-  mine.sandbox.jobsFilterSet('type', 'Bulk Carrier');
-  mine.sandbox.jobsFilterSet('rank', 'Master');
-  ok(JSON.stringify(ids(mine.profilesHost.innerHTML)) === JSON.stringify([MASTER.profile_id]) && sel(mine.profilesHost.innerHTML, 'rank') === 'Master',
-    'J19b he may look at another rank - a chief officer trying on a master\'s job');
-  mine.sandbox.jobsFilterSet('rank', '');
-  ok(!ids(mine.profilesHost.innerHTML).includes(TANKER.profile_id) && ids(mine.profilesHost.innerHTML).includes(MASTER.profile_id), 'J19c or keep his vessel type and look at any rank');
-  mine.sandbox.jobsFiltersClear();
-  ok(ids(mine.profilesHost.innerHTML).length === BOARD.length && sel(mine.profilesHost.innerHTML, 'rank') === '' && sel(mine.profilesHost.innerHTML, 'cit') === '',
-    'J20 «Show all» sets every filter to «any» and brings the whole board back');
-  ok(mine.profilesHost.innerHTML.includes('data-qa="jobs-filters-reset"'), 'J20b and «As in my profile» is offered to go back');
-  mine.sandbox.jobsFiltersReset();
-  ok(ids(mine.profilesHost.innerHTML).length === 2 && sel(mine.profilesHost.innerHTML, 'cit') === 'Ukrainian' && sel(mine.profilesHost.innerHTML, 'type') === 'Bulk Carrier', 'J20c which restores the defaults from the profile');
-  mine.sandbox.jobsFilterSet('cit', 'Filipino');
+  // owner 04.12.2026: several ranks and several vessel types in ONE feed
+  mine.sandbox.jobsFilterToggle('type', 'Tanker (Chemical)');
+  ok(ids(mine.profilesHost.innerHTML).includes(TANKER.profile_id) && ids(mine.profilesHost.innerHTML).includes(PID) && sel(mine, 'type') === 'Bulk Carrier + Tanker (Chemical)',
+    'J19a a second vessel type is ADDED to his own: both are in one feed');
+  mine.sandbox.jobsFilterToggle('rank', 'Master');
+  ok([PID, TANKER.profile_id, MASTER.profile_id].every((x) => ids(mine.profilesHost.innerHTML).includes(x)) && /Rank · 2/.test(mine.profilesHost.innerHTML) && /Vessel type · 2/.test(mine.profilesHost.innerHTML),
+    'J19b a second rank is added the same way, and the filter says how many are chosen');
+  mine.sandbox.jobsFilterToggle('rank', 'Second Officer');
+  ok(JSON.stringify(ids(mine.profilesHost.innerHTML)) === JSON.stringify([MASTER.profile_id]), 'J19c a pressed choice is taken away again');
+  openBoard(mine);
+  ok(ids(mine.profilesHost.innerHTML).length === BOARD.length && sel(mine, 'rank') === '' && sel(mine, 'cit') === '', 'J20 an empty choice is «any»: the whole board');
+  ok(!/Show all|As in my profile/.test(mine.profilesHost.innerHTML), 'J20b there is no «Show all» and no «As in my profile» button');
+  mine.sandbox.jobsFilterOpen('type');
+  const panel = mine.profilesHost.innerHTML;
+  ok(/data-qa="jobs-filter-panel"/.test(panel) && (panel.match(/data-qa="jobs-filter-option"/g) || []).length === 2 && !panel.includes('data-qa="jobs-published-profile"') && panel.includes('Show 5 offers'),
+    'J20c a filter opens its list of choices with the number of offers they leave');
+  mine.sandbox.jobsFilterToggle('type', 'Bulk Carrier');
+  ok(/data-qa="jobs-filter-panel"/.test(mine.profilesHost.innerHTML) && mine.profilesHost.innerHTML.includes('Show 4 offers') && /data-value="Bulk Carrier" aria-checked="true"/.test(mine.profilesHost.innerHTML),
+    'J20h the list stays open while he chooses, and the number follows');
+  mine.sandbox.jobsFilterClose();
+  ok(!/data-qa="jobs-filter-panel"/.test(mine.profilesHost.innerHTML) && ids(mine.profilesHost.innerHTML).length === 4, 'J20i closing the list shows the feed');
+  openBoard(mine);
+  mine.sandbox.jobsFilterToggle('cit', 'Filipino');
   ok(ids(mine.profilesHost.innerHTML).includes(PH_ONLY.profile_id) && !ids(mine.profilesHost.innerHTML).includes(UA_ONLY.profile_id), 'J20d the citizenship filter can be set to another country');
+  const EVIL = { ...PROFILE_MATCH, profile_id: 'prof-evil-0437', rank: 'Mate" onclick="x(\')<b>' };
+  const evil = await renderJobsScreen({ personal: {}, profiles: [EVIL] });
+  evil.sandbox.jobsFilterOpen('rank');
+  ok(!/<b>/.test(evil.profilesHost.innerHTML) && !/" onclick="x\(/.test(evil.profilesHost.innerHTML), 'J20j a rank written by an agency cannot break out of the list');
   // one name per vessel type: the profile's short word and the agency's label are the same ship
   const GENERAL = { ...PROFILE_MATCH, profile_id: 'prof-general-0437', vessel_type: 'General Cargo' };
   const slug = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'general_cargo' }, profiles: [GENERAL, PROFILE_MATCH] });
-  ok(sel(slug.sectionHtml, 'type') === 'General Cargo' && JSON.stringify(ids(slug.sectionHtml)) === JSON.stringify([GENERAL.profile_id])
+  ok(sel(slug, 'type') === 'General Cargo' && JSON.stringify(ids(slug.sectionHtml)) === JSON.stringify([GENERAL.profile_id])
     && chip(slug.sectionHtml, GENERAL.profile_id) === 'Matches your rank and vessel type' && !/general_cargo/.test(slug.sectionHtml.replace(/<[^>]*>/g, ' ')),
     'J20f «general_cargo» in the profile is «General Cargo» on the board: shown by name, filtered and marked as the same type');
   const fn = slug.sandbox.jobsVesselTypeLabel;
@@ -4578,8 +4597,8 @@ section('J. one feed of cards (case 437)');
     'J20e a citizenship no profile names sees the profiles that accept any citizenship, and none that restrict it');
   const onlyOther = await renderJobsScreen({ personal: { rank: 'Cook' }, profiles: [OTHER] });
   let after = onlyOther.profilesHost.innerHTML;
-  ok(after.includes('data-qa="jobs-filter-empty"') && after.includes('No jobs match these filters') && after.includes('data-qa="jobs-filter-empty-show-all"') && after.includes('Offers on the board: 1.'),
-    'J21 a filter that leaves nothing says so, says the board is not empty, and offers to show all');
+  ok(after.includes('data-qa="jobs-filter-empty"') && after.includes('No jobs match these filters') && after.includes('Offers on the board: 1.'),
+    'J21 a filter that leaves nothing says so, and says the board is not empty');
   const emptyBoard = await renderJobsScreen({ profiles: [] });
   const failed = await renderJobsScreen({ profiles: [PROFILE_MATCH], profilesThrow: true });
   ok(emptyBoard.sectionHtml.includes('data-qa="jobs-feed-empty"') && !emptyBoard.sectionHtml.includes('jobs-filter-empty'),
@@ -4590,7 +4609,7 @@ section('J. one feed of cards (case 437)');
   // details stay open across a redraw
   first.sandbox.jobsProfileToggle(PID);
   first.sandbox.jobsFeedRedraw();
-  ok(new RegExp('id="jobs-details-' + PID + '" style="display:block;"').test(first.profilesHost.innerHTML) && first.profilesHost.innerHTML.includes('>Hide details<'),
+  ok(new RegExp('id="jobs-details-' + PID + '" style="display:block;"').test(first.profilesHost.innerHTML) && new RegExp('id="jobs-details-btn-' + PID + '"[^>]*aria-expanded="true"').test(first.profilesHost.innerHTML),
     'J24 an opened card stays open when the feed is redrawn');
 
   // a delivered response is visible on the closed card
