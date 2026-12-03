@@ -75,6 +75,117 @@ pub(crate) fn identity_for_vault(vault_path: &Path) -> Result<MyIdentity, String
     })
 }
 
+// ---- Подтверждение владельца ключа (дело № 46) -------------------------
+//
+// Сервер отдаёт переписку только тому, кто докажет владение ключом: заголовок
+// `X-Skipi-Proof: <user_id>.<base64(nonce || crypto_box(json))>`, зашифрованный
+// нашим секретным ключом на открытый ключ сервера.
+
+static PROOF_SERVER_PK: std::sync::Mutex<Option<PublicKey>> = std::sync::Mutex::new(None);
+/// Когда в последний раз не удалось получить ключ сервера: минуту не спрашиваем снова,
+/// чтобы без сети запросы переписки не ждали лишнего.
+static PROOF_KEY_MISS: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+fn proof_server_pk() -> Option<PublicKey> {
+    let mut guard = PROOF_SERVER_PK.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.is_none() {
+        let mut miss = PROOF_KEY_MISS.lock().unwrap_or_else(|e| e.into_inner());
+        if miss.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(60)) {
+            return None;
+        }
+        *miss = Some(std::time::Instant::now());
+        #[derive(Deserialize)]
+        struct Key {
+            pubkey_b64: String,
+        }
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(8))
+            .connect_timeout(std::time::Duration::from_secs(4))
+            .build()
+            .ok()?;
+        // Сервер до правки ключа не отдаёт — тогда идём без подтверждения, как раньше.
+        let key: Key = api::get_json(&client, "/api/messaging/proof-key").ok()?;
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(key.pubkey_b64)
+            .ok()?;
+        let arr: [u8; 32] = raw.try_into().ok()?;
+        *guard = Some(PublicKey::from(arr));
+    }
+    guard.clone()
+}
+
+fn proof_value(
+    sk: &SecretKey,
+    server_pk: &PublicKey,
+    user_id: &str,
+    method: &str,
+    path: &str,
+    unix_ts: u64,
+) -> Result<String, String> {
+    let body = serde_json::json!({
+        "u": user_id,
+        "t": unix_ts,
+        "m": method.to_uppercase(),
+        "p": path.split('?').next().unwrap_or(path),
+    });
+    let salsa = SalsaBox::new(server_pk, sk);
+    let nonce = SalsaBox::generate_nonce(&mut OsRng);
+    let ct = salsa
+        .encrypt(&nonce, body.to_string().as_bytes())
+        .map_err(|e| format!("proof: {e}"))?;
+    let mut payload = Vec::with_capacity(24 + ct.len());
+    payload.extend_from_slice(&nonce);
+    payload.extend_from_slice(&ct);
+    Ok(format!(
+        "{}.{}",
+        user_id,
+        base64::engine::general_purpose::STANDARD.encode(&payload)
+    ))
+}
+
+fn proof_for(sk: &SecretKey, user_id: &str, method: &str, path: &str) -> Option<String> {
+    let server_pk = proof_server_pk()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    proof_value(sk, &server_pk, user_id, method, path, now).ok()
+}
+
+/// HTTP-клиент для одного запроса переписки: с подтверждением, если сервер его принимает.
+fn proof_client(
+    sk: &SecretKey,
+    user_id: &str,
+    method: &str,
+    path: &str,
+    timeout_secs: u64,
+) -> Result<reqwest::blocking::Client, String> {
+    let mut headers = reqwest::header::HeaderMap::new();
+    if let Some(value) = proof_for(sk, user_id, method, path) {
+        if let Ok(v) = reqwest::header::HeaderValue::from_str(&value) {
+            headers.insert("X-Skipi-Proof", v);
+        }
+    }
+    reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(timeout_secs))
+        .connect_timeout(std::time::Duration::from_secs(4))
+        .default_headers(headers)
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// Подтверждение для запросов переписки, которые делает страница (`apiFetch`).
+#[tauri::command]
+pub fn messaging_proof(
+    method: String,
+    path: String,
+    state: State<AppState>,
+) -> Result<Option<String>, String> {
+    let vault = current_vault_path(&state)?;
+    let (sk, _pk, user_id) = ensure_keypair(&vault)?;
+    Ok(proof_for(&sk, &user_id, &method, &path))
+}
+
 fn current_vault_path(state: &State<AppState>) -> Result<PathBuf, String> {
     let guard = state.vault_path.lock().unwrap_or_else(|e| e.into_inner());
     guard
@@ -255,11 +366,7 @@ pub fn send_encrypted_message(
         "to_user_id": to_user_id,
         "ciphertext_b64": ciphertext_b64,
     });
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .connect_timeout(std::time::Duration::from_secs(4))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = proof_client(&sk, &my_user_id, "POST", &path, 20)?;
     let server_msg: ServerMessage = api::post_json(&client, &path, &body)?;
     Ok(PlaintextMessage {
         id: server_msg.id,
@@ -313,11 +420,7 @@ pub fn fetch_messages(
         "/api/messaging/threads/{}/messages?user_id={}",
         application_id, my_user_id
     );
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .connect_timeout(std::time::Duration::from_secs(4))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = proof_client(&sk, &my_user_id, "GET", &path, 15)?;
     let server_msgs: Vec<ServerMessage> = api::get_json(&client, &path)?;
     let mut out = Vec::with_capacity(server_msgs.len());
     // Cache pubkey lookups — a thread has at most one counterpart, but even
@@ -447,11 +550,7 @@ pub fn upload_encrypted_attachment(
         "mime_type": mime_type,
         "size_bytes": size_bytes,
     });
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
-        .connect_timeout(std::time::Duration::from_secs(4))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = proof_client(&sk, &my_user_id, "POST", &path, 60)?;
     let parsed: AttachmentMeta = api::post_json(&client, &path, &body)?;
     Ok(parsed)
 }
@@ -473,11 +572,7 @@ pub fn download_encrypted_attachment(
         "/api/messaging/attachments/{}/body?user_id={}",
         attachment_id, my_user_id
     );
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
-        .connect_timeout(std::time::Duration::from_secs(4))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = proof_client(&sk, &my_user_id, "GET", &path, 60)?;
     #[derive(Deserialize)]
     struct Body {
         ciphertext_b64: String,
@@ -529,4 +624,43 @@ pub fn download_encrypted_attachment(
 pub fn open_path_with_default(path: String) -> Result<(), String> {
     let _ = std::process::Command::new("xdg-open").arg(&path).spawn();
     Ok(())
+}
+
+#[cfg(test)]
+mod proof_tests {
+    use super::*;
+
+    /// Дело № 46: подтверждение открывается только парой «ключ сервера + наш открытый ключ»
+    /// и несёт пользователя, метод, путь без запроса и время.
+    #[test]
+    fn proof_opens_with_server_key_and_binds_request() {
+        let user_sk = SecretKey::generate(&mut OsRng);
+        let server_sk = SecretKey::generate(&mut OsRng);
+        let value = proof_value(
+            &user_sk,
+            &server_sk.public_key(),
+            "abcdefgh12345678",
+            "get",
+            "/api/messaging/inbox/abcdefgh12345678?unread_only=true",
+            1_800_000_000,
+        )
+        .unwrap();
+        let (uid, blob) = value.split_once('.').unwrap();
+        assert_eq!(uid, "abcdefgh12345678");
+        let raw = base64::engine::general_purpose::STANDARD.decode(blob).unwrap();
+        let (nonce, ct) = raw.split_at(24);
+        let opened = SalsaBox::new(&user_sk.public_key(), &server_sk)
+            .decrypt(nonce.into(), ct)
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&opened).unwrap();
+        assert_eq!(body["u"], "abcdefgh12345678");
+        assert_eq!(body["m"], "GET");
+        assert_eq!(body["p"], "/api/messaging/inbox/abcdefgh12345678");
+        assert_eq!(body["t"], 1_800_000_000u64);
+
+        let stranger = SecretKey::generate(&mut OsRng);
+        assert!(SalsaBox::new(&stranger.public_key(), &server_sk)
+            .decrypt(nonce.into(), ct)
+            .is_err());
+    }
 }
