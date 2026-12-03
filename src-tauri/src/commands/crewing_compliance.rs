@@ -46,6 +46,12 @@ pub struct ComplianceProfileDraft {
     /// of these countries. Hence the double Option.
     #[serde(default, deserialize_with = "present_or_null")]
     pub nationalities: Option<Option<Vec<String>>>,
+    /// Case 414. Flags whose CoC endorsement is asked for, and the sea time asked
+    /// for in this rank on this vessel type. The same three states as above.
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub flag_endorsements: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub experience: Option<Option<serde_json::Value>>,
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
@@ -94,6 +100,11 @@ pub struct ServerComplianceProfile {
     /// Case 413: citizenship criterion as the server stores it; `None` = any.
     #[serde(default)]
     pub nationalities: Option<Vec<String>>,
+    /// Case 414; `None` = not asked (and what an older server sends).
+    #[serde(default)]
+    pub flag_endorsements: Option<Vec<String>>,
+    #[serde(default)]
+    pub experience: Option<serde_json::Value>,
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
@@ -229,6 +240,8 @@ fn create_body(crewing_id: &str, draft: ComplianceProfileDraft) -> Result<serde_
         "rank": draft.rank.as_deref().map(str::trim).filter(|s| !s.is_empty()),
         "vessel_type": draft.vessel_type.as_deref().map(str::trim).filter(|s| !s.is_empty()),
         "nationalities": nationalities_value(draft.nationalities.clone().flatten()),
+        "flag_endorsements": nationalities_value(draft.flag_endorsements.clone().flatten()),
+        "experience": draft.experience.clone().flatten(),
         "description": description,
         "mandatory_certs": draft.mandatory_certs.unwrap_or_default(),
         "extra_requirements": draft.extra_requirements.unwrap_or_default(),
@@ -265,6 +278,15 @@ fn update_body(draft: ComplianceProfileDraft) -> Result<serde_json::Value, Strin
     }
     if let Some(nationalities) = draft.nationalities {
         body.insert("nationalities".into(), nationalities_value(nationalities));
+    }
+    if let Some(flags) = draft.flag_endorsements {
+        body.insert("flag_endorsements".into(), nationalities_value(flags));
+    }
+    if let Some(experience) = draft.experience {
+        body.insert(
+            "experience".into(),
+            experience.unwrap_or(serde_json::Value::Null),
+        );
     }
     if let Some(certs) = draft.mandatory_certs {
         body.insert(
@@ -437,5 +459,22 @@ mod tests {
     fn a_workspace_id_is_escaped_in_the_query() {
         assert_eq!(urlenc("090f9136-9c66"), "090f9136-9c66");
         assert_eq!(urlenc("a b&c=d"), "a%20b%26c%3Dd");
+    }
+
+    /// Case 414: not mentioned = left alone, null = cleared, a value = sent as it is.
+    #[test]
+    fn flags_and_experience_travel_in_three_states() {
+        let draft = |j: &str| serde_json::from_str::<ComplianceProfileDraft>(j).unwrap();
+        let body = update_body(draft(r#"{"name":"P"}"#)).unwrap();
+        assert!(body.get("flag_endorsements").is_none() && body.get("experience").is_none());
+        let body = update_body(draft(r#"{"flag_endorsements":null,"experience":null}"#)).unwrap();
+        assert_eq!(body, serde_json::json!({"flag_endorsements": null, "experience": null}));
+        let body = create_body(
+            "ws-1",
+            draft(r#"{"name":"P","flag_endorsements":["LR"],"experience":{"min_contracts":2}}"#),
+        )
+        .unwrap();
+        assert_eq!(body["flag_endorsements"], serde_json::json!(["LR"]));
+        assert_eq!(body["experience"], serde_json::json!({"min_contracts": 2}));
     }
 }

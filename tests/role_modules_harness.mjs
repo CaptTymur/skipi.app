@@ -212,6 +212,135 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(/d\.letterLoading \|\| cardWebShell\(\)\) return;/.test(html), 'the original letter is still not downloaded in the web version');
 }
 
+// Case 414 (owner 04.12.2026): the compliance profile is made in steps, STCW last.
+{
+  const start = html.indexOf('var CP_STEPS=');
+  const end = html.indexOf('\nfunction renderComplianceProfileForm(', start);
+  assert.ok(start > 0 && end > start, 'the steps are on the page');
+  const certs = [['coc_master','Certificate of Competency',['position:master']],['able_seafarer_deck','Ratings Certificate',['position:ab']],['passport','Passport',['all_seafarers']],['sid',"Seaman's Book",['all_seafarers']],
+    ['visa_us','Visas',['optional']],['tank_adv_oil','Tanker Training',['vessel:oil_tanker']],['bst','STCW Mandatory',['level:support+']],['advanced_ff','STCW Mandatory',['level:operational+']],
+    ['medical_care','STCW Mandatory',['level:management']],['sso','STCW Mandatory',['position:master']],['medical_cert','Medical',['all_seafarers']],['yellow_fever','Medical',['all_seafarers']],['ecdis','Deck Training',['position:master','position:second_officer']],['erm','Engine Training',['position:chief_engineer']]]
+    .map(([id, category, applicability]) => ({ id, label: id.toUpperCase(), category, applicability }));
+  const dom = { values: {}, certs: [], flags: [], radio: null, cit: null, extras: null };
+  const host = { innerHTML: '' };
+  const toasts = [];
+  const box = {
+    Array, String, Object, Number, JSON, toasts,
+    getUiLang: () => 'en', escapeHtml: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (x) => String(x).replace(/"/g, '&quot;'), escapeJsString: String,
+    showToast: (t) => toasts.push(t), taxonomyLabels: () => ['Master', 'Second Officer'],
+    taxonomyItems: (k) => (k === 'positions' ? [{ id: 'master', label: 'Master', aliases: ['Captain'] }, { id: 'second_officer', label: 'Second Officer', aliases: [] }, { id: 'ab', label: 'Able Seaman (AB)', aliases: [] }] : []),
+    certCatalog: () => certs, profileVesselTypeSelectHtml: () => '<select id="cp-vessel-type"></select>', profileCitizenshipHtml: () => '', profileCitizenshipFromDom: () => dom.cit,
+    profileCitizenshipEmptyText: () => 'empty', profileExtrasCount: (p) => ((p && p.extra_requirements) || []).length, renderProfileExtras() {}, currentProfileExtrasFromDom: () => dom.extras || [],
+    crewMobileNav() {}, crewMobileMain: (h) => { host.innerHTML = h; }, crewMT: (en) => en, crewTr: (k) => k, crewState: {},
+    document: {
+      getElementById: (id) => (id === 'crew-main' ? host : id === 'cp-extras' ? (dom.extras ? {} : null) : id in dom.values ? { value: dom.values[id] } : null),
+      querySelector: (q) => (/cp-exp/.test(q) ? (dom.radio === null ? null : { value: dom.radio }) : null),
+      querySelectorAll: (q) => (/data-cp-cert/.test(q) ? dom.certs : /data-cp-flag/.test(q) ? dom.flags : []),
+    },
+  };
+  box.citizenshipT = (en) => en;
+  vm.runInNewContext(html.slice(start, end), box);
+  const keys = Array.from(box.CP_STEPS).map((x) => x.k);
+  assert.deepEqual(keys, ['who', 'experience', 'coc', 'passport', 'flags', 'visas', 'special', 'stcw'], 'the order the owner named, STCW last');
+  const go = (k) => { box.cpGo(keys.indexOf(k) - box.cpW.step); };
+
+  // a new profile: one step on the screen, nothing about certificates on the first
+  box.cpStart(null, false);
+  assert.ok(/Step 1 of 8/.test(host.innerHTML) && !/data-cp-cert/.test(host.innerHTML) && /data-qa="profile-step-save"/.test(host.innerHTML), 'the first step asks who is needed and can be saved');
+  dom.values = { 'cp-name': '', 'cp-rank': 'Master', 'cp-vessel-type': 'Bulk Carrier', 'cp-desc': '' };
+  dom.cit = undefined;
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 0, 'an empty country list keeps him on the step');
+  dom.cit = ['UA'];
+  box.cpGo(1);
+  assert.equal(box.cpW.draft.name, 'Master · Bulk Carrier', 'the name is filled in, not asked');
+  assert.equal(box.cpW.step, 1);
+  dom.radio = 'min_contracts:2';
+  box.cpGo(1);
+  assert.deepEqual({ ...box.cpDraft().experience }, { min_contracts: 2 });
+  const boxes = () => { dom.certs = [...host.innerHTML.matchAll(/data-cp-cert="1" value="([^"]+)"( checked)?/g)].map((m) => ({ value: m[1], checked: !!m[2] })); return dom.certs.map((c) => c.value); };
+  assert.deepEqual(boxes(), ['coc_master', 'able_seafarer_deck'], 'the third step has the certificates of competency only');
+  const folded = (id) => host.innerHTML.indexOf('value="' + id + '"') > host.innerHTML.indexOf('<details');
+  assert.ok(!folded('coc_master') && folded('able_seafarer_deck') && /Other certificates/.test(host.innerHTML), 'only what fits the rank is in sight, the rest is folded');
+  dom.certs[0].checked = true;
+  box.cpGo(1); dom.certs = [];
+  assert.ok(/value="passport"/.test(host.innerHTML) && /value="sid"/.test(host.innerHTML) && !/coc_master/.test(host.innerHTML));
+  boxes(); box.cpGo(1); dom.certs = [];
+  assert.ok(/Liberia/.test(host.innerHTML) && /Marshall Islands/.test(host.innerHTML), 'the flags');
+  dom.flags = [{ value: 'LR', checked: true }, { value: 'PA', checked: false }];
+  box.cpGo(1); dom.flags = [];
+  assert.deepEqual(boxes(), ['visa_us']);
+  box.cpGo(1); dom.certs = [];
+  assert.ok(/value="polar_basic"/.test(host.innerHTML) && /value="tank_adv_oil"/.test(host.innerHTML), 'the special step carries Polar Code even when the server list has none');
+  assert.ok(!folded('polar_basic') && folded('tank_adv_oil'), 'on a bulk carrier Polar Code is in sight and tanker training is folded');
+  assert.ok(box.cpFits({ applicability: ['vessel:oil_tanker'] }, { vessel_type: 'Tanker (Crude)' }) && box.cpFits({ applicability: ['vessel:gas_carrier'] }, { vessel_type: 'LPG Carrier' }) && !box.cpFits({ applicability: ['vessel:oil_tanker'] }, { vessel_type: 'LPG Carrier' }), 'tanker training follows the vessel type');
+  dom.extras = [];
+  boxes(); dom.certs.find((c) => c.value === 'polar_basic').checked = true;
+  box.cpGo(1); dom.certs = []; dom.extras = null;
+  assert.ok(/Step 8 of 8/.test(host.innerHTML) && /Standard set for Master/.test(host.innerHTML) && /<details/.test(host.innerHTML) && !/<details[^>]* open/.test(host.innerHTML), 'STCW is last and folded');
+  const set = boxes().filter((id) => dom.certs.find((c) => c.value === id).checked);
+  assert.deepEqual(set, ['bst', 'advanced_ff', 'medical_care', 'sso', 'medical_cert', 'ecdis'], 'the standard set follows the rank; yellow fever depends on the trading area and is not in it');
+  const d = box.cpDraft();
+  assert.deepEqual(Array.from(d.mandatory_certs).sort(), ['advanced_ff', 'bst', 'coc_master', 'ecdis', 'medical_care', 'medical_cert', 'polar_basic', 'sso']);
+  assert.deepEqual(Array.from(d.flag_endorsements), ['LR']);
+  assert.equal(d.rank, 'Master'); assert.equal(d.vessel_type, 'Bulk Carrier'); assert.deepEqual(Array.from(d.nationalities), ['UA']);
+
+  // «Save now» on the first step includes nothing the operator has not seen
+  box.cpStart(null, false);
+  dom.certs = []; dom.radio = null; dom.cit = null;
+  assert.equal(box.cpLeave(), true);
+  assert.deepEqual(Array.from(box.cpDraft().mandatory_certs), [], 'no certificate is added before its step was seen');
+
+  // editing keeps what the form does not know and adds nothing by itself
+  const stored = { id: 'p1', name: 'Mine', rank: 'Chief of Everything', vessel_type: 'Icebreaker', status: 'active', mandatory_certs: ['bst', 'own_cert'], extra_requirements: [{ id: 'x', label: 'X', weight: 1 }], flag_endorsements: ['LR', 'ZZ'], experience: { min_months: 18 } };
+  box.cpStart(stored, false);
+  dom.values = { 'cp-name': 'Mine', 'cp-rank': 'Chief of Everything', 'cp-vessel-type': 'Icebreaker', 'cp-desc': '' };
+  assert.ok(/value="Chief of Everything" selected/.test(host.innerHTML), 'a rank outside the list is kept as its own option');
+  go('experience');
+  assert.ok(/value="min_months:18"[^>]* checked/.test(host.innerHTML), 'a stored number outside the choices is kept as its own choice');
+  dom.radio = 'min_months:18';
+  go('flags');
+  assert.ok(/data-cp-flag="1" value="ZZ" checked/.test(host.innerHTML), 'a flag outside the list is kept');
+  dom.flags = [{ value: 'LR', checked: true }, { value: 'ZZ', checked: true }];
+  go('stcw'); dom.flags = [];
+  assert.ok(/value="own_cert" checked/.test(host.innerHTML) && !/Standard set for/.test(host.innerHTML), 'an unknown certificate is kept, nothing is added to a saved profile');
+  boxes();
+  box.cpLeave();
+  const e = box.cpDraft();
+  assert.deepEqual(Array.from(e.mandatory_certs).sort(), ['bst', 'own_cert']);
+  assert.equal(e.extra_requirements.length, 1); assert.deepEqual({ ...e.experience }, { min_months: 18 }); assert.deepEqual(Array.from(e.flag_endorsements), ['LR', 'ZZ']);
+  assert.deepEqual(stored.mandatory_certs, ['bst', 'own_cert'], 'the stored profile itself is not touched before saving');
+
+  // no name and no rank: there is nothing to save yet
+  box.cpStart(null, false); dom.certs = [];
+  dom.values = { 'cp-name': '', 'cp-rank': '', 'cp-vessel-type': '', 'cp-desc': '' };
+  const before = toasts.length;
+  assert.equal(box.cpLeave(), false); assert.equal(toasts.length, before + 1);
+
+  // an archived profile is read-only: every step can be looked at, nothing is collected
+  box.cpStart({ ...stored, status: 'archived' }, false);
+  dom.values = {};
+  box.cpGo(1);
+  assert.ok(/disabled/.test(host.innerHTML) && !/profile-step-save/.test(host.innerHTML) && /restoreComplianceProfile/.test(host.innerHTML));
+
+  // words on the profile card
+  assert.equal(box.cpExperienceText({ rank: 'Master', vessel_type: 'Bulk Carrier', experience: { min_contracts: 1 } }), 'At least 1 contract');
+  assert.equal(box.cpExperienceText({}), 'Not required');
+  assert.equal(box.cpFlagsText({ flag_endorsements: ['LR', 'ZZ'] }), 'Liberia, ZZ');
+  assert.equal(box.cpFlagsText({}), 'Not required');
+  for (const qa of ['profile-experience', 'profile-flags', 'crew-mobile-profile-experience', 'crew-mobile-profile-flags']) assert.ok(html.includes('data-qa="' + qa + '"'), qa + ' is on the profile card');
+
+  // the phone has the same steps
+  box.cpStart(null, true);
+  assert.ok(/data-qa="crew-mobile-profile-form"/.test(host.innerHTML) && /Step 1 of 8/.test(host.innerHTML), 'the phone shows the same steps');
+  for (const [fn, call] of [['renderComplianceProfileForm', /cpStart\(profile, ?false\)/], ['crewMobileProfileForm', /cpStart\(p, ?true\)/]]) {
+    const at = html.indexOf('function ' + fn + '(');
+    assert.ok(call.test(html.slice(at, html.indexOf('\n}', at))), fn + ' opens the steps');
+  }
+  const rs414 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_compliance.rs', import.meta.url), 'utf8');
+  assert.ok(/pub flag_endorsements: Option<Option<Vec<String>>>/.test(rs414) && /pub experience: Option<Option<serde_json::Value>>/.test(rs414), 'both fields travel to the server');
+}
+
 // Case 413: citizenship is the third criterion of a compliance profile.
 {
   const start = html.indexOf('var CITIZENSHIP_FALLBACK=');
@@ -258,11 +387,11 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.deepEqual(Array.from(box.profileCitizenshipFromDom()), ['UA', 'GE']);
   dom.ticked = [];
   assert.equal(box.profileCitizenshipFromDom(), undefined, '«Chosen countries» with nothing ticked is not something to save');
-  for (const fn of ['saveComplianceProfile', 'crewMobileProfileSave']) {
-    const at = html.indexOf('function ' + fn + '(');
+  {
+    const at = html.indexOf('function cpLeave(');
     const body = html.slice(at, html.indexOf('\n}', at));
-    assert.ok(/profileCitizenshipFromDom\(\);[\s\S]{0,40}if ?\(citizenship ?=== ?undefined\) ?\{ ?showToast\(profileCitizenshipEmptyText\(\), ?'error'\); ?return; ?\}[\s\S]{0,40}draft\.nationalities ?= ?citizenship;/.test(body),
-      fn + ' refuses an empty list and sends the choice');
+    assert.ok(/profileCitizenshipFromDom\(\);[\s\S]{0,40}if ?\(citizenship ?=== ?undefined\) ?\{ ?showToast\(profileCitizenshipEmptyText\(\), ?'error'\); ?return false; ?\}[\s\S]{0,40}draft\.nationalities ?= ?citizenship;/.test(body),
+      'the first step refuses an empty list and keeps the choice');
   }
 
   // a candidate against the list
