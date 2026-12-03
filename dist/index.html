@@ -13101,6 +13101,7 @@ function renderComplianceProfileDetail() {
     + '<div class="card">'
     + '<div class="row"><div><label>Rank</label><div style="font-size:18px;font-weight:700;">'+escapeHtml(p.rank||'Any')+'</div></div>'
     + '<div><label>'+escapeHtml(crewTr('profile.vessel_type'))+'</label><div style="font-size:18px;font-weight:700;" data-qa="profile-vessel-type">'+escapeHtml(p.vessel_type||crewTr('profile.vessel_type_any'))+'</div></div></div>'
+    + '<div class="row full"><div><label>'+escapeHtml(citizenshipT('Seafarer citizenship','Гражданство моряка'))+'</label><div style="font-size:15px;font-weight:700;" data-qa="profile-citizenship">'+escapeHtml(profileCitizenshipText(p))+'</div></div></div>'
     + '<div class="row"><div><label>Mandatory certificates</label><div style="font-size:18px;font-weight:700;">'+profileMandatoryCount(p)+'</div></div>'
     + '<div><label>'+escapeHtml(crewTr('profile.snapshot_version'))+'</label><div style="font-size:18px;font-weight:700;" data-qa="profile-published-version">'+escapeHtml(profilePublishedVersion(p))+'</div></div></div>'
     + '<div class="row"><div><label>Extra requirements</label><div style="font-size:18px;font-weight:700;">'+profileExtrasCount(p)+'</div></div>'
@@ -13331,6 +13332,75 @@ function profileVesselTypeSelectHtml(current, readonly) {
     + '</select>';
 }
 
+// ── Case 413 (owner 02.12.2026): citizenship is the third criterion ──
+// Two modes: «Any citizenship» (no restriction - what every older profile
+// means) or «Chosen countries» (one or more, never an empty list). Countries
+// come from the closed list and travel as ISO codes.
+var CITIZENSHIP_FALLBACK=[['UA','Ukraine'],['RU','Russia'],['IN','India'],['PH','Philippines'],['ID','Indonesia'],['LK','Sri Lanka'],['BD','Bangladesh'],['BG','Bulgaria'],['CN','China'],['HR','Croatia'],['EG','Egypt'],['GE','Georgia'],['GR','Greece'],['LV','Latvia'],['LT','Lithuania'],['MM','Myanmar'],['PK','Pakistan'],['PL','Poland'],['RO','Romania'],['RS','Serbia'],['TR','Turkey'],['VN','Vietnam']];
+function citizenshipCountries(){
+  var items=taxonomyItems('nationalities');
+  if(items&&items.length)return items.map(function(x){ return [String(x.id),String(x.label)]; });
+  return CITIZENSHIP_FALLBACK;
+}
+function citizenshipT(en,ru){ return getUiLang()==='ru'?ru:en; }
+function profileCitizenshipCodes(p){
+  var list=p&&p.nationalities;
+  return (Array.isArray(list)?list:[]).map(function(c){ return String(c||'').trim().toUpperCase(); }).filter(Boolean);
+}
+// What the profile asks, in words. A code the list does not know is shown as the code.
+function profileCitizenshipText(p){
+  var codes=profileCitizenshipCodes(p);
+  if(!codes.length)return citizenshipT('Any citizenship','Любое гражданство');
+  var name={};
+  citizenshipCountries().forEach(function(c){ name[c[0]]=c[1]; });
+  return codes.map(function(c){ return name[c]||c; }).join(', ');
+}
+function profileCitizenshipHtml(p, readonly){
+  var chosen=profileCitizenshipCodes(p), any=!chosen.length, dis=readonly?' disabled':'';
+  var h='<div id="cp-citizenship" data-qa="profile-citizenship-form">'
+    +'<label style="display:block;font-weight:400;"><input type="radio" name="cp-cit-mode" value="any"'+(any?' checked':'')+dis+' onchange="profileCitizenshipMode()"> '+escapeHtml(citizenshipT('Any citizenship','Любое гражданство'))+'</label>'
+    +'<label style="display:block;font-weight:400;"><input type="radio" name="cp-cit-mode" value="chosen"'+(any?'':' checked')+dis+' onchange="profileCitizenshipMode()"> '+escapeHtml(citizenshipT('Chosen countries','Выбрать страны'))+'</label>'
+    +'<div id="cp-cit-list" style="display:'+(any?'none':'grid')+';grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 12px;margin-top:6px;">';
+  citizenshipCountries().forEach(function(c){
+    h+='<label style="font-weight:400;"><input type="checkbox" data-cit-code="'+escapeAttr(c[0])+'" value="'+escapeAttr(c[0])+'"'+(chosen.indexOf(c[0])>=0?' checked':'')+dis+'> '+escapeHtml(c[1])+'</label>';
+  });
+  return h+'</div></div>';
+}
+function profileCitizenshipMode(){
+  var list=document.getElementById('cp-cit-list');
+  var on=document.querySelector('input[name="cp-cit-mode"][value="chosen"]');
+  if(list)list.style.display=(on&&on.checked)?'grid':'none';
+}
+// null = any citizenship; an array = the chosen countries; undefined = «chosen»
+// with nothing ticked, which is not a criterion anyone can save.
+function profileCitizenshipFromDom(){
+  var on=document.querySelector('input[name="cp-cit-mode"][value="chosen"]');
+  if(!on||!on.checked)return null;
+  var codes=Array.prototype.slice.call(document.querySelectorAll('#cp-cit-list input[data-cit-code]:checked')).map(function(cb){ return cb.value; });
+  return codes.length?codes:undefined;
+}
+function profileCitizenshipEmptyText(){
+  return citizenshipT('Choose at least one country, or switch to «Any citizenship».','Выберите хотя бы одну страну или переключите на «Любое гражданство».');
+}
+// A candidate against the profile's list. THREE answers and a fourth for «the
+// profile asks nothing»: 'match', 'other', 'unknown' (the candidate's
+// citizenship is not known - a person must check, it is neither a match nor a
+// refusal), and '' when there is no restriction to compare with.
+function citizenshipVerdict(profile, summary){
+  var codes=profileCitizenshipCodes(profile);
+  if(!codes.length)return '';
+  var code=String((summary&&summary.citizenship_code)==null?'':summary.citizenship_code).trim().toUpperCase();
+  if(!code)return 'unknown';
+  return codes.indexOf(code)>=0?'match':'other';
+}
+function citizenshipVerdictHtml(profile, summary){
+  var v=citizenshipVerdict(profile, summary);
+  if(!v)return '';
+  var word={match:citizenshipT('fits the profile','подходит профилю'),other:citizenshipT('not in the profile\'s list','нет в списке профиля'),unknown:citizenshipT('needs checking','нужна проверка')}[v];
+  var color={match:'var(--green)',other:'var(--warn)',unknown:'var(--text2)'}[v];
+  return ' <span data-qa="citizenship-verdict" data-verdict="'+v+'" style="font-size:11px;color:'+color+';">· '+escapeHtml(word)+'</span>';
+}
+
 function renderComplianceProfileForm(profile) {
   var m = document.getElementById('crew-main');
   var editing = !!profile;
@@ -13344,6 +13414,7 @@ function renderComplianceProfileForm(profile) {
     + '<div class="row full"><div><label>Rank</label><input type="text" id="cp-rank" maxlength="64" value="'+escapeAttr(profile&&profile.rank||'')+'" '+(readonly?'disabled':'')+' placeholder="Captain"></div></div>'
     + '<div class="row full"><div><label>'+escapeHtml(crewTr('profile.vessel_type'))+'</label>'
     + profileVesselTypeSelectHtml(profile&&profile.vessel_type||'', readonly)+'</div></div>'
+    + '<div class="row full"><div><label>'+escapeHtml(citizenshipT('Seafarer citizenship','Гражданство моряка'))+'</label>'+profileCitizenshipHtml(profile, readonly)+'</div></div>'
     + '<div class="row full"><div><label>Description</label><textarea id="cp-desc" maxlength="2000" '+(readonly?'disabled':'')+' placeholder="Internal comment">'+escapeHtml(profile&&profile.description||'')+'</textarea></div></div>'
     + '<h3 style="margin:16px 0 8px;">Mandatory certs</h3>'
     + '<div style="color:var(--text2);font-size:12px;margin-bottom:8px;">Missing any mandatory item will later make the seafarer match fail locally.</div>'
@@ -13379,6 +13450,9 @@ async function saveComplianceProfile(profileId) {
     mandatory_certs: mandatory,
     extra_requirements: extras,
   };
+  var citizenship = profileCitizenshipFromDom();
+  if (citizenship === undefined) { showToast(profileCitizenshipEmptyText(), 'error'); return; }
+  draft.nationalities = citizenship;
   try {
     var saved = profileId
       ? await invoke('update_compliance_profile', { profileId: profileId, draft: draft })
@@ -18274,9 +18348,13 @@ function profileShortlistFactsHtml(row) {
   // can read: a `::before` would be invisible to the harness and to any check of
   // the text itself. The last cell is conditional, so the parts are joined
   // rather than concatenated — a separator must never dangle after nothing.
+  // Case 413: next to the candidate's citizenship - how it stands against the
+  // list of the profile this selection belongs to. Nothing when the profile
+  // accepts any citizenship.
+  var shortlistProfile = (crewState.complianceProfiles || []).find(function(x){ return crewState.profileShortlist && x.id === crewState.profileShortlist.profileId; }) || null;
   var parts = [
     profileShortlistCell('age', cardT('resp_age'), s ? pilotCardAgeText(s) : '', cardT('resp_missing')),
-    profileShortlistCell('citizenship', cardT('resp_citizenship'), s ? pilotCardCitizenshipText(s) : '', cardT('resp_missing')),
+    profileShortlistCell('citizenship', cardT('resp_citizenship'), s ? pilotCardCitizenshipText(s) : '', cardT('resp_missing')) + citizenshipVerdictHtml(shortlistProfile, s),
     profileShortlistCell('experience', s ? pilotCardExperienceLabel(s) : cardT('resp_experience'), s ? pilotCardExperienceText(s) : '',
         s ? pilotCardExperienceMissingText(s) : cardT('resp_missing')),
     profileShortlistCell('vessel', cardT('resp_vessel'), s ? pilotCardVesselText(s) : '', cardT('resp_missing'))
@@ -19197,6 +19275,7 @@ function crewMobileProfile(){
     crewMobileMain('<div class="mobile-card" data-qa="crew-mobile-profile">'
       +'<div class="mobile-detail-head"><h1>'+escapeHtml(p.name||'Untitled')+'</h1><span class="mobile-status '+(archived?'warn':'ok')+'">'+escapeHtml(p.status||'')+'</span></div>'
       +'<div class="mobile-muted">'+escapeHtml([p.rank,p.vessel_type].filter(Boolean).join(' · '))+'</div>'
+      +'<div class="mobile-muted" data-qa="crew-mobile-profile-citizenship">'+escapeHtml(citizenshipT('Citizenship: ','Гражданство: ')+profileCitizenshipText(p))+'</div>'
       +(hidden?'<div class="mobile-kv" data-qa="crew-mobile-profile-hidden" style="margin-top:12px;color:var(--warn);">'+escapeHtml(crewTr('profile.published_hidden')+'. '+profileHiddenWord(p))+'</div>':'')
       +(p.description?'<div class="mobile-kv" style="margin-top:12px;"><div style="white-space:pre-wrap;">'+escapeHtml(p.description)+'</div></div>':'')
       +'</div>'
@@ -19225,6 +19304,7 @@ function crewMobileProfileForm(p){
       +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Name','Название'))+'*</label><input id="m-cp-name" type="text" value="'+escapeAttr(p&&p.name||'')+'"></div></div>'
       +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Rank','Должность'))+'</label><input id="m-cp-rank" type="text" value="'+escapeAttr(p&&p.rank||'')+'"></div></div>'
       +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewTr('profile.vessel_type'))+'</label>'+profileVesselTypeSelectHtml(p&&p.vessel_type,false)+'</div></div>'
+      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(citizenshipT('Seafarer citizenship','Гражданство моряка'))+'</label>'+profileCitizenshipHtml(p,false)+'</div></div>'
       +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Description','Описание'))+'</label><textarea id="m-cp-desc">'+escapeHtml(p&&p.description||'')+'</textarea></div></div>'
       +'<div class="mobile-folder-title">'+escapeHtml(crewMT('Mandatory certificates','Обязательные сертификаты'))+'</div>'
       +crewMobileCertBoxes((p&&p.mandatory_certs)||[])
@@ -19240,6 +19320,9 @@ async function crewMobileProfileSave(){
     var mandatory=Array.prototype.slice.call(document.querySelectorAll('input[data-mcp-cert]:checked')).map(function(cb){ return cb.value; });
     var draft={ name:name, rank:get('m-cp-rank')||null, description:get('m-cp-desc')||'', mandatory_certs:mandatory, extra_requirements:(p&&p.extra_requirements)||[] };
     draft.vessel_type=get('cp-vessel-type')||null;
+    var citizenship=profileCitizenshipFromDom();
+    if(citizenship===undefined){ showToast(profileCitizenshipEmptyText(),'error'); return; }
+    draft.nationalities=citizenship;
     try{
         var saved=p?await invoke('update_compliance_profile',{profileId:p.id,draft:draft}):await invoke('create_compliance_profile',{draft:draft});
         crewState.selectedComplianceProfile=saved; crewState.complianceProfilesLoaded=false;

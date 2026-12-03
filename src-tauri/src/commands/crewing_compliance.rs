@@ -39,6 +39,13 @@ pub struct ComplianceProfileDraft {
     /// published without it.
     #[serde(default)]
     pub vessel_type: Option<String>,
+    /// Case 413. The third criterion: the seafarer's citizenship, as country
+    /// codes. THREE states, and the difference between the first two is the
+    /// point: the field ABSENT = the form did not speak about it (an update
+    /// leaves the stored list alone); `null` = "any citizenship"; a list = one
+    /// of these countries. Hence the double Option.
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub nationalities: Option<Option<Vec<String>>>,
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
@@ -47,6 +54,32 @@ pub struct ComplianceProfileDraft {
     pub extra_requirements: Option<Vec<ComplianceExtraRequirement>>,
     #[serde(default)]
     pub status: Option<String>,
+}
+
+/// A field that was sent, even as `null`, is `Some(..)`; only a field that was
+/// not sent at all stays `None` (serde's default).
+fn present_or_null<'de, D, T>(de: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(de).map(Some)
+}
+
+/// The citizenship list as the server takes it: trimmed, empties dropped; an
+/// empty list is "any citizenship" and is sent as null, never as `[]`.
+fn nationalities_value(list: Option<Vec<String>>) -> serde_json::Value {
+    let cleaned: Vec<String> = list
+        .unwrap_or_default()
+        .into_iter()
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty())
+        .collect();
+    if cleaned.is_empty() {
+        serde_json::Value::Null
+    } else {
+        serde_json::json!(cleaned)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +91,9 @@ pub struct ServerComplianceProfile {
     pub rank: Option<String>,
     #[serde(default)]
     pub vessel_type: Option<String>,
+    /// Case 413: citizenship criterion as the server stores it; `None` = any.
+    #[serde(default)]
+    pub nationalities: Option<Vec<String>>,
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
@@ -192,6 +228,7 @@ fn create_body(crewing_id: &str, draft: ComplianceProfileDraft) -> Result<serde_
         "name": name,
         "rank": draft.rank.as_deref().map(str::trim).filter(|s| !s.is_empty()),
         "vessel_type": draft.vessel_type.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        "nationalities": nationalities_value(draft.nationalities.clone().flatten()),
         "description": description,
         "mandatory_certs": draft.mandatory_certs.unwrap_or_default(),
         "extra_requirements": draft.extra_requirements.unwrap_or_default(),
@@ -225,6 +262,9 @@ fn update_body(draft: ComplianceProfileDraft) -> Result<serde_json::Value, Strin
     }
     if let Some(vessel_type) = draft.vessel_type {
         body.insert("vessel_type".into(), text_or_null(vessel_type));
+    }
+    if let Some(nationalities) = draft.nationalities {
+        body.insert("nationalities".into(), nationalities_value(nationalities));
     }
     if let Some(certs) = draft.mandatory_certs {
         body.insert(
@@ -320,6 +360,29 @@ mod tests {
         assert_eq!(body["vessel_type"], "Bulk Carrier");
         assert_eq!(body["mandatory_certs"], serde_json::json!([]));
         assert_eq!(body["extra_requirements"], serde_json::json!([]));
+    }
+
+    // Case 413: three states of the citizenship criterion.
+    #[test]
+    fn citizenship_is_any_a_list_or_not_mentioned() {
+        let draft = |json: &str| serde_json::from_str::<ComplianceProfileDraft>(json).unwrap();
+        // not mentioned: an update leaves the stored list alone
+        let body = update_body(draft(r#"{"name":"P"}"#)).unwrap();
+        assert!(body.get("nationalities").is_none());
+        // null = any citizenship: sent, as null
+        let body = update_body(draft(r#"{"nationalities":null}"#)).unwrap();
+        assert_eq!(body, serde_json::json!({"nationalities": null}));
+        // chosen countries: trimmed, empties dropped
+        let body = update_body(draft(r#"{"nationalities":[" UA ","","GE"]}"#)).unwrap();
+        assert_eq!(body["nationalities"], serde_json::json!(["UA", "GE"]));
+        // an empty list is "any", never an empty restriction
+        let body = update_body(draft(r#"{"nationalities":[]}"#)).unwrap();
+        assert!(body["nationalities"].is_null());
+        // a new profile says it explicitly either way
+        let body = create_body("ws-1", draft(r#"{"name":"P"}"#)).unwrap();
+        assert!(body["nationalities"].is_null());
+        let body = create_body("ws-1", draft(r#"{"name":"P","nationalities":["PH"]}"#)).unwrap();
+        assert_eq!(body["nationalities"], serde_json::json!(["PH"]));
     }
 
     #[test]
