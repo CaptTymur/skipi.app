@@ -5138,14 +5138,46 @@ async function docIntakePicked(files){
 // source = {fileName, dataBase64} (picker bytes) or {fileName, sourcePath} (desktop dialog)
 // or {fileName, dataBase64, pages} — several scanned pages (дело № 228): page 1 is
 // recognised, on Confirm all pages become one PDF in the slot.
+// Case 404 (owner 01.12.2026): recognition can be paused on the server without
+// a release. While it is paused nothing is sent for recognition; taking a photo,
+// choosing a file and filling the fields by hand work as before. The state is
+// read from the server and remembered for a minute; a state the app could not
+// read counts as «on» - the server refuses a paused request by itself.
+// The pause is about Skipi's own recognition service: a seafarer's own key or a
+// local model are not behind it.
+var _recognitionPause={at:0,paused:false};
+function recognitionPausedText(){
+    return docIntakeT('Recognition is temporarily unavailable. You can take a photo or upload the document without recognition.','Распознавание временно недоступно. Можно сфотографировать или загрузить документ без распознавания.');
+}
+function recognitionPausedError(e){
+    return String(e||'').indexOf('recognition_paused')>=0;
+}
+async function recognitionPaused(){
+    if(Date.now()-_recognitionPause.at<60000)return _recognitionPause.paused;
+    try{
+        var r=await apiFetch('/api/assistant/status',{},5000);
+        if(r&&r.ok){
+            var j=await r.json();
+            _recognitionPause={at:Date.now(),paused:!!(j&&j.recognition==='paused')};
+        }
+    }catch(e){}
+    return _recognitionPause.paused;
+}
 async function docIntakeBegin(source){
-    docIntake={fileName:source.fileName,dataBase64:source.dataBase64||'',sourcePath:source.sourcePath||'',pages:source.pages||null,status:'working',result:null,error:''};
+    docIntake={fileName:source.fileName,dataBase64:source.dataBase64||'',sourcePath:source.sourcePath||'',pages:source.pages||null,status:'working',result:null,error:'',paused:false};
     docIntakeRender();
     try{
         if(!docIntakeCatalog){try{docIntakeCatalog=await invoke('get_document_catalog');}catch(e0){docIntakeCatalog=[];}}
         var key='';
         try{key=await invoke('get_effective_api_key')||'';}catch(e1){key='';}
         var current=docIntake;
+        if(!key&&await recognitionPaused()){
+            // Paused: nothing leaves the device, the seafarer names the document himself.
+            if(docIntake!==current)return;
+            current.result={};current.paused=true;current.status='confirm';
+            docIntakeRender();
+            return;
+        }
         try{
             var result=await invoke('ai_classify_file',{fileName:current.fileName,dataBase64:current.dataBase64||null,sourcePath:current.sourcePath||null,apiKey:key||''});
             if(docIntake!==current)return;
@@ -5153,7 +5185,9 @@ async function docIntakeBegin(source){
         }catch(e){
             if(docIntake!==current)return;
             // Recognition failed: the seafarer names the document and fills it in.
-            current.result={};current.error=String(e||'');
+            current.result={};
+            if(recognitionPausedError(e)){current.paused=true;_recognitionPause={at:Date.now(),paused:true};}
+            else current.error=String(e||'');
             try{logError('docIntakeClassify',e);}catch(_e){}
         }
         current.status='confirm';
@@ -5211,7 +5245,8 @@ function docIntakeRender(){
         var input='width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);';
         var label='display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);font-weight:700;margin:10px 0 4px;';
         h+='<div style="font-size:16px;font-weight:700;margin-bottom:4px;">'+docIntakeT('Check the document','Проверьте документ')+'</div>';
-        h+='<div data-qa="doc-intake-note" style="font-size:13px;color:var(--text2);margin-bottom:6px;">'+(known
+        if(docIntake.paused)h+='<div data-qa="doc-intake-paused" style="font-size:13px;color:var(--text2);margin-bottom:6px;">'+recognitionPausedText()+' '+docIntakeT('Choose what this document is and fill in its fields, then confirm.','Укажите, что это за документ, заполните поля и подтвердите.')+'</div>';
+        else h+='<div data-qa="doc-intake-note" style="font-size:13px;color:var(--text2);margin-bottom:6px;">'+(known
             ?docIntakeT('Skipi recognised it. Correct anything that is wrong, then confirm.','Skipi распознал документ. Исправьте, если что-то не так, и подтвердите.')
             :docIntakeT('Skipi could not tell what this document is. Choose it yourself, then confirm.','Skipi не смог определить, что это за документ. Укажите сами и подтвердите.'))+'</div>';
         if(docIntake.error)h+='<div data-qa="doc-intake-error" style="font-size:12px;color:var(--red);margin-bottom:6px;">'+docIntakeT('Recognition did not work: ','Распознавание не сработало: ')+esc(String(docIntake.error).slice(0,200))+'</div>';
@@ -9721,6 +9756,11 @@ async function mobileStartOcr(docId,opts){
     if(!d||!d.file_name){showToast('Attach a scan first','warn');return;}
     var key=opts.key||await mobileEnsureAiKey();
     // No abort on empty key: '' routes recognition through the server proxy.
+    if(!key&&await recognitionPaused()){
+        // Case 404: paused - nothing is sent; the document and its file stay as they are.
+        if(!opts.auto)showToast(recognitionPausedText(),'info');
+        return;
+    }
     mobileOcrState={docId:docId,status:'working'};
     selectedDocId=docId;
     mobileView='doc';
@@ -9738,6 +9778,13 @@ async function mobileStartOcr(docId,opts){
         renderMobileDoc();
         showToast(mobileOcrHasAny(result)?'Fields recognized':'No reliable fields found','info');
     }catch(e){
+        if(recognitionPausedError(e)){
+            _recognitionPause={at:Date.now(),paused:true};
+            mobileOcrState=null;
+            renderMobileDoc();
+            if(!opts.auto)showToast(recognitionPausedText(),'info');
+            return;
+        }
         mobileOcrState={docId:docId,status:'error',error:String(e||'Recognition failed')};
         renderMobileDoc();
         if(!opts.auto)showToast('Recognition failed: '+e,'error');
@@ -21887,6 +21934,8 @@ var _aiRec=async function(id,local){
     // Cloud recognition: use a user-pasted key if present, otherwise leave it
     // empty and the backend routes through the Skipi server proxy (no key needed).
     if(!local){try{key=await invoke('get_effective_api_key');}catch(e){}}
+    // Case 404: Skipi's recognition is paused - nothing is sent, the fields stay for manual entry.
+    if(!local&&!key&&await recognitionPaused()){st.textContent=recognitionPausedText();st.style.color='var(--text2)';return;}
     var beforeDoc=allDocs.find(function(x){return x.id===id;});
     var docTitle=beforeDoc?beforeDoc.title:'';
     // Use template_id if available (stable catalog id like 'passport', 'sid',
@@ -21905,7 +21954,10 @@ var _aiRec=async function(id,local){
         if(st){st.textContent='Done!'+(hasTpl?' (template used)':'');st.style.color='var(--green)';}
         docRecognized={docId:id,result:result||{}};
         docRecognizedRender();
-    }catch(e){st.textContent='Error: '+e;st.style.color='var(--red)';logError('ai_recognize',e);}
+    }catch(e){
+        if(recognitionPausedError(e)){_recognitionPause={at:Date.now(),paused:true};st.textContent=recognitionPausedText();st.style.color='var(--text2)';return;}
+        st.textContent='Error: '+e;st.style.color='var(--red)';logError('ai_recognize',e);
+    }
 };
 var aiRec=guardOp('ai_recognize',_aiRec);
 

@@ -8480,5 +8480,61 @@ async function s1Boot(map, consent, opts) {
   } catch (e) { ok(false, 'sync indicator (case 360) crashed before it could assert: ' + e.message); }
 }
 
+// Case 404: recognition paused on the server - nothing is sent, the manual path works.
+{
+  const make = (server) => {
+    const calls = [];
+    const st = { server, calls, renders: 0, docIntakeCatalog: [{ id: 'passport', title: 'Passport' }], docIntake: null, key: '',
+      Date, String, logError() {}, showToast(m) { calls.push('toast:' + m); },
+      docIntakeT: (en) => en, docIntakeRender() { st.renders++; },
+      apiFetch: async (p) => { calls.push('status'); if (st.server === 'down') throw new Error('offline'); return { ok: true, json: async () => ({ available: true, recognition: st.server }) }; },
+      invoke: async (cmd) => {
+        calls.push(cmd);
+        if (cmd === 'get_effective_api_key') return st.key;
+        if (cmd === 'ai_classify_file') { if (st.server === 'paused') throw new Error('HTTP 503: {"detail":"recognition_paused"}'); return { template_id: 'passport' }; }
+        throw new Error(cmd);
+      } };
+    vm.createContext(st);
+    const start = HTML.indexOf('var _recognitionPause=');
+    const end = HTML.indexOf('\nfunction docIntakeCancel(', start);
+    vm.runInContext(HTML.slice(start, end), st);
+    return st;
+  };
+  try {
+    const paused = make('paused');
+    await paused.docIntakeBegin({ fileName: 'p.jpg', dataBase64: 'AAAA' });
+    ok(!paused.calls.includes('ai_classify_file'), 'recognition pause: a paused server gets no recognition request from «Add document»');
+    ok(paused.docIntake && paused.docIntake.status === 'confirm' && paused.docIntake.paused === true && paused.docIntake.error === '' && paused.docIntake.dataBase64 === 'AAAA',
+      'recognition pause: the picked file is kept and the seafarer goes straight to the manual form');
+    ok(/temporarily unavailable/.test(paused.recognitionPausedText()) && /data-qa="doc-intake-paused"/.test(HTML), 'recognition pause: the form says recognition is temporarily unavailable, not that it failed');
+    await paused.docIntakeBegin({ fileName: 'q.jpg', dataBase64: 'BBBB' });
+    ok(paused.calls.filter((c) => c === 'status').length === 1, 'recognition pause: the state is remembered for a minute, not asked on every document');
+
+    const on = make('on');
+    await on.docIntakeBegin({ fileName: 'p.jpg', dataBase64: 'AAAA' });
+    ok(on.calls.includes('ai_classify_file') && on.docIntake.paused === false && on.docIntake.result.template_id === 'passport', 'recognition pause: with recognition on the document is recognised as before');
+
+    const down = make('down');
+    await down.docIntakeBegin({ fileName: 'p.jpg', dataBase64: 'AAAA' });
+    ok(down.calls.includes('ai_classify_file'), 'recognition pause: an unreadable state is not a pause - the request goes and the server decides');
+
+    const race = make('on');
+    await race.recognitionPaused();
+    race.server = 'paused';
+    await race.docIntakeBegin({ fileName: 'p.jpg', dataBase64: 'AAAA' });
+    ok(race.docIntake.paused === true && race.docIntake.error === '', 'recognition pause: a refusal that arrives from the server itself is shown as the pause, not as an error');
+
+    const own = make('paused');
+    own.key = 'sk-own';
+    await own.docIntakeBegin({ fileName: 'p.jpg', dataBase64: 'AAAA' }).catch(() => {});
+    ok(own.calls.includes('ai_classify_file') && !own.calls.includes('status'), "recognition pause: a seafarer's own key is not behind Skipi's pause");
+
+    ok(/if\(!key&&await recognitionPaused\(\)\)\{\s*\/\/ Case 404[^\n]*\n\s*if\(!opts\.auto\)showToast\(recognitionPausedText\(\),'info'\);\s*return;/.test(HTML),
+      'recognition pause: repeat recognition on the phone sends nothing while paused');
+    ok(/if\(!local&&!key&&await recognitionPaused\(\)\)\{st\.textContent=recognitionPausedText\(\)/.test(HTML),
+      'recognition pause: repeat recognition in the desktop card sends nothing while paused');
+  } catch (e) { ok(false, 'recognition pause (case 404) crashed before it could assert: ' + e.message); }
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
