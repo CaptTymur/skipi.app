@@ -1263,6 +1263,10 @@ body.mobile-mode .skipi-assistant-panel { width:100vw; height:100dvh; max-width:
 .mobile-typing span { width:7px; height:7px; border-radius:50%; background:var(--text2); display:inline-block; animation:mobileTyping 1.2s infinite ease-in-out; }
 .mobile-typing span:nth-child(2){ animation-delay:.18s; }
 .mobile-typing span:nth-child(3){ animation-delay:.36s; }
+#account-sync-busy { position:fixed; left:12px; right:12px; bottom:calc(84px + env(safe-area-inset-bottom, 0px)); z-index:9000; padding:10px 14px; border-radius:10px; background:var(--surface); border:1px solid var(--border); color:var(--text); font-size:13px; box-shadow:0 4px 16px rgba(0,0,0,.25); }
+#account-sync-busy .account-sync-busy-track { margin-top:8px; height:4px; border-radius:999px; background:rgba(127,127,127,.3); overflow:hidden; }
+#account-sync-busy .account-sync-busy-track span { display:block; width:40%; height:100%; border-radius:999px; background:var(--accent); animation:accountSyncBusy 1.2s ease-in-out infinite; }
+@keyframes accountSyncBusy { 0% { margin-left:-40%; } 100% { margin-left:100%; } }
 @keyframes mobileTyping { 0%,60%,100%{ transform:translateY(0); opacity:.4; } 30%{ transform:translateY(-4px); opacity:1; } }
 .mobile-assistant-empty { text-align:center; padding:34px 14px 10px; color:var(--text2); }
 .mobile-assistant-empty-title { font-size:18px; font-weight:800; color:var(--text); }
@@ -27859,12 +27863,28 @@ async function mobileSettingsDeleteVaultPath(path){
 function accountSyncSectionHtml(){
     return '<div class="settings-section"><section id="one-account-sync" style="padding:12px 0;">'+(getUiLang()==='ru'?'Проверяю состояние…':'Checking status…')+'</section></div>';
 }
+// Case 360 (owner 01.12.2026): while the account data is being downloaded the
+// screen says so - a strip with a running bar, not silence until the final toast.
+// It is taken down while the person reads the consent window: nothing is
+// working then, the app is waiting for him.
+function accountSyncBusyShow(on){
+    var el=document.getElementById('account-sync-busy');
+    if(!on){ if(el&&el.parentNode)el.parentNode.removeChild(el); return; }
+    if(el||!document.body||typeof document.createElement!=='function')return;
+    el=document.createElement('div');
+    el.id='account-sync-busy';
+    el.setAttribute('role','status');
+    el.setAttribute('data-qa','account-sync-busy');
+    el.innerHTML='<div class="account-sync-busy-text">'+esc(getUiLang()==='ru'?'Загружаю данные аккаунта…':'Downloading account data…')+'</div><div class="account-sync-busy-track"><span></span></div>';
+    document.body.appendChild(el);
+}
 var accountRestoreBusy=false;
 var accountRestoreLastError='';
 async function restoreAccountProfile(){
     if(accountRestoreBusy||window.__SKIPI_WEBDESKTOP__)return null;
     var ru=getUiLang()==='ru';accountRestoreBusy=true;accountRestoreLastError='';
     try{
+        accountSyncBusyShow(true);
         var before=await invoke('get_account_sync_status');
         if(before.logged_in!==true)throw new Error(ru?'Войдите в аккаунт, чтобы подключить его данные.':'Sign in to connect your account data.');
         if(before.profile_open!==false)throw new Error(ru?'Закройте текущий профиль перед загрузкой данных в новый профиль.':'Close the current profile before downloading data into a new profile.');
@@ -27877,8 +27897,10 @@ async function restoreAccountProfile(){
             try{result=await invoke('restore_account_profile',request);}
             catch(e){if(request.accountConsent!==true||!oneAccountConsentNeeded(e))throw e;}
             if(result)break;
+            accountSyncBusyShow(false);
             var consent=await oneAccountSyncRequestConsent('restore',before);
             if(!consent)return 'cancel';
+            accountSyncBusyShow(true);
             var after=await invoke('get_account_sync_status');
             if(after.restore_context!==before.restore_context||after.profile_open!==false||after.logged_in!==true||after.consent_notice_version!==consent.notice_version)throw new Error(oneAccountSyncTexts().contextChanged);
             request={consent:true,restoreContext:before.restore_context,consentNotice:consent};
@@ -27898,7 +27920,7 @@ async function restoreAccountProfile(){
         // «the account is empty» and never turned into the wizard.
         logError('account_restore',e);accountRestoreLastError=String((e&&e.message)||e||'');showToast(String(e),'error');return 'error';
     }
-    finally{accountRestoreBusy=false;}
+    finally{accountRestoreBusy=false;accountSyncBusyShow(false);}
 }
 function accountRestoreActionHtml(){
     if(window.__SKIPI_WEBDESKTOP__)return '';
