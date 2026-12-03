@@ -4456,7 +4456,12 @@ section('CV. a response is sent only with a CV the agency can consider (case 470
   ok(fn(full, null, false, null).length === 0, 'CV12 what the app could not read is not reported as missing');
 
   // the way out remembers the card, the next draw of the section brings it back
+  // the navigation itself belongs to other screens of the app; here only the memory of the card is under test
+  const went = [];
+  bare.sandbox.showView = (v) => { went.push(v); };
+  bare.sandbox.mobileShow = (v) => { went.push(v); };
   bare.sandbox.jobsCvGo('experience', PROFILE_MATCH.profile_id);
+  ok(went.length === 1 && went[0] === 'experience', `CV13a the button opens the sea-service screen (got ${JSON.stringify(went)})`);
   ok(bare.sandbox.jobsCvReturnTo === PROFILE_MATCH.profile_id, 'CV13 leaving to fill the CV remembers which vacancy he was on');
   ok(/jobsCvReturnFocus\(\);/.test(String(fnBody(html, 'loadJobsProfiles') || '')), 'CV14 the next load of the section returns him to that card');
 
