@@ -24131,6 +24131,13 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     if(!jobsIdentityReady(identity)){
         return h+jobsIdentityStepBody(pid, identity, endpoint)+'</div>';
     }
+    // Case 470 (owner 03.12.2026): a response is sent only with a CV the
+    // agency can consider. What is missing is NAMED here, before the button,
+    // and the way back leads to this same card.
+    var cvMissing=(identity&&identity.cvMissing)||[];
+    if(cvMissing.length){
+        return h+jobsCvStepBody(pid, cvMissing)+'</div>';
+    }
     h+='<div data-qa="jobs-respond-irreversible" style="font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:8px;">'
       +esc(tr('jobs.profiles.respond_irreversible'))+'</div>';
     h+='<button type="button" class="btn btn-accent btn-sm" data-qa="jobs-respond-btn"'
@@ -24139,11 +24146,108 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
       +esc(tr('jobs.profiles.respond'))+'</button>';
     h+='<div data-qa="jobs-respond-status" id="jobs-respond-status-'+escAttr(pid)+'"'
       +' role="status" style="font-size:12px;margin-top:8px;line-height:1.45;"></div>';
-    h+='<div style="font-size:11px;color:var(--text2);margin-top:4px;">'
-      +esc(ru?'Отклик уходит средствами Skipi: резюме с защитой приватности и контакт из профиля.'
-             :'The response is delivered by Skipi itself: your privacy-protected CV and the contact from your profile.')
-      +'</div>';
+    h+=jobsRespondDisclosureHtml(profile);
     return h+'</div>';
+}
+
+// WHO GETS WHAT, said before the button (cases 450/470, owner 03.12.2026).
+// The recipient is named, the purpose is named, and the scope is the CV and
+// one contact - a response never opens the documents or the rest of the profile.
+function jobsRespondDisclosureHtml(profile){
+    var ru=getUiLang()==='ru';
+    var who=jobsProfileRecipientName(profile)||'';
+    var lines=ru?[
+        'Отклик получит '+who+'. Агентство оценит вас по этому профилю требований и, если вы подходите, может представить вас своему заказчику — работодателю.',
+        'Передаётся: ваше CV (инициалы, год рождения, должность, гражданство, сертификаты без номеров, стаж) и адрес почты для связи.',
+        'Не передаётся: сканы паспорта, паспорта моряка и других документов, остальной профиль.'
+    ]:[
+        'Your response goes to '+who+'. The agency assesses you against this requirement profile and, if you fit, may present you to its client - the employer.',
+        'What is sent: your CV (initials, year of birth, rank, nationality, certificates without numbers, sea service) and your contact e-mail.',
+        'What is not sent: scans of your passport, seaman\'s book or other documents, and the rest of your profile.'
+    ];
+    var h='<div data-qa="jobs-respond-disclosure" style="font-size:11px;color:var(--text2);margin-top:6px;line-height:1.5;">';
+    lines.forEach(function(l){ h+='<div>'+esc(l)+'</div>'; });
+    return h+'</div>';
+}
+
+// THE MINIMAL CV (case 470, owner 03.12.2026: «для отклика нужно иметь CoC,
+// загранпаспорт, паспорт моряка и записи о стаже, хотя бы несколько; плюс»
+// contact e-mail, rank and nationality - name, surname and date of birth are
+// already asked by the Skipi ID step above). Returns the keys that are missing,
+// in the order the seafarer fills them. A source the app could not read
+// (`docsKnown` false, `work` not an array) is NOT reported as missing: he
+// cannot act on a refusal about something he did enter.
+var JOBS_CV_MIN_SEA_RECORDS=2;
+function jobsCvMissing(sp, docs, docsKnown, work){
+    sp=sp||{};
+    var out=[];
+    if(!String(sp.email||'').trim())out.push('email');
+    if(!String(sp.rank||'').trim())out.push('rank');
+    if(!String(sp.nationality||'').trim())out.push('nationality');
+    if(docsKnown&&Array.isArray(docs)){
+        var has=function(test){ return docs.some(function(d){ return d&&d.file_name&&test(String(d.template_id||'')); }); };
+        if(!has(function(t){ return t.indexOf('coc_')===0; }))out.push('coc');
+        if(!has(function(t){ return t==='passport'; }))out.push('passport');
+        if(!has(function(t){ return t==='seamans_book'||t==='sid'; }))out.push('seamans_book');
+    }
+    if(Array.isArray(work)&&work.length<JOBS_CV_MIN_SEA_RECORDS)out.push('sea_service');
+    return out;
+}
+// Where each missing item is filled in.
+var JOBS_CV_PLACE={email:'profile',rank:'profile',nationality:'profile',coc:'documents',passport:'documents',seamans_book:'documents',sea_service:'experience'};
+function jobsCvStepBody(pid, missing){
+    var ru=getUiLang()==='ru';
+    var LABEL=ru?{
+        email:'Адрес почты для связи',rank:'Должность',nationality:'Гражданство',
+        coc:'Диплом (Certificate of Competency) — файл',passport:'Загранпаспорт — файл',seamans_book:'Паспорт моряка — файл',
+        sea_service:'Записи о стаже — не меньше '+JOBS_CV_MIN_SEA_RECORDS
+    }:{
+        email:'Contact e-mail',rank:'Rank',nationality:'Nationality',
+        coc:'Certificate of Competency - the file',passport:'Passport - the file',seamans_book:'Seaman\'s book - the file',
+        sea_service:'Sea service records - at least '+JOBS_CV_MIN_SEA_RECORDS
+    };
+    var BTN=ru?{profile:'Открыть профиль',documents:'Открыть документы',experience:'Открыть стаж'}
+              :{profile:'Open profile',documents:'Open documents',experience:'Open sea service'};
+    var h='<div data-qa="jobs-cv-step" style="font-size:12px;color:var(--text2);line-height:1.45;">';
+    h+='<div data-qa="jobs-cv-why" style="color:var(--text);margin-bottom:4px;">'
+      +esc(ru?'Чтобы агентство могло рассмотреть отклик, в вашем CV не хватает:'
+             :'For the agency to consider your response, your CV still needs:')+'</div>';
+    h+='<ul data-qa="jobs-cv-missing" style="margin:0 0 8px;padding-left:18px;">';
+    missing.forEach(function(k){ h+='<li data-cv-missing="'+escAttr(k)+'">'+esc(LABEL[k]||k)+'</li>'; });
+    h+='</ul>';
+    var places=[];
+    missing.forEach(function(k){ var pl=JOBS_CV_PLACE[k]; if(pl&&places.indexOf(pl)<0)places.push(pl); });
+    places.forEach(function(pl){
+        h+='<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-cv-go-'+escAttr(pl)+'" style="margin-right:6px;"'
+          +' onclick="jobsCvGo(\''+jsString(pl)+'\',\''+jsString(pid)+'\')">'+esc(BTN[pl])+'</button>';
+    });
+    h+='<div style="margin-top:6px;">'+esc(ru?'Заполните и вернитесь в Jobs — эта вакансия откроется на том же месте. Уже внесённое повторно вводить не нужно.'
+             :'Fill these in and come back to Jobs - this vacancy will be waiting in the same place. Nothing you already entered is asked again.')+'</div>';
+    return h+'</div>';
+}
+// The way out AND the way back: the card he left is remembered, and the next
+// time the Jobs section is drawn it is brought into view and marked.
+var jobsCvReturnTo='';
+function jobsCvGo(place, pid){
+    jobsCvReturnTo=String(pid||'');
+    if(place==='profile'){ openSettings('seafarer'); return; }
+    var mobile=typeof isMobileMode==='function'&&isMobileMode();
+    if(place==='documents'){ if(mobile)mobileShow('docs'); else showView('files'); return; }
+    if(place==='experience'){ if(mobile)mobileShow('experience'); else showView('experience'); }
+}
+function jobsCvReturnFocus(){
+    var pid=jobsCvReturnTo;
+    if(!pid)return false;
+    var cards=document.querySelectorAll('[data-qa="jobs-published-profile"]');
+    for(var i=0;i<cards.length;i++){
+        if(cards[i].getAttribute('data-profile-id')===pid){
+            jobsCvReturnTo='';
+            cards[i].style.outline='2px solid var(--accent)';
+            if(cards[i].scrollIntoView)cards[i].scrollIntoView({block:'center'});
+            return true;
+        }
+    }
+    return false;
 }
 
 // May this seafarer be spoken for? The answer is a PAIR and never one half of
@@ -24230,6 +24334,8 @@ function jobsProfilesRerenderIdentity(identity){
     // claim of the identity would redraw the section from data that has no
     // receipts in it, and the restored state would live only until the first
     // time this ran.
+    // Case 470: a redraw after the Skipi ID step keeps the CV check of the last load.
+    if(identity&&!identity.cvMissing)identity.cvMissing=last.cvMissing||[];
     host.innerHTML=jobsProfilesSectionHtml(last.items,last.docs,last.docsKnown,last.endpoint,identity,last.receipts);
     return true;
 }
@@ -24372,6 +24478,13 @@ async function jobsRespondToProfile(profileId){
         jobsRespondSetStatus(box,'error',tr('jobs.profiles.respond_no_recipient'));
         return;
     }
+    // Case 470: the same predicate as the card. A press that reaches here with
+    // an incomplete CV (a scripted click, a stale card) sends nothing.
+    var cvLacks=(jobsProfilesLastRender&&jobsProfilesLastRender.cvMissing)||[];
+    if(cvLacks.length){
+        jobsRespondSetStatus(box,'error',getUiLang()==='ru'?'Сначала дополните CV — список выше.':'Complete your CV first - see the list above.');
+        return;
+    }
     if(btn)btn.disabled=true;
     jobsRespondSetStatus(box,'pending',tr('jobs.profiles.respond_sending'));
 
@@ -24500,6 +24613,10 @@ async function loadJobsProfiles(sp){
     try{ identity=await invoke('seafarer_identity_entry_state'); }catch(e){ identity=null; }
     identity=identity||{};
     identity.missing=jobsIdentityMissingProfileFields(sp);
+    // Case 470: what the CV still lacks before a response can be considered.
+    var work=null;
+    try{ var w=await invoke('get_work_history'); if(Array.isArray(w))work=w; }catch(e){ work=null; }
+    identity.cvMissing=jobsCvMissing(sp, docs, docsKnown, work);
     // WHICH OF THESE RESPONSES THIS DEVICE HAS ALREADY DELIVERED, read from the
     // vault and from nowhere else — the input that did not exist before №605, and
     // the reason a cold start used to show an irreversible button on a response
@@ -24510,8 +24627,9 @@ async function loadJobsProfiles(sp){
             profileIds:visible.map(function(p){ return String((p&&p.profile_id)||''); })
         });
     }catch(e){ receipts=null; }
-    jobsProfilesLastRender={items:visible,docs:docs,docsKnown:docsKnown,endpoint:endpoint,receipts:receipts};
+    jobsProfilesLastRender={items:visible,docs:docs,docsKnown:docsKnown,endpoint:endpoint,receipts:receipts,cvMissing:identity.cvMissing};
     host.innerHTML=jobsProfilesSectionHtml(visible, docs, docsKnown, endpoint, identity, receipts);
+    jobsCvReturnFocus();
     return visible;
 }
 
