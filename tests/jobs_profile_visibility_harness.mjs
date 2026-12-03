@@ -480,6 +480,11 @@ const CATALOG = {
 // has never heard of. Exactly the three states the surface must be able to say.
 const DOCUMENTS = [
   { id: 'doc-1', template_id: 'stcw_basic_safety', file_name: 'stcw.pdf', is_permanent: true },
+  // Case 470: the three documents a response needs behind it. They are not
+  // certificates of any profile here, so the requirement rows are unchanged.
+  { id: 'doc-coc', template_id: 'coc_oow', file_name: 'coc.pdf' },
+  { id: 'doc-passport', template_id: 'passport', file_name: 'passport.pdf' },
+  { id: 'doc-book', template_id: 'seamans_book', file_name: 'book.pdf' },
 ];
 
 const PERSONAL_READY = {
@@ -502,6 +507,7 @@ const PERSONAL_READY = {
 
 const WORK_HISTORY = [
   { vessel_name: 'MV Harness', position: 'Third Officer', sign_on: '2022-01-01', sign_off: '2022-08-01' },
+  { vessel_name: 'MV Harness Two', position: 'Second Officer', sign_on: '2023-01-01', sign_off: '2023-07-01' },
 ];
 
 // STANDS IN FOR `vault_info`, AND THE FACT THAT IT OUTLIVES `boot()` IS THE TEST.
@@ -626,7 +632,9 @@ function makeInvoke(state) {
       case 'get_documents':
         if (state.documentsThrow) throw new Error('vault locked');
         return JSON.parse(JSON.stringify(state.documents));
-      case 'get_work_history': return JSON.parse(JSON.stringify(WORK_HISTORY));
+      case 'get_work_history':
+        if (state.workThrow) throw new Error('vault locked');
+        return JSON.parse(JSON.stringify(state.work === undefined ? WORK_HISTORY : state.work));
       case 'get_jobs_readiness_status': return { document_missing: [] };
       case 'get_profile_status': return { required: [] };
       case 'fetch_jobs': return [];
@@ -656,6 +664,8 @@ function boot(opts = {}) {
     personal: JSON.parse(JSON.stringify(opts.personal || PERSONAL_READY)),
     profiles: opts.profiles || [],
     documents: opts.documents === undefined ? DOCUMENTS : opts.documents,
+    work: opts.work,
+    workThrow: opts.workThrow,
     documentsThrow: !!opts.documentsThrow,
     profilesThrow: !!opts.profilesThrow,
     submits: [],
@@ -4372,6 +4382,54 @@ ok(JSON.stringify(unresolvedNow) === JSON.stringify(KNOWN_UNRESOLVED_RANKS),
   `RA8 the labels of the dropdown that resolve to no position are exactly the ${KNOWN_UNRESOLVED_RANKS.length} known ones (now: ${JSON.stringify(unresolvedNow)})`);
 ok(KNOWN_UNRESOLVED_RANKS.every((s) => RANKS_DIST.includes(s)),
   'RA8b every name on the known-remainder list is really a label of the dropdown (the list cannot hide a stale name)');
+
+section('CV. a response is sent only with a CV the agency can consider (case 470)');
+// Owner 03.12.2026: a CoC, a passport, a seaman's book and at least a couple
+// of sea-service records, plus contact e-mail, rank and nationality. The
+// missing items are NAMED before the button, the way back leads to the same
+// card, and the announcement itself stays readable whatever the CV lacks.
+{
+  const ready = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
+  ok(ready.sectionHtml.includes('data-qa="jobs-respond-btn"') && !ready.sectionHtml.includes('data-qa="jobs-cv-step"'),
+    'CV1 a complete CV is asked nothing more: the button is there and no CV step is shown');
+  ok(ready.sectionHtml.includes('data-qa="jobs-respond-disclosure"') && ready.sectionHtml.includes(PROFILE_MATCH.crewing_name),
+    'CV2 before the button the screen names who receives the response');
+  ok(/What is not sent/.test(ready.sectionHtml) && /may present you to its client/.test(ready.sectionHtml),
+    'CV3 and says what is sent, what is not, and that the agency may present him to the employer');
+
+  const bare = await renderJobsScreen({ profiles: [PROFILE_MATCH], documents: [DOCUMENTS[0]], work: [] });
+  const missing = [...bare.sectionHtml.matchAll(/data-cv-missing="([a-z_]+)"/g)].map((m) => m[1]);
+  ok(JSON.stringify(missing) === JSON.stringify(['coc', 'passport', 'seamans_book', 'sea_service']),
+    `CV4 the missing items are named one by one (got ${JSON.stringify(missing)})`);
+  ok(!bare.sectionHtml.includes('data-qa="jobs-respond-btn"'), 'CV5 and the respond button is not offered while they are missing');
+  ok(bare.sectionHtml.includes(String(PROFILE_MATCH.rank)) && bare.sectionHtml.includes('data-qa="jobs-published-profile"'),
+    'CV6 the announcement itself is still shown: viewing is not gated by the CV');
+  ok(bare.sectionHtml.includes('data-qa="jobs-cv-go-documents"') && bare.sectionHtml.includes('data-qa="jobs-cv-go-experience"') && !bare.sectionHtml.includes('data-qa="jobs-cv-go-profile"'),
+    'CV7 a button leads to each place that has something to fill, and to no other');
+
+  const fn = bare.sandbox.jobsCvMissing;
+  const full = { email: 'a@b.c', rank: 'Master', nationality: 'UA' };
+  const docsOk = [{ template_id: 'coc_master', file_name: 'c.pdf' }, { template_id: 'passport', file_name: 'p.pdf' }, { template_id: 'sid', file_name: 's.pdf' }];
+  const two = [{}, {}];
+  ok(fn(full, docsOk, true, two).length === 0, 'CV8 a seafarer identity document counts as the seaman\'s book; nothing is missing');
+  ok(JSON.stringify(fn({}, docsOk, true, two)) === JSON.stringify(['email', 'rank', 'nationality']), 'CV9 contact e-mail, rank and nationality are part of the minimum');
+  ok(JSON.stringify(fn(full, docsOk, true, [{}])) === JSON.stringify(['sea_service']), 'CV10 one sea-service record is not "a few"');
+  ok(JSON.stringify(fn(full, [{ template_id: 'coc_master' }, docsOk[1], docsOk[2]], true, two)) === JSON.stringify(['coc']), 'CV11 a slot without a file is not a document');
+  ok(fn(full, null, false, null).length === 0, 'CV12 what the app could not read is not reported as missing');
+
+  // the way out remembers the card, the next draw of the section brings it back
+  bare.sandbox.jobsCvGo('experience', PROFILE_MATCH.profile_id);
+  ok(bare.sandbox.jobsCvReturnTo === PROFILE_MATCH.profile_id, 'CV13 leaving to fill the CV remembers which vacancy he was on');
+  ok(/jobsCvReturnFocus\(\);/.test(String(fnBody(html, 'loadJobsProfiles') || '')), 'CV14 the next load of the section returns him to that card');
+
+  // the handler holds the same predicate: a scripted press sends nothing
+  const forced = boot({ profiles: [PROFILE_MATCH], respondFor: [PROFILE_MATCH.profile_id], documents: [DOCUMENTS[0]], work: [] });
+  await forced.sandbox.showJobs();
+  await settle();
+  await forced.sandbox.jobsRespondToProfile(PROFILE_MATCH.profile_id);
+  await settle();
+  ok(forced.state.submits.length === 0, 'CV15 a press that reaches the handler with an incomplete CV sends nothing');
+}
 
 console.log('');
 if (fail > 0) {
