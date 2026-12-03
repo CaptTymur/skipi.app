@@ -480,6 +480,11 @@ const CATALOG = {
 // has never heard of. Exactly the three states the surface must be able to say.
 const DOCUMENTS = [
   { id: 'doc-1', template_id: 'stcw_basic_safety', file_name: 'stcw.pdf', is_permanent: true },
+  // Case 470: the three documents a response needs behind it. They are not
+  // certificates of any profile here, so the requirement rows are unchanged.
+  { id: 'doc-coc', template_id: 'coc_oow', file_name: 'coc.pdf' },
+  { id: 'doc-passport', template_id: 'passport', file_name: 'passport.pdf' },
+  { id: 'doc-book', template_id: 'seamans_book', file_name: 'book.pdf' },
 ];
 
 const PERSONAL_READY = {
@@ -502,6 +507,7 @@ const PERSONAL_READY = {
 
 const WORK_HISTORY = [
   { vessel_name: 'MV Harness', position: 'Third Officer', sign_on: '2022-01-01', sign_off: '2022-08-01' },
+  { vessel_name: 'MV Harness Two', position: 'Second Officer', sign_on: '2023-01-01', sign_off: '2023-07-01' },
 ];
 
 // STANDS IN FOR `vault_info`, AND THE FACT THAT IT OUTLIVES `boot()` IS THE TEST.
@@ -626,7 +632,9 @@ function makeInvoke(state) {
       case 'get_documents':
         if (state.documentsThrow) throw new Error('vault locked');
         return JSON.parse(JSON.stringify(state.documents));
-      case 'get_work_history': return JSON.parse(JSON.stringify(WORK_HISTORY));
+      case 'get_work_history':
+        if (state.workThrow) throw new Error('vault locked');
+        return JSON.parse(JSON.stringify(state.work === undefined ? WORK_HISTORY : state.work));
       case 'get_jobs_readiness_status': return { document_missing: [] };
       case 'get_profile_status': return { required: [] };
       case 'fetch_jobs': return [];
@@ -656,6 +664,8 @@ function boot(opts = {}) {
     personal: JSON.parse(JSON.stringify(opts.personal || PERSONAL_READY)),
     profiles: opts.profiles || [],
     documents: opts.documents === undefined ? DOCUMENTS : opts.documents,
+    work: opts.work,
+    workThrow: opts.workThrow,
     documentsThrow: !!opts.documentsThrow,
     profilesThrow: !!opts.profilesThrow,
     submits: [],
@@ -1099,7 +1109,7 @@ ok(showJobsBody !== null && showJobsBody.includes('jobs-profiles-host'),
 ok(showJobsBody !== null && /loadJobsProfiles\(/.test(showJobsBody),
   'D3 showJobs() loads the published profiles');
 
-const mobileJobsBody = fnBody(html, 'mobileRenderJobsContent');
+const mobileJobsBody = fnBody(html, 'renderMobileJobs');
 ok(mobileJobsBody !== null && mobileJobsBody.includes('jobs-profiles-host'),
   'D4 the mobile Jobs branch carries the same section host (readiness rule holds on both paths)');
 const renderMobileJobsBody = fnBody(html, 'renderMobileJobs');
@@ -1135,12 +1145,8 @@ const uiStrings = html.slice(html.indexOf('var UI_STRINGS'), html.indexOf('funct
 const enBlock = uiStrings.slice(uiStrings.indexOf('en:{'), uiStrings.indexOf('ru:{'));
 const ruBlock = uiStrings.slice(uiStrings.indexOf('ru:{'), uiStrings.indexOf('tl:{') > 0 ? uiStrings.indexOf('tl:{') : uiStrings.length);
 const NEW_KEYS = [
-  'jobs.profiles.title',
   'jobs.profiles.sub',
   'jobs.profiles.empty',
-  'jobs.profiles.requirements',
-  'jobs.profiles.unknown_note',
-  'jobs.profiles.version',
   'jobs.profiles.error',
   'jobs.profiles.no_requirements',
   // V12c: the one new pair of strings this card adds. Without this line the
@@ -1208,7 +1214,7 @@ for (const [label, personal] of [
 ]) {
   const u3 = await renderJobsScreen({ personal, profiles: [PROFILE_MATCH] });
   ok(u3.sectionHtml.includes(PROFILE_MATCH.profile_id), `V12 U3 (${label}) the published profile is shown`);
-  ok(u3.screenHtml.includes('jobs-profiles-host') && u3.screenHtml.includes('id="jobs-feed"'), `V13 U3 (${label}) the Jobs screen shows the feed and the section host`);
+  ok(u3.screenHtml.includes('jobs-profiles-host') && !u3.screenHtml.includes('id="jobs-feed"'), `V13 U3 (${label}) the Jobs screen shows the section host, and the old vacancy feed is not there (case 437)`);
   ok(u3.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 1,
     `V14 U3 (${label}) the surface is asked once`);
   ok(!u3.screenHtml.includes('jobs-master-toggle') && !/Ready for offers|Готов к предложениям/.test(u3.screenHtml), `V14b U3 (${label}) the Jobs screen has no switch`);
@@ -1218,7 +1224,7 @@ for (const [label, personal] of [
 {
   section('V. case 354 — nothing has to be filled in first, and the switch is gone from every screen');
   const empty = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'Bulk Carrier' }, profiles: [PROFILE_MATCH] });
-  ok(empty.screenHtml.includes('id="jobs-feed"') && !/What is required before receiving jobs|Что нужно перед получением вакансий/.test(empty.screenHtml),
+  ok(empty.sectionHtml.includes(PROFILE_MATCH.profile_id) && !/What is required before receiving jobs|Что нужно перед получением вакансий/.test(empty.screenHtml + html),
     'V14d a profile with only a rank and a vessel type sees the feed, no «required before» card');
   for (const id of ['fp-ready_for_offers', 'sp-ready_for_offers', 'mobile-setup-ready_for_offers', 'jobs-master-toggle', 'mobile-jobs-ready-toggle']) {
     ok(!new RegExp('id="' + id + '"').test(html), 'V14e no switch ' + id + ' in the page');
@@ -1311,8 +1317,9 @@ const ru = await renderJobsScreen({ profiles: [PROFILE_MATCH], lang: 'ru' });
 ok(/[Ѐ-ӿ]/.test(ru.sectionHtml), 'L1 the RU render contains Cyrillic in the section');
 ok(!/[Ѐ-ӿ]/.test(en.sectionHtml), 'L2 the EN render contains no Cyrillic in the section');
 ok(en.sectionHtml !== ru.sectionHtml, 'L3 the two renders actually differ');
-ok(ru.sectionHtml.includes('неизвестно'), 'L4 the RU render says "неизвестно" for what cannot be verified');
-ok(en.sectionHtml.toLowerCase().includes('unknown'), 'L5 the EN render says "unknown" for what cannot be verified');
+// Case 437: said in plain words, without the mark "unknown".
+ok(ru.sectionHtml.includes('приложение не может это проверить'), 'L4 the RU render says in plain words what the app cannot check');
+ok(en.sectionHtml.includes('Skipi cannot check this') && !/\bunknown\b/i.test(en.sectionHtml.replace(/<[^>]*>/g, ' ')), 'L5 the EN render says it in plain words, and the word "unknown" is not on the card');
 
 section('L. an error on the surface is a visible, localised failure — not a silent empty section');
 
@@ -4400,15 +4407,206 @@ section('PT. the conditions the agency advertised (case 354)');
   ok(hire.includes('4 months'), 'PT3 the contract length is printed');
   ok(ru.html(HIRE).includes('в месяц') && ru.html(HIRE).includes('4 мес.'), 'PT4 the block is localised in Russian');
   for (const [label, p] of [['no public_terms', {}], ['null', { public_terms: null }], ['empty object', { public_terms: {} }]]) {
-    ok(en.html(p) === '', `PT5 a profile with ${label} prints no block at all`);
+    const none = en.html(p);
+    ok(none.includes('data-qa="jobs-profile-terms-none"') && !none.includes('data-term=') && !/Not specified/.test(none),
+      `PT5 a profile with ${label} prints one line saying so - no fields, nothing invented`);
   }
   const onlyLength = en.html({ public_terms: { contract_months: 6 } });
-  ok(onlyLength.includes('6 months') && !/Wage|Joining/.test(onlyLength), 'PT6 only the typed condition is printed, the empty ones are silent');
+  ok(onlyLength.includes('6 months') && (onlyLength.match(/Not specified/g) || []).length === 2 && (onlyLength.match(/data-term-empty="1"/g) || []).length === 2,
+    'PT6 only the typed condition carries a value; the two the agency left out say "Not specified" (case 437)');
   ok(en.parts({ public_terms: { wage_from: 0, wage_currency: 'USD' } }).length === 0, 'PT7 a zero wage is not printed');
   ok(en.parts({ public_terms: { wage_from: 9000 } }).length === 0, 'PT8 a wage without a currency is not printed');
   ok(en.parts({ public_terms: { joining_date: 'soon' } }).length === 0, 'PT9 a joining date that is not a date is not printed');
   ok(/h\+=jobsProfileTermsHtml\(p\);/.test(html), 'PT10 the card prints the block');
   ok(/pub public_terms: Option<serde_json::Value>/.test(jobsRs), 'PT11 the app carries public_terms from the feed to the screen');
+}
+
+section('CV. a response is sent only with a CV the agency can consider (case 470)');
+// Owner 03.12.2026: a CoC, a passport, a seaman's book and at least a couple
+// of sea-service records, plus contact e-mail, rank and nationality. The
+// missing items are NAMED before the button, the way back leads to the same
+// card, and the announcement itself stays readable whatever the CV lacks.
+{
+  const ready = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
+  ok(ready.sectionHtml.includes('data-qa="jobs-respond-btn"') && !ready.sectionHtml.includes('data-qa="jobs-cv-step"'),
+    'CV1 a complete CV is asked nothing more: the button is there and no CV step is shown');
+  ok(ready.sectionHtml.includes('data-qa="jobs-respond-disclosure"') && ready.sectionHtml.includes(PROFILE_MATCH.crewing_name),
+    'CV2 before the button the screen names who receives the response');
+  ok(/What is not sent/.test(ready.sectionHtml) && /may present you to its client/.test(ready.sectionHtml),
+    'CV3 and says what is sent, what is not, and that the agency may present him to the employer');
+
+  const bare = await renderJobsScreen({ profiles: [PROFILE_MATCH], documents: [DOCUMENTS[0]], work: [] });
+  const missing = [...bare.sectionHtml.matchAll(/data-cv-missing="([a-z_]+)"/g)].map((m) => m[1]);
+  ok(JSON.stringify(missing) === JSON.stringify(['coc', 'passport', 'seamans_book', 'sea_service']),
+    `CV4 the missing items are named one by one (got ${JSON.stringify(missing)})`);
+  ok(!bare.sectionHtml.includes('data-qa="jobs-respond-btn"'), 'CV5 and the respond button is not offered while they are missing');
+  ok(bare.sectionHtml.includes(String(PROFILE_MATCH.rank)) && bare.sectionHtml.includes('data-qa="jobs-published-profile"'),
+    'CV6 the announcement itself is still shown: viewing is not gated by the CV');
+  ok(bare.sectionHtml.includes('data-qa="jobs-cv-go-documents"') && bare.sectionHtml.includes('data-qa="jobs-cv-go-experience"') && !bare.sectionHtml.includes('data-qa="jobs-cv-go-profile"'),
+    'CV7 a button leads to each place that has something to fill, and to no other');
+
+  const fn = bare.sandbox.jobsCvMissing;
+  const full = { email: 'a@b.c', rank: 'Master', nationality: 'UA' };
+  const docsOk = [{ template_id: 'coc_master', file_name: 'c.pdf' }, { template_id: 'passport', file_name: 'p.pdf' }, { template_id: 'sid', file_name: 's.pdf' }];
+  const two = [{}, {}];
+  ok(fn(full, docsOk, true, two).length === 0, 'CV8 a seafarer identity document counts as the seaman\'s book; nothing is missing');
+  ok(JSON.stringify(fn({}, docsOk, true, two)) === JSON.stringify(['email', 'rank', 'nationality']), 'CV9 contact e-mail, rank and nationality are part of the minimum');
+  ok(JSON.stringify(fn(full, docsOk, true, [{}])) === JSON.stringify(['sea_service']), 'CV10 one sea-service record is not "a few"');
+  ok(JSON.stringify(fn(full, [{ template_id: 'coc_master' }, docsOk[1], docsOk[2]], true, two)) === JSON.stringify(['coc']), 'CV11 a slot without a file is not a document');
+  ok(fn(full, null, false, null).length === 0, 'CV12 what the app could not read is not reported as missing');
+
+  // the way out remembers the card, the next draw of the section brings it back
+  // the navigation itself belongs to other screens of the app; here only the memory of the card is under test
+  const went = [];
+  bare.sandbox.showView = (v) => { went.push(v); };
+  bare.sandbox.mobileShow = (v) => { went.push(v); };
+  bare.sandbox.jobsCvGo('experience', PROFILE_MATCH.profile_id);
+  ok(went.length === 1 && went[0] === 'experience', `CV13a the button opens the sea-service screen (got ${JSON.stringify(went)})`);
+  ok(bare.sandbox.jobsCvReturnTo === PROFILE_MATCH.profile_id, 'CV13 leaving to fill the CV remembers which vacancy he was on');
+  ok(/jobsCvReturnFocus\(\);/.test(String(fnBody(html, 'loadJobsProfiles') || '')), 'CV14 the next load of the section returns him to that card');
+
+  // the handler holds the same predicate: a scripted press sends nothing
+  const forced = boot({ profiles: [PROFILE_MATCH], respondFor: [PROFILE_MATCH.profile_id], documents: [DOCUMENTS[0]], work: [] });
+  await forced.sandbox.showJobs();
+  await settle();
+  await forced.sandbox.jobsRespondToProfile(PROFILE_MATCH.profile_id);
+  await settle();
+  ok(forced.state.submits.length === 0, 'CV15 a press that reaches the handler with an incomplete CV sends nothing');
+}
+
+section('J. one feed of cards (case 437)');
+// Owner 02.12.2026: Jobs opens straight on the cards of published requirement
+// profiles. No old vacancy feed, nothing about the seafarer's own profile in
+// front of them, filters optional and off, details behind "View details".
+{
+  const PID = PROFILE_MATCH.profile_id;
+  const OTHER = { ...PROFILE_MATCH, profile_id: 'prof-other-rank-0437', rank: 'Chief Engineer', vessel_type: 'LPG Carrier' };
+  const HIRE437 = { ...PROFILE_MATCH, profile_id: 'prof-hire-0437', public_terms: { joining_date: '2026-12-18', contract_months: 4 } };
+
+  const first = await renderJobsScreen({ profiles: [PROFILE_MATCH, OTHER] });
+  // The feed opens narrowed to the seafarer's own rank (see the filters below);
+  // the card checks here look at the whole board.
+  first.sandbox.jobsFiltersClear();
+  first.sectionHtml = first.profilesHost.innerHTML;
+  ok(!first.screenHtml.includes('id="jobs-feed"') && !first.state.calls.some((c) => c[0] === 'fetch_jobs'),
+    'J1 the old vacancy feed is neither drawn nor asked for');
+  ok(!/Profile signal|Matching fields|No matching vacancies|Latest matching vacancies/.test(first.screenHtml + fnBody(html, 'showJobs') + fnBody(html, 'renderMobileJobs'))
+    && fnBody(html, 'mobileRenderJobsContent') === null,
+    'J2 the profile meter, the matching fields and the old feed heading are gone from the Jobs screen, computer and phone');
+  const cards = first.sectionHtml.match(/data-qa="jobs-published-profile"/g) || [];
+  ok(cards.length === 2, `J3 each published profile is one card (got ${cards.length})`);
+  ok(/data-qa="jobs-profile-rank"[^>]*>Second Officer</.test(first.sectionHtml) && /data-qa="jobs-profile-vessel-type"[^>]*>Bulk Carrier</.test(first.sectionHtml),
+    'J4 the card is headed by the rank, then the vessel type');
+  ok(!/criteria as published|version \d|версия/i.test(first.sectionHtml), 'J5 no profile version on the card');
+  ok(new RegExp('id="jobs-details-' + PID + '" style="display:none;"').test(first.sectionHtml) && first.sectionHtml.includes('>View details<'),
+    'J6 the details are closed until "View details" is pressed');
+  ok(first.sectionHtml.includes('Required certificates') && first.sectionHtml.includes('Additional requirements'),
+    'J7 the details list required certificates and additional requirements apart');
+  ok(first.sectionHtml.includes('data-qa="jobs-respond-btn"') && />Apply</.test(first.sectionHtml), 'J8 the action in the details is Apply');
+
+  // the mark
+  const chip = (h, pid) => {
+    const at = h.indexOf('data-profile-id="' + pid + '"');
+    const end = h.indexOf('data-qa="jobs-profile-details"', at);
+    const m = /data-qa="jobs-profile-match"[^>]*>([^<]*)</.exec(h.slice(at, end));
+    return m ? m[1] : '';
+  };
+  ok(chip(first.sectionHtml, PID) === 'Matches your rank and vessel type', 'J9 both known and equal: the mark names both');
+  ok(chip(first.sectionHtml, OTHER.profile_id) === '', 'J10 a known mismatch gets no mark');
+  const noType = await renderJobsScreen({ personal: { rank: 'Second Officer' }, profiles: [PROFILE_MATCH] });
+  ok(chip(noType.sectionHtml, PID) === 'Matches your rank', 'J11 a rank match with no vessel type in the profile is not shown as a full match');
+  const halfWrong = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'Tanker' }, profiles: [PROFILE_MATCH] });
+  ok(chip(halfWrong.sectionHtml, PID) === '', 'J12 a rank match with a known different vessel type is not dressed as suitable');
+  const blank = await renderJobsScreen({ personal: {}, profiles: [PROFILE_MATCH, OTHER] });
+  ok((blank.sectionHtml.match(/data-qa="jobs-published-profile"/g) || []).length === 2 && chip(blank.sectionHtml, PID) === '',
+    'J13 an empty profile sees every card, and no card claims a match');
+  ok(/data-qa="jobs-filter-rank"[^>]*>\s*<option value="" selected>/.test(blank.sectionHtml) && /data-qa="jobs-filter-cit"[^>]*>\s*<option value="" selected>/.test(blank.sectionHtml)
+    && !blank.sectionHtml.includes('data-qa="jobs-filters-clear"'), 'J14 and its filters stand at «any» - there is nothing in the profile to narrow by');
+  const longForm = await renderJobsScreen({ personal: { rank: '2nd Officer', preferred_vessel_types: 'bulk carrier' }, profiles: [PROFILE_MATCH] });
+  ok(chip(longForm.sectionHtml, PID) === 'Matches your rank and vessel type', 'J15 the short and the long form of a rank are the same rank');
+
+  // the conditions
+  const hire = await renderJobsScreen({ profiles: [HIRE437, PROFILE_MATCH] });
+  const hireCard = hire.sectionHtml.slice(hire.sectionHtml.indexOf('data-profile-id="' + HIRE437.profile_id + '"'), hire.sectionHtml.indexOf('data-profile-id="' + PID + '"'));
+  ok(hireCard.includes('18.12.2026') && hireCard.includes('4 months') && /data-term="wage" data-term-empty="1"[\s\S]*?Not specified/.test(hireCard),
+    'J16 a hire without a published wage stays a hire: the date and the length are shown, the wage says "Not specified"');
+  const poolCard = hire.sectionHtml.slice(hire.sectionHtml.indexOf('data-profile-id="' + PID + '"'));
+  ok(poolCard.includes('data-qa="jobs-profile-terms-none"') && !/Not specified/.test(poolCard),
+    'J17 a profile with no published conditions is one line, not three empty fields');
+
+  // filters (owner 03.12.2026): the seafarer chooses what he is shown; by
+  // default - his rank and his citizenship, the vessel type at «any».
+  const sel = (h, axis) => { const m = new RegExp('data-qa="jobs-filter-' + axis + '"[^>]*>([\\s\\S]*?)</select>').exec(h); const o = m && /<option value="([^"]*)" selected>/.exec(m[1]); return o ? o[1] : null; };
+  const ids = (h) => (h.match(/data-profile-id="[^"]*"/g) || []).map((x) => x.slice(17, -1));
+  const UA_ONLY = { ...PROFILE_MATCH, profile_id: 'prof-ua-only-0437', nationalities: ['UA', 'GE'] };
+  const PH_ONLY = { ...PROFILE_MATCH, profile_id: 'prof-ph-only-0437', nationalities: ['PH'] };
+  const MASTER = { ...PROFILE_MATCH, profile_id: 'prof-master-0437', rank: 'Master' };
+  const TANKER = { ...PROFILE_MATCH, profile_id: 'prof-tanker-0437', vessel_type: 'Tanker (Chemical)' };
+  const BOARD = [PROFILE_MATCH, UA_ONLY, PH_ONLY, MASTER, TANKER];
+  const mine = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'Bulk Carrier', nationality: 'Ukrainian' }, profiles: BOARD });
+  ok(sel(mine.sectionHtml, 'rank') === 'Second Officer' && sel(mine.sectionHtml, 'cit') === 'Ukrainian' && sel(mine.sectionHtml, 'type') === 'Bulk Carrier',
+    'J18 the feed opens on his rank, his citizenship and his vessel type');
+  ok(JSON.stringify(ids(mine.sectionHtml)) === JSON.stringify([PID, UA_ONLY.profile_id]) && mine.sectionHtml.includes('2 offers'),
+    `J19 so he sees his rank on his vessel type, where his citizenship is accepted or not restricted (got ${JSON.stringify(ids(mine.sectionHtml))})`);
+  mine.sandbox.jobsFilterSet('type', '');
+  ok(ids(mine.profilesHost.innerHTML).includes(TANKER.profile_id), 'J19a setting the vessel type to «any» lets him look at another type of ship');
+  mine.sandbox.jobsFilterSet('type', 'Bulk Carrier');
+  mine.sandbox.jobsFilterSet('rank', 'Master');
+  ok(JSON.stringify(ids(mine.profilesHost.innerHTML)) === JSON.stringify([MASTER.profile_id]) && sel(mine.profilesHost.innerHTML, 'rank') === 'Master',
+    'J19b he may look at another rank - a chief officer trying on a master\'s job');
+  mine.sandbox.jobsFilterSet('rank', '');
+  ok(!ids(mine.profilesHost.innerHTML).includes(TANKER.profile_id) && ids(mine.profilesHost.innerHTML).includes(MASTER.profile_id), 'J19c or keep his vessel type and look at any rank');
+  mine.sandbox.jobsFiltersClear();
+  ok(ids(mine.profilesHost.innerHTML).length === BOARD.length && sel(mine.profilesHost.innerHTML, 'rank') === '' && sel(mine.profilesHost.innerHTML, 'cit') === '',
+    'J20 «Show all» sets every filter to «any» and brings the whole board back');
+  ok(mine.profilesHost.innerHTML.includes('data-qa="jobs-filters-reset"'), 'J20b and «As in my profile» is offered to go back');
+  mine.sandbox.jobsFiltersReset();
+  ok(ids(mine.profilesHost.innerHTML).length === 2 && sel(mine.profilesHost.innerHTML, 'cit') === 'Ukrainian' && sel(mine.profilesHost.innerHTML, 'type') === 'Bulk Carrier', 'J20c which restores the defaults from the profile');
+  mine.sandbox.jobsFilterSet('cit', 'Filipino');
+  ok(ids(mine.profilesHost.innerHTML).includes(PH_ONLY.profile_id) && !ids(mine.profilesHost.innerHTML).includes(UA_ONLY.profile_id), 'J20d the citizenship filter can be set to another country');
+  // one name per vessel type: the profile's short word and the agency's label are the same ship
+  const GENERAL = { ...PROFILE_MATCH, profile_id: 'prof-general-0437', vessel_type: 'General Cargo' };
+  const slug = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'general_cargo' }, profiles: [GENERAL, PROFILE_MATCH] });
+  ok(sel(slug.sectionHtml, 'type') === 'General Cargo' && JSON.stringify(ids(slug.sectionHtml)) === JSON.stringify([GENERAL.profile_id])
+    && chip(slug.sectionHtml, GENERAL.profile_id) === 'Matches your rank and vessel type' && !/general_cargo/.test(slug.sectionHtml.replace(/<[^>]*>/g, ' ')),
+    'J20f «general_cargo» in the profile is «General Cargo» on the board: shown by name, filtered and marked as the same type');
+  const fn = slug.sandbox.jobsVesselTypeLabel;
+  ok(fn('bulker') === 'Bulk Carrier' && fn('Bulk Carrier') === 'Bulk Carrier' && fn('tanker_chemical') === 'Tanker (Chemical)' && fn('General Cargo / Heavy Lift') === 'General Cargo'
+    && fn('Icebreaker') === 'Icebreaker' && fn('') === '', 'J20g known forms come to one label; an unknown word is left as written');
+  const spanish = await renderJobsScreen({ personal: { rank: 'Second Officer', nationality: 'Spanish' }, profiles: BOARD });
+  ok(JSON.stringify(ids(spanish.sectionHtml)) === JSON.stringify([PID, TANKER.profile_id]),
+    'J20e a citizenship no profile names sees the profiles that accept any citizenship, and none that restrict it');
+  const onlyOther = await renderJobsScreen({ personal: { rank: 'Cook' }, profiles: [OTHER] });
+  let after = onlyOther.profilesHost.innerHTML;
+  ok(after.includes('data-qa="jobs-filter-empty"') && after.includes('No jobs match these filters') && after.includes('data-qa="jobs-filter-empty-show-all"') && after.includes('Offers on the board: 1.'),
+    'J21 a filter that leaves nothing says so, says the board is not empty, and offers to show all');
+  const emptyBoard = await renderJobsScreen({ profiles: [] });
+  const failed = await renderJobsScreen({ profiles: [PROFILE_MATCH], profilesThrow: true });
+  ok(emptyBoard.sectionHtml.includes('data-qa="jobs-feed-empty"') && !emptyBoard.sectionHtml.includes('jobs-filter-empty'),
+    'J22 an empty board is its own message');
+  ok(failed.sectionHtml.includes('data-qa="jobs-feed-error"') && failed.sectionHtml.includes('data-qa="jobs-feed-retry"') && !failed.sectionHtml.includes('jobs-feed-empty'),
+    'J23 a failed load is its own message, with a way to try again');
+
+  // details stay open across a redraw
+  first.sandbox.jobsProfileToggle(PID);
+  first.sandbox.jobsFeedRedraw();
+  ok(new RegExp('id="jobs-details-' + PID + '" style="display:block;"').test(first.profilesHost.innerHTML) && first.profilesHost.innerHTML.includes('>Hide details<'),
+    'J24 an opened card stays open when the feed is redrawn');
+
+  // a delivered response is visible on the closed card
+  const sent = await renderJobsScreen({ profiles: [PROFILE_MATCH], receipts: { [PID]: RECEIPT_ACK } });
+  ok(sent.sectionHtml.includes('data-qa="jobs-profile-responded"') && !/data-qa="jobs-respond-btn"(?![^>]*\bdisabled\b)/.test(sent.sectionHtml),
+    'J25 a card already responded to says so and offers no second Apply');
+
+  // the background watch of the old feed is silent
+  const bg = boot({ profiles: [PROFILE_MATCH] });
+  await bg.sandbox.checkNewJobsBackground();
+  await bg.sandbox.prewarmJobsFeedIfReady();
+  await settle();
+  ok(!bg.state.calls.some((c) => c[0] === 'fetch_jobs' || c[0] === 'set_seafarer_personal'),
+    'J26 nothing watches the old feed in the background, and nothing rewrites the profile on its account');
+  const mobileBody = fnBody(html, 'renderMobileJobs');
+  ok(mobileBody !== null && !/mobileLoadJobsFeed|jobsReadinessGate/.test(mobileBody), 'J27 the phone opens the same feed with no readiness gate and no old feed');
 }
 
 console.log('');

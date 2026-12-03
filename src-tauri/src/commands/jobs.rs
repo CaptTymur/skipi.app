@@ -237,6 +237,10 @@ pub struct PublishedProfile {
     /// absent on servers that predate the field and on profiles without any.
     #[serde(default)]
     pub public_terms: Option<serde_json::Value>,
+    /// Case 413: the citizenship criterion of the published profile - country
+    /// codes; absent or null = any citizenship. The Jobs filter reads it.
+    #[serde(default)]
+    pub nationalities: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
