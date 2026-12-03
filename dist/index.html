@@ -24507,6 +24507,11 @@ function jobsProfileTermsHtml(p){
 //
 // Nothing here claims anything about delivery: the status line starts empty and
 // is only ever written from the server's own acknowledgement.
+function jobsRespondDisabledHtml(pid){
+    return '<button type="button" class="btn btn-accent btn-sm" data-qa="jobs-respond-btn"'
+        +' id="jobs-respond-btn-'+escAttr(pid)+'" disabled aria-disabled="true"'
+        +' style="display:block;margin-bottom:10px;">'+esc(tr('jobs.profiles.respond'))+'</button>';
+}
 function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     var pid=String((profile&&profile.profile_id)||'');
     if(!pid)return '';
@@ -24594,15 +24599,17 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     // every vault that claimed an id in the legacy settings tab). Gating on the
     // id alone would hide this step exactly where it is still needed and leave
     // a respond button that answers 401 with nowhere to go.
+    // Owner 04.12.2026: Apply is always visible; while something is missing it is
+    // disabled and the reason stands right under it.
     if(!jobsIdentityReady(identity)){
-        return h+jobsIdentityStepBody(pid, identity, endpoint)+'</div>';
+        return h+jobsRespondDisabledHtml(pid)+jobsIdentityStepBody(pid, identity, endpoint)+'</div>';
     }
     // Case 470 (owner 03.12.2026): a response is sent only with a CV the
     // agency can consider. What is missing is NAMED here, before the button,
     // and the way back leads to this same card.
     var cvMissing=(identity&&identity.cvMissing)||[];
     if(cvMissing.length){
-        return h+jobsCvStepBody(pid, cvMissing)+'</div>';
+        return h+jobsRespondDisabledHtml(pid)+jobsCvStepBody(pid, cvMissing)+'</div>';
     }
     h+='<div data-qa="jobs-respond-irreversible" style="font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:8px;">'
       +esc(tr('jobs.profiles.respond_irreversible'))+'</div>';

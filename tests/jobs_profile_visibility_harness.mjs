@@ -1915,9 +1915,13 @@ ok(ensureJs !== null, 'I0c dist defines the handler its button calls');
 const noId = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE });
 ok(noId.sectionHtml.includes('data-qa="jobs-identity-step"'),
   'I1 a vault with no Skipi ID gets the step that obtains one, inside the respond block');
-ok(!noId.sectionHtml.includes('data-qa="jobs-respond-btn"'),
+ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(noId.sectionHtml),
   'I1b INSTEAD of a respond button that would refuse on the client and send nothing');
 
+// owner 04.12.2026: Apply is always there, disabled while something is missing
+ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled[^>]*aria-disabled="true"/.test(noId.sectionHtml)
+  && noId.sectionHtml.indexOf('data-qa="jobs-respond-btn"') < noId.sectionHtml.indexOf('data-qa="jobs-identity-step"'),
+  'I1c but Apply itself is drawn, disabled, with the reason right under it');
 // ---- I2: with both halves, the step is gone and the button is back ---------
 const withId = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
 ok(!withId.sectionHtml.includes('data-qa="jobs-identity-step"'),
@@ -1932,7 +1936,7 @@ ok(withId.sectionHtml.includes('data-qa="jobs-respond-btn"'),
 const idNoKey = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_ID_NO_KEY });
 ok(idNoKey.sectionHtml.includes('data-qa="jobs-identity-step"'),
   'I8 a public id WITHOUT a registered identity still gets the step — the state a restored backup is in');
-ok(!idNoKey.sectionHtml.includes('data-qa="jobs-respond-btn"'),
+ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(idNoKey.sectionHtml),
   'I8b and not a respond button that would answer 401 with nowhere left to go');
 const markerAt = String(identityRustBody || '').indexOf('write_identity_key_marker(');
 const keyPostAt = String(identityRustBody || '').indexOf('"/api/seafarer-identity/identity-key"');
@@ -2081,7 +2085,7 @@ ok(rawRefusal.statusState === 'error', 'I7c and it is shown as a failure');
 const dup = await runEnsureIdentity({ ensureThrows: 'IDENTITY_CLAIM_DUPLICATE' });
 ok(dup.statusHtml.includes('already exists'),
   'I9 a duplicate identity claim is refused with its own sentence, not a silent no-op');
-ok(!dup.sectionHtml.includes('data-qa="jobs-respond-btn"'),
+ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(dup.sectionHtml),
   'I9b and the respond button does not appear on it');
 // V12c: the refusal and the write live in `write_identity_claim_answer`, in the
 // order they were in before. The claim is the same claim.
@@ -3228,7 +3232,7 @@ ok(x6pilot.sectionHtml.includes('data-qa="jobs-identity-step"'),
   'X6 (card 6) pilot base, no row for it: the EXISTING identity step is drawn');
 ok(x6pilot.sectionHtml.includes('data-qa="jobs-identity-btn"'),
   'X6b and the existing button is on it');
-ok(!x6pilot.sectionHtml.includes('data-qa="jobs-respond-btn"'),
+ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(x6pilot.sectionHtml),
   'X6c and the respond button is not offered while the identity of this server is missing');
 ok(x6pilot.sectionHtml.includes('This server keeps its own Skipi ID'),
   'X6d and the one new sentence says why he is asked again (EN, on the rendered screen)');
@@ -3381,7 +3385,7 @@ for (const [what, message] of REFUSALS) {
     `X10c (${what}) the part of the screen that decides the step is byte-identical after the refusal`);
   ok(r.after.includes('data-qa="jobs-identity-step"'),
     `X10d (${what}) the step is still the step — a refusal does not promote him`);
-  ok(!r.after.includes('data-qa="jobs-respond-btn"'),
+  ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(r.after),
     `X10e (${what}) and no respond button appeared`);
 }
 // SOURCE (mutation M5): nothing derived from an answer can reach the decision.
@@ -3532,7 +3536,7 @@ for (const [lang, sentence] of [['en', 'Fill these in your profile first'],
     `X16 (${lang}) a vault whose profile no longer carries the fields an identity is issued from reads the product's own sentence`);
   ok(!r.statusHtml.includes('IDENTITY_PROFILE_INCOMPLETE'),
     `X16b (${lang}) and never the marker that crossed from Rust`);
-  ok(!r.sectionHtml.includes('data-qa="jobs-respond-btn"'),
+  ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(r.sectionHtml),
     `X16c (${lang}) and no respond button was opened by a refusal`);
 }
 // And the refusal really is BEFORE the network: the claim body is built from the
@@ -4439,12 +4443,17 @@ section('CV. a response is sent only with a CV the agency can consider (case 470
   const missing = [...bare.sectionHtml.matchAll(/data-cv-missing="([a-z_]+)"/g)].map((m) => m[1]);
   ok(JSON.stringify(missing) === JSON.stringify(['coc', 'passport', 'seamans_book', 'sea_service']),
     `CV4 the missing items are named one by one (got ${JSON.stringify(missing)})`);
-  ok(!bare.sectionHtml.includes('data-qa="jobs-respond-btn"'), 'CV5 and the respond button is not offered while they are missing');
+  ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(bare.sectionHtml), 'CV5 and the respond button is not offered while they are missing');
   ok(bare.sectionHtml.includes(String(PROFILE_MATCH.rank)) && bare.sectionHtml.includes('data-qa="jobs-published-profile"'),
     'CV6 the announcement itself is still shown: viewing is not gated by the CV');
   ok(bare.sectionHtml.includes('data-qa="jobs-cv-go-documents"') && bare.sectionHtml.includes('data-qa="jobs-cv-go-experience"') && !bare.sectionHtml.includes('data-qa="jobs-cv-go-profile"'),
     'CV7 a button leads to each place that has something to fill, and to no other');
 
+  // owner 04.12.2026: «apply видна всегда - но если нет необходимого она дисейблед»
+  const dead = /data-qa="jobs-respond-btn"[^>]*\sdisabled[^>]*aria-disabled="true"/;
+  ok(dead.test(bare.sectionHtml) && bare.sectionHtml.indexOf('data-qa="jobs-respond-btn"') < bare.sectionHtml.indexOf('data-qa="jobs-cv-missing"'),
+    'CV5a an incomplete CV shows Apply, disabled, with what is missing right under it');
+  ok((bare.sectionHtml.match(/data-qa="jobs-respond-btn"/g) || []).length === 1, 'CV5b and it is drawn once');
   const fn = bare.sandbox.jobsCvMissing;
   const full = { email: 'a@b.c', rank: 'Master', nationality: 'UA' };
   const docsOk = [{ template_id: 'coc_master', file_name: 'c.pdf' }, { template_id: 'passport', file_name: 'p.pdf' }, { template_id: 'sid', file_name: 's.pdf' }];
