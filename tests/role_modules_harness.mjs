@@ -211,4 +211,73 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   const letterAt = html.search(/\nasync function pilotLetterDownload\(|\nasync function pilotObjectDownload\(/);
   assert.ok(/d\.letterLoading \|\| cardWebShell\(\)\) return;/.test(html), 'the original letter is still not downloaded in the web version');
 }
+
+// Case 413: citizenship is the third criterion of a compliance profile.
+{
+  const start = html.indexOf('var CITIZENSHIP_FALLBACK=');
+  const end = html.indexOf('\nfunction renderComplianceProfileForm(', start);
+  assert.ok(start > 0 && end > start, 'the citizenship block is on the page');
+  const dom = { mode: 'any', ticked: [] };
+  const box = {
+    lang: 'en', taxonomy: [], Array, String,
+    getUiLang: () => box.lang,
+    taxonomyItems: (k) => (k === 'nationalities' ? box.taxonomy : []),
+    escapeHtml: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'),
+    escapeAttr: (x) => String(x).replace(/"/g, '&quot;'),
+    document: {
+      getElementById: () => null,
+      querySelector: (q) => (/value="chosen"/.test(q) ? { checked: dom.mode === 'chosen' } : null),
+      querySelectorAll: () => dom.ticked.map((v) => ({ value: v })),
+    },
+  };
+  vm.runInNewContext(html.slice(start, end), box);
+
+  // what the profile asks, in words
+  assert.equal(box.profileCitizenshipText({}), 'Any citizenship', 'a profile without the field means any citizenship');
+  assert.equal(box.profileCitizenshipText({ nationalities: null }), 'Any citizenship');
+  assert.equal(box.profileCitizenshipText({ nationalities: ['UA', 'GE'] }), 'Ukraine, Georgia');
+  assert.equal(box.profileCitizenshipText({ nationalities: ['XX'] }), 'XX', 'a code the list does not know is shown as the code, not dropped');
+  box.taxonomy = [{ id: 'UA', label: 'Ukraine (server)' }];
+  assert.equal(box.profileCitizenshipText({ nationalities: ['UA'] }), 'Ukraine (server)', 'the server list is used when it is loaded');
+  box.taxonomy = [];
+  box.lang = 'ru';
+  assert.equal(box.profileCitizenshipText({}), 'Любое гражданство');
+  box.lang = 'en';
+
+  // the form: two modes, the stored choice is restored
+  const anyForm = box.profileCitizenshipHtml({}, false);
+  assert.ok(/value="any" checked/.test(anyForm) && !/value="chosen" checked/.test(anyForm) && /id="cp-cit-list" style="display:none/.test(anyForm), 'a new profile opens on «Any citizenship»');
+  const chosenForm = box.profileCitizenshipHtml({ nationalities: ['PH'] }, false);
+  assert.ok(/value="chosen" checked/.test(chosenForm) && /data-cit-code="PH" value="PH" checked/.test(chosenForm) && !/data-cit-code="UA" value="UA" checked/.test(chosenForm), 'a saved list is reopened with its countries ticked');
+  assert.ok(/disabled/.test(box.profileCitizenshipHtml({ nationalities: ['PH'] }, true)), 'an archived profile shows the choice read-only');
+
+  // what is saved
+  dom.mode = 'any'; dom.ticked = ['UA'];
+  assert.equal(box.profileCitizenshipFromDom(), null, '«Any» is saved as no restriction, whatever is ticked underneath');
+  dom.mode = 'chosen'; dom.ticked = ['UA', 'GE'];
+  assert.deepEqual(Array.from(box.profileCitizenshipFromDom()), ['UA', 'GE']);
+  dom.ticked = [];
+  assert.equal(box.profileCitizenshipFromDom(), undefined, '«Chosen countries» with nothing ticked is not something to save');
+  for (const fn of ['saveComplianceProfile', 'crewMobileProfileSave']) {
+    const at = html.indexOf('function ' + fn + '(');
+    const body = html.slice(at, html.indexOf('\n}', at));
+    assert.ok(/profileCitizenshipFromDom\(\);[\s\S]{0,40}if ?\(citizenship ?=== ?undefined\) ?\{ ?showToast\(profileCitizenshipEmptyText\(\), ?'error'\); ?return; ?\}[\s\S]{0,40}draft\.nationalities ?= ?citizenship;/.test(body),
+      fn + ' refuses an empty list and sends the choice');
+  }
+
+  // a candidate against the list
+  const P = { nationalities: ['UA', 'GE'] };
+  assert.equal(box.citizenshipVerdict(P, { citizenship_code: 'ge' }), 'match');
+  assert.equal(box.citizenshipVerdict(P, { citizenship_code: 'ES', citizenship: 'Spanish' }), 'other');
+  assert.equal(box.citizenshipVerdict(P, { citizenship: 'Ukrainian' }), 'unknown', 'a citizenship without a code is not guessed');
+  assert.equal(box.citizenshipVerdict(P, null), 'unknown', 'an unknown citizenship is neither a match nor a refusal');
+  assert.equal(box.citizenshipVerdict({}, { citizenship_code: 'ES' }), '', 'a profile with no restriction compares nothing');
+  assert.ok(/data-verdict="unknown"[^>]*>· needs checking</.test(box.citizenshipVerdictHtml(P, {})), 'unknown is shown as «needs checking»');
+  assert.ok(/data-verdict="other"/.test(box.citizenshipVerdictHtml(P, { citizenship_code: 'ES' })) && box.citizenshipVerdictHtml({}, { citizenship_code: 'ES' }) === '');
+  assert.ok(/profileShortlistCell\('citizenship'[^\n]*\) \+ citizenshipVerdictHtml\(shortlistProfile, s\)/.test(html), 'the selection of a profile shows the verdict next to the citizenship');
+  assert.ok(/data-qa="profile-citizenship"/.test(html) && /data-qa="crew-mobile-profile-citizenship"/.test(html), 'the profile card shows the criterion, computer and phone');
+
+  const comp413 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_compliance.rs', import.meta.url), 'utf8');
+  assert.ok(/pub nationalities: Option<Option<Vec<String>>>,/.test(comp413) && /pub nationalities: Option<Vec<String>>,/.test(comp413), 'the app carries the criterion both ways');
+}
 console.log('role_modules_harness: ok');
