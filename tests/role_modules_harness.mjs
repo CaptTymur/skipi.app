@@ -144,4 +144,71 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     }
   }
 }
+// Case 354 (owner, 03.12.2026): the agency advertises three optional conditions with a publication.
+{
+  const grab = (name) => {
+    const at = html.search(new RegExp('\\n(async )?function ' + name + '\\('));
+    assert.ok(at >= 0, `${name} is present`);
+    return html.slice(at, html.indexOf('\n}\n', at) + 3);
+  };
+  const src = ['profileIsPublished', 'profileIsHidden', 'profileTermsOf', 'profileTermsFormHtml', 'profileTermsFromForm', 'profilePublicationRequest'].map(grab).join('\n')
+    + "\nvar PROFILE_PUBLISH_NEEDS_AGENCY_NAME = 'publication needs the agency name';\n";
+  const fields = {}; const calls = [];
+  const box = {
+    getUiLang: () => 'en', escapeHtml: (x) => String(x), escapeAttr: (x) => String(x), escapeJsString: (x) => String(x),
+    crewTr: (k) => k, pilotExpected: () => ({}), uiPrompt: async () => '',
+    document: { getElementById: (id) => (id in fields ? { value: fields[id] } : null) },
+    invoke: async (cmd, args) => { calls.push(Object.assign({}, args)); return { id: args.profileId }; },
+  };
+  vm.runInNewContext(src, box);
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  // the form is not on screen → nothing is sent, the server keeps the previous conditions
+  assert.equal(box.profileTermsFromForm(), null);
+  await box.profilePublicationRequest({}, 'p1', true, null);
+  assert.equal('publicTerms' in calls[0], false);
+  // a hire with conditions
+  Object.assign(fields, { 'cp-terms-wage-from': '9000', 'cp-terms-wage-to': '10500', 'cp-terms-wage-currency': 'USD', 'cp-terms-wage-period': 'month', 'cp-terms-joining': '2026-12-15', 'cp-terms-contract': '4' });
+  const hire = plain(box.profileTermsFromForm());
+  assert.deepEqual(hire, { wage_from: 9000, wage_to: 10500, wage_currency: 'USD', wage_period: 'month', joining_date: '2026-12-15', contract_months: 4 });
+  await box.profilePublicationRequest({}, 'p1', true, hire);
+  assert.deepEqual(plain(calls[1].publicTerms), hire);
+  // unpublishing never carries conditions
+  await box.profilePublicationRequest({}, 'p1', false, hire);
+  assert.equal('publicTerms' in calls[2], false);
+  // a standing search: every field empty → an empty object, no currency of nothing, no invented date
+  Object.assign(fields, { 'cp-terms-wage-from': '', 'cp-terms-wage-to': '', 'cp-terms-joining': '', 'cp-terms-contract': '' });
+  assert.deepEqual(plain(box.profileTermsFromForm()), {});
+  // what is wrong is said in words and nothing is sent
+  fields['cp-terms-wage-to'] = '8000';
+  assert.equal(typeof box.profileTermsFromForm(), 'string');
+  Object.assign(fields, { 'cp-terms-wage-from': '9000', 'cp-terms-wage-to': '8000' });
+  assert.equal(typeof box.profileTermsFromForm(), 'string');
+  Object.assign(fields, { 'cp-terms-wage-from': '0', 'cp-terms-wage-to': '' });
+  assert.equal(typeof box.profileTermsFromForm(), 'string');
+  // the form shows what the last publication advertised and nothing private
+  const row = { id: 'p1', publication_state: 'published', visible_to_seafarers: true, vessel_name: 'MV SECRET', embarkation_date: '2026-11-01',
+    published_snapshot: { public_terms: { wage_from: 9000, wage_currency: 'EUR', contract_months: 6 } } };
+  const form = box.profileTermsFormHtml(row);
+  assert.ok(form.includes('value="9000"') && form.includes('value="6"') && /value="EUR" selected/.test(form));
+  assert.ok(!form.includes('MV SECRET') && !form.includes('2026-11-01'), 'private fields are not read into the advertised block');
+  assert.ok(form.includes('data-qa="profile-terms-save"'), 'a published profile can update its conditions');
+  assert.ok(!box.profileTermsFormHtml({ id: 'p2', publication_state: 'unpublished' }).includes('profile-terms-save'));
+  assert.ok(/typeof terms === 'string'\) \{ showToast\(terms, 'error'\); return; \}/.test(grab('publishComplianceProfile')), 'a malformed form stops before the request');
+  const intake354 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_intake.rs', import.meta.url), 'utf8');
+  assert.ok(/public_terms: Option<serde_json::Value>,/.test(intake354) && /body\["public_terms"\] = terms;/.test(intake354), 'the command carries the conditions to the server');
+}
+// Case 470 (owner, 03.12.2026): the receiving team opens the CV from the response card - in the web version too.
+{
+  const at = html.search(/\nasync function pilotAttachmentDownload\(/);
+  const body = html.slice(at, html.indexOf('\n}\n', at));
+  assert.ok(at >= 0 && !/cardWebShell\(\)/.test(body), 'the CV download is not switched off in the web version');
+  assert.ok(/invoke\('crewing_intake_attachment_download'/.test(body), 'and goes through the one download command');
+  const listAt = html.search(/\nfunction pilotCardAttachmentsHtml\(/);
+  const list = html.slice(listAt, html.indexOf('\n}\n', listAt));
+  assert.ok(!/\|\| web\) \? ' disabled'/.test(list), 'the download button is not disabled by the web shell');
+  assert.ok(list.includes('pilot-attach-web-note') && !list.includes('bytes_web_note'), 'the web note says where the file goes, not «after the update»');
+  // the original letter stays as it was: not offered in the web version
+  const letterAt = html.search(/\nasync function pilotLetterDownload\(|\nasync function pilotObjectDownload\(/);
+  assert.ok(/d\.letterLoading \|\| cardWebShell\(\)\) return;/.test(html), 'the original letter is still not downloaded in the web version');
+}
 console.log('role_modules_harness: ok');

@@ -1540,6 +1540,7 @@ pub(crate) async fn crewing_intake_matching_profile_publication(
     profile_id: String,
     published: bool,
     agency_name: Option<String>,
+    public_terms: Option<serde_json::Value>,
     state: tauri::State<'_, AppState>,
 ) -> Result<MatchingProfilePublication, PilotBridgeError> {
     let context = context_from_state(&state, &expected_context).await?;
@@ -1550,10 +1551,16 @@ pub(crate) async fn crewing_intake_matching_profile_publication(
     // Case 358: the name travels only when the operator has just typed it; the
     // server writes it only while the agency has none.
     let agency_name = agency_name.map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
-    let body = match agency_name {
+    let mut body = match agency_name {
         Some(name) => json!({ "published": published, "agency_name": name }),
         None => json!({ "published": published }),
     };
+    // Case 354: the conditions the agency advertises to seafarers. Sent only
+    // when the form was on screen; the server validates them and, when they are
+    // absent, keeps what the previous publication advertised.
+    if let (true, Some(terms)) = (published, public_terms.filter(|t| t.is_object())) {
+        body["public_terms"] = terms;
+    }
     without_blocking_ui(move || {
         let url = fixed_url(
             &context,
