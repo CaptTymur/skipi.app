@@ -3030,6 +3030,13 @@ async function apiFetch(path,options,timeoutMs){
     if(/^https?:\/\//i.test(String(path||'')))return fetchWithTimeout(path,options,timeoutMs||8000);
     var suffix=String(path||'');
     if(suffix.charAt(0)!=='/')suffix='/'+suffix;
+    // Дело № 46: переписку сервер отдаёт только владельцу ключа — прикладываем подтверждение.
+    if(/^\/api\/messaging\/(inbox|my-threads|threads|attachments|messages)\//.test(suffix)&&typeof invoke==='function'){
+        try{
+            var proof=await invoke('messaging_proof',{method:method,path:suffix});
+            if(proof){options=Object.assign({},options);options.headers=Object.assign({},options.headers||{},{'X-Skipi-Proof':proof});}
+        }catch(e){}
+    }
     var bases=apiBaseCandidates();
     var lastErr=null;
     for(var i=0;i<bases.length;i++){
