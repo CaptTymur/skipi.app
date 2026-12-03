@@ -4395,7 +4395,7 @@ section('PT. the conditions the agency advertised (case 354)');
   const en = make('en'), ru = make('ru');
   const HIRE = { public_terms: { wage_from: 9000, wage_to: 10500, wage_currency: 'USD', wage_period: 'month', joining_date: '2026-12-15', contract_months: 4 } };
   const hire = en.html(HIRE);
-  ok(hire.includes('9000–10500 USD per month'), 'PT1 the wage is printed with its range, currency and period');
+  ok(hire.includes('9000–10500 USD / month'), 'PT1 the wage is printed with its range, currency and period');
   ok(hire.includes('15.12.2026'), 'PT2 the joining date is printed');
   ok(hire.includes('4 months'), 'PT3 the contract length is printed');
   ok(ru.html(HIRE).includes('в месяц') && ru.html(HIRE).includes('4 мес.'), 'PT4 the block is localised in Russian');

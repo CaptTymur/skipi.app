@@ -24005,8 +24005,8 @@ function jobsProfileTermsParts(p){
         var wage=String(Math.round(from));
         if(isFinite(to)&&to>from)wage+='–'+String(Math.round(to));
         wage+=' '+cur;
-        if(t.wage_period==='month')wage+=ru?' в месяц':' per month';
-        else if(t.wage_period==='day')wage+=ru?' в день':' per day';
+        if(t.wage_period==='month')wage+=ru?' в месяц':' / month';
+        else if(t.wage_period==='day')wage+=ru?' в день':' / day';
         parts.push({key:'wage',label:ru?'Ставка':'Wage',value:wage});
     }
     if(typeof t.joining_date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.joining_date)){
