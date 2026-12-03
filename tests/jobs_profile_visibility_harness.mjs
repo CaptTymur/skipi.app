@@ -4579,6 +4579,18 @@ section('J. one feed of cards (case 437)');
   openBoard(mine);
   mine.sandbox.jobsFilterToggle('cit', 'Filipino');
   ok(ids(mine.profilesHost.innerHTML).includes(PH_ONLY.profile_id) && !ids(mine.profilesHost.innerHTML).includes(UA_ONLY.profile_id), 'J20d the citizenship filter can be set to another country');
+  // on a phone, Back from the open list returns to the feed, not to the home screen
+  const back = await renderJobsScreen({ profiles: BOARD });
+  const steps = [];
+  back.sandbox.shouldUseMobileShell = () => true;
+  back.sandbox.window.history = { pushState: (st) => steps.push(st), back: () => steps.push('back') };
+  back.sandbox.jobsFilterOpen('rank');
+  ok(steps.length === 1 && steps[0].skipiJobsFilter === 1, 'J20k opening the list adds one step to the phone history');
+  if (back.sandbox.jobsFilterPopped) back.sandbox.jobsFilterPopped({ state: { skipiMobileNav: 'jobs' } });
+  ok(!/data-qa="jobs-filter-panel"/.test(back.profilesHost.innerHTML) && steps.length === 1, 'J20l Back closes the list and stays on Jobs');
+  back.sandbox.jobsFilterOpen('rank');
+  back.sandbox.jobsFilterClose();
+  ok(steps.length === 3 && steps[2] === 'back', 'J20m closing the list by its button takes that step away');
   const EVIL = { ...PROFILE_MATCH, profile_id: 'prof-evil-0437', rank: 'Mate" onclick="x(\')<b>' };
   const evil = await renderJobsScreen({ personal: {}, profiles: [EVIL] });
   evil.sandbox.jobsFilterOpen('rank');

@@ -24242,16 +24242,35 @@ function jobsFeedRedraw(){
 }
 // Which filter's list of choices is open ('' - none, the feed is shown).
 var jobsFilterPanel='';
+// On a phone the open list is one step of the history: Back closes it and stays on Jobs.
+var _jobsFilterStep=false;
 function jobsFilterAxisKnown(axis){ return axis==='rank'||axis==='cit'||axis==='type'; }
 function jobsFilterOpen(axis){
     if(!jobsFilterAxisKnown(axis))return;
     jobsFilterPanel=axis;
+    try{
+        if(!_jobsFilterStep&&shouldUseMobileShell()&&window.history&&window.history.pushState){
+            window.history.pushState({skipiJobsFilter:1},'');
+            _jobsFilterStep=true;
+        }
+    }catch(e){}
     jobsFeedRedraw();
 }
 function jobsFilterClose(){
     jobsFilterPanel='';
     jobsFeedRedraw();
+    if(!_jobsFilterStep)return;
+    _jobsFilterStep=false;
+    try{ window.history.back(); }catch(e){}
 }
+function jobsFilterPopped(ev){
+    if(!_jobsFilterStep||(ev&&ev.state&&ev.state.skipiJobsFilter))return;
+    _jobsFilterStep=false;
+    if(!jobsFilterPanel)return;
+    jobsFilterPanel='';
+    jobsFeedRedraw();
+}
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('popstate',jobsFilterPopped);
 // Adds the value to the choice, or takes it away again.
 function jobsFilterToggle(axis, value){
     value=String(value==null?'':value).trim();
