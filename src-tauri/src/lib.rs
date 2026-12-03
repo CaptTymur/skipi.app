@@ -392,6 +392,7 @@ pub fn run() {
             messaging::get_api_base_override,
             messaging::get_my_identity,
             messaging::register_my_pubkey,
+            messaging::messaging_proof,
             messaging::onboard_crew_sign_accept,
             messaging::register_my_identity_pubkey,
             messaging::send_encrypted_message,

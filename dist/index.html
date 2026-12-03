@@ -3030,6 +3030,13 @@ async function apiFetch(path,options,timeoutMs){
     if(/^https?:\/\//i.test(String(path||'')))return fetchWithTimeout(path,options,timeoutMs||8000);
     var suffix=String(path||'');
     if(suffix.charAt(0)!=='/')suffix='/'+suffix;
+    // Дело № 46: переписку сервер отдаёт только владельцу ключа — прикладываем подтверждение.
+    if(/^\/api\/messaging\/(inbox|my-threads|threads|attachments|messages)\//.test(suffix)&&typeof invoke==='function'){
+        try{
+            var proof=await invoke('messaging_proof',{method:method,path:suffix});
+            if(proof){options=Object.assign({},options);options.headers=Object.assign({},options.headers||{},{'X-Skipi-Proof':proof});}
+        }catch(e){}
+    }
     var bases=apiBaseCandidates();
     var lastErr=null;
     for(var i=0;i<bases.length;i++){
@@ -24045,6 +24052,7 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
         h+='<div class="jobs-profile-card" data-qa="jobs-published-profile" data-profile-id="'+escAttr(p.profile_id)+'" data-profile-version="'+escAttr(String(version))+'" style="border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:10px;background:var(--surface);">';
         h+='<div style="font-weight:600;font-size:14px;">'+esc(String(p.rank).trim())+' · '+esc(String(p.vessel_type).trim())+'</div>';
         h+='<div style="font-size:11px;color:var(--text2);margin-top:3px;">'+esc(tr('jobs.profiles.version'))+' '+esc(String(version))+'</div>';
+        h+=jobsProfileTermsHtml(p);
         h+='<div style="font-weight:600;font-size:12px;margin-top:10px;">'+esc(tr('jobs.profiles.requirements'))+'</div>';
         if(!rows.length){
             h+='<div style="font-size:12px;color:var(--text2);margin-top:4px;">'+esc(tr('jobs.profiles.no_requirements'))+'</div>';
@@ -24063,6 +24071,48 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
         h+=jobsProfileRespondHtml(p, endpoint, identity, jobsProfileReceipt(receipts, p&&p.profile_id));
         h+='</div>';
     });
+    return h+'</div>';
+}
+
+// Case 354 (owner 03.12.2026): the conditions the agency chose to advertise —
+// wage, joining date, contract length. Only what it typed is shown; an empty
+// condition prints nothing (no "negotiable", no invented date), and a profile
+// with no conditions prints no block at all.
+function jobsProfileTermsParts(p){
+    var t=p&&p.public_terms;
+    if(!t||typeof t!=='object')return [];
+    var ru=getUiLang()==='ru';
+    var parts=[];
+    var from=Number(t.wage_from), to=Number(t.wage_to);
+    var cur=typeof t.wage_currency==='string'&&/^[A-Z]{3}$/.test(t.wage_currency)?t.wage_currency:'';
+    if(isFinite(from)&&from>0&&cur){
+        var wage=String(Math.round(from));
+        if(isFinite(to)&&to>from)wage+='–'+String(Math.round(to));
+        wage+=' '+cur;
+        if(t.wage_period==='month')wage+=' '+(ru?'в месяц':'/ month');
+        else if(t.wage_period==='day')wage+=' '+(ru?'в день':'/ day');
+        parts.push({key:'wage',label:ru?'Ставка':'Wage',value:wage});
+    }
+    if(typeof t.joining_date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.joining_date)){
+        var d=t.joining_date.split('-');
+        parts.push({key:'joining',label:ru?'Посадка':'Joining',value:d[2]+'.'+d[1]+'.'+d[0]});
+    }
+    var months=Number(t.contract_months);
+    if(isFinite(months)&&months>0){
+        var m=String(Math.round(months*10)/10);
+        parts.push({key:'contract',label:ru?'Контракт':'Contract',value:m+(ru?' мес.':' months')});
+    }
+    return parts;
+}
+function jobsProfileTermsHtml(p){
+    var parts=jobsProfileTermsParts(p);
+    if(!parts.length)return '';
+    var ru=getUiLang()==='ru';
+    var h='<div data-qa="jobs-profile-terms" style="font-size:12px;margin-top:8px;line-height:1.55;">';
+    parts.forEach(function(x){
+        h+='<span data-term="'+escAttr(x.key)+'" style="margin-right:14px;white-space:nowrap;"><span style="color:var(--text2);">'+esc(x.label)+':</span> <b>'+esc(x.value)+'</b></span>';
+    });
+    h+='<div style="font-size:11px;color:var(--text2);">'+esc(ru?'Условия указаны агентством.':'As advertised by the agency.')+'</div>';
     return h+'</div>';
 }
 
