@@ -232,6 +232,15 @@ pub struct PublishedProfile {
     pub mandatory_certs: Vec<String>,
     #[serde(default)]
     pub extra_requirements: Vec<PublishedProfileRequirement>,
+    /// Case 354: the conditions the agency chose to advertise (wage, joining
+    /// date, contract length). Passed to the screen as the server sent them;
+    /// absent on servers that predate the field and on profiles without any.
+    #[serde(default)]
+    pub public_terms: Option<serde_json::Value>,
+    /// Case 413: the citizenship criterion of the published profile - country
+    /// codes; absent or null = any citizenship. The Jobs filter reads it.
+    #[serde(default)]
+    pub nationalities: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
