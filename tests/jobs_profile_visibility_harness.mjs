@@ -1109,7 +1109,7 @@ ok(showJobsBody !== null && showJobsBody.includes('jobs-profiles-host'),
 ok(showJobsBody !== null && /loadJobsProfiles\(/.test(showJobsBody),
   'D3 showJobs() loads the published profiles');
 
-const mobileJobsBody = fnBody(html, 'mobileRenderJobsContent');
+const mobileJobsBody = fnBody(html, 'renderMobileJobs');
 ok(mobileJobsBody !== null && mobileJobsBody.includes('jobs-profiles-host'),
   'D4 the mobile Jobs branch carries the same section host (readiness rule holds on both paths)');
 const renderMobileJobsBody = fnBody(html, 'renderMobileJobs');
@@ -1145,12 +1145,8 @@ const uiStrings = html.slice(html.indexOf('var UI_STRINGS'), html.indexOf('funct
 const enBlock = uiStrings.slice(uiStrings.indexOf('en:{'), uiStrings.indexOf('ru:{'));
 const ruBlock = uiStrings.slice(uiStrings.indexOf('ru:{'), uiStrings.indexOf('tl:{') > 0 ? uiStrings.indexOf('tl:{') : uiStrings.length);
 const NEW_KEYS = [
-  'jobs.profiles.title',
   'jobs.profiles.sub',
   'jobs.profiles.empty',
-  'jobs.profiles.requirements',
-  'jobs.profiles.unknown_note',
-  'jobs.profiles.version',
   'jobs.profiles.error',
   'jobs.profiles.no_requirements',
   // V12c: the one new pair of strings this card adds. Without this line the
@@ -1218,7 +1214,7 @@ for (const [label, personal] of [
 ]) {
   const u3 = await renderJobsScreen({ personal, profiles: [PROFILE_MATCH] });
   ok(u3.sectionHtml.includes(PROFILE_MATCH.profile_id), `V12 U3 (${label}) the published profile is shown`);
-  ok(u3.screenHtml.includes('jobs-profiles-host') && u3.screenHtml.includes('id="jobs-feed"'), `V13 U3 (${label}) the Jobs screen shows the feed and the section host`);
+  ok(u3.screenHtml.includes('jobs-profiles-host') && !u3.screenHtml.includes('id="jobs-feed"'), `V13 U3 (${label}) the Jobs screen shows the section host, and the old vacancy feed is not there (case 437)`);
   ok(u3.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === 1,
     `V14 U3 (${label}) the surface is asked once`);
   ok(!u3.screenHtml.includes('jobs-master-toggle') && !/Ready for offers|Готов к предложениям/.test(u3.screenHtml), `V14b U3 (${label}) the Jobs screen has no switch`);
@@ -1228,7 +1224,7 @@ for (const [label, personal] of [
 {
   section('V. case 354 — nothing has to be filled in first, and the switch is gone from every screen');
   const empty = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'Bulk Carrier' }, profiles: [PROFILE_MATCH] });
-  ok(empty.screenHtml.includes('id="jobs-feed"') && !/What is required before receiving jobs|Что нужно перед получением вакансий/.test(empty.screenHtml),
+  ok(empty.sectionHtml.includes(PROFILE_MATCH.profile_id) && !/What is required before receiving jobs|Что нужно перед получением вакансий/.test(empty.screenHtml + html),
     'V14d a profile with only a rank and a vessel type sees the feed, no «required before» card');
   for (const id of ['fp-ready_for_offers', 'sp-ready_for_offers', 'mobile-setup-ready_for_offers', 'jobs-master-toggle', 'mobile-jobs-ready-toggle']) {
     ok(!new RegExp('id="' + id + '"').test(html), 'V14e no switch ' + id + ' in the page');
@@ -1321,8 +1317,9 @@ const ru = await renderJobsScreen({ profiles: [PROFILE_MATCH], lang: 'ru' });
 ok(/[Ѐ-ӿ]/.test(ru.sectionHtml), 'L1 the RU render contains Cyrillic in the section');
 ok(!/[Ѐ-ӿ]/.test(en.sectionHtml), 'L2 the EN render contains no Cyrillic in the section');
 ok(en.sectionHtml !== ru.sectionHtml, 'L3 the two renders actually differ');
-ok(ru.sectionHtml.includes('неизвестно'), 'L4 the RU render says "неизвестно" for what cannot be verified');
-ok(en.sectionHtml.toLowerCase().includes('unknown'), 'L5 the EN render says "unknown" for what cannot be verified');
+// Case 437: said in plain words, without the mark "unknown".
+ok(ru.sectionHtml.includes('приложение не может это проверить'), 'L4 the RU render says in plain words what the app cannot check');
+ok(en.sectionHtml.includes('Skipi cannot check this') && !/\bunknown\b/i.test(en.sectionHtml.replace(/<[^>]*>/g, ' ')), 'L5 the EN render says it in plain words, and the word "unknown" is not on the card');
 
 section('L. an error on the surface is a visible, localised failure — not a silent empty section');
 
@@ -4410,10 +4407,13 @@ section('PT. the conditions the agency advertised (case 354)');
   ok(hire.includes('4 months'), 'PT3 the contract length is printed');
   ok(ru.html(HIRE).includes('в месяц') && ru.html(HIRE).includes('4 мес.'), 'PT4 the block is localised in Russian');
   for (const [label, p] of [['no public_terms', {}], ['null', { public_terms: null }], ['empty object', { public_terms: {} }]]) {
-    ok(en.html(p) === '', `PT5 a profile with ${label} prints no block at all`);
+    const none = en.html(p);
+    ok(none.includes('data-qa="jobs-profile-terms-none"') && !none.includes('data-term=') && !/Not specified/.test(none),
+      `PT5 a profile with ${label} prints one line saying so - no fields, nothing invented`);
   }
   const onlyLength = en.html({ public_terms: { contract_months: 6 } });
-  ok(onlyLength.includes('6 months') && !/Wage|Joining/.test(onlyLength), 'PT6 only the typed condition is printed, the empty ones are silent');
+  ok(onlyLength.includes('6 months') && (onlyLength.match(/Not specified/g) || []).length === 2 && (onlyLength.match(/data-term-empty="1"/g) || []).length === 2,
+    'PT6 only the typed condition carries a value; the two the agency left out say "Not specified" (case 437)');
   ok(en.parts({ public_terms: { wage_from: 0, wage_currency: 'USD' } }).length === 0, 'PT7 a zero wage is not printed');
   ok(en.parts({ public_terms: { wage_from: 9000 } }).length === 0, 'PT8 a wage without a currency is not printed');
   ok(en.parts({ public_terms: { joining_date: 'soon' } }).length === 0, 'PT9 a joining date that is not a date is not printed');
@@ -4472,6 +4472,104 @@ section('CV. a response is sent only with a CV the agency can consider (case 470
   await forced.sandbox.jobsRespondToProfile(PROFILE_MATCH.profile_id);
   await settle();
   ok(forced.state.submits.length === 0, 'CV15 a press that reaches the handler with an incomplete CV sends nothing');
+}
+
+section('J. one feed of cards (case 437)');
+// Owner 02.12.2026: Jobs opens straight on the cards of published requirement
+// profiles. No old vacancy feed, nothing about the seafarer's own profile in
+// front of them, filters optional and off, details behind "View details".
+{
+  const PID = PROFILE_MATCH.profile_id;
+  const OTHER = { ...PROFILE_MATCH, profile_id: 'prof-other-rank-0437', rank: 'Chief Engineer', vessel_type: 'LPG Carrier' };
+  const HIRE437 = { ...PROFILE_MATCH, profile_id: 'prof-hire-0437', public_terms: { joining_date: '2026-12-18', contract_months: 4 } };
+
+  const first = await renderJobsScreen({ profiles: [PROFILE_MATCH, OTHER] });
+  ok(!first.screenHtml.includes('id="jobs-feed"') && !first.state.calls.some((c) => c[0] === 'fetch_jobs'),
+    'J1 the old vacancy feed is neither drawn nor asked for');
+  ok(!/Profile signal|Matching fields|No matching vacancies|Latest matching vacancies/.test(first.screenHtml + fnBody(html, 'showJobs') + fnBody(html, 'renderMobileJobs'))
+    && fnBody(html, 'mobileRenderJobsContent') === null,
+    'J2 the profile meter, the matching fields and the old feed heading are gone from the Jobs screen, computer and phone');
+  const cards = first.sectionHtml.match(/data-qa="jobs-published-profile"/g) || [];
+  ok(cards.length === 2, `J3 each published profile is one card (got ${cards.length})`);
+  ok(/data-qa="jobs-profile-rank"[^>]*>Second Officer</.test(first.sectionHtml) && /data-qa="jobs-profile-vessel-type"[^>]*>Bulk Carrier</.test(first.sectionHtml),
+    'J4 the card is headed by the rank, then the vessel type');
+  ok(!/criteria as published|version \d|версия/i.test(first.sectionHtml), 'J5 no profile version on the card');
+  ok(new RegExp('id="jobs-details-' + PID + '" style="display:none;"').test(first.sectionHtml) && first.sectionHtml.includes('>View details<'),
+    'J6 the details are closed until "View details" is pressed');
+  ok(first.sectionHtml.includes('Required certificates') && first.sectionHtml.includes('Additional requirements'),
+    'J7 the details list required certificates and additional requirements apart');
+  ok(first.sectionHtml.includes('data-qa="jobs-respond-btn"') && />Apply</.test(first.sectionHtml), 'J8 the action in the details is Apply');
+
+  // the mark
+  const chip = (h, pid) => {
+    const at = h.indexOf('data-profile-id="' + pid + '"');
+    const end = h.indexOf('data-qa="jobs-profile-details"', at);
+    const m = /data-qa="jobs-profile-match"[^>]*>([^<]*)</.exec(h.slice(at, end));
+    return m ? m[1] : '';
+  };
+  ok(chip(first.sectionHtml, PID) === 'Matches your rank and vessel type', 'J9 both known and equal: the mark names both');
+  ok(chip(first.sectionHtml, OTHER.profile_id) === '', 'J10 a known mismatch gets no mark');
+  const noType = await renderJobsScreen({ personal: { rank: 'Second Officer' }, profiles: [PROFILE_MATCH] });
+  ok(chip(noType.sectionHtml, PID) === 'Matches your rank', 'J11 a rank match with no vessel type in the profile is not shown as a full match');
+  const halfWrong = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'Tanker' }, profiles: [PROFILE_MATCH] });
+  ok(chip(halfWrong.sectionHtml, PID) === '', 'J12 a rank match with a known different vessel type is not dressed as suitable');
+  const blank = await renderJobsScreen({ personal: {}, profiles: [PROFILE_MATCH, OTHER] });
+  ok((blank.sectionHtml.match(/data-qa="jobs-published-profile"/g) || []).length === 2 && chip(blank.sectionHtml, PID) === '',
+    'J13 an empty profile sees every card, and no card claims a match');
+  ok(!blank.sectionHtml.includes('data-qa="jobs-filters"'), 'J14 and is offered no filter it has nothing to filter by');
+  const longForm = await renderJobsScreen({ personal: { rank: '2nd Officer', preferred_vessel_types: 'bulk carrier' }, profiles: [PROFILE_MATCH] });
+  ok(chip(longForm.sectionHtml, PID) === 'Matches your rank and vessel type', 'J15 the short and the long form of a rank are the same rank');
+
+  // the conditions
+  const hire = await renderJobsScreen({ profiles: [HIRE437, PROFILE_MATCH] });
+  const hireCard = hire.sectionHtml.slice(hire.sectionHtml.indexOf('data-profile-id="' + HIRE437.profile_id + '"'), hire.sectionHtml.indexOf('data-profile-id="' + PID + '"'));
+  ok(hireCard.includes('18.12.2026') && hireCard.includes('4 months') && /data-term="wage" data-term-empty="1"[\s\S]*?Not specified/.test(hireCard),
+    'J16 a hire without a published wage stays a hire: the date and the length are shown, the wage says "Not specified"');
+  const poolCard = hire.sectionHtml.slice(hire.sectionHtml.indexOf('data-profile-id="' + PID + '"'));
+  ok(poolCard.includes('data-qa="jobs-profile-terms-none"') && !/Not specified/.test(poolCard),
+    'J17 a profile with no published conditions is one line, not three empty fields');
+
+  // filters
+  ok(first.sectionHtml.includes('data-qa="jobs-filter-rank"') && !/data-qa="jobs-filter-(rank|type)" checked/.test(first.sectionHtml)
+    && first.sectionHtml.includes('2 offers'), 'J18 filters are offered and off by default');
+  first.sandbox.jobsFilterSet('rank', true);
+  let after = first.profilesHost.innerHTML;
+  ok(after.includes(PID) && !after.includes(OTHER.profile_id) && after.includes('1 offer<') && /data-qa="jobs-filter-rank" checked/.test(after),
+    'J19 "My rank only" leaves the cards of that rank');
+  first.sandbox.jobsFiltersClear();
+  ok(first.profilesHost.innerHTML.includes(OTHER.profile_id), 'J20 clearing the filters brings every card back');
+  const onlyOther = await renderJobsScreen({ profiles: [OTHER] });
+  onlyOther.sandbox.jobsFilterSet('type', true);
+  after = onlyOther.profilesHost.innerHTML;
+  ok(after.includes('data-qa="jobs-filter-empty"') && after.includes('No jobs match these filters') && after.includes('data-qa="jobs-filters-clear"'),
+    'J21 a filter that leaves nothing says so and offers to clear it');
+  const emptyBoard = await renderJobsScreen({ profiles: [] });
+  const failed = await renderJobsScreen({ profiles: [PROFILE_MATCH], profilesThrow: true });
+  ok(emptyBoard.sectionHtml.includes('data-qa="jobs-feed-empty"') && !emptyBoard.sectionHtml.includes('jobs-filter-empty'),
+    'J22 an empty board is its own message');
+  ok(failed.sectionHtml.includes('data-qa="jobs-feed-error"') && failed.sectionHtml.includes('data-qa="jobs-feed-retry"') && !failed.sectionHtml.includes('jobs-feed-empty'),
+    'J23 a failed load is its own message, with a way to try again');
+
+  // details stay open across a redraw
+  first.sandbox.jobsProfileToggle(PID);
+  first.sandbox.jobsFeedRedraw();
+  ok(new RegExp('id="jobs-details-' + PID + '" style="display:block;"').test(first.profilesHost.innerHTML) && first.profilesHost.innerHTML.includes('>Hide details<'),
+    'J24 an opened card stays open when the feed is redrawn');
+
+  // a delivered response is visible on the closed card
+  const sent = await renderJobsScreen({ profiles: [PROFILE_MATCH], receipts: { [PID]: RECEIPT_ACK } });
+  ok(sent.sectionHtml.includes('data-qa="jobs-profile-responded"') && !/data-qa="jobs-respond-btn"(?![^>]*\bdisabled\b)/.test(sent.sectionHtml),
+    'J25 a card already responded to says so and offers no second Apply');
+
+  // the background watch of the old feed is silent
+  const bg = boot({ profiles: [PROFILE_MATCH] });
+  await bg.sandbox.checkNewJobsBackground();
+  await bg.sandbox.prewarmJobsFeedIfReady();
+  await settle();
+  ok(!bg.state.calls.some((c) => c[0] === 'fetch_jobs' || c[0] === 'set_seafarer_personal'),
+    'J26 nothing watches the old feed in the background, and nothing rewrites the profile on its account');
+  const mobileBody = fnBody(html, 'renderMobileJobs');
+  ok(mobileBody !== null && !/mobileLoadJobsFeed|jobsReadinessGate/.test(mobileBody), 'J27 the phone opens the same feed with no readiness gate and no old feed');
 }
 
 console.log('');
