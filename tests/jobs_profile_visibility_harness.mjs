@@ -4373,6 +4373,44 @@ ok(JSON.stringify(unresolvedNow) === JSON.stringify(KNOWN_UNRESOLVED_RANKS),
 ok(KNOWN_UNRESOLVED_RANKS.every((s) => RANKS_DIST.includes(s)),
   'RA8b every name on the known-remainder list is really a label of the dropdown (the list cannot hide a stale name)');
 
+section('PT. the conditions the agency advertised (case 354)');
+// Three optional conditions: wage, joining date, contract length. Only what
+// the agency typed is printed; an empty one prints nothing, and a profile with
+// none prints no block — a standing search stays as quiet as before.
+{
+  const grab = (name) => {
+    const start = html.indexOf('function ' + name + '(');
+    ok(start >= 0, `PT0 ${name}() exists`);
+    let depth = 0, i = html.indexOf('{', start);
+    for (; i < html.length; i++) {
+      if (html[i] === '{') depth++;
+      else if (html[i] === '}' && --depth === 0) break;
+    }
+    return html.slice(start, i + 1);
+  };
+  const make = (lang) => new Function('lang',
+    'var getUiLang=function(){return lang;};var esc=function(s){return String(s);};var escAttr=esc;'
+    + grab('jobsProfileTermsParts') + grab('jobsProfileTermsHtml')
+    + 'return {parts:jobsProfileTermsParts,html:jobsProfileTermsHtml};')(lang);
+  const en = make('en'), ru = make('ru');
+  const HIRE = { public_terms: { wage_from: 9000, wage_to: 10500, wage_currency: 'USD', wage_period: 'month', joining_date: '2026-12-15', contract_months: 4 } };
+  const hire = en.html(HIRE);
+  ok(hire.includes('9000–10500 USD per month'), 'PT1 the wage is printed with its range, currency and period');
+  ok(hire.includes('15.12.2026'), 'PT2 the joining date is printed');
+  ok(hire.includes('4 months'), 'PT3 the contract length is printed');
+  ok(ru.html(HIRE).includes('в месяц') && ru.html(HIRE).includes('4 мес.'), 'PT4 the block is localised in Russian');
+  for (const [label, p] of [['no public_terms', {}], ['null', { public_terms: null }], ['empty object', { public_terms: {} }]]) {
+    ok(en.html(p) === '', `PT5 a profile with ${label} prints no block at all`);
+  }
+  const onlyLength = en.html({ public_terms: { contract_months: 6 } });
+  ok(onlyLength.includes('6 months') && !/Wage|Joining/.test(onlyLength), 'PT6 only the typed condition is printed, the empty ones are silent');
+  ok(en.parts({ public_terms: { wage_from: 0, wage_currency: 'USD' } }).length === 0, 'PT7 a zero wage is not printed');
+  ok(en.parts({ public_terms: { wage_from: 9000 } }).length === 0, 'PT8 a wage without a currency is not printed');
+  ok(en.parts({ public_terms: { joining_date: 'soon' } }).length === 0, 'PT9 a joining date that is not a date is not printed');
+  ok(/h\+=jobsProfileTermsHtml\(p\);/.test(html), 'PT10 the card prints the block');
+  ok(/pub public_terms: Option<serde_json::Value>/.test(jobsRs), 'PT11 the app carries public_terms from the feed to the screen');
+}
+
 console.log('');
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
