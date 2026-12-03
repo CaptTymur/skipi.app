@@ -3030,6 +3030,13 @@ async function apiFetch(path,options,timeoutMs){
     if(/^https?:\/\//i.test(String(path||'')))return fetchWithTimeout(path,options,timeoutMs||8000);
     var suffix=String(path||'');
     if(suffix.charAt(0)!=='/')suffix='/'+suffix;
+    // Дело № 46: переписку сервер отдаёт только владельцу ключа — прикладываем подтверждение.
+    if(/^\/api\/messaging\/(inbox|my-threads|threads|attachments|messages)\//.test(suffix)&&typeof invoke==='function'){
+        try{
+            var proof=await invoke('messaging_proof',{method:method,path:suffix});
+            if(proof){options=Object.assign({},options);options.headers=Object.assign({},options.headers||{},{'X-Skipi-Proof':proof});}
+        }catch(e){}
+    }
     var bases=apiBaseCandidates();
     var lastErr=null;
     for(var i=0;i<bases.length;i++){
@@ -13059,6 +13066,7 @@ function renderComplianceProfileDetail() {
         ? '<button onclick="restoreComplianceProfile(\''+escapeAttr(escapeJsString(p.id))+'\')">Restore</button>'
         : '<button class="ghost" onclick="archiveComplianceProfile(\''+escapeAttr(escapeJsString(p.id))+'\')">Archive</button>')
     + '</div></div>'
+    + (archived ? '' : profileTermsFormHtml(p))
     + '<div class="card">'
     + '<div class="row"><div><label>Rank</label><div style="font-size:18px;font-weight:700;">'+escapeHtml(p.rank||'Any')+'</div></div>'
     + '<div><label>'+escapeHtml(crewTr('profile.vessel_type'))+'</label><div style="font-size:18px;font-weight:700;" data-qa="profile-vessel-type">'+escapeHtml(p.vessel_type||crewTr('profile.vessel_type_any'))+'</div></div></div>'
@@ -13111,8 +13119,11 @@ var PROFILE_PUBLISH_NEEDS_AGENCY_NAME = 'publication needs the agency name';
 // One publication request for the desktop card and the phone card. The agency name is asked
 // for at the FIRST publication (owner, case 358): the server refuses by this word while the
 // agency has no name, the operator types it, the same request goes again with the name.
-async function profilePublicationRequest(context, profileId, publish) {
+async function profilePublicationRequest(context, profileId, publish, terms) {
   var args = Object.assign(pilotExpected(context), { profileId: profileId, published: !!publish });
+  // Case 354: the advertised conditions travel only when the form was on screen;
+  // without them the server keeps what the previous publication advertised.
+  if (publish && terms && typeof terms === 'object') args.publicTerms = terms;
   try {
     return await invoke('crewing_intake_matching_profile_publication', args);
   } catch(error) {
@@ -13143,6 +13154,76 @@ function profilePublicationToast(saved, publish) {
   showToast(crewTr(saved && saved.visible_to_seafarers === true ? 'profile.published_visible_ok' : 'profile.published_ok'), 'success');
 }
 
+// Case 354 (owner 03.12.2026): what the agency chooses to ADVERTISE to seafarers
+// with this publication — wage, joining date, contract length. All optional; a
+// standing search leaves them empty. Nothing private (vessel, customer, the
+// internal embarkation date) is read into this block.
+function profileTermsOf(p) {
+  var snap = p && p.published_snapshot;
+  var t = snap && typeof snap === 'object' ? snap.public_terms : null;
+  return t && typeof t === 'object' ? t : {};
+}
+function profileTermsFormHtml(p) {
+  var ru = getUiLang() === 'ru';
+  var t = profileTermsOf(p);
+  var val = function(x) { return x == null ? '' : escapeAttr(String(x)); };
+  var cur = ['USD', 'EUR', 'GBP'].map(function(c) {
+    return '<option value="'+c+'"'+((t.wage_currency || 'USD') === c ? ' selected' : '')+'>'+c+'</option>';
+  }).join('');
+  var per = [['month', ru?'в месяц':'/ month'], ['day', ru?'в день':'/ day']].map(function(x) {
+    return '<option value="'+x[0]+'"'+((t.wage_period || 'month') === x[0] ? ' selected' : '')+'>'+escapeHtml(x[1])+'</option>';
+  }).join('');
+  var inp = 'style="width:96px;"';
+  return '<div data-qa="profile-public-terms" style="margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:12px;">'
+    + '<div style="font-weight:600;margin-bottom:2px;">'+escapeHtml(ru ? 'Условия для моряков' : 'Advertised to seafarers')+'</div>'
+    + '<div style="color:var(--text2);margin-bottom:8px;">'+escapeHtml(ru
+        ? 'Необязательно. Моряк увидит только то, что вы укажете здесь; пустое поле не показывается. Вступает в силу при публикации.'
+        : 'Optional. A seafarer sees only what you type here; an empty field is not shown. Takes effect on publication.')+'</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;">'
+    + '<label>'+escapeHtml(ru ? 'Ставка от' : 'Wage from')+' <input id="cp-terms-wage-from" type="number" min="1" step="1" '+inp+' value="'+val(t.wage_from)+'"></label>'
+    + '<label>'+escapeHtml(ru ? 'до' : 'to')+' <input id="cp-terms-wage-to" type="number" min="1" step="1" '+inp+' value="'+val(t.wage_to)+'"></label>'
+    + '<select id="cp-terms-wage-currency">'+cur+'</select>'
+    + '<select id="cp-terms-wage-period">'+per+'</select>'
+    + '<label>'+escapeHtml(ru ? 'Посадка' : 'Joining')+' <input id="cp-terms-joining" type="date" value="'+val(t.joining_date)+'"></label>'
+    + '<label>'+escapeHtml(ru ? 'Контракт, мес.' : 'Contract, months')+' <input id="cp-terms-contract" type="number" min="0.5" max="60" step="0.5" '+inp+' value="'+val(t.contract_months)+'"></label>'
+    + '</div>'
+    + (profileIsPublished(p) && !profileIsHidden(p)
+        ? '<div style="margin-top:8px;"><button class="ghost" data-qa="profile-terms-save" onclick="publishComplianceProfile(\''+escapeAttr(escapeJsString(p.id))+'\',true)">'
+          + escapeHtml(ru ? 'Обновить условия в публикации' : 'Update the published conditions')+'</button></div>'
+        : '')
+    + '</div>';
+}
+// What the form says, as the server expects it. `null` — the form is not on
+// screen (nothing is sent, the previous conditions stay). A string — what is
+// wrong, in the operator's language. An empty object clears the conditions.
+function profileTermsFromForm() {
+  var el = function(id) { return document.getElementById(id); };
+  if (!el('cp-terms-wage-from')) return null;
+  var ru = getUiLang() === 'ru';
+  var num = function(id) { var v = String(el(id).value || '').trim(); return v === '' ? null : Number(v); };
+  var out = {};
+  var from = num('cp-terms-wage-from'), to = num('cp-terms-wage-to');
+  if (from === null && to !== null) return ru ? 'Укажите ставку «от» или очистите «до».' : 'Give the wage «from» or clear «to».';
+  if (from !== null) {
+    if (!(from >= 1) || Math.round(from) !== from) return ru ? 'Ставка — целое число больше нуля.' : 'The wage is a whole number above zero.';
+    out.wage_from = from;
+    if (to !== null) {
+      if (!(to >= from) || Math.round(to) !== to) return ru ? 'Ставка «до» не может быть меньше «от».' : 'Wage «to» cannot be below «from».';
+      if (to > from) out.wage_to = to;
+    }
+    out.wage_currency = el('cp-terms-wage-currency').value;
+    out.wage_period = el('cp-terms-wage-period').value;
+  }
+  var joining = String(el('cp-terms-joining').value || '').trim();
+  if (joining) out.joining_date = joining;
+  var months = num('cp-terms-contract');
+  if (months !== null) {
+    if (!(months > 0 && months <= 60)) return ru ? 'Срок контракта — от половины месяца до 60 месяцев.' : 'Contract length is from 0.5 to 60 months.';
+    out.contract_months = months;
+  }
+  return out;
+}
+
 function profilePublishButtonHtml(p) {
   var published = profileIsPublished(p) && !profileIsHidden(p);
   var label = published ? crewTr('profile.unpublish') : crewTr('profile.publish');
@@ -13163,8 +13244,10 @@ var PROFILE_PUBLISH_REFUSALS = {
 async function publishComplianceProfile(profileId, publish) {
   var context = pilotContextSnapshot();
   if (!pilotContextReady(context)) { showToast(crewTr('profile.publish_not_connected'), 'error'); return; }
+  var terms = publish ? profileTermsFromForm() : null;
+  if (typeof terms === 'string') { showToast(terms, 'error'); return; }
   try {
-    var saved = await profilePublicationRequest(context, profileId, publish);
+    var saved = await profilePublicationRequest(context, profileId, publish, terms);
     // The publication route answers on the MATCHING surface, which carries
     // fields the legacy list does not. Merge rather than replace, so the card
     // keeps the description and the extras it already had.
@@ -16993,7 +17076,8 @@ async function pilotLetterDownload() {
 }
 async function pilotAttachmentDownload(ordinal) {
   var d = pilotDetail(), token = pilotDetailToken();
-  if (!d || cardWebShell()) return;
+  // Case 470: the CV of a response opens in the web version too - the browser saves it as a download.
+  if (!d) return;
   var key = String(Number(ordinal));
   if (d.attach[key] && d.attach[key].loading) return;
   d.attach[key] = { loading:true }; renderIntakePilot();
@@ -17076,7 +17160,7 @@ function pilotCardAttachmentsHtml() {
       + ((declared && declared !== measured) ? ' <span class="pilot-note">('+escapeHtml(cardT('attach_declared'))+' '+escapeHtml(declared)+')</span>' : '');
     var reason = (a.reason == null || a.reason === '') ? '' : escapeHtml(cardCode(CARD_ATTACH_REASON_TEXT, a.reason));
     var action = a.eligible
-      ? '<button class="ghost" data-qa="pilot-attachment-download" data-ordinal="'+escapeAttr(key)+'" onclick="pilotAttachmentDownload('+String(ordinal)+')"'+(((saved && saved.loading) || web) ? ' disabled' : '')+'>'+escapeHtml(cardT('attach_download'))+'</button>'
+      ? '<button class="ghost" data-qa="pilot-attachment-download" data-ordinal="'+escapeAttr(key)+'" onclick="pilotAttachmentDownload('+String(ordinal)+')"'+((saved && saved.loading) ? ' disabled' : '')+'>'+escapeHtml(cardT('attach_download'))+'</button>'
         + ((saved && saved.path) ? '<button class="ghost" data-qa="pilot-attachment-open-saved" onclick="pilotAttachmentOpenSaved('+String(ordinal)+')">'+escapeHtml(cardT('attach_open_saved'))+'</button>' : '')
       : '<span class="pilot-note" data-qa="pilot-attachment-blocked">'+escapeHtml(cardT('attach_blocked'))+(reason ? ': '+reason : '')+'</span>';
     return '<div class="pilot-rank-row" data-qa="pilot-attachment" data-ordinal="'+escapeAttr(key)+'" title="'+escapeAttr(name || cardT('attach_no_name'))+'">'
@@ -17086,7 +17170,7 @@ function pilotCardAttachmentsHtml() {
       + '<div class="pilot-actions">'+action+'</div></div>';
   }).join('')
   + '<div class="pilot-note" data-qa="pilot-attach-not-scanned">'+escapeHtml(cardT('attach_not_scanned'))+'</div>'
-  + (web ? '<div class="pilot-note" data-qa="pilot-bytes-web-note">'+escapeHtml(cardT('bytes_web_note'))+'</div>' : '');
+  + (web ? '<div class="pilot-note" data-qa="pilot-attach-web-note">'+escapeHtml(getUiLang() === 'ru' ? 'В веб-версии файл сохраняет браузер — ищите его в загрузках.' : 'In the web version the browser saves the file - look in your downloads.')+'</div>' : '');
 }
 
 // ---- contacts --------------------------------------------------------------
