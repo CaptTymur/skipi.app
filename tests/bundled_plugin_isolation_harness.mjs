@@ -8402,5 +8402,43 @@ async function s1Boot(map, consent, opts) {
     'while the person has not confirmed nothing is cleared; the session is cleared only through finish_deletion');
 }
 
+// Case 362: the home tiles of Documents and Experience carry a completeness meter.
+{
+  const made = {};
+  const node = (id) => made[id] || (made[id] = { id, attrs: {}, firstChild: { style: {} },
+    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, on) { on ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
+    setAttribute(k, v) { this.attrs[k] = v; } });
+  const tiles = { work: [], rank: 'Master',
+    document: { getElementById: (id) => (/^mhb-(docs|experience)-meter$/.test(id) ? node(id) : null) } };
+  tiles.invoke = async (cmd) => { if (cmd === 'get_work_history') return tiles.work; if (cmd === 'get_seafarer_personal') return { rank: tiles.rank }; throw new Error(cmd); };
+  vm.createContext(tiles);
+  try {
+    vm.runInContext((HTML.match(/var MOBILE_EXPERIENCE_TILE_FULL\s*=[^;]*;/) || [''])[0], tiles);
+    for (const name of ['readinessRankKey', 'jobsExperienceOptionalRank', 'mobileSetTileMeter', 'mobileExperienceTilePercent', 'mobileRefreshTileMeters']) {
+      const start = HTML.indexOf('function ' + name + '(');
+      const from = HTML.lastIndexOf('\n', start) + 1;
+      const end = HTML.indexOf('\nfunction ', start + 1);
+      vm.runInContext(HTML.slice(from, end).split('\nvar ')[0].split('\nasync function ')[0], tiles);
+    }
+    for (const key of ['docs', 'experience']) {
+      ok(new RegExp('id="mhb-' + key + '"[\\s\\S]{0,6000}?id="mhb-' + key + '-meter"').test(HTML), 'tile meter: the ' + key + ' tile carries a meter');
+    }
+    ok(tiles.mobileExperienceTilePercent([], 'Master') === 0 && tiles.mobileExperienceTilePercent([{}], 'Master') === 50
+      && tiles.mobileExperienceTilePercent([{}, {}, {}], 'Master') === 100, 'tile meter: Experience is full at two sea-service records and never goes past full');
+    ok(tiles.mobileExperienceTilePercent(null, 'Master') === null, 'tile meter: unreadable sea service draws nothing');
+    ok(tiles.mobileExperienceTilePercent([], 'Deck Cadet') === null, 'tile meter: a rank that needs no sea service gets no empty meter');
+    await tiles.mobileRefreshTileMeters(67);
+    ok(node('mhb-docs-meter').classList.contains('on') && !node('mhb-docs-meter').classList.contains('full')
+      && node('mhb-docs-meter').firstChild.style.width === '67%', 'tile meter: Documents shows the same percent as the profile meter');
+    ok(node('mhb-experience-meter').firstChild.style.width === '0%', 'tile meter: Experience without records is an empty meter');
+    tiles.work = [{}, {}];
+    await tiles.mobileRefreshTileMeters(100);
+    ok(node('mhb-docs-meter').classList.contains('full') && node('mhb-experience-meter').classList.contains('full'), 'tile meter: a full meter is marked full');
+    tiles.mobileSetTileMeter('docs', null);
+    ok(!node('mhb-docs-meter').classList.contains('on'), 'tile meter: an unknown value hides the meter');
+    ok(/mobileSetProfileMeterPct\(pct\);\s*await mobileRefreshTileMeters\(pct\);/.test(HTML), 'tile meter: the tiles are refreshed together with the profile meter');
+  } catch (e) { ok(false, 'tile meter (case 362) crashed before it could assert: ' + e.message); }
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);

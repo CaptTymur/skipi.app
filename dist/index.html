@@ -1619,6 +1619,12 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .fam-app-tile { min-height:88px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:7px; padding:4px 2px; background:none; border:0; color:var(--text); text-align:center; cursor:pointer; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:none; text-size-adjust:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .fam-app-tile .fam-app-icon-box { width:56px; height:56px; border-radius:17px; background:rgba(255,255,255,.07); color:#bcd7e4; display:flex; align-items:center; justify-content:center; flex:0 0 auto; font-size:0; line-height:1; }
 .fam-app-tile .fam-app-icon-box svg { width:30px; height:30px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+/* Case 362: how complete Documents and Experience are, right on the tile. */
+.fam-app-tile .fam-app-icon-box { position:relative; }
+.fam-tile-meter { display:none; position:absolute; left:9px; right:9px; bottom:4px; height:3px; border-radius:999px; background:rgba(127,127,127,.35); overflow:hidden; }
+.fam-tile-meter.on { display:block; }
+.fam-tile-meter-fill { display:block; height:100%; width:0%; border-radius:999px; background:var(--orange); transition:width .18s ease; }
+.fam-tile-meter.full .fam-tile-meter-fill { background:var(--green); }
 /* Light is the default theme (canon 20.07); the dark palette keeps --accent a
    deep navy, so the icon takes a legible tint there instead of accent-on-dark. */
 [data-theme="light"] .fam-app-tile .fam-app-icon-box { background:var(--accent-bg); color:var(--accent); }
@@ -1920,8 +1926,8 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
          mobile screen since 06.09 (card seafarer-mobile-packages). -->
     <template id="mobile-home-modules-tpl">
         <div class="fam-app-grid" id="mobile-module-rail">
-            <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-docs" data-mview="docs" onclick="mobileShow('docs')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Certificates and personal files" title="Certificates and personal files" aria-label="Documents"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="fam-app-label" id="mhn-docs">Documents</span></button>
-            <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-experience" data-mview="experience" onclick="mobileShow('experience')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Sea service and contracts" title="Sea service and contracts" aria-label="Experience"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path stroke-width="1.1" d="M6.16 1.34V2.89"/><path stroke-width="1.1" d="M4.78 3.49V2.89H7.54V3.49H10.46V4.18L8.4 5.04V5.82H10.63L10.55 9.43Q10.55 10.8 9 10.8H3.32Q1.77 10.8 1.77 9.43L1.69 5.82H3.92V5.04L1.86 4.18V3.49Z"/><path stroke-width="1.1" d="M17.86 1.34V2.89"/><path stroke-width="1.1" d="M16.48 3.49V2.89H19.24V3.49H22.16V4.18L20.1 5.04V5.82H22.33L22.25 9.43Q22.25 10.8 20.7 10.8H15.02Q13.47 10.8 13.47 9.43L13.39 5.82H15.62V5.04L13.56 4.18V3.49Z"/><path stroke-width="1.1" d="M6.16 12.94V14.49"/><path stroke-width="1.1" d="M4.78 15.09V14.49H7.54V15.09H10.46V15.78L8.4 16.64V17.42H10.63L10.55 21.03Q10.55 22.4 9 22.4H3.32Q1.77 22.4 1.77 21.03L1.69 17.42H3.92V16.64L1.86 15.78V15.09Z"/><path stroke-width="1.1" d="M17.86 12.94V14.49"/><path stroke-width="1.1" d="M16.48 15.09V14.49H19.24V15.09H22.16V15.78L20.1 16.64V17.42H22.33L22.25 21.03Q22.25 22.4 20.7 22.4H15.02Q13.47 22.4 13.47 21.03L13.39 17.42H15.62V16.64L13.56 15.78V15.09Z"/></svg></span><span class="fam-app-label" id="mhn-experience">Experience</span></button>
+            <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-docs" data-mview="docs" onclick="mobileShow('docs')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Certificates and personal files" title="Certificates and personal files" aria-label="Documents"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg><span class="fam-tile-meter" id="mhb-docs-meter" data-qa="tile-meter-docs"><span class="fam-tile-meter-fill"></span></span></span><span class="fam-app-label" id="mhn-docs">Documents</span></button>
+            <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-experience" data-mview="experience" onclick="mobileShow('experience')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Sea service and contracts" title="Sea service and contracts" aria-label="Experience"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path stroke-width="1.1" d="M6.16 1.34V2.89"/><path stroke-width="1.1" d="M4.78 3.49V2.89H7.54V3.49H10.46V4.18L8.4 5.04V5.82H10.63L10.55 9.43Q10.55 10.8 9 10.8H3.32Q1.77 10.8 1.77 9.43L1.69 5.82H3.92V5.04L1.86 4.18V3.49Z"/><path stroke-width="1.1" d="M17.86 1.34V2.89"/><path stroke-width="1.1" d="M16.48 3.49V2.89H19.24V3.49H22.16V4.18L20.1 5.04V5.82H22.33L22.25 9.43Q22.25 10.8 20.7 10.8H15.02Q13.47 10.8 13.47 9.43L13.39 5.82H15.62V5.04L13.56 4.18V3.49Z"/><path stroke-width="1.1" d="M6.16 12.94V14.49"/><path stroke-width="1.1" d="M4.78 15.09V14.49H7.54V15.09H10.46V15.78L8.4 16.64V17.42H10.63L10.55 21.03Q10.55 22.4 9 22.4H3.32Q1.77 22.4 1.77 21.03L1.69 17.42H3.92V16.64L1.86 15.78V15.09Z"/><path stroke-width="1.1" d="M17.86 12.94V14.49"/><path stroke-width="1.1" d="M16.48 15.09V14.49H19.24V15.09H22.16V15.78L20.1 16.64V17.42H22.33L22.25 21.03Q22.25 22.4 20.7 22.4H15.02Q13.47 22.4 13.47 21.03L13.39 17.42H15.62V16.64L13.56 15.78V15.09Z"/></svg><span class="fam-tile-meter" id="mhb-experience-meter" data-qa="tile-meter-experience"><span class="fam-tile-meter-fill"></span></span></span><span class="fam-app-label" id="mhn-experience">Experience</span></button>
             <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-cv" data-mview="cv" onclick="mobileShow('cv')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Exportable profile package" title="Exportable profile package" aria-label="CV"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17H6z"/><circle cx="12" cy="9.4" r="2.3"/><path d="M8.6 16.3c.9-1.6 2-2.4 3.4-2.4s2.5.8 3.4 2.4"/></svg></span><span class="fam-app-label" id="mhn-cv">CV</span></button>
             <button class="fam-app-tile mobile-nav-btn" type="button" id="mobile-home-packages" data-mview="packages" onclick="mobileShow('packages')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Prepared document sets" title="Prepared document sets" aria-label="Packages"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.2l8 4.2v9.2L12 20.8 4 16.6V7.4z"/><path d="M4 7.4l8 4.2 8-4.2"/><path d="M12 11.6v9.2"/></svg></span><span class="fam-app-label" id="mhn-packages">Packages</span></button>
             <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-dispatch" data-mview="dispatch" onclick="mobileShow('dispatch')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Sent applications and replies" title="Sent applications and replies" aria-label="Mailings"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 6h17v12h-17z"/><path d="M3.5 7l8.5 6 8.5-6"/></svg></span><span class="fam-app-label" id="mhn-dispatch">Mailings</span></button>
@@ -5594,6 +5600,35 @@ function mobileSetProfileMeterPct(pct){
     if(fill)fill.style.width=pct+'%';
     if(value)value.textContent=pct+'%';
 }
+// Case 362 (owner 01.12.2026): the same completeness, shown on the home tiles.
+// `pct` null hides the meter: nothing is drawn for a value the app does not know.
+function mobileSetTileMeter(key,pct){
+    var el=document.getElementById('mhb-'+key+'-meter');
+    if(!el||!el.classList)return;
+    if(pct===null||pct===undefined||!isFinite(Number(pct))){el.classList.remove('on');return;}
+    pct=Math.max(0,Math.min(100,Math.round(Number(pct))));
+    el.classList.add('on');
+    el.classList.toggle('full',pct>=100);
+    el.setAttribute('title',pct+'%');
+    var fill=el.firstChild;
+    if(fill&&fill.style)fill.style.width=pct+'%';
+}
+// Experience is complete at the number of sea-service records an agency needs
+// to consider a response (owner 03.12.2026: «записи о стаже, хотя бы несколько»).
+// A rank that needs no sea service and has none shows no meter, not an empty one.
+var MOBILE_EXPERIENCE_TILE_FULL=2;
+function mobileExperienceTilePercent(work,rank){
+    if(!Array.isArray(work))return null;
+    if(!work.length&&jobsExperienceOptionalRank(rank))return null;
+    return Math.round(Math.min(work.length,MOBILE_EXPERIENCE_TILE_FULL)/MOBILE_EXPERIENCE_TILE_FULL*100);
+}
+async function mobileRefreshTileMeters(docsPct){
+    mobileSetTileMeter('docs',docsPct);
+    var work=null,rank='';
+    try{var w=await invoke('get_work_history');if(Array.isArray(w))work=w;}catch(e){}
+    try{var sp=await invoke('get_seafarer_personal');rank=String((sp&&sp.rank)||'');}catch(e){}
+    mobileSetTileMeter('experience',mobileExperienceTilePercent(work,rank));
+}
 var _mobileProfileMeterBusy=false;
 async function mobileRefreshProfileMeter(){
     if(_mobileProfileMeterBusy)return;
@@ -5611,6 +5646,7 @@ async function mobileRefreshProfileMeter(){
             }catch(e){pct=mobileCompletenessPercent();}
         }
         mobileSetProfileMeterPct(pct);
+        await mobileRefreshTileMeters(pct);
     }finally{
         _mobileProfileMeterBusy=false;
     }
