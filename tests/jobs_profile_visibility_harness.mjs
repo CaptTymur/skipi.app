@@ -4544,24 +4544,35 @@ section('J. one feed of cards (case 437)');
   const TANKER = { ...PROFILE_MATCH, profile_id: 'prof-tanker-0437', vessel_type: 'Tanker (Chemical)' };
   const BOARD = [PROFILE_MATCH, UA_ONLY, PH_ONLY, MASTER, TANKER];
   const mine = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'Bulk Carrier', nationality: 'Ukrainian' }, profiles: BOARD });
-  ok(sel(mine.sectionHtml, 'rank') === 'Second Officer' && sel(mine.sectionHtml, 'cit') === 'Ukrainian' && sel(mine.sectionHtml, 'type') === '',
-    'J18 the feed opens on his rank and his citizenship, with the vessel type at «any»');
-  ok(JSON.stringify(ids(mine.sectionHtml)) === JSON.stringify([PID, UA_ONLY.profile_id, TANKER.profile_id]) && mine.sectionHtml.includes('3 offers'),
-    `J19 so he sees his rank, on any vessel type, where his citizenship is accepted or not restricted (got ${JSON.stringify(ids(mine.sectionHtml))})`);
+  ok(sel(mine.sectionHtml, 'rank') === 'Second Officer' && sel(mine.sectionHtml, 'cit') === 'Ukrainian' && sel(mine.sectionHtml, 'type') === 'Bulk Carrier',
+    'J18 the feed opens on his rank, his citizenship and his vessel type');
+  ok(JSON.stringify(ids(mine.sectionHtml)) === JSON.stringify([PID, UA_ONLY.profile_id]) && mine.sectionHtml.includes('2 offers'),
+    `J19 so he sees his rank on his vessel type, where his citizenship is accepted or not restricted (got ${JSON.stringify(ids(mine.sectionHtml))})`);
+  mine.sandbox.jobsFilterSet('type', '');
+  ok(ids(mine.profilesHost.innerHTML).includes(TANKER.profile_id), 'J19a setting the vessel type to «any» lets him look at another type of ship');
+  mine.sandbox.jobsFilterSet('type', 'Bulk Carrier');
   mine.sandbox.jobsFilterSet('rank', 'Master');
   ok(JSON.stringify(ids(mine.profilesHost.innerHTML)) === JSON.stringify([MASTER.profile_id]) && sel(mine.profilesHost.innerHTML, 'rank') === 'Master',
     'J19b he may look at another rank - a chief officer trying on a master\'s job');
   mine.sandbox.jobsFilterSet('rank', '');
-  mine.sandbox.jobsFilterSet('type', 'Bulk Carrier');
-  ok(!ids(mine.profilesHost.innerHTML).includes(TANKER.profile_id) && ids(mine.profilesHost.innerHTML).includes(MASTER.profile_id), 'J19c or narrow to a vessel type and any rank');
+  ok(!ids(mine.profilesHost.innerHTML).includes(TANKER.profile_id) && ids(mine.profilesHost.innerHTML).includes(MASTER.profile_id), 'J19c or keep his vessel type and look at any rank');
   mine.sandbox.jobsFiltersClear();
   ok(ids(mine.profilesHost.innerHTML).length === BOARD.length && sel(mine.profilesHost.innerHTML, 'rank') === '' && sel(mine.profilesHost.innerHTML, 'cit') === '',
     'J20 «Show all» sets every filter to «any» and brings the whole board back');
   ok(mine.profilesHost.innerHTML.includes('data-qa="jobs-filters-reset"'), 'J20b and «As in my profile» is offered to go back');
   mine.sandbox.jobsFiltersReset();
-  ok(ids(mine.profilesHost.innerHTML).length === 3 && sel(mine.profilesHost.innerHTML, 'cit') === 'Ukrainian', 'J20c which restores the defaults from the profile');
+  ok(ids(mine.profilesHost.innerHTML).length === 2 && sel(mine.profilesHost.innerHTML, 'cit') === 'Ukrainian' && sel(mine.profilesHost.innerHTML, 'type') === 'Bulk Carrier', 'J20c which restores the defaults from the profile');
   mine.sandbox.jobsFilterSet('cit', 'Filipino');
   ok(ids(mine.profilesHost.innerHTML).includes(PH_ONLY.profile_id) && !ids(mine.profilesHost.innerHTML).includes(UA_ONLY.profile_id), 'J20d the citizenship filter can be set to another country');
+  // one name per vessel type: the profile's short word and the agency's label are the same ship
+  const GENERAL = { ...PROFILE_MATCH, profile_id: 'prof-general-0437', vessel_type: 'General Cargo' };
+  const slug = await renderJobsScreen({ personal: { rank: 'Second Officer', preferred_vessel_types: 'general_cargo' }, profiles: [GENERAL, PROFILE_MATCH] });
+  ok(sel(slug.sectionHtml, 'type') === 'General Cargo' && JSON.stringify(ids(slug.sectionHtml)) === JSON.stringify([GENERAL.profile_id])
+    && chip(slug.sectionHtml, GENERAL.profile_id) === 'Matches your rank and vessel type' && !/general_cargo/.test(slug.sectionHtml.replace(/<[^>]*>/g, ' ')),
+    'J20f «general_cargo» in the profile is «General Cargo» on the board: shown by name, filtered and marked as the same type');
+  const fn = slug.sandbox.jobsVesselTypeLabel;
+  ok(fn('bulker') === 'Bulk Carrier' && fn('Bulk Carrier') === 'Bulk Carrier' && fn('tanker_chemical') === 'Tanker (Chemical)' && fn('General Cargo / Heavy Lift') === 'General Cargo'
+    && fn('Icebreaker') === 'Icebreaker' && fn('') === '', 'J20g known forms come to one label; an unknown word is left as written');
   const spanish = await renderJobsScreen({ personal: { rank: 'Second Officer', nationality: 'Spanish' }, profiles: BOARD });
   ok(JSON.stringify(ids(spanish.sectionHtml)) === JSON.stringify([PID, TANKER.profile_id]),
     'J20e a citizenship no profile names sees the profiles that accept any citizenship, and none that restrict it');
