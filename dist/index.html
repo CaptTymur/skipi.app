@@ -23847,9 +23847,38 @@ function jobsRespondStatusHtml(state, text){
 
 // ── Case 437 (owner 02.12.2026): ONE FEED OF CARDS ──
 // The card answers "is it worth opening", the details answer "is it worth
-// responding". Filters are optional and off by default. Which cards are open
-// and which filters are on live in memory only.
-var jobsFilters={rank:false,type:false};
+// responding". Which cards are open and which filters are set live in memory only.
+//
+// FILTERS (owner 03.12.2026): Jobs is open to everyone, and the seafarer chooses
+// what he is shown. By default the feed is narrowed to HIS rank and HIS
+// citizenship, both read from his profile; the vessel type starts at «any». He
+// may set any of the three to another value or to «any». A filter he has not
+// touched is `null` and follows the profile; '' is «any»; a string is his choice.
+var jobsFilters={rank:null,cit:null,type:null};
+// The citizenship a requirement profile names is a country code of the closed
+// supply list; the seafarer's profile holds a nationality word. This is the
+// bridge, for exactly those countries. A nationality outside it can only match
+// profiles that accept any citizenship - which is the true answer.
+var JOBS_CITIZENSHIP_CODE={'Ukrainian':'UA','Russian':'RU','Indian':'IN','Filipino':'PH','Indonesian':'ID','Sri Lankan':'LK','Bangladeshi':'BD','Bulgarian':'BG','Chinese':'CN','Croatian':'HR','Egyptian':'EG','Georgian':'GE','Greek':'GR','Latvian':'LV','Lithuanian':'LT','Burmese':'MM','Pakistani':'PK','Polish':'PL','Romanian':'RO','Serbian':'RS','Turkish':'TR','Vietnamese':'VN'};
+function jobsFilterValue(axis, own){
+    var v=jobsFilters[axis];
+    if(v!==null&&v!==undefined)return String(v);
+    if(axis==='rank')return String((own&&own.rank)||'').trim();
+    if(axis==='cit')return String((own&&own.cit)||'').trim();
+    return '';
+}
+function jobsProfileCitizenshipCodes(p){
+    var list=p&&p.nationalities;
+    return (Array.isArray(list)?list:[]).map(function(c){ return String(c||'').trim().toUpperCase(); }).filter(Boolean);
+}
+// Does a requirement profile accept this nationality: yes when it names no
+// countries at all, or names the country of this nationality.
+function jobsProfileAcceptsCitizenship(p, nationality){
+    var codes=jobsProfileCitizenshipCodes(p);
+    if(!codes.length)return true;
+    var code=JOBS_CITIZENSHIP_CODE[String(nationality||'').trim()]||'';
+    return !!code&&codes.indexOf(code)>=0;
+}
 var jobsOpenProfiles={};
 function jobsFeedLoadingHtml(){
     return '<div data-qa="jobs-feed-loading" style="border:1px dashed var(--border);border-radius:8px;padding:16px 18px;color:var(--text2);font-size:12px;">'
@@ -23894,10 +23923,11 @@ function jobsProfileMatchText(m){
     return '';
 }
 function jobsFilteredItems(items, own){
+    var rank=jobsFilterValue('rank',own), cit=jobsFilterValue('cit',own), type=jobsFilterValue('type',own);
     return (items||[]).filter(function(p){
-        var m=jobsProfileMatch(p, own);
-        if(jobsFilters.rank&&m.rank!==true)return false;
-        if(jobsFilters.type&&m.type!==true)return false;
+        if(rank&&jobsProfileMatch(p,{rank:rank}).rank!==true)return false;
+        if(type&&jobsProfileMatch(p,{type:type}).type!==true)return false;
+        if(cit&&!jobsProfileAcceptsCitizenship(p,cit))return false;
         return true;
     });
 }
@@ -23906,14 +23936,49 @@ function jobsFeedRedraw(){
     if(!last)return false;
     return jobsProfilesRerenderIdentity(last.identity||{});
 }
-function jobsFilterSet(axis, on){
-    if(axis!=='rank'&&axis!=='type')return;
-    jobsFilters[axis]=!!on;
+function jobsFilterSet(axis, value){
+    if(axis!=='rank'&&axis!=='cit'&&axis!=='type')return;
+    jobsFilters[axis]=String(value==null?'':value);
     jobsFeedRedraw();
 }
+// «Show all»: every filter to «any».
 function jobsFiltersClear(){
-    jobsFilters.rank=false; jobsFilters.type=false;
+    jobsFilters.rank=''; jobsFilters.cit=''; jobsFilters.type='';
     jobsFeedRedraw();
+}
+// Back to what the profile says.
+function jobsFiltersReset(){
+    jobsFilters.rank=null; jobsFilters.cit=null; jobsFilters.type=null;
+    jobsFeedRedraw();
+}
+function jobsFilterSelectHtml(axis, label, anyLabel, options, value){
+    var seen={}, list=[];
+    [value].concat(options||[]).forEach(function(o){
+        o=String(o||'').trim();
+        var k=jobsNormText(axis==='rank'?canonicalRank(o):o);
+        if(!o||seen[k])return;
+        seen[k]=true; list.push(o);
+    });
+    var h='<label style="font-size:11px;color:var(--text2);display:inline-flex;flex-direction:column;gap:2px;">'+esc(label)
+      +'<select data-qa="jobs-filter-'+axis+'" onchange="jobsFilterSet(\''+axis+'\',this.value)" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);max-width:190px;">'
+      +'<option value=""'+(value?'':' selected')+'>'+esc(anyLabel)+'</option>';
+    list.forEach(function(o){ h+='<option value="'+escAttr(o)+'"'+(o===value?' selected':'')+'>'+esc(o)+'</option>'; });
+    return h+'</select></label>';
+}
+function jobsFiltersHtml(items, own){
+    var ru=getUiLang()==='ru';
+    var rank=jobsFilterValue('rank',own), cit=jobsFilterValue('cit',own), type=jobsFilterValue('type',own);
+    var ranks=(items||[]).map(function(p){ return p.rank; });
+    var types=(items||[]).map(function(p){ return p.vessel_type; }).concat([String((own&&own.type)||'')]);
+    var nations=(typeof NATIONALITIES!=='undefined'&&Array.isArray(NATIONALITIES))?NATIONALITIES.filter(function(n){ return n!=='Other'; }):Object.keys(JOBS_CITIZENSHIP_CODE);
+    var h='<div data-qa="jobs-filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">';
+    h+=jobsFilterSelectHtml('rank', ru?'Должность':'Rank', ru?'Любая':'Any rank', ranks.concat([String((own&&own.rank)||'')]), rank);
+    h+=jobsFilterSelectHtml('cit', ru?'Гражданство':'Citizenship', ru?'Любое':'Any citizenship', nations, cit);
+    h+=jobsFilterSelectHtml('type', ru?'Тип судна':'Vessel type', ru?'Любой':'Any type', types, type);
+    if(rank||cit||type)h+='<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-filters-clear" onclick="jobsFiltersClear()">'+esc(ru?'Показать все':'Show all')+'</button>';
+    var touched=jobsFilters.rank!==null||jobsFilters.cit!==null||jobsFilters.type!==null;
+    if(touched&&(String((own&&own.rank)||'')||String((own&&own.cit)||'')))h+='<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-filters-reset" onclick="jobsFiltersReset()">'+esc(ru?'Как в моём профиле':'As in my profile')+'</button>';
+    return h+'</div>';
 }
 function jobsProfileDetailsLabel(open){
     var ru=getUiLang()==='ru';
@@ -23983,21 +24048,13 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
     h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">';
     h+='<div data-qa="jobs-feed-count" style="font-size:12px;color:var(--text2);">'
       +esc(ru?('Предложений: '+shown.length):(shown.length+(shown.length===1?' offer':' offers')))+'</div>';
-    // A filter is offered only for what the seafarer has in his own profile.
-    var filters='';
-    [['rank', ru?'Только моя должность':'My rank only'],['type', ru?'Только мой тип судна':'My vessel type only']].forEach(function(f){
-        if(!jobsNormText(own[f[0]]))return;
-        filters+='<label style="font-size:12px;color:var(--text2);margin-left:12px;white-space:nowrap;cursor:pointer;">'
-          +'<input type="checkbox" data-qa="jobs-filter-'+f[0]+'"'+(jobsFilters[f[0]]?' checked':'')
-          +' onchange="jobsFilterSet(\''+f[0]+'\',this.checked)" style="vertical-align:middle;margin-right:4px;">'+esc(f[1])+'</label>';
-    });
-    if(filters)h+='<div data-qa="jobs-filters">'+filters+'</div>';
+    h+=jobsFiltersHtml(items, own);
     h+='</div>';
     if(!shown.length){
         h+='<div data-qa="jobs-filter-empty" style="border:1px dashed var(--border);border-radius:8px;padding:16px 18px;color:var(--text2);font-size:12px;">'
-          +'<div style="margin-bottom:8px;">'+esc(ru?'Под эти фильтры ничего не подходит.':'No jobs match these filters.')+'</div>'
-          +'<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-filters-clear" onclick="jobsFiltersClear()">'
-          +esc(ru?'Сбросить фильтры':'Clear filters')+'</button></div>';
+          +'<div style="margin-bottom:8px;">'+esc(ru?'Под эти фильтры сейчас ничего не подходит. На доске есть другие предложения: '+items.length+'.':'No jobs match these filters right now. Offers on the board: '+items.length+'.')+'</div>'
+          +'<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-filter-empty-show-all" onclick="jobsFiltersClear()">'
+          +esc(ru?'Показать все':'Show all')+'</button></div>';
         return h+'</div>';
     }
     shown.forEach(function(p){
@@ -24677,7 +24734,7 @@ async function loadJobsProfiles(sp){
             profileIds:visible.map(function(p){ return String((p&&p.profile_id)||''); })
         });
     }catch(e){ receipts=null; }
-    var own={rank:jobsProfilesOwnRank(sp),type:jobsProfilesOwnVesselType(sp)};
+    var own={rank:jobsProfilesOwnRank(sp),type:jobsProfilesOwnVesselType(sp),cit:String((sp&&sp.nationality)||'').trim()};
     jobsProfilesLastRender={items:visible,docs:docs,docsKnown:docsKnown,endpoint:endpoint,receipts:receipts,cvMissing:identity.cvMissing,identity:identity,own:own};
     host.innerHTML=jobsProfilesSectionHtml(visible, docs, docsKnown, endpoint, identity, receipts, own);
     jobsCvReturnFocus();
