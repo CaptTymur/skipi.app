@@ -8440,5 +8440,45 @@ async function s1Boot(map, consent, opts) {
   } catch (e) { ok(false, 'tile meter (case 362) crashed before it could assert: ' + e.message); }
 }
 
+// Case 360: while the account data is downloaded, the screen says that work is going on.
+{
+  const body = { children: [], appendChild(n) { n.parentNode = body; body.children.push(n); }, removeChild(n) { body.children = body.children.filter((x) => x !== n); n.parentNode = null; } };
+  const log = [];
+  const sync = { esc: (x) => String(x), getUiLang: () => 'en', logError() {}, showToast() {},
+    oneAccountConsentNeeded: () => true, oneAccountSyncTexts: () => ({ contextChanged: 'changed' }),
+    document: { body, createElement: () => ({ attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }), getElementById: (id) => body.children.find((n) => n.id === id) || null },
+    window: {}, loadVault: async () => { log.push('open:' + body.children.length); } };
+  const shown = () => body.children.length === 1 && /Downloading account data/.test(body.children[0].innerHTML) && /account-sync-busy-track/.test(body.children[0].innerHTML);
+  let consentAsked = false;
+  sync.oneAccountSyncRequestConsent = async () => { log.push('consent:' + body.children.length); return { notice_version: 1 }; };
+  sync.invoke = async (cmd, args) => {
+    if (cmd === 'get_account_sync_status') return { logged_in: true, profile_open: false, restore_context: 'ctx', consent_notice_version: 1 };
+    if (cmd === 'restore_account_profile') {
+      log.push('download:' + (shown() ? 'shown' : 'hidden'));
+      if (!args.consent && !consentAsked) { consentAsked = true; throw new Error('consent needed'); }
+      return { outcome: 'restored', vault: {} };
+    }
+    throw new Error(cmd);
+  };
+  vm.createContext(sync);
+  try {
+    for (const name of ['accountSyncBusyShow', 'restoreAccountProfile']) {
+      const start = HTML.indexOf('function ' + name + '(');
+      const from = HTML.lastIndexOf('\n', start) + 1;
+      const end = HTML.indexOf('\nfunction ', start + 1);
+      vm.runInContext('var accountRestoreBusy=false;var accountRestoreLastError="";' + HTML.slice(from, end).split('\nvar ')[0], sync);
+    }
+    const outcome = await sync.restoreAccountProfile();
+    ok(outcome === 'restored', 'sync indicator: the download still ends as before (got ' + outcome + ')');
+    ok(log[0] === 'download:shown' && log[2] === 'download:shown', 'sync indicator: the strip with a running bar is on screen while the data is downloaded (' + log.join(', ') + ')');
+    ok(log[1] === 'consent:0', 'sync indicator: it is taken down while the person reads the consent window');
+    ok(body.children.length === 0, 'sync indicator: it is gone when the download is over');
+    sync.invoke = async () => { throw new Error('offline'); };
+    const failed = await sync.restoreAccountProfile();
+    ok(failed === 'error' && body.children.length === 0, 'sync indicator: a failed download does not leave the strip behind');
+    ok(/@keyframes accountSyncBusy/.test(HTML), 'sync indicator: the bar is animated');
+  } catch (e) { ok(false, 'sync indicator (case 360) crashed before it could assert: ' + e.message); }
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
