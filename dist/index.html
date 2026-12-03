@@ -5668,9 +5668,10 @@ async function mobileRefreshTileMeters(docsPct){
     try{var sp=await invoke('get_seafarer_personal');rank=String((sp&&sp.rank)||'');}catch(e){}
     mobileSetTileMeter('experience',mobileExperienceTilePercent(work,rank));
 }
-var _mobileProfileMeterBusy=false;
+var _mobileProfileMeterBusy=false,_mobileProfileMeterAgain=false;
 async function mobileRefreshProfileMeter(){
-    if(_mobileProfileMeterBusy)return;
+    // A screen drawn while a refresh is running has new, empty meters: fill them once it ends.
+    if(_mobileProfileMeterBusy){_mobileProfileMeterAgain=true;return;}
     _mobileProfileMeterBusy=true;
     try{
         var pct=null;
@@ -5688,6 +5689,7 @@ async function mobileRefreshProfileMeter(){
         await mobileRefreshTileMeters(pct);
     }finally{
         _mobileProfileMeterBusy=false;
+        if(_mobileProfileMeterAgain){_mobileProfileMeterAgain=false;setTimeout(mobileRefreshProfileMeter,0);}
     }
 }
 function mobileUpdateModuleRailHint(){
@@ -8712,6 +8714,8 @@ function renderMobileMenu(){
     mobileMainHtml(h);
     mobileHomeLocalizeModules();
     mobileHomeApplyLayout();
+    // The native phone has no bottom rail, so the grid asks for its own meters (case 362).
+    setTimeout(mobileRefreshProfileMeter,0);
 }
 // Rows of the home tiles (owner 27.11.2026: «возможность сгруппировать значки плиток. чтобы можно было
 // зацепить пальцем и двигать»). The order is rows of tile keys, kept on the device; a long press picks a
