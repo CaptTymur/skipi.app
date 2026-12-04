@@ -137,6 +137,10 @@ pub struct RecentVesselReview {
     pub low_sample: bool,
     #[serde(default)]
     pub min_reviews: i64,
+    /// Case 504: the average of each review section of the vessel (`salary_benefits: 4.5`), open to
+    /// everyone by the owner's word of 04.12.2026. Empty when the server sends none.
+    #[serde(default)]
+    pub sections: std::collections::BTreeMap<String, f64>,
 }
 
 /// One open-ended requirement a crewing attached to a published profile.
@@ -2292,6 +2296,21 @@ mod live_published_profiles_contract {
             ],
             "the server's key names and values must be the ones this type declares"
         );
+    }
+
+    #[test]
+    fn a_recent_vessel_review_carries_its_section_averages() {
+        let with: RecentVesselReviewListResp = serde_json::from_str(
+            r#"{"items":[{"imo":1,"review_count":2,"sections":{"salary_benefits":4.5,"internet_communication":2.0}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(with.items[0].sections.get("salary_benefits"), Some(&4.5));
+        let out = serde_json::to_value(&with.items[0]).unwrap();
+        assert_eq!(out["sections"]["internet_communication"], 2.0);
+        // an older server sends no sections: the row still reads
+        let without: RecentVesselReviewListResp =
+            serde_json::from_str(r#"{"items":[{"imo":1}]}"#).unwrap();
+        assert!(without.items[0].sections.is_empty());
     }
 
     #[test]

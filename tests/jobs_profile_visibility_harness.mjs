@@ -4722,6 +4722,9 @@ section('TX. the response states the experience the profile asks about (case 414
 }
 
 console.log('');
+// Case 504 (owner 04.12.2026): the feed of the latest rated vessels carries the section averages through the native command.
+ok(/pub struct RecentVesselReview \{[\s\S]*?pub sections: std::collections::BTreeMap<String, f64>,\s*\}/.test(jobsRs) && /fn a_recent_vessel_review_carries_its_section_averages/.test(jobsRs), 'case 504: RecentVesselReview keeps the section averages the server sends');
+
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));
