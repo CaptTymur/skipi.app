@@ -64,6 +64,22 @@ pub async fn port_ratings() -> Result<Value, String> {
     run("/api/app/ports/ratings".to_string(), Call::Get, None).await
 }
 
+/// How many of the latest reviews the feed asks for: 1..=50, 20 when not said.
+fn feed_limit(limit: Option<u32>) -> u32 {
+    limit.unwrap_or(20).clamp(1, 50)
+}
+
+/// `{reviews: [{code, stars, tags, text, rank, vessel_type, ...}]}` - the latest reviews of all ports
+/// (case 505). Open; with a session the account's own review is marked `mine`.
+#[tauri::command]
+pub async fn port_reviews_recent(
+    state: State<'_, AppState>,
+    limit: Option<u32>,
+) -> Result<Value, String> {
+    let path = format!("/api/app/ports/recent-reviews?limit={}", feed_limit(limit));
+    run(path, Call::Get, session_token(&state)).await
+}
+
 /// `{rating, reviews, more, mine, survey, my_survey, signed_in}` for one port.
 #[tauri::command]
 pub async fn port_reviews_list(
@@ -176,6 +192,14 @@ mod tests {
             assert!(!valid_code(bad), "{bad}");
         }
         assert_eq!(code_or_err("../etc"), Err("unknown port".to_string()));
+    }
+
+    #[test]
+    fn the_feed_asks_for_a_bounded_number_of_reviews() {
+        assert_eq!(feed_limit(None), 20);
+        assert_eq!(feed_limit(Some(0)), 1);
+        assert_eq!(feed_limit(Some(30)), 30);
+        assert_eq!(feed_limit(Some(5000)), 50);
     }
 
     #[test]
