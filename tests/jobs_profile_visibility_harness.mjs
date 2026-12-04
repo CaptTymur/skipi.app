@@ -4723,7 +4723,9 @@ section('TX. the response states the experience the profile asks about (case 414
 
 console.log('');
 // Case 504 (owner 04.12.2026): the feed of the latest rated vessels carries the section averages through the native command.
-ok(/pub struct RecentVesselReview \{[\s\S]*?pub sections: std::collections::BTreeMap<String, f64>,\s*\}/.test(jobsRs) && /fn a_recent_vessel_review_carries_its_section_averages/.test(jobsRs), 'case 504: RecentVesselReview keeps the section averages the server sends');
+ok(/pub struct RecentVesselReview \{[\s\S]*?pub sections: std::collections::BTreeMap<String, f64>,[\s\S]*?pub section_counts: std::collections::BTreeMap<String, i64>,\s*\}/.test(jobsRs) && /fn a_recent_vessel_review_carries_its_section_averages/.test(jobsRs), 'case 504: RecentVesselReview keeps the section averages the server sends');
+// Counselor 04.12.2026: and the number of reviews behind each of them - the section's own sample.
+ok(/fn a_recent_vessel_review_carries_each_section_sample_size/.test(jobsRs), 'case 504: RecentVesselReview keeps the sample size of each section');
 
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
