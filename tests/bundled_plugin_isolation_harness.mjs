@@ -8361,8 +8361,44 @@ async function s1Boot(map, consent, opts) {
     box.expVesselContractRead(st514, 'wh-vessel-name');
     ok(kept === 'ARIANDA' && st514.vessel_name === 'OLD STAR', 'case 514: an empty field keeps the base name; a typed name is what the record is saved with');
     const row514 = (e, card) => s.expContractRow(e, { rate: 'r', edit: 'e' }, card);
-    ok(/data-qa="exp-contract-name">as OLD STAR</.test(row514({ id: 'w1', position: 'Master', vessel_name: 'OLD STAR', imo: '9811000', sign_on: '2023-01-10', sign_off: '2023-07-10' }, 'ARIANDA'))
-      && !/exp-contract-name/.test(row514({ id: 'w2', position: 'Master', vessel_name: 'Arianda', imo: '9811000', sign_on: '2025-02-01', sign_off: '2025-08-01' }, 'ARIANDA')), 'case 514: on the vessel card a contract served under another name says «as <name>»; the same name is not repeated');
+    const shown514 = (html) => { const m = /<div class="exp-card-sub" data-qa="exp-contract-name"([^>]*)>([^<]*)</.exec(html); return m ? { text: m[2], hidden: /display:none/.test(m[1]), attrs: m[1] } : null; };
+    const other514 = shown514(row514({ id: 'w1', position: 'Master', vessel_name: 'OLD STAR', imo: '9811000', sign_on: '2023-01-10', sign_off: '2023-07-10' }, 'ARIANDA'));
+    const same514 = shown514(row514({ id: 'w2', position: 'Master', vessel_name: 'Arianda', imo: '9811000', sign_on: '2025-02-01', sign_off: '2025-08-01' }, 'ARIANDA'));
+    ok(other514 && other514.text === 'During the contract: OLD STAR' && !other514.hidden && same514 && same514.hidden, 'case 514: on the vessel card a contract served under another name says «During the contract: <name>»; the same name is not repeated');
+    // Counselor 04.12.2026 11:37 UTC: two contracts of one hull under two names, the base knows a third (synthetic, IMO 7533135).
+    {
+      const base = { status: 'found', imo: '7533135', name: 'MIG CONCORD', type: 'General Cargo' };
+      const entries = [
+        { id: 'c1', position: 'Master', vessel_name: 'BALTIC SKOU', imo: '7533135', sign_on: '2019-01-10', sign_off: '2019-07-10' },
+        { id: 'c2', position: 'Master', vessel_name: 'BERDYANSK', imo: '7533135', sign_on: '2022-02-01', sign_off: '2022-08-01' },
+        { id: 'c3', position: 'Master', vessel_name: '', imo: '9811000', sign_on: '2024-02-01', sign_off: '2024-08-01' },
+      ];
+      const groups = s.expShipGroups(entries);
+      const g = groups.filter((x) => x.imo === '7533135')[0], bare = groups.filter((x) => x.imo === '9811000')[0];
+      ok(groups.length === 2 && g.entries.length === 2 && g.name === 'BERDYANSK', 'case 514: one vessel by IMO, headed with the name of the latest contract');
+      const o = { open: 'o', back: 'b', add: 'a', edit: 'e', rate: 'r', vessel: 'v', addOn: 'n' };
+      // a stand-in element built from the markup the page really writes
+      const el = (html, cls) => { const m = new RegExp('<(?:span|div) class="' + cls + '"([^>]*)>([^<]*)<').exec(html); if (!m) return null;
+        return { textContent: m[2], style: { display: /display:none/.test(m[1]) ? 'none' : '' }, getAttribute: (n) => { const a = new RegExp(' ' + n + '(?:="([^"]*)")?(?=[ >]|$)').exec(m[1] + '>'); return a ? (a[1] === undefined ? '' : a[1]) : null; } }; };
+      const hostOf = (html, nameCls) => { const name = el(html, nameCls); const curM = /<div class="exp-card-sub" data-exp-ship-current[^>]*>/.test(html); const cur = curM ? { textContent: '', style: { display: 'none' } } : null;
+        return { name, cur, classList: { add() {} }, querySelector: (q) => (/exp-ship-name/.test(q) ? name : (/data-exp-ship-current/.test(q) ? cur : null)) }; };
+      const tile = hostOf(s.expShipTile(g, o), 'exp-ship-name');
+      s.expShipApplyLookup(tile, base);
+      ok(tile.name.textContent === 'BERDYANSK', 'case 514: the tile keeps the name of the contract after the base has answered (got ' + tile.name.textContent + ')');
+      const oldTile = hostOf(s.expShipTile(bare, o), 'exp-ship-name');
+      s.expShipApplyLookup(oldTile, { status: 'found', imo: '9811000', name: 'ARIANDA' });
+      ok(oldTile.name.textContent === 'ARIANDA', 'case 514: an older record saved without a name shows the name in the base');
+      const cardHtml = s.expShipCardHtml(g, o);
+      const card = hostOf(cardHtml, 'exp-card-name');
+      s.expShipApplyLookup(card, base);
+      ok(card.name.textContent === 'BERDYANSK' && card.cur && card.cur.textContent === 'Now in the database: MIG CONCORD' && card.cur.style.display === '', 'case 514: the card keeps the contract name and adds «Now in the database: <current name>»');
+      const same = hostOf(s.expShipCardHtml({ key: 'imo9811000', imo: '9811000', name: 'Arianda', entries: [entries[2]] }, o), 'exp-card-name');
+      s.expShipApplyLookup(same, { status: 'found', imo: '9811000', name: 'ARIANDA' });
+      ok(same.cur.textContent === '' && same.cur.style.display === 'none', 'case 514: one name when the contract and the base agree');
+      const rows = g.entries.map((e) => { const html = s.expContractRow(e, o, g.name); const r = el(html, 'exp-card-sub" data-qa="exp-contract-name'); s.expContractApplyLookup(r, base); return r; });
+      ok(rows.length === 2 && rows.every((r) => r && r.style.display === '') && rows.map((r) => r.textContent).sort().join('|') === 'During the contract: BALTIC SKOU|During the contract: BERDYANSK', 'case 514: after the base has answered each contract shows the name it was served under');
+      ok(/querySelectorAll\('\[data-exp-contract-imo="'\+imo\+'"\]'\)/.test(String(s.expFleetHydrate)), 'case 514: the answer of the base reaches the contract rows');
+    }
     ok(/expVesselContractRead\(s,'mwh-vessel'\);/.test(String(s.mobileExperienceSyncStep)) && /expVesselContractRead\(st,'wh-vessel-name'\);/.test(String(s.workVesselValue)), 'case 514: both forms read the contract name before saving');
   }
 }
