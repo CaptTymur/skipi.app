@@ -164,5 +164,49 @@ ok(el('mobile-main').innerHTML.includes('id="mobile-vdb-imo"') && el('mobile-mai
 run("charteringOpenShip('10')");
 ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a ship opens through the phone lookup');
 
+
+// ---- case 504 (owner 04.12.2026): Vessel DB opens on the latest rated vessels of the seafarer's own type ----
+{
+  const from = vdb.indexOf("var VDB_RECENT_TYPES_KEY="), to = vdb.indexOf('function openVesselFromRecentReview(');
+  ok(from > 0 && to > from, 'case 504: the feed block was located in dist/vessel-db.js');
+  const kept = {};
+  const host = { innerHTML: '' };
+  const forms = { bulker: 'Bulk Carrier', bulk_carrier: 'Bulk Carrier', container: 'Container', roro: 'RoRo' };
+  let personal = { preferred_vessel_types: 'bulk_carrier' };
+  const feed = { console, JSON, String, Array, Number, isFinite, Promise,
+    esc: (v) => String(v == null ? '' : v), escAttr: (v) => String(v == null ? '' : v), getUiLang: () => 'en', logError() {},
+    normalizeImo: (v) => (/^\d{7}$/.test(String(v)) ? String(v) : ''), vdbDate: (v) => String(v).slice(0, 10), vesselRatingSampleText: () => '',
+    vdbLabel: (v) => String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+    jobsVesselTypeLabel: (v) => forms[String(v).toLowerCase().replace(/[^a-z0-9]+/g, '_')] || String(v),
+    localStorage: { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } },
+    document: { getElementById: (id) => (id === 'vdb-recent-reviews' ? host : null) },
+    invoke: async (cmd, args) => { if (cmd === 'get_seafarer_personal') return personal; if (cmd === 'fetch_recent_vessel_reviews') { feed.asked = args; return ITEMS; } throw new Error(cmd); } };
+  const ITEMS = [
+    { imo: 9811000, name_current: 'MAI TAI', vessel_type: 'bulker', review_count: 1, average_overall: 4 },
+    { imo: 9321483, name_current: 'IRENES RAINBOW', vessel_type: 'container', review_count: 1, average_overall: 4 },
+    { imo: 9074729, name_current: 'ESPERITA', vessel_type: 'bulk_carrier', review_count: 2, average_overall: 5 },
+    { imo: 9855551, name_current: 'JOLLY EXPRESS', vessel_type: 'roro', review_count: 1, average_overall: 4 },
+  ];
+  vm.createContext(feed); vm.runInContext(vdb.slice(from, to), feed);
+  const rows = () => (host.innerHTML.match(/data-qa="vdb-recent-row"/g) || []).length;
+  await feed.loadRecentVesselReviews();
+  ok(feed.asked && feed.asked.limit === 25, 'case 504: the feed asks for the 25 latest rated vessels');
+  ok(rows() === 2 && host.innerHTML.includes('MAI TAI') && host.innerHTML.includes('ESPERITA') && !host.innerHTML.includes('IRENES RAINBOW'), 'case 504: by default only vessels of the seafarer\'s own type are shown, whatever spelling the base uses');
+  ok(/Bulk Carrier · my type/.test(host.innerHTML) && /data-qa="vdb-recent-type-all"/.test(host.innerHTML), 'case 504: his type is marked, and «All types» is one tap away');
+  feed.vdbRecentToggle('Container');
+  ok(rows() === 3 && host.innerHTML.includes('IRENES RAINBOW') && JSON.parse(kept['skipi-vdb-recent-types-v1']).length === 2, 'case 504: another type is added by a tap and the choice is kept on the device');
+  feed.vdbRecentAll();
+  ok(rows() === 4, 'case 504: «All types» shows every rated vessel');
+  await feed.loadRecentVesselReviews();
+  ok(rows() === 4, 'case 504: the kept choice is used when the screen opens again');
+  delete kept['skipi-vdb-recent-types-v1']; personal = { preferred_vessel_types: 'Tanker (Chemical)' };
+  await feed.loadRecentVesselReviews();
+  ok(rows() === 0 && /data-qa="vdb-recent-none"/.test(host.innerHTML) && /Reviews for other types: 4/.test(host.innerHTML) && /vdbRecentAll\(\)/.test(host.innerHTML), 'case 504: no reviews of his type - said so, with the count of the others and «Show all»');
+  personal = {};
+  await feed.loadRecentVesselReviews();
+  ok(rows() === 4, 'case 504: a profile without a vessel type sees all of them');
+  ok(/id="vdb-recent-reviews" data-qa="mobile-vdb-recent"/.test(vdb) && /mobileMainHtml\(h\);\s*loadRecentVesselReviews\(\);/.test(vdb) && /getElementById\('mobile-vdb-imo'\)&&typeof mobileLookupSpecificVessel==='function'\)\{ mobileLookupSpecificVessel\(norm\); return; \}/.test(vdb), 'case 504: the phone screen carries the same feed, and a row opens the vessel through the phone lookup');
+}
+
 console.log('chartering_vessel_set_harness: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);
