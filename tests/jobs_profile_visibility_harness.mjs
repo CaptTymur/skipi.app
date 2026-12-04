@@ -4737,6 +4737,8 @@ console.log('');
 ok(/pub struct RecentVesselReview \{[\s\S]*?pub sections: std::collections::BTreeMap<String, f64>,[\s\S]*?pub section_counts: std::collections::BTreeMap<String, i64>,\s*\}/.test(jobsRs) && /fn a_recent_vessel_review_carries_its_section_averages/.test(jobsRs), 'case 504: RecentVesselReview keeps the section averages the server sends');
 // Counselor 04.12.2026: and the number of reviews behind each of them - the section's own sample.
 ok(/fn a_recent_vessel_review_carries_each_section_sample_size/.test(jobsRs), 'case 504: RecentVesselReview keeps the sample size of each section');
+// Counselor 04.12.2026: the chosen vessel types are applied by the server before the limit.
+ok(/pub fn fetch_recent_vessel_reviews\(\s*limit: Option<i64>,\s*vessel_types: Option<Vec<String>>,\s*\)/.test(jobsRs) && /let path = recent_vessel_reviews_path\(limit, vessel_types\);/.test(jobsRs) && /fn the_recent_reviews_request_names_the_chosen_vessel_types/.test(jobsRs), 'case 504: the feed request carries the chosen vessel types as tokens');
 
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);

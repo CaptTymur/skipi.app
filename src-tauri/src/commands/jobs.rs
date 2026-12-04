@@ -385,10 +385,38 @@ pub fn fetch_vessel_projection(imo: String) -> Result<serde_json::Value, String>
     Ok(parsed)
 }
 
+/// Case 504 (Counselor 04.12.2026): the vessel types the seafarer chose go to the server, which applies
+/// them BEFORE the limit - a vessel of his type is found even when 25 vessels of other types were rated
+/// later. Each type is sent as a token (`Bulk Carrier` -> `bulk_carrier`); what is not a type is dropped.
+fn recent_vessel_reviews_path(limit: Option<i64>, vessel_types: Option<Vec<String>>) -> String {
+    let mut path = format!("/api/vessels/recent-reviews?limit={}", limit.unwrap_or(10).clamp(1, 25));
+    let mut seen: Vec<String> = Vec::new();
+    for raw in vessel_types.unwrap_or_default() {
+        let mut token = String::new();
+        for c in raw.to_lowercase().chars() {
+            if c.is_ascii_alphanumeric() {
+                token.push(c);
+            } else if !token.is_empty() && !token.ends_with('_') {
+                token.push('_');
+            }
+        }
+        let token = token.trim_end_matches('_').to_string();
+        if token.is_empty() || token.len() > 64 || seen.contains(&token) || seen.len() >= 40 {
+            continue;
+        }
+        path.push_str("&vessel_type=");
+        path.push_str(&token);
+        seen.push(token);
+    }
+    path
+}
+
 #[tauri::command]
-pub fn fetch_recent_vessel_reviews(limit: Option<i64>) -> Result<Vec<RecentVesselReview>, String> {
-    let limit = limit.unwrap_or(10).clamp(1, 25);
-    let path = format!("/api/vessels/recent-reviews?limit={}", limit);
+pub fn fetch_recent_vessel_reviews(
+    limit: Option<i64>,
+    vessel_types: Option<Vec<String>>,
+) -> Result<Vec<RecentVesselReview>, String> {
+    let path = recent_vessel_reviews_path(limit, vessel_types);
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
         .connect_timeout(std::time::Duration::from_secs(4))
@@ -2315,6 +2343,20 @@ mod live_published_profiles_contract {
         let without: RecentVesselReviewListResp =
             serde_json::from_str(r#"{"items":[{"imo":1}]}"#).unwrap();
         assert!(without.items[0].sections.is_empty());
+    }
+
+    #[test]
+    fn the_recent_reviews_request_names_the_chosen_vessel_types() {
+        assert_eq!(recent_vessel_reviews_path(None, None), "/api/vessels/recent-reviews?limit=10");
+        assert_eq!(
+            recent_vessel_reviews_path(Some(99), Some(vec![
+                "Bulk Carrier".into(), "bulker".into(), " Tanker (Chemical) ".into(), "bulk_carrier".into(), "?!".into(),
+            ])),
+            "/api/vessels/recent-reviews?limit=25&vessel_type=bulk_carrier&vessel_type=bulker&vessel_type=tanker_chemical"
+        );
+        // nothing a caller writes can leave the query: only a-z, 0-9 and `_` reach the path
+        let odd = recent_vessel_reviews_path(Some(5), Some(vec!["a&limit=1#x/../y".into()]));
+        assert_eq!(odd, "/api/vessels/recent-reviews?limit=5&vessel_type=a_limit_1_x_y");
     }
 
     #[test]
