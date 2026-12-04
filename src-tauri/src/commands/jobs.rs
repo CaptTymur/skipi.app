@@ -141,6 +141,10 @@ pub struct RecentVesselReview {
     /// everyone by the owner's word of 04.12.2026. Empty when the server sends none.
     #[serde(default)]
     pub sections: std::collections::BTreeMap<String, f64>,
+    /// Case 504 (Counselor 04.12.2026): how many reviews stand behind each section average - the
+    /// section's own sample, not `review_count`. Empty when the server sends none.
+    #[serde(default)]
+    pub section_counts: std::collections::BTreeMap<String, i64>,
 }
 
 /// One open-ended requirement a crewing attached to a published profile.
@@ -2311,6 +2315,21 @@ mod live_published_profiles_contract {
         let without: RecentVesselReviewListResp =
             serde_json::from_str(r#"{"items":[{"imo":1}]}"#).unwrap();
         assert!(without.items[0].sections.is_empty());
+    }
+
+    #[test]
+    fn a_recent_vessel_review_carries_each_section_sample_size() {
+        let with: RecentVesselReviewListResp = serde_json::from_str(
+            r#"{"items":[{"imo":1,"review_count":6,"sections":{"salary_benefits":4.5},"section_counts":{"salary_benefits":3}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(with.items[0].section_counts.get("salary_benefits"), Some(&3));
+        let out = serde_json::to_value(&with.items[0]).unwrap();
+        assert_eq!(out["section_counts"]["salary_benefits"], 3);
+        // the server of 04.12.2026 sends averages without counts: the row still reads
+        let without: RecentVesselReviewListResp =
+            serde_json::from_str(r#"{"items":[{"imo":1,"sections":{"salary_benefits":4.5}}]}"#).unwrap();
+        assert!(without.items[0].section_counts.is_empty());
     }
 
     #[test]
