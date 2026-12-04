@@ -130,6 +130,67 @@
       if (!state.code) renderResults();
     }, function () { state.ratingsBusy = false; });
   }
+  // ---- case 505 (owner 04.12.2026): the screen opens on what seafarers wrote about ports lately ----
+  // By default - reviews from people on the same vessel type as the reader; a tap on a type adds or removes it,
+  // «All types» shows everything. The choice is kept on the device.
+  var FEED_KEY = 'skipi-pdb-feed-types-v1', FEED_LIMIT = 30;
+  var feed = { items: [], at: 0, busy: false, own: '', types: null }; // types: null = own type; [] = all; list = chosen
+  function typeKey(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); }
+  // a type saved as a key («bulk_carrier») is shown as words
+  function typeName(v) { var n = String(v || '').trim(); return /^[a-z0-9_]+$/.test(n) ? n.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); }) : n; }
+  function feedChosen() { return feed.types ? feed.types : (feed.own ? [typeKey(feed.own)] : []); }
+  function feedKeep() {
+    try { if (feed.types === null) global.localStorage.removeItem(FEED_KEY); else global.localStorage.setItem(FEED_KEY, JSON.stringify(feed.types)); } catch (e) {}
+  }
+  function loadFeed() {
+    if (typeof deps.invoke !== 'function' || feed.busy) return;
+    if (feed.at && Date.now() - feed.at < RATINGS_TTL_MS) return;
+    feed.busy = true;
+    try { var kept = JSON.parse(global.localStorage.getItem(FEED_KEY) || 'null'); feed.types = Array.isArray(kept) ? kept.filter(function (x) { return typeof x === 'string'; }) : null; } catch (e) { feed.types = null; }
+    Promise.resolve().then(function () { return deps.invoke('get_seafarer_personal'); }).then(function (p) {
+      feed.own = String((p && p.preferred_vessel_types) || '').split(',')[0].trim();
+    }, function () { feed.own = ''; }).then(function () { return deps.invoke('port_reviews_recent', { limit: FEED_LIMIT }); }).then(function (res) {
+      feed.items = (res && Array.isArray(res.reviews)) ? res.reviews : [];
+      feed.at = Date.now(); feed.busy = false;
+      if (!state.code) renderResults();
+    }, function () { feed.busy = false; });
+  }
+  function feedChipsHtml() {
+    var seen = {}, types = [], chosen = feedChosen();
+    if (feed.own) { seen[typeKey(feed.own)] = 1; types.push(feed.own); }
+    feed.items.forEach(function (x) { var k = typeKey(x && x.vessel_type); if (k && !seen[k]) { seen[k] = 1; types.push(String(x.vessel_type)); } });
+    if (!types.length) return '';
+    function chip(on, label, call, qa) {
+      return '<button type="button" class="pdb-chip' + (on ? ' on' : '') + '" data-qa="' + qa + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="' + call + '">' + esc(label) + '</button>';
+    }
+    var h = '<div class="pdb-chips" data-qa="port-feed-types">' + chip(!chosen.length, t('All types', 'Все типы'), 'SkipiPortDb.feedAll()', 'port-feed-type-all');
+    types.forEach(function (name) {
+      var k = typeKey(name);
+      h += chip(chosen.indexOf(k) >= 0, typeName(name) + (feed.own && k === typeKey(feed.own) ? t(' · my type', ' · мой тип') : ''), 'SkipiPortDb.feedType(\'' + esc(k) + '\')', 'port-feed-type');
+    });
+    return h + '</div>';
+  }
+  function feedHtml() {
+    if (!feed.items.length) return '';
+    var chosen = feedChosen();
+    var shown = chosen.length ? feed.items.filter(function (x) { return chosen.indexOf(typeKey(x && x.vessel_type)) >= 0; }) : feed.items;
+    var h = '<div class="pdb-section-title" data-qa="port-feed">' + esc(t('Latest reviews', 'Свежие отзывы')) + '</div>' + feedChipsHtml();
+    if (!shown.length) {
+      return h + '<div class="pdb-note" data-qa="port-feed-none">' + esc(t('No recent reviews from the vessel types you chose yet. Reviews from other types: ' + feed.items.length + '.',
+        'От выбранных типов судов свежих отзывов пока нет. Отзывов от других типов: ' + feed.items.length + '.'))
+        + ' <button type="button" class="pdb-link" onclick="SkipiPortDb.feedAll()">' + esc(t('Show all', 'Показать все')) + '</button></div>';
+    }
+    shown.forEach(function (x) {
+      var code = String(x.code || ''), p = null; try { p = ports().lookup(code); } catch (e) {}
+      if (!p) return;
+      h += '<div class="pdb-row" role="button" tabindex="0" data-qa="port-feed-row" style="flex-direction:column;align-items:stretch;gap:4px;text-align:left;cursor:pointer;" onclick="SkipiPortDb.open(\'' + esc(p.code) + '\')" onkeydown="if(event.key===\'Enter\')SkipiPortDb.open(\'' + esc(p.code) + '\')">'
+        + '<span class="pdb-review-head"><span><span class="pdb-row-name">' + esc(p.name) + '</span> <span class="pdb-row-sub">' + esc(countryName(p.country)) + '</span></span>'
+        + '<span><span class="pdb-review-stars">' + starsText(x.stars) + '</span> ' + esc(dateText(x.updated_at)) + '</span></span>'
+        + '<span class="pdb-review-by">' + esc(signature(x) + (x.mine ? t(' · yours', ' · ваш') : '')) + '</span>'
+        + chipsText(x.tags) + (x.text ? '<span class="pdb-review-text">' + esc(x.text) + '</span>' : '') + '</div>';
+    });
+    return h;
+  }
   function loadPort(code) {
     var s = slot(code);
     if (typeof deps.invoke !== 'function' || s.busy) return;
@@ -176,7 +237,9 @@
     var list = found();
     if (list === null) {
       var rated = reviewedPorts();
+      var latest = state.data === 'ready' ? feedHtml() : '';
       var h = '<div class="pdb-note">' + esc(t('Type a port name or a UN/LOCODE code, or pick a country.', 'Введите название порта или код UN/LOCODE либо выберите страну.')) + '</div>';
+      h += latest;
       if (rated.length) h += '<div class="pdb-section-title">' + esc(t('Ports with reviews', 'Порты с отзывами')) + '</div>' + rated.map(rowHtml).join('');
       return h;
     }
@@ -310,7 +373,7 @@
     if (s.saving || typeof deps.invoke !== 'function') return;
     s.saving = true; rerender();
     Promise.resolve().then(function () { return deps.invoke(command, args); }).then(function (res) {
-      s.saving = false; done(res || {}, s); state.ratingsAt = 0;
+      s.saving = false; done(res || {}, s); state.ratingsAt = 0; feed.at = 0;
       if (state.code === code) rerender();
     }, function (err) { s.saving = false; fail(err); if (state.code === code) rerender(); });
   }
@@ -318,13 +381,19 @@
   var api = {
     mount: function (container, d) {
       root = container; deps = d || {};
-      ensureData(); loadRatings(); rerender();
+      ensureData(); loadRatings(); loadFeed(); rerender();
       if (state.code) loadPort(state.code);
     },
     search: function (q) { state.query = String(q || ''); renderResults(); },
     country: function (cc) { state.country = /^[A-Z]{2}$/.test(cc) ? cc : ''; renderResults(); },
     open: function (code) { state.code = code; rerender(); loadPort(code); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
-    back: function () { state.code = null; loadRatings(); rerender(); },
+    back: function () { state.code = null; loadRatings(); loadFeed(); rerender(); },
+    feedAll: function () { feed.types = []; feedKeep(); renderResults(); },
+    feedType: function (key) {
+      var chosen = feedChosen().slice(), at = chosen.indexOf(key);
+      if (at >= 0) chosen.splice(at, 1); else chosen.push(key);
+      feed.types = chosen; feedKeep(); renderResults();
+    },
     reload: function () { if (state.code) { loadPort(state.code); rerender(); } },
     stars: function (n) {
       var s = slot(state.code), allowed = tagsFor(n).map(function (x) { return x.key; });

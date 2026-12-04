@@ -167,6 +167,7 @@ pub fn run() {
             plugin_reviews::plugin_review_report,
             port_reviews::port_ratings,
             port_reviews::port_reviews_list,
+            port_reviews::port_reviews_recent,
             port_reviews::port_review_save,
             port_reviews::port_review_delete,
             port_reviews::port_review_report,

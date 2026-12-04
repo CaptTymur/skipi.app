@@ -36,7 +36,7 @@ ok(html.includes("'nav.ports':'Port DB'") && html.includes("'nav.ports':'Баз�
 ok(!/mt-ports'\)[^;]*isSeafarer|mtPorts/.test(html), 'the tab is not hidden for non-seafarer account types');
 
 const lib = read('src-tauri', 'src', 'lib.rs');
-const COMMANDS = ['port_ratings', 'port_reviews_list', 'port_review_save', 'port_review_delete', 'port_review_report', 'port_survey_save'];
+const COMMANDS = ['port_ratings', 'port_reviews_list', 'port_reviews_recent', 'port_review_save', 'port_review_delete', 'port_review_report', 'port_survey_save'];
 const screen = read('dist', 'port-db.js');
 ok(COMMANDS.every((c) => lib.includes('port_reviews::' + c)), 'every port command is registered natively');
 // Owner 27.11.2026: the two-topic survey left the screen — its topics became chips of the review. The native command stays.
@@ -44,12 +44,13 @@ ok(COMMANDS.filter((c) => c !== 'port_survey_save').every((c) => screen.includes
 ok(!/token|Authorization|fetch\(|XMLHttpRequest/.test(screen), 'the screen holds no account token and makes no network calls of its own');
 
 // ---- the screen itself -----------------------------------------------------
-function boot(lang, server) {
+function boot(lang, server, storage) {
   const calls = [];
   const rootEl = { innerHTML: '', isConnected: true };
   const results = { innerHTML: '' };
   const sandbox = {
     console, Intl, Promise, Date, setTimeout,
+    JSON, Array, localStorage: storage || { getItem: () => null, setItem() {}, removeItem() {} },
     document: {
       head: { appendChild(s) { vm.runInContext(read('dist', 'skipi-ports.data.js'), ctx); s.onload(); } },
       createElement: () => ({}),
@@ -168,6 +169,51 @@ function fakeServer(signedIn) {
   ok(s.results.innerHTML.includes('port-row-NLRTM'), 'search works without the network');
   s.api.open('NLRTM'); await tick();
   ok(s.rootEl.innerHTML.includes('Rotterdam') && s.rootEl.innerHTML.includes('data-qa="port-feedback-off"'), 'offline the port page still opens and says the reviews are unavailable');
+}
+
+// ---- case 505 (owner 04.12.2026): the screen opens on the latest reviews, first from the reader's vessel type ----
+{
+  const kept = {};
+  const FEED = [
+    { id: 1, code: 'UAODS', stars: 2, text: '<i>long</i> wait at the roads', tags: ['bribes'], updated_at: '2026-12-03T10:00:00', mine: false, author: 'SK-111111', rank: 'Master', vessel_type: 'Bulk Carrier' },
+    { id: 2, code: 'NLRTM', stars: 5, text: 'fast and friendly', tags: ['shore_leave'], updated_at: '2026-12-02T10:00:00', mine: false, author: 'SK-222222', rank: 'Chief Officer', vessel_type: 'Container' },
+    { id: 3, code: 'GEPTI', stars: 4, text: 'ok', tags: [], updated_at: '2026-12-01T10:00:00', mine: true, author: 'SK-333333', rank: null, vessel_type: 'bulk carrier' },
+    { id: 4, code: 'SEGOT', stars: 3, text: 'no type given', tags: [], updated_at: '2026-11-30T10:00:00', mine: false, author: 'SK-444444', rank: null, vessel_type: null },
+  ];
+  let personal = { preferred_vessel_types: 'Bulk Carrier, Tanker' }, asked = null, feedOff = false;
+  const server = (cmd, a) => {
+    if (cmd === 'port_ratings') return Promise.resolve({ ratings: {} });
+    if (cmd === 'get_seafarer_personal') return personal ? Promise.resolve(personal) : Promise.reject('sign_in');
+    if (cmd === 'port_reviews_recent') { asked = a; return feedOff ? Promise.reject('offline') : Promise.resolve({ reviews: FEED }); }
+    return Promise.reject('failed');
+  };
+  const rows = (s) => (s.results.innerHTML.match(/data-qa="port-feed-row"/g) || []).length;
+  const open = async (lang) => { const s = boot(lang, server, { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }); await tick(); await tick(); await tick(); return s; };
+  let s = await open('en');
+  ok(asked && asked.limit === 30 && s.results.innerHTML.includes('Latest reviews'), 'case 505: the list opens on the feed of the latest reviews');
+  ok(rows(s) === 2 && s.results.innerHTML.includes('Odesa') && s.results.innerHTML.includes('Poti') && !s.results.innerHTML.includes('Rotterdam'), 'case 505: by default only reviews from the reader\'s own vessel type, whatever the spelling');
+  ok(s.results.innerHTML.includes('&lt;i&gt;long&lt;/i&gt; wait') && !s.results.innerHTML.includes('<i>long</i>') && s.results.innerHTML.includes('Skipi · SK-111111 · Master · Bulk Carrier') && s.results.innerHTML.includes('>Bribes<'), 'case 505: a row carries the port, the stars, the chips, the text as text and the nameless signature');
+  ok(/Bulk Carrier · my type/.test(s.results.innerHTML) && s.results.innerHTML.includes('data-qa="port-feed-type-all"'), 'case 505: his type is marked and «All types» is one tap away');
+  s.api.feedType('container');
+  ok(rows(s) === 3 && s.results.innerHTML.includes('Rotterdam') && JSON.parse(kept['skipi-pdb-feed-types-v1']).length === 2, 'case 505: another type is added by a tap and the choice is kept on the device');
+  s.api.feedAll();
+  ok(rows(s) === 4 && s.results.innerHTML.includes('no type given'), 'case 505: «All types» shows every review, also those without a vessel type');
+  s.api.search('NLRTM'); ok(rows(s) === 0, 'case 505: a search replaces the feed with the found ports');
+  s.api.search(''); ok(rows(s) === 4, 'case 505: and an empty search brings it back');
+  s = await open('ru');
+  ok(rows(s) === 4 && s.results.innerHTML.includes('Свежие отзывы'), 'case 505: the kept choice is used when the screen opens again; the feed is named in Russian');
+  delete kept['skipi-pdb-feed-types-v1']; personal = { preferred_vessel_types: 'LNG Carrier' };
+  s = await open('en');
+  ok(rows(s) === 0 && s.results.innerHTML.includes('data-qa="port-feed-none"') && s.results.innerHTML.includes('Reviews from other types: 4.') && s.results.innerHTML.includes('SkipiPortDb.feedAll()'), 'case 505: nothing from his type - said so, with the count of the others and «Show all»');
+  personal = { preferred_vessel_types: 'bulk_carrier' };
+  s = await open('en');
+  ok(rows(s) === 2 && s.results.innerHTML.includes('>Bulk Carrier · my type<') && !s.results.innerHTML.includes('bulk_carrier ·'), 'case 505: a type saved as a key matches the same type written in words and is shown in words');
+  personal = null;
+  s = await open('en');
+  ok(rows(s) === 4, 'case 505: an account without a seafarer profile sees all the reviews');
+  feedOff = true;
+  s = await open('en');
+  ok(rows(s) === 0 && !s.results.innerHTML.includes('Latest reviews') && s.results.innerHTML.includes('Type a port name'), 'case 505: without the feed the list opens as before');
 }
 
 console.log('\nport_db_harness: ' + pass + ' passed, ' + fail + ' failed');
