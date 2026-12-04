@@ -52,6 +52,12 @@ pub struct ComplianceProfileDraft {
     pub flag_endorsements: Option<Option<Vec<String>>>,
     #[serde(default, deserialize_with = "present_or_null")]
     pub experience: Option<Option<serde_json::Value>>,
+    /// Case 414. The vessel and the joining date of the search: a date = a specific
+    /// vessel, none = in advance. The agency's own; never shown to a seafarer.
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub vessel_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub embarkation_date: Option<Option<String>>,
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
@@ -105,6 +111,10 @@ pub struct ServerComplianceProfile {
     pub flag_endorsements: Option<Vec<String>>,
     #[serde(default)]
     pub experience: Option<serde_json::Value>,
+    #[serde(default)]
+    pub vessel_name: Option<String>,
+    #[serde(default)]
+    pub embarkation_date: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
@@ -242,6 +252,8 @@ fn create_body(crewing_id: &str, draft: ComplianceProfileDraft) -> Result<serde_
         "nationalities": nationalities_value(draft.nationalities.clone().flatten()),
         "flag_endorsements": nationalities_value(draft.flag_endorsements.clone().flatten()),
         "experience": draft.experience.clone().flatten(),
+        "vessel_name": draft.vessel_name.clone().flatten(),
+        "embarkation_date": draft.embarkation_date.clone().flatten(),
         "description": description,
         "mandatory_certs": draft.mandatory_certs.unwrap_or_default(),
         "extra_requirements": draft.extra_requirements.unwrap_or_default(),
@@ -281,6 +293,14 @@ fn update_body(draft: ComplianceProfileDraft) -> Result<serde_json::Value, Strin
     }
     if let Some(flags) = draft.flag_endorsements {
         body.insert("flag_endorsements".into(), nationalities_value(flags));
+    }
+    for (key, value) in [
+        ("vessel_name", draft.vessel_name),
+        ("embarkation_date", draft.embarkation_date),
+    ] {
+        if let Some(value) = value {
+            body.insert(key.into(), serde_json::json!(value));
+        }
     }
     if let Some(experience) = draft.experience {
         body.insert(
@@ -476,5 +496,11 @@ mod tests {
         .unwrap();
         assert_eq!(body["flag_endorsements"], serde_json::json!(["LR"]));
         assert_eq!(body["experience"], serde_json::json!({"min_contracts": 2}));
+        assert!(body["embarkation_date"].is_null());
+        let body = update_body(draft(r#"{"vessel_name":null,"embarkation_date":"2027-01-15"}"#)).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({"vessel_name": null, "embarkation_date": "2027-01-15"})
+        );
     }
 }

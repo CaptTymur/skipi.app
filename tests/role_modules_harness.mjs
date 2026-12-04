@@ -221,7 +221,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     ['visa_us','Visas',['optional']],['tank_adv_oil','Tanker Training',['vessel:oil_tanker']],['bst','STCW Mandatory',['level:support+']],['advanced_ff','STCW Mandatory',['level:operational+']],
     ['medical_care','STCW Mandatory',['level:management']],['sso','STCW Mandatory',['position:master']],['medical_cert','Medical',['all_seafarers']],['yellow_fever','Medical',['all_seafarers']],['ecdis','Deck Training',['position:master','position:second_officer']],['erm','Engine Training',['position:chief_engineer']]]
     .map(([id, category, applicability]) => ({ id, label: id.toUpperCase(), category, applicability }));
-  const dom = { values: {}, certs: [], flags: [], radio: null, cit: null, extras: null };
+  const dom = { values: {}, certs: [], flags: [], radio: null, search: null, cit: null, extras: null };
   const host = { innerHTML: '' };
   const toasts = [];
   const box = {
@@ -234,27 +234,52 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     crewMobileNav() {}, crewMobileMain: (h) => { host.innerHTML = h; }, crewMT: (en) => en, crewTr: (k) => k, crewState: {},
     document: {
       getElementById: (id) => (id === 'crew-main' ? host : id === 'cp-extras' ? (dom.extras ? {} : null) : id in dom.values ? { value: dom.values[id] } : null),
-      querySelector: (q) => (/cp-exp/.test(q) ? (dom.radio === null ? null : { value: dom.radio }) : null),
+      querySelector: (q) => (/cp-search/.test(q) ? (dom.search === null ? null : { value: dom.search }) : /cp-exp/.test(q) ? (dom.radio === null ? null : { value: dom.radio }) : null),
       querySelectorAll: (q) => (/data-cp-cert/.test(q) ? dom.certs : /data-cp-flag/.test(q) ? dom.flags : []),
     },
   };
   box.citizenshipT = (en) => en;
   vm.runInNewContext(html.slice(start, end), box);
   const keys = Array.from(box.CP_STEPS).map((x) => x.k);
-  assert.deepEqual(keys, ['who', 'experience', 'coc', 'passport', 'flags', 'visas', 'special', 'stcw'], 'the order the owner named, STCW last');
+  assert.deepEqual(keys, ['search', 'who', 'experience', 'coc', 'passport', 'flags', 'visas', 'special', 'stcw'], 'the order the owner named, STCW last');
   const go = (k) => { box.cpGo(keys.indexOf(k) - box.cpW.step); };
 
-  // a new profile: one step on the screen, nothing about certificates on the first
+  // the first question: for a specific vessel (with dates) or in advance
   box.cpStart(null, false);
-  assert.ok(/Step 1 of 8/.test(host.innerHTML) && !/data-cp-cert/.test(host.innerHTML) && /data-qa="profile-step-save"/.test(host.innerHTML), 'the first step asks who is needed and can be saved');
+  assert.ok(/Step 1 of 9/.test(host.innerHTML) && /value="vessel"/.test(host.innerHTML) && /value="pool"/.test(host.innerHTML) && !/data-cp-cert/.test(host.innerHTML));
+  assert.ok(!/profile-step-save/.test(host.innerHTML), 'there is nothing to save before the minimum');
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 0, 'the question is answered first');
+  dom.search = 'vessel'; dom.values = { 'cp-vessel-name': 'Stand Star', 'cp-join': '' };
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 0, 'a specific vessel needs its joining date');
+  dom.values['cp-join'] = '2027-01-15';
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 1);
+  assert.equal(box.cpDraft().embarkation_date, '2027-01-15'); assert.equal(box.cpDraft().vessel_name, 'Stand Star');
+  // the answer «in advance» sends neither, whatever was typed before
+  box.cpGo(-1);
+  assert.ok(/value="vessel" checked/.test(host.innerHTML) && /value="2027-01-15"/.test(host.innerHTML), 'going back shows the answer');
+  dom.search = 'pool';
+  box.cpGo(1);
+  assert.equal(box.cpDraft().embarkation_date, null); assert.equal(box.cpDraft().vessel_name, null);
+
+  // the minimum: the rank and the vessel type; everything after it is optional
+  assert.ok(/Step 2 of 9/.test(host.innerHTML) && /data-qa="profile-step-save"/.test(host.innerHTML) && !/Optional/.test(host.innerHTML), 'with the minimum on the screen it can be saved');
+  dom.values = { 'cp-name': '', 'cp-rank': 'Master', 'cp-vessel-type': '', 'cp-desc': '' };
+  dom.cit = null;
+  assert.equal(box.cpLeave(), false, 'a new profile without a vessel type does not live: it cannot be published');
+  dom.values = { 'cp-name': '', 'cp-rank': '', 'cp-vessel-type': 'Bulk Carrier', 'cp-desc': '' };
+  assert.equal(box.cpLeave(), false, 'nor without a rank');
   dom.values = { 'cp-name': '', 'cp-rank': 'Master', 'cp-vessel-type': 'Bulk Carrier', 'cp-desc': '' };
   dom.cit = undefined;
   box.cpGo(1);
-  assert.equal(box.cpW.step, 0, 'an empty country list keeps him on the step');
+  assert.equal(box.cpW.step, 1, 'an empty country list keeps him on the step');
   dom.cit = ['UA'];
   box.cpGo(1);
   assert.equal(box.cpW.draft.name, 'Master · Bulk Carrier', 'the name is filled in, not asked');
-  assert.equal(box.cpW.step, 1);
+  assert.equal(box.cpW.step, 2);
+  assert.ok(/Step 3 of 9 · Optional/.test(host.innerHTML) && /Save and finish/.test(host.innerHTML), 'every further step is marked optional and can be left for good');
   dom.radio = 'min_contracts:2';
   box.cpGo(1);
   assert.deepEqual({ ...box.cpDraft().experience }, { min_contracts: 2 });
@@ -277,7 +302,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   dom.extras = [];
   boxes(); dom.certs.find((c) => c.value === 'polar_basic').checked = true;
   box.cpGo(1); dom.certs = []; dom.extras = null;
-  assert.ok(/Step 8 of 8/.test(host.innerHTML) && /Standard set for Master/.test(host.innerHTML) && /<details/.test(host.innerHTML) && !/<details[^>]* open/.test(host.innerHTML), 'STCW is last and folded');
+  assert.ok(/Step 9 of 9/.test(host.innerHTML) && /Standard set for Master/.test(host.innerHTML) && /<details/.test(host.innerHTML) && !/<details[^>]* open/.test(host.innerHTML), 'STCW is last and folded');
   const set = boxes().filter((id) => dom.certs.find((c) => c.value === id).checked);
   assert.deepEqual(set, ['bst', 'advanced_ff', 'medical_care', 'sso', 'medical_cert', 'ecdis'], 'the standard set follows the rank; yellow fever depends on the trading area and is not in it');
   const d = box.cpDraft();
@@ -285,16 +310,20 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.deepEqual(Array.from(d.flag_endorsements), ['LR']);
   assert.equal(d.rank, 'Master'); assert.equal(d.vessel_type, 'Bulk Carrier'); assert.deepEqual(Array.from(d.nationalities), ['UA']);
 
-  // «Save now» on the first step includes nothing the operator has not seen
+  // saving right after the minimum includes nothing the operator has not seen
   box.cpStart(null, false);
-  dom.certs = []; dom.radio = null; dom.cit = null;
+  dom.certs = []; dom.radio = null; dom.cit = null; dom.search = 'pool';
+  box.cpGo(1);
   assert.equal(box.cpLeave(), true);
   assert.deepEqual(Array.from(box.cpDraft().mandatory_certs), [], 'no certificate is added before its step was seen');
 
   // editing keeps what the form does not know and adds nothing by itself
-  const stored = { id: 'p1', name: 'Mine', rank: 'Chief of Everything', vessel_type: 'Icebreaker', status: 'active', mandatory_certs: ['bst', 'own_cert'], extra_requirements: [{ id: 'x', label: 'X', weight: 1 }], flag_endorsements: ['LR', 'ZZ'], experience: { min_months: 18 } };
+  const stored = { id: 'p1', name: 'Mine', rank: 'Chief of Everything', vessel_type: 'Icebreaker', status: 'active', mandatory_certs: ['bst', 'own_cert'], extra_requirements: [{ id: 'x', label: 'X', weight: 1 }], flag_endorsements: ['LR', 'ZZ'], experience: { min_months: 18 }, vessel_name: 'Old Star', embarkation_date: '2027-02-01' };
   box.cpStart(stored, false);
   dom.values = { 'cp-name': 'Mine', 'cp-rank': 'Chief of Everything', 'cp-vessel-type': 'Icebreaker', 'cp-desc': '' };
+  assert.ok(/value="vessel" checked/.test(host.innerHTML) && /Old Star/.test(host.innerHTML) && /profile-step-save/.test(host.innerHTML), 'a saved profile shows its answer and can be saved at once');
+  dom.search = 'vessel'; dom.values['cp-vessel-name'] = 'Old Star'; dom.values['cp-join'] = '2027-02-01';
+  box.cpGo(1);
   assert.ok(/value="Chief of Everything" selected/.test(host.innerHTML), 'a rank outside the list is kept as its own option');
   go('experience');
   assert.ok(/value="min_months:18"[^>]* checked/.test(host.innerHTML), 'a stored number outside the choices is kept as its own choice');
@@ -308,14 +337,17 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   box.cpLeave();
   const e = box.cpDraft();
   assert.deepEqual(Array.from(e.mandatory_certs).sort(), ['bst', 'own_cert']);
+  assert.equal(e.embarkation_date, '2027-02-01'); assert.equal(e.vessel_name, 'Old Star');
   assert.equal(e.extra_requirements.length, 1); assert.deepEqual({ ...e.experience }, { min_months: 18 }); assert.deepEqual(Array.from(e.flag_endorsements), ['LR', 'ZZ']);
   assert.deepEqual(stored.mandatory_certs, ['bst', 'own_cert'], 'the stored profile itself is not touched before saving');
 
-  // no name and no rank: there is nothing to save yet
-  box.cpStart(null, false); dom.certs = [];
-  dom.values = { 'cp-name': '', 'cp-rank': '', 'cp-vessel-type': '', 'cp-desc': '' };
-  const before = toasts.length;
-  assert.equal(box.cpLeave(), false); assert.equal(toasts.length, before + 1);
+  // a profile saved before this rule keeps working without a vessel type
+  box.cpStart({ id: 'p2', name: 'Any ship', rank: 'Master', vessel_type: null, status: 'active' }, false);
+  assert.ok(/value="pool" checked/.test(host.innerHTML), 'a profile without a date is a search in advance');
+  dom.search = 'pool'; box.cpGo(1);
+  dom.values = { 'cp-name': 'Any ship', 'cp-rank': 'Master', 'cp-vessel-type': '', 'cp-desc': '' };
+  assert.equal(box.cpLeave(), true);
+  dom.values = {};
 
   // an archived profile is read-only: every step can be looked at, nothing is collected
   box.cpStart({ ...stored, status: 'archived' }, false);
@@ -328,7 +360,10 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.equal(box.cpExperienceText({}), 'Not required');
   assert.equal(box.cpFlagsText({ flag_endorsements: ['LR', 'ZZ'] }), 'Liberia, ZZ');
   assert.equal(box.cpFlagsText({}), 'Not required');
-  for (const qa of ['profile-experience', 'profile-flags', 'crew-mobile-profile-experience', 'crew-mobile-profile-flags']) assert.ok(html.includes('data-qa="' + qa + '"'), qa + ' is on the profile card');
+  assert.equal(box.cpSearchText({}), 'In advance');
+  assert.equal(box.cpSearchText({ vessel_name: 'Stand Star', embarkation_date: '2027-01-15' }), 'Stand Star · 15.01.2027');
+  assert.equal(box.cpSearchText({ embarkation_date: '2027-01-15' }), 'Specific vessel · 15.01.2027');
+  for (const qa of ['profile-search', 'crew-mobile-profile-search', 'profile-experience', 'profile-flags', 'crew-mobile-profile-experience', 'crew-mobile-profile-flags']) assert.ok(html.includes('data-qa="' + qa + '"'), qa + ' is on the profile card');
 
   // a form left on the other layout (the window became narrow) must not answer for this one
   let removed = 0;
@@ -341,13 +376,13 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
 
   // the phone has the same steps
   box.cpStart(null, true);
-  assert.ok(/data-qa="crew-mobile-profile-form"/.test(host.innerHTML) && /Step 1 of 8/.test(host.innerHTML), 'the phone shows the same steps');
+  assert.ok(/data-qa="crew-mobile-profile-form"/.test(host.innerHTML) && /Step 1 of 9/.test(host.innerHTML), 'the phone shows the same steps');
   for (const [fn, call] of [['renderComplianceProfileForm', /cpStart\(profile, ?false\)/], ['crewMobileProfileForm', /cpStart\(p, ?true\)/]]) {
     const at = html.indexOf('function ' + fn + '(');
     assert.ok(call.test(html.slice(at, html.indexOf('\n}', at))), fn + ' opens the steps');
   }
   const rs414 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_compliance.rs', import.meta.url), 'utf8');
-  assert.ok(/pub flag_endorsements: Option<Option<Vec<String>>>/.test(rs414) && /pub experience: Option<Option<serde_json::Value>>/.test(rs414), 'both fields travel to the server');
+  assert.ok(/pub flag_endorsements: Option<Option<Vec<String>>>/.test(rs414) && /pub experience: Option<Option<serde_json::Value>>/.test(rs414) && /pub vessel_name: Option<Option<String>>/.test(rs414) && /pub embarkation_date: Option<Option<String>>/.test(rs414), 'the fields travel to the server');
 }
 
 // Case 413: citizenship is the third criterion of a compliance profile.
@@ -399,7 +434,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   {
     const at = html.indexOf('function cpLeave(');
     const body = html.slice(at, html.indexOf('\n}', at));
-    assert.ok(/profileCitizenshipFromDom\(\);[\s\S]{0,40}if ?\(citizenship ?=== ?undefined\) ?\{ ?showToast\(profileCitizenshipEmptyText\(\), ?'error'\); ?return false; ?\}[\s\S]{0,40}draft\.nationalities ?= ?citizenship;/.test(body),
+    assert.ok(/profileCitizenshipFromDom\(\);[\s\S]{0,120}if ?\(citizenship ?=== ?undefined\) ?\{ ?showToast\(profileCitizenshipEmptyText\(\), ?'error'\); ?return false; ?\}[\s\S]{0,40}draft\.nationalities ?= ?citizenship;/.test(body),
       'the first step refuses an empty list and keeps the choice');
   }
 
