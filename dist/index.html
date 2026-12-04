@@ -841,6 +841,8 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-vessel-status.miss { color:var(--orange); }
 .exp-vessel-retry { border:0; background:transparent; padding:0 0 0 6px; color:var(--accent); font:inherit; text-decoration:underline; cursor:pointer; }
 .exp-vessel-name { margin-top:6px; width:100%; }
+.exp-vessel-current { font-size:11.5px; color:var(--text2); margin-top:2px; }
+.exp-vessel-renamed { display:inline-block; margin-top:6px; padding:0; border:0; background:none; color:var(--accent); font:inherit; font-size:12.5px; text-align:left; cursor:pointer; text-decoration:underline; }
 .exp-vessel-db-strip { margin-top:7px; }
 /* Experience «ships» (tasks/044): one tile per vessel, the art is one shared silhouette */
 .exp-fleet-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:2px 2px 14px; }
@@ -7640,6 +7642,7 @@ function mobileExperienceSyncStep(){
     if(s.step===1){
         s.imo=mobileExperienceRead('mwh-imo');
         if(document.getElementById('mwh-vessel'))s.vessel_name=mobileExperienceRead('mwh-vessel');
+        expVesselContractRead(s,'mwh-vessel');
     }else if(s.step===2){
         s.position=mobileExperienceRead('mwh-position');
     }else if(s.step===3){
@@ -7681,7 +7684,7 @@ function mobileExperienceValidateStep(step){
 }
 function mobileExperienceVesselState(){
     var s=mobileExperienceWizardState||{};
-    return expVesselStatusHtml(s.lookup,s,'mwh-vessel','mobileExperienceLookup()',getUiLang()==='ru');
+    return expVesselStatusHtml(s.lookup,s,'mwh-vessel','mobileExperienceLookup()',getUiLang()==='ru',true);
 }
 function mobileExperiencePaintVessel(){
     var host=document.getElementById('mwh-vessel-status');
@@ -7708,6 +7711,7 @@ function mobileExperienceImoInput(el){
     if(el.value!==digits)el.value=digits;
     if(digits===s.imo&&s.lookup)return;
     if(document.getElementById('mwh-vessel'))s.vessel_name=mobileExperienceRead('mwh-vessel');
+    expVesselContractRead(s,'mwh-vessel');
     s.imo=digits;
     mobileExperienceLookup();
 }
@@ -8038,17 +8042,20 @@ function expShipCardHtml(g,o){
     h+='</div>';
     h+='<div class="exp-card-sec">'+expT('My contracts','Мои контракты')+' · '+g.entries.length+'</div>';
     h+='<div class="exp-card-box">';
-    g.entries.forEach(function(e){h+=expContractRow(e,o);});
+    g.entries.forEach(function(e){h+=expContractRow(e,o,g.name);});
     h+='<button type="button" class="exp-contract-add" onclick="'+o.addOn+'(\''+jsString(g.key)+'\')">+ '+expT('Contract on this vessel','Контракт на этом судне')+'</button>';
     h+='</div></div>';
     return h;
 }
-function expContractRow(e,o){
+function expContractRow(e,o,cardName){
     var dur=expMonthsText(workEntryMonths(e)||0);
     var period=(e.sign_on||'?')+' – '+(e.sign_off||expT('present','по настоящее время'));
     var h='<div class="exp-contract" data-qa="exp-contract"><div style="min-width:0;">';
     h+='<div class="exp-contract-pos">'+esc(e.position||expT('Contract','Контракт'))+'</div>';
     h+='<div class="exp-card-sub">'+esc(period)+(dur?' · '+esc(dur):'')+'</div>';
+    // Case 514: a contract served under another name of the same hull says so.
+    var own=String(e.vessel_name||'').trim();
+    if(own&&cardName&&own.toLowerCase()!==String(cardName).trim().toLowerCase())h+='<div class="exp-card-sub" data-qa="exp-contract-name">'+esc(expT('as ','под названием ')+own)+'</div>';
     if(e.company)h+='<div class="exp-card-sub">'+esc(e.company)+'</div>';
     if(vesselReviewHasLocal(e))h+='<div class="exp-card-sub exp-contract-own">'+esc(localReviewStars(e.local_review.overall_rating))+'</div>';
     h+='</div><div class="exp-contract-btns">';
@@ -22760,12 +22767,42 @@ function expVesselApply(state,lk){
     return changed;
 }
 // The line under the IMO field. `inputId` is the id of the vessel-name field shown when the base cannot name the vessel.
-function expVesselStatusHtml(lk,state,inputId,retryCall,ru){
+// Case 514 (owner 04.12.2026): a hull is renamed, and the seafarer worked on it under the name of
+// that contract. The base answers with the CURRENT name, and says so; one tap opens an optional field
+// for the name during the contract. The record keeps that name; the vessel card stays one, by IMO.
+function expVesselContractName(state,lk){
+    var own=String((state&&state.vessel_name)||'').trim(), now=String((lk&&lk.name)||'').trim();
+    return own&&now&&own.toLowerCase()!==now.toLowerCase()?own:'';
+}
+function expVesselContractFieldHtml(id,value,ru){
+    return '<input id="'+id+'" class="exp-vessel-name" data-qa="exp-vessel-contract-name" autocomplete="off" placeholder="'+escAttr(ru?'Название судна во время контракта':'Vessel name during the contract')+'" value="'+escAttr(value||'')+'">';
+}
+function expVesselContractOpen(btn,id){
+    if(!btn||!btn.parentNode||typeof document.createElement!=='function')return;
+    var box=document.createElement('div');
+    box.innerHTML=expVesselContractFieldHtml(id,'',getUiLang()==='ru');
+    var field=box.firstChild;
+    btn.parentNode.replaceChild(field,btn);
+    if(field&&field.focus)field.focus();
+}
+// What the record is saved with: the name typed for the contract, or the base's name when the field
+// is closed or left empty. Called by the forms before they read `state.vessel_name`.
+function expVesselContractRead(state,inputId){
+    var el=document.getElementById(inputId+'-contract');
+    if(!el||!state||!state.lookup||state.lookup.status!=='found')return;
+    state.vessel_name=String(el.value||'').trim()||String(state.lookup.name||'');
+}
+function expVesselStatusHtml(lk,state,inputId,retryCall,ru,contract){
     lk=lk||{};state=state||{};
     var name=String(state.vessel_name||'');
     if(lk.status==='loading')return '<div class="exp-vessel-status">'+esc(ru?'Поиск…':'Searching…')+'</div>';
     if(lk.status==='found'){
-        return '<div class="exp-vessel-status found"><span class="exp-vessel-check">&#10003;</span> <strong>'+esc(name||lk.name)+'</strong>'+(lk.type?' <span>· '+esc(lk.type)+'</span>':'')+'</div>';
+        var found='<div class="exp-vessel-status found"><span class="exp-vessel-check">&#10003;</span> <strong>'+esc(contract?lk.name:(name||lk.name))+'</strong>'+(lk.type?' <span>· '+esc(lk.type)+'</span>':'')+'</div>';
+        if(!contract)return found;
+        var was=expVesselContractName(state,lk);
+        return found+'<div class="exp-vessel-current" data-qa="exp-vessel-current">'+esc(ru?'Текущее название в базе':'Current name in the database')+'</div>'
+            +(was?expVesselContractFieldHtml(inputId+'-contract',was,ru)
+                :'<button type="button" class="exp-vessel-renamed" data-qa="exp-vessel-renamed" onclick="expVesselContractOpen(this,\''+inputId+'-contract\')">'+esc(ru?'Во время контракта судно называлось иначе':'The vessel had a different name during the contract')+'</button>');
     }
     if(lk.status==='not_found'||lk.status==='error'){
         var h='<div class="exp-vessel-status miss">'+esc(lk.status==='error'?(ru?'Нет связи с базой судов':'No connection to Vessel DB'):(ru?'Судна нет в базе':'Vessel not found'));
@@ -23468,7 +23505,7 @@ function workVesselPaint(){
     var st=workVesselState;
     if(!st)return;
     var host=document.getElementById('wh-vessel-status');
-    if(host)host.innerHTML=expVesselStatusHtml(st.lookup,st,'wh-vessel-name','workVesselLookup()',false);
+    if(host)host.innerHTML=expVesselStatusHtml(st.lookup,st,'wh-vessel-name','workVesselLookup()',false,true);
     var asksDwt=!(st.lookup&&st.lookup.status==='found'&&st.lookup.dwt);
     var asksTeu=expVesselIsContainer(st.vessel_type)||!!st.teu;
     var dwtField=document.getElementById('wh-dwt-field'),teuField=document.getElementById('wh-teu-field');
@@ -23502,6 +23539,7 @@ function workImoInput(el){
     if(digits===st.imo&&st.lookup)return;
     var nameEl=document.getElementById('wh-vessel-name');
     if(nameEl)st.vessel_name=String(nameEl.value||'').trim();
+    expVesselContractRead(st,'wh-vessel-name');
     st.imo=digits;
     workVesselLookup();
 }
@@ -23509,6 +23547,7 @@ function workVesselValue(){
     var st=workVesselState||{};
     var nameEl=document.getElementById('wh-vessel-name');
     if(nameEl)st.vessel_name=String(nameEl.value||'').trim();
+    expVesselContractRead(st,'wh-vessel-name');
     return String(st.vessel_name||'').trim();
 }
 function workTypeValue(){

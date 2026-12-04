@@ -8339,6 +8339,32 @@ async function s1Boot(map, consent, opts) {
     ok(/Not enough data yet/.test(company) && /data-band="none"/.test(company) && /data-fill="0"/.test(company) && /data-qa="trust-score-icon"/.test(company) && !/\d+\s*(points|баллов|pts|%)/i.test(company.replace(/style="[^"]*"/g, '')), 'trust 503: a company sees «Not enough data yet» with an empty bar - no level, no points');
     ok(/It doesn’t limit access to Skipi\./.test(company), 'trust 503: the status limits nothing - said on the screen');
   }
+  // Case 514 (owner 04.12.2026): the base names the vessel as it is called NOW; the record keeps the name of the contract.
+  {
+    const lk = { status: 'found', imo: '9811000', name: 'ARIANDA', type: 'General Cargo' };
+    const fresh = s.expVesselStatusHtml(lk, { vessel_name: 'ARIANDA' }, 'wh-vessel-name', 'x()', false, true);
+    ok(/<strong>ARIANDA<\/strong>/.test(fresh) && /data-qa="exp-vessel-current">Current name in the database</.test(fresh), 'case 514: the found vessel is captioned «Current name in the database»');
+    ok(/data-qa="exp-vessel-renamed"[^>]*onclick="expVesselContractOpen\(this,'wh-vessel-name-contract'\)">The vessel had a different name during the contract</.test(fresh) && !/exp-vessel-contract-name/.test(fresh), 'case 514: one action offers the other name; no field until it is asked for');
+    const old = s.expVesselStatusHtml(lk, { vessel_name: 'OLD STAR' }, 'wh-vessel-name', 'x()', false, true);
+    ok(/<strong>ARIANDA<\/strong>/.test(old) && /id="wh-vessel-name-contract"[^>]*value="OLD STAR"/.test(old) && !/exp-vessel-renamed/.test(old), 'case 514: a record saved under another name shows the current name and its own name in the field');
+    const ru514 = s.expVesselStatusHtml(lk, {}, 'mwh-vessel', 'x()', true, true);
+    ok(/Текущее название в базе/.test(ru514) && /Во время контракта судно называлось иначе/.test(ru514), 'case 514: the phone wizard says the same in Russian');
+    ok(!/exp-vessel-current|exp-vessel-renamed/.test(s.expVesselStatusHtml(lk, {}, 'cp-vessel-name', 'x()', false)), 'case 514: the compliance profile form (a vessel, not a contract) is left as it was');
+    const grab514 = (name) => { const at = HTML.indexOf('\nfunction ' + name + '('); return HTML.slice(at, HTML.indexOf('\n}\n', at) + 2); };
+    const field = { value: '' };
+    const box = { String, document: { getElementById: (id) => (id === 'wh-vessel-name-contract' ? field : null) } };
+    vm.createContext(box); vm.runInContext(grab514('expVesselContractRead'), box);
+    const st514 = { vessel_name: 'ARIANDA', lookup: lk };
+    box.expVesselContractRead(st514, 'wh-vessel-name');
+    const kept = st514.vessel_name;
+    field.value = '  OLD STAR ';
+    box.expVesselContractRead(st514, 'wh-vessel-name');
+    ok(kept === 'ARIANDA' && st514.vessel_name === 'OLD STAR', 'case 514: an empty field keeps the base name; a typed name is what the record is saved with');
+    const row514 = (e, card) => s.expContractRow(e, { rate: 'r', edit: 'e' }, card);
+    ok(/data-qa="exp-contract-name">as OLD STAR</.test(row514({ id: 'w1', position: 'Master', vessel_name: 'OLD STAR', imo: '9811000', sign_on: '2023-01-10', sign_off: '2023-07-10' }, 'ARIANDA'))
+      && !/exp-contract-name/.test(row514({ id: 'w2', position: 'Master', vessel_name: 'Arianda', imo: '9811000', sign_on: '2025-02-01', sign_off: '2025-08-01' }, 'ARIANDA')), 'case 514: on the vessel card a contract served under another name says «as <name>»; the same name is not repeated');
+    ok(/expVesselContractRead\(s,'mwh-vessel'\);/.test(String(s.mobileExperienceSyncStep)) && /expVesselContractRead\(st,'wh-vessel-name'\);/.test(String(s.workVesselValue)), 'case 514: both forms read the contract name before saving');
+  }
 }
 
 {
