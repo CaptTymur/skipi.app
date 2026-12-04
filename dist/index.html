@@ -24789,22 +24789,25 @@ function jobsProfileMatch(p, own){
 // type, in contracts or months). What the seafarer's own Experience says for THIS profile: how many
 // of his contracts were in its rank on its vessel type, and how many days they add up to. `null`
 // when the sea service could not be read or the profile names no rank or type - then nothing is
-// sent and the requirement stays «not confirmed». A contract with no dates counts as a contract
-// and adds no days; a contract still running is counted up to today.
+// sent and the requirement stays «not confirmed». A contract still running is counted up to today.
+// A counted contract whose dates are missing, unreadable or reversed is a contract of unknown length
+// (Counselor 04.12.2026): the number of contracts stands, `days` becomes `null` and is not sent -
+// never a false «0 days». No such contract at all is a measured zero.
 function jobsTypeExperience(p, work){
     if(!Array.isArray(work))return null;
     var rank=jobsNormText(canonicalRank(String((p&&p.rank)||'').trim())), type=jobsNormText(jobsVesselTypeLabel(p&&p.vessel_type));
     if(!rank||!type)return null;
-    var contracts=0, days=0;
+    var contracts=0, days=0, unknown=false;
     work.forEach(function(w){
         if(!w)return;
         if(jobsNormText(canonicalRank(String(w.position||'').trim()))!==rank)return;
         if(jobsNormText(jobsVesselTypeLabel(w.vessel_type))!==type)return;
         contracts++;
         var on=new Date(String(w.sign_on||'')), off=w.sign_off?new Date(String(w.sign_off)):new Date();
-        if(!isNaN(on)&&!isNaN(off)&&off>on)days+=Math.round((off-on)/864e5);
+        if(!isNaN(on)&&!isNaN(off)&&off>=on)days+=Math.round((off-on)/864e5);
+        else unknown=true;
     });
-    return {contracts:contracts,days:days};
+    return {contracts:contracts,days:unknown?null:days};
 }
 // The words of the mark. A known mismatch on either axis prints nothing: a
 // card must not be dressed as suitable on the strength of the other axis.
