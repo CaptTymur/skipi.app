@@ -4706,7 +4706,18 @@ section('TX. the response states the experience the profile asks about (case 414
     { position: 'Second Officer', vessel_type: 'Bulk Carrier' },
   ];
   const got = f(P, work);
-  ok(got && got.contracts === 3 && got.days === 181 + 100, `TX1 contracts and days are counted for the same rank on the same vessel type only (got ${JSON.stringify(got)})`);
+  const dated = f(P, work.slice(0, 4));
+  ok(dated && dated.contracts === 2 && dated.days === 181 + 100, `TX1 contracts and days are counted for the same rank on the same vessel type only (got ${JSON.stringify(dated)})`);
+  // Counselor 04.12.2026: a contract whose dates are not known is a contract, but its length is not
+  // «0 days» - then the days are not stated at all (the server reads that as «not confirmed»).
+  ok(got && got.contracts === 3 && got.days === null, `TX1a a counted contract without dates keeps the number of contracts and states no days (got ${JSON.stringify(got)})`);
+  const onlyUndated = f(P, [{ position: 'Second Officer', vessel_type: 'Bulk Carrier' }]);
+  ok(onlyUndated && onlyUndated.contracts === 1 && onlyUndated.days === null, `TX1b one contract with unknown dates is one contract and no «0 days» (got ${JSON.stringify(onlyUndated)})`);
+  const broken = f(P, [{ position: 'Second Officer', vessel_type: 'Bulk Carrier', sign_on: 'soon', sign_off: '2024-01-01' },
+    { position: 'Second Officer', vessel_type: 'Bulk Carrier', sign_on: '2024-05-01', sign_off: '2024-01-01' }]);
+  ok(broken && broken.contracts === 2 && broken.days === null, `TX1c unreadable or reversed dates are unknown length, not zero (got ${JSON.stringify(broken)})`);
+  const running = f(P, [{ position: 'Second Officer', vessel_type: 'Bulk Carrier', sign_on: new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10) }]);
+  ok(running && running.contracts === 1 && running.days >= 9 && running.days <= 11, `TX1d a contract still running is measured up to today (got ${JSON.stringify(running)})`);
   ok(f(P, null) === null && f({ rank: 'Second Officer' }, work) === null, 'TX2 unreadable sea service, or a profile without a vessel type, states nothing');
   const none = f(P, []);
   ok(none && none.contracts === 0 && none.days === 0, 'TX3 readable sea service with no such contract is a stated zero');
