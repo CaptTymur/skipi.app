@@ -24785,6 +24785,27 @@ function jobsProfileMatch(p, own){
     if(mineT&&theirsT)t=(mineT===theirsT);
     return {rank:r,type:t};
 }
+// Case 414 (owner 04.12.2026: experience on similar vessels = the same rank on the same vessel
+// type, in contracts or months). What the seafarer's own Experience says for THIS profile: how many
+// of his contracts were in its rank on its vessel type, and how many days they add up to. `null`
+// when the sea service could not be read or the profile names no rank or type - then nothing is
+// sent and the requirement stays «not confirmed». A contract with no dates counts as a contract
+// and adds no days; a contract still running is counted up to today.
+function jobsTypeExperience(p, work){
+    if(!Array.isArray(work))return null;
+    var rank=jobsNormText(canonicalRank(String((p&&p.rank)||'').trim())), type=jobsNormText(jobsVesselTypeLabel(p&&p.vessel_type));
+    if(!rank||!type)return null;
+    var contracts=0, days=0;
+    work.forEach(function(w){
+        if(!w)return;
+        if(jobsNormText(canonicalRank(String(w.position||'').trim()))!==rank)return;
+        if(jobsNormText(jobsVesselTypeLabel(w.vessel_type))!==type)return;
+        contracts++;
+        var on=new Date(String(w.sign_on||'')), off=w.sign_off?new Date(String(w.sign_off)):new Date();
+        if(!isNaN(on)&&!isNaN(off)&&off>on)days+=Math.round((off-on)/864e5);
+    });
+    return {contracts:contracts,days:days};
+}
 // The words of the mark. A known mismatch on either axis prints nothing: a
 // card must not be dressed as suitable on the strength of the other axis.
 function jobsProfileMatchText(m){
@@ -25202,11 +25223,11 @@ function jobsRespondDisclosureHtml(profile){
     var who=jobsProfileRecipientName(profile)||'';
     var lines=ru?[
         'Отклик получит '+who+'. Агентство оценит вас по этому профилю требований и, если вы подходите, может представить вас своему заказчику — работодателю.',
-        'Передаётся: ваше CV (инициалы, год рождения, должность, гражданство, сертификаты без номеров, стаж) и адрес почты для связи.',
+        'Передаётся: ваше CV (инициалы, год рождения, должность, гражданство, сертификаты без номеров, стаж), число ваших контрактов и дней в этой должности на таком типе судна и адрес почты для связи.',
         'Не передаётся: сканы паспорта, паспорта моряка и других документов, остальной профиль.'
     ]:[
         'Your response goes to '+who+'. The agency assesses you against this requirement profile and, if you fit, may present you to its client - the employer.',
-        'What is sent: your CV (initials, year of birth, rank, nationality, certificates without numbers, sea service) and your contact e-mail.',
+        'What is sent: your CV (initials, year of birth, rank, nationality, certificates without numbers, sea service), the number of your contracts and days in this rank on this vessel type, and your contact e-mail.',
         'What is not sent: scans of your passport, seaman\'s book or other documents, and the rest of your profile.'
     ];
     var h='<div data-qa="jobs-respond-disclosure" style="font-size:11px;color:var(--text2);margin-top:6px;line-height:1.5;">';
@@ -25555,13 +25576,18 @@ async function jobsRespondToProfile(profileId){
         await invoke('export_redacted_cv_pdf',{outputPath:cvPath});
     }catch(e){ logError('jobs_respond_cv',e); refuse('error',tr('jobs.profiles.respond_failed')); return; }
 
+    // Case 414: the two numbers the agency's experience requirement is compared with.
+    var typeExp=null;
+    try{ typeExp=jobsTypeExperience(jobsProfileById(pid), await invoke('get_work_history')); }catch(e){ typeExp=null; }
     var ack=null;
     try{
         ack=await invoke('submit_profile_response',{
             profileId:pid,
             responseId:responseId,
             cvPath:cvPath,
-            cvContentType:'application/pdf'
+            cvContentType:'application/pdf',
+            typeExperienceContracts:typeExp?typeExp.contracts:null,
+            typeExperienceDays:typeExp?typeExp.days:null
         });
     }catch(e){
         logError('jobs_respond_submit',e);

@@ -4690,6 +4690,37 @@ section('RQ. what the agency asks beyond certificates (case 414 on the seafarer 
     'RQ10 the app carries both fields from the feed to the screen, both optional');
 }
 
+
+section('TX. the response states the experience the profile asks about (case 414)');
+// Owner 04.12.2026: experience on similar vessels = the same rank on the same vessel type.
+// The page counts it from the seafarer's own sea service for the profile he answers.
+{
+  const tx = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
+  const f = tx.sandbox.jobsTypeExperience;
+  const P = { rank: 'Second Officer', vessel_type: 'Bulk Carrier' };
+  const work = [
+    { position: '2nd Officer', vessel_type: 'bulk_carrier', sign_on: '2023-01-01', sign_off: '2023-07-01' },
+    { position: 'Second Officer', vessel_type: 'Bulker', sign_on: '2024-01-01', sign_off: '2024-04-10' },
+    { position: 'Second Officer', vessel_type: 'Tanker (Chemical)', sign_on: '2022-01-01', sign_off: '2022-06-01' },
+    { position: 'Third Officer', vessel_type: 'Bulk Carrier', sign_on: '2021-01-01', sign_off: '2021-06-01' },
+    { position: 'Second Officer', vessel_type: 'Bulk Carrier' },
+  ];
+  const got = f(P, work);
+  ok(got && got.contracts === 3 && got.days === 181 + 100, `TX1 contracts and days are counted for the same rank on the same vessel type only (got ${JSON.stringify(got)})`);
+  ok(f(P, null) === null && f({ rank: 'Second Officer' }, work) === null, 'TX2 unreadable sea service, or a profile without a vessel type, states nothing');
+  const none = f(P, []);
+  ok(none && none.contracts === 0 && none.days === 0, 'TX3 readable sea service with no such contract is a stated zero');
+  const respond = fnBody(html, 'jobsRespondToProfile');
+  ok(/jobsTypeExperience\(jobsProfileById\(pid\), await invoke\('get_work_history'\)\)/.test(respond)
+    && /typeExperienceContracts:typeExp\?typeExp\.contracts:null/.test(respond) && /typeExperienceDays:typeExp\?typeExp\.days:null/.test(respond),
+    'TX4 the response carries both numbers, or neither when they could not be counted');
+  ok(/the number of your contracts and days in this rank on this vessel type/.test(tx.sectionHtml),
+    'TX5 the seafarer is told before sending that these numbers go with the response');
+  const submitFn = String(rustFnBody(jobsRs, 'submit_profile_response') || '');
+  ok(/type_experience_contracts: Option<i64>/.test(jobsRs) && /response_experience_into\(&mut body, type_experience_contracts, type_experience_days\)/.test(submitFn),
+    'TX6 the app puts them into the response body only through the checked helper');
+}
+
 console.log('');
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);

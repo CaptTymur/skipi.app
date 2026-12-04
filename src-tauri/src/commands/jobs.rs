@@ -1361,6 +1361,17 @@ pub fn ensure_profile_response_id(
 /// the version out of the frozen snapshot itself, and a client-declared version
 /// would be a claim about a row the client cannot see. It comes BACK in the
 /// acknowledgement, and that is what the UI shows.
+/// Case 414. Negative or absurd numbers are not sent at all: the server would
+/// drop them, and a response must never carry a value its sender knows is wrong.
+fn response_experience_into(body: &mut serde_json::Value, contracts: Option<i64>, days: Option<i64>) {
+    if let Some(n) = contracts.filter(|n| (0..=500).contains(n)) {
+        body["type_experience_contracts"] = serde_json::json!(n);
+    }
+    if let Some(n) = days.filter(|n| (0..=36500).contains(n)) {
+        body["type_experience_days"] = serde_json::json!(n);
+    }
+}
+
 #[tauri::command]
 pub fn submit_profile_response(
     state: tauri::State<crate::AppState>,
@@ -1369,6 +1380,8 @@ pub fn submit_profile_response(
     cv_path: String,
     cv_content_type: Option<String>,
     message: Option<String>,
+    type_experience_contracts: Option<i64>,
+    type_experience_days: Option<i64>,
 ) -> Result<serde_json::Value, String> {
     let profile_id = profile_id.trim().to_string();
     let response_id = response_id.trim().to_string();
@@ -1439,6 +1452,10 @@ pub fn submit_profile_response(
     if let Some(text) = message.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         body["message"] = serde_json::Value::String(text.to_string());
     }
+    // Case 414: contracts and days in the rank and on the vessel type of the
+    // profile answered, counted by the page from the seafarer's own Experience.
+    // Sent only when counted: an absent key is "not stated", never a zero.
+    response_experience_into(&mut body, type_experience_contracts, type_experience_days);
 
     let answer = send_on_response_bases(
         &client,
@@ -2220,6 +2237,23 @@ mod live_published_profiles_contract {
 
     /// Case 414: the server (`published_profiles.py`, `_step`) sends both
     /// criteria on every row - null when not asked, otherwise the checked value.
+    /// Case 414: the two numbers go into the response body only when counted and sane.
+    #[test]
+    fn the_response_carries_type_experience_only_when_counted() {
+        let mut body = serde_json::json!({"response_id": "r"});
+        response_experience_into(&mut body, None, None);
+        assert_eq!(body, serde_json::json!({"response_id": "r"}));
+        response_experience_into(&mut body, Some(3), Some(540));
+        assert_eq!(body["type_experience_contracts"], 3);
+        assert_eq!(body["type_experience_days"], 540);
+        let mut odd = serde_json::json!({});
+        response_experience_into(&mut odd, Some(-1), Some(99999));
+        assert_eq!(odd, serde_json::json!({}));
+        let mut zero = serde_json::json!({});
+        response_experience_into(&mut zero, Some(0), Some(0));
+        assert_eq!(zero, serde_json::json!({"type_experience_contracts": 0, "type_experience_days": 0}));
+    }
+
     #[test]
     fn the_case_414_criteria_arrive_or_are_absent_without_breaking_the_list() {
         let with = LIVE_BODY
