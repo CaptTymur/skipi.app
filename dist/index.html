@@ -12998,16 +12998,6 @@ function certCatalog() {
   return Array.isArray(t.certs) ? t.certs : [];
 }
 
-function certsByCategory() {
-  var by = {};
-  certCatalog().forEach(function(c){
-    var cat = c.category || 'Other';
-    if (!by[cat]) by[cat] = [];
-    by[cat].push(c);
-  });
-  return by;
-}
-
 function profileMandatoryCount(p) {
   return ((p && p.mandatory_certs) || []).length;
 }
@@ -13162,6 +13152,9 @@ function renderComplianceProfileDetail() {
     + '<div class="row"><div><label>Rank</label><div style="font-size:18px;font-weight:700;">'+escapeHtml(p.rank||'Any')+'</div></div>'
     + '<div><label>'+escapeHtml(crewTr('profile.vessel_type'))+'</label><div style="font-size:18px;font-weight:700;" data-qa="profile-vessel-type">'+escapeHtml(p.vessel_type||crewTr('profile.vessel_type_any'))+'</div></div></div>'
     + '<div class="row full"><div><label>'+escapeHtml(citizenshipT('Seafarer citizenship','Гражданство моряка'))+'</label><div style="font-size:15px;font-weight:700;" data-qa="profile-citizenship">'+escapeHtml(profileCitizenshipText(p))+'</div></div></div>'
+    + '<div class="row full"><div><label>'+escapeHtml(citizenshipT('Search','Поиск'))+'</label><div style="font-size:15px;font-weight:700;" data-qa="profile-search">'+escapeHtml(cpSearchText(p))+'</div></div></div>'
+    + '<div class="row"><div><label>'+escapeHtml(citizenshipT('Experience on similar vessels','Опыт на похожих судах'))+'</label><div style="font-size:15px;font-weight:700;" data-qa="profile-experience">'+escapeHtml(cpExperienceText(p))+'</div></div>'
+    + '<div><label>'+escapeHtml(citizenshipT('Flag endorsements','Флажные подтверждения'))+'</label><div style="font-size:15px;font-weight:700;" data-qa="profile-flags">'+escapeHtml(cpFlagsText(p))+'</div></div></div>'
     + '<div class="row"><div><label>Mandatory certificates</label><div style="font-size:18px;font-weight:700;">'+profileMandatoryCount(p)+'</div></div>'
     + '<div><label>'+escapeHtml(crewTr('profile.snapshot_version'))+'</label><div style="font-size:18px;font-weight:700;" data-qa="profile-published-version">'+escapeHtml(profilePublishedVersion(p))+'</div></div></div>'
     + '<div class="row"><div><label>Extra requirements</label><div style="font-size:18px;font-weight:700;">'+profileExtrasCount(p)+'</div></div>'
@@ -13363,30 +13356,6 @@ async function publishComplianceProfile(profileId, publish) {
   }
 }
 
-function certCheckboxesHtml(selected, readonly) {
-  selected = selected || [];
-  var selectedMap = {};
-  selected.forEach(function(id){ selectedMap[id] = true; });
-  var byCat = certsByCategory();
-  var cats = Object.keys(byCat).sort();
-  if (!cats.length) {
-    return '<div style="color:var(--warn);">Certificate catalog is not loaded. Check connection and reopen this screen.</div>';
-  }
-  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;">'
-    + cats.map(function(cat){
-        return '<details open style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:8px;">'
-          + '<summary style="cursor:pointer;font-weight:700;font-size:12px;color:var(--text2);">'+escapeHtml(cat)+' · '+byCat[cat].length+'</summary>'
-          + byCat[cat].map(function(c){
-              return '<label style="display:flex;align-items:flex-start;gap:7px;margin-top:7px;color:var(--text);font-size:12px;line-height:1.35;">'
-                + '<input type="checkbox" data-cp-cert="1" value="'+escapeAttr(c.id)+'" '+(selectedMap[c.id]?'checked':'')+' '+(readonly?'disabled':'')+'>'
-                + '<span>'+escapeHtml(c.label||c.id)+'<br><code style="color:var(--text2);">'+escapeHtml(c.id)+'</code></span>'
-                + '</label>';
-            }).join('')
-          + '</details>';
-      }).join('')
-    + '</div>';
-}
-
 function slugifyRequirement(value) {
   return String(value||'').toLowerCase().trim()
     .replace(/[^a-z0-9]+/g, '_')
@@ -13493,11 +13462,11 @@ function profileCitizenshipText(p){
 function profileCitizenshipHtml(p, readonly){
   var chosen=profileCitizenshipCodes(p), any=!chosen.length, dis=readonly?' disabled':'';
   var h='<div id="cp-citizenship" data-qa="profile-citizenship-form">'
-    +'<label style="display:block;font-weight:400;"><input type="radio" name="cp-cit-mode" value="any"'+(any?' checked':'')+dis+' onchange="profileCitizenshipMode()"> '+escapeHtml(citizenshipT('Any citizenship','Любое гражданство'))+'</label>'
-    +'<label style="display:block;font-weight:400;"><input type="radio" name="cp-cit-mode" value="chosen"'+(any?'':' checked')+dis+' onchange="profileCitizenshipMode()"> '+escapeHtml(citizenshipT('Chosen countries','Выбрать страны'))+'</label>'
+    +'<label style="display:block;font-weight:400;font-size:14px;text-transform:none;"><input type="radio" style="width:17px;height:17px;min-height:0;" name="cp-cit-mode" value="any"'+(any?' checked':'')+dis+' onchange="profileCitizenshipMode()"> '+escapeHtml(citizenshipT('Any citizenship','Любое гражданство'))+'</label>'
+    +'<label style="display:block;font-weight:400;font-size:14px;text-transform:none;"><input type="radio" style="width:17px;height:17px;min-height:0;" name="cp-cit-mode" value="chosen"'+(any?'':' checked')+dis+' onchange="profileCitizenshipMode()"> '+escapeHtml(citizenshipT('Chosen countries','Выбрать страны'))+'</label>'
     +'<div id="cp-cit-list" style="display:'+(any?'none':'grid')+';grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 12px;margin-top:6px;">';
   citizenshipCountries().forEach(function(c){
-    h+='<label style="font-weight:400;"><input type="checkbox" data-cit-code="'+escapeAttr(c[0])+'" value="'+escapeAttr(c[0])+'"'+(chosen.indexOf(c[0])>=0?' checked':'')+dis+'> '+escapeHtml(c[1])+'</label>';
+    h+='<label style="font-weight:400;font-size:14px;text-transform:none;"><input type="checkbox" style="width:17px;height:17px;min-height:0;" data-cit-code="'+escapeAttr(c[0])+'" value="'+escapeAttr(c[0])+'"'+(chosen.indexOf(c[0])>=0?' checked':'')+dis+'> '+escapeHtml(c[1])+'</label>';
   });
   return h+'</div></div>';
 }
@@ -13536,58 +13505,353 @@ function citizenshipVerdictHtml(profile, summary){
   return ' <span data-qa="citizenship-verdict" data-verdict="'+v+'" style="font-size:11px;color:'+color+';">· '+escapeHtml(word)+'</span>';
 }
 
+// ── Case 414 (owner 04.12.2026): the profile is made in steps ──
+// From the most important to the least: who, experience on similar vessels, CoC,
+// passports, flag endorsements, visas, special certificates, STCW last. The form
+// keeps its own draft; a stored profile is not touched before Save.
+var CP_STEPS=[
+  {k:'minimum',en:'What are you looking for?',ru:'Что ищете?'},
+  {k:'experience',en:'Experience on similar vessels',ru:'Опыт на похожих судах'},
+  {k:'citizenship',en:'Citizenship',ru:'Гражданство'},
+  {k:'coc',en:'Certificate of Competency',ru:'Диплом (CoC)'},
+  {k:'passport',en:'Passports',ru:'Паспорта'},
+  {k:'flags',en:'Flag endorsements',ru:'Флажные подтверждения'},
+  {k:'visas',en:'Visas',ru:'Визы'},
+  {k:'special',en:'Special certificates',ru:'Особые сертификаты'},
+  {k:'stcw',en:'STCW certificates',ru:'Сертификаты STCW'}
+];
+// The first segment is the minimum - the search, the rank and the vessel type -
+// and the profile can be saved and published from it. Every later segment is one
+// optional subject; no count of steps is shown (owner 04.12.2026).
+var CP_MINIMUM_STEP=0;
+// Which step a certificate category belongs to; every other category is the last step.
+var CP_CATEGORY_STEP={'Certificate of Competency':'coc','Ratings Certificate':'coc','Passport':'passport',"Seaman's Book":'passport','Visas':'visas',
+  'Special':'special','Tanker Training':'special','Tanker Documents':'special','Passenger Ship Training':'special'};
+// The certificate list comes from the server; a server that has no Polar Code yet must not hide it.
+var CP_OWN_CERTS=[
+  {id:'polar_basic',label:'Polar Code - Basic Training',category:'Special',applicability:['optional']},
+  {id:'polar_advanced',label:'Polar Code - Advanced Training',category:'Special',applicability:['optional']}
+];
+var CP_FLAGS=[['LR','Liberia'],['MH','Marshall Islands'],['PA','Panama'],['MT','Malta'],['BS','Bahamas'],['CY','Cyprus'],['SG','Singapore'],['HK','Hong Kong'],
+  ['AG','Antigua and Barbuda'],['BB','Barbados'],['BZ','Belize'],['BM','Bermuda'],['KY','Cayman Islands'],['CN','China'],['KM','Comoros'],['CK','Cook Islands'],['HR','Croatia'],['DK','Denmark'],['FR','France'],['GE','Georgia'],['DE','Germany'],['GI','Gibraltar'],['GR','Greece'],['IN','India'],['ID','Indonesia'],['IM','Isle of Man'],['IT','Italy'],['JP','Japan'],['LV','Latvia'],['LT','Lithuania'],['LU','Luxembourg'],['MY','Malaysia'],['MN','Mongolia'],['NL','Netherlands'],['NO','Norway'],['PK','Pakistan'],['PW','Palau'],['PH','Philippines'],['PL','Poland'],['PT','Portugal (Madeira)'],['RU','Russia'],['VC','Saint Vincent and the Grenadines'],['SL','Sierra Leone'],['KR','South Korea'],['ES','Spain'],['SE','Sweden'],['TZ','Tanzania'],['TG','Togo'],['TR','Turkey'],['TV','Tuvalu'],['UA','Ukraine'],['GB','United Kingdom'],['VU','Vanuatu'],['VN','Vietnam']];
+var CP_FLAGS_COMMON=8;
+var CP_EXPERIENCE=['min_contracts:1','min_contracts:2','min_months:12','min_months:24'];
+var CP_LEVEL={master:3,chief_officer:3,chief_engineer:3,second_engineer:3,second_officer:2,third_officer:2,third_engineer:2,fourth_engineer:2,eto:2};
+var cpW=null;
+
+function cpExperienceKey(e){
+  var k=e&&typeof e==='object'?Object.keys(e)[0]:'';
+  return k?k+':'+e[k]:'';
+}
+function cpExperienceWords(key){
+  var kind=key.split(':')[0], n=Number(key.split(':')[1]), ru=getUiLang()==='ru';
+  if(kind==='min_contracts')return ru?'Не меньше контрактов: '+n:'At least '+n+(n===1?' contract':' contracts');
+  if(kind==='min_months')return ru?'Не меньше месяцев: '+n:'At least '+n+(n===1?' month':' months');
+  return key;
+}
+function cpExperienceText(p){
+  var k=cpExperienceKey(p&&p.experience);
+  return k?cpExperienceWords(k):citizenshipT('Not required','Не требуется');
+}
+function cpFlagCodes(p){
+  var l=p&&p.flag_endorsements;
+  return (Array.isArray(l)?l:[]).map(function(c){ return String(c||'').trim().toUpperCase(); }).filter(Boolean);
+}
+function cpFlagName(code){
+  for(var i=0;i<CP_FLAGS.length;i++)if(CP_FLAGS[i][0]===code)return CP_FLAGS[i][1];
+  return code;
+}
+function cpFlagsText(p){
+  return cpFlagCodes(p).map(cpFlagName).join(', ')||citizenshipT('Not required','Не требуется');
+}
+// Polar Code goes under the name people use, whatever list it came from.
+function cpCerts(){
+  var list=certCatalog().slice(), have={};
+  if(!list.length)return list;
+  list.forEach(function(c){ have[c.id]=true; });
+  var own={};
+  CP_OWN_CERTS.forEach(function(c){ own[c.id]=c; });
+  return list.map(function(c){ return own[c.id]||c; }).concat(CP_OWN_CERTS.filter(function(c){ return !have[c.id]; }));
+}
+function cpCertStep(c){ return CP_CATEGORY_STEP[c.category]||'stcw'; }
+function cpPositionId(rank){
+  var want=String(rank||'').trim().toLowerCase(), found='';
+  if(!want)return '';
+  (taxonomyItems('positions')||[]).forEach(function(x){
+    if([x.id,x.label].concat(x.aliases||[]).some(function(v){ return String(v||'').toLowerCase()===want; }))found=String(x.id);
+  });
+  return found;
+}
+// The STCW step's usual set for a rank, read from the certificate list itself.
+// Yellow fever depends on the trading area, so it is never included by itself.
+function cpStandardSet(rank){
+  var pos=cpPositionId(rank);
+  if(!pos)return [];
+  var level=CP_LEVEL[pos]||1, LEVELS={'level:support+':1,'level:operational+':2,'level:management':3};
+  return cpCerts().filter(function(c){
+    return cpCertStep(c)==='stcw'&&c.id!=='yellow_fever'&&(c.applicability||[]).some(function(a){
+      return a==='all_seafarers'||a==='position:'+pos||(LEVELS[a]&&level>=LEVELS[a]);
+    });
+  }).map(function(c){ return c.id; });
+}
+function cpStart(profile,mobile){
+  var p=profile||{};
+  cpW={id:profile?p.id:null,mobile:!!mobile,step:0,readonly:!!(profile&&p.status==='archived'),autoName:'',standard:false,
+    draft:{name:p.name||'',rank:p.rank||'',vessel_type:p.vessel_type||'',description:p.description||'',
+      nationalities:Array.isArray(p.nationalities)?p.nationalities.slice():null,
+      mandatory_certs:(p.mandatory_certs||[]).slice(),extra_requirements:(p.extra_requirements||[]).slice(),
+      flag_endorsements:cpFlagCodes(p),experience:p.experience?JSON.parse(JSON.stringify(p.experience)):null,
+      search:(p.embarkation_date||p.vessel_imo)?'vessel':(profile?'pool':''),vessel_imo:p.vessel_imo||'',name_imo:p.vessel_imo||'',lookup:null,
+      vessel_name:p.vessel_name||'',embarkation_date:p.embarkation_date||''}};
+  cpRender();
+}
+function cpAutoName(rank,vessel){ return [rank,vessel].filter(Boolean).join(' · '); }
+function cpField(id){
+  var e=document.getElementById(id);
+  return e?String(e.value||'').trim():'';
+}
+// Keeps the name in step with the rank and the vessel until a person types one.
+function cpNameFollow(){
+  var e=document.getElementById('cp-name');
+  if(!cpW||!e)return;
+  var auto=cpAutoName(cpField('cp-rank'),cpField('cp-vessel-type'));
+  if(!String(e.value||'').trim()||e.value===cpW.autoName)e.value=auto;
+  cpW.autoName=auto;
+}
+// Collects the step on the screen into the draft; false = it cannot be left yet.
+// Going back is always allowed: what was typed is kept, nothing is demanded.
+function cpLeave(back){
+  if(!cpW)return false;
+  if(cpW.readonly)return true;
+  var draft=cpW.draft, k=CP_STEPS[cpW.step].k;
+  if(k==='minimum'){
+    var pick=document.querySelector('input[name="cp-search"]:checked');
+    draft.search=pick?String(pick.value):'';
+    draft.vessel_imo=cpImoDigits(cpField('cp-imo'));
+    if(document.getElementById('cp-vessel-name'))draft.vessel_name=cpField('cp-vessel-name');
+    draft.embarkation_date=cpField('cp-join');
+    if(!back&&!draft.search){ showToast(citizenshipT('Choose one of the two.','Выберите один из двух вариантов.'),'error'); return false; }
+    if(!back&&draft.search==='vessel'&&draft.vessel_imo.length!==7){ showToast(citizenshipT('Give the IMO number: 7 digits.','Укажите номер ИМО: 7 цифр.'),'error'); return false; }
+    if(!back&&draft.search==='vessel'&&!draft.embarkation_date){ showToast(citizenshipT('Give the joining date.','Укажите дату посадки.'),'error'); return false; }
+    draft.rank=cpField('cp-rank'); draft.vessel_type=cpField('cp-vessel-type'); draft.description=cpField('cp-desc');
+    draft.name=cpField('cp-name')||cpAutoName(draft.rank,draft.vessel_type);
+    // A new profile is not left without the minimum; a profile saved before this rule keeps working.
+    if(!back&&!cpW.id&&(!draft.rank||!draft.vessel_type)){ showToast(citizenshipT('Choose the rank and the vessel type.','Выберите должность и тип судна.'),'error'); return false; }
+    if(!back&&!draft.name){ showToast(citizenshipT('Choose a rank first.','Сначала выберите должность.'),'error'); return false; }
+  }else if(k==='citizenship'){
+    var citizenship=profileCitizenshipFromDom();
+    if(citizenship===undefined&&back)citizenship=draft.nationalities;
+    if(citizenship===undefined){ showToast(profileCitizenshipEmptyText(),'error'); return false; }
+    draft.nationalities=citizenship;
+  }else if(k==='experience'){
+    var on=document.querySelector('input[name="cp-exp"]:checked'), v=on?String(on.value):'';
+    draft.experience=null;
+    if(v){ draft.experience={}; draft.experience[v.split(':')[0]]=Number(v.split(':')[1]); }
+  }else if(k==='flags'){
+    draft.flag_endorsements=Array.prototype.slice.call(document.querySelectorAll('input[data-cp-flag]')).filter(function(x){ return x.checked; }).map(function(x){ return x.value; });
+  }else{
+    var shown={}, add=[];
+    Array.prototype.slice.call(document.querySelectorAll('input[data-cp-cert]')).forEach(function(x){ shown[x.value]=true; if(x.checked)add.push(x.value); });
+    draft.mandatory_certs=draft.mandatory_certs.filter(function(id){ return !shown[id]; }).concat(add);
+    if(k==='special'&&document.getElementById('cp-extras')){
+      var extras=currentProfileExtrasFromDom();
+      if(!back&&extras.some(function(x){ return !x.id||!x.label; })){ showToast(citizenshipT('Every extra requirement needs a label.','У каждого требования должно быть название.'),'error'); return false; }
+      draft.extra_requirements=extras;
+    }
+  }
+  return true;
+}
+function cpGo(delta){
+  if(!cpW||!cpLeave(delta<0))return;
+  cpW.step=Math.max(0,Math.min(CP_STEPS.length-1,cpW.step+delta));
+  cpRender();
+}
+// What is sent: an emptied field goes as '' / null so that it is really cleared.
+function cpDraft(){
+  var d=cpW.draft;
+  return {name:d.name,rank:d.rank||'',vessel_type:d.vessel_type||'',description:d.description||'',nationalities:d.nationalities,
+    mandatory_certs:d.mandatory_certs.slice(),extra_requirements:d.extra_requirements.slice(),
+    flag_endorsements:d.flag_endorsements.length?d.flag_endorsements.slice():null,experience:d.experience,
+    vessel_imo:d.search==='vessel'&&d.vessel_imo.length===7?d.vessel_imo:null,
+    vessel_name:d.search==='vessel'&&d.vessel_name?d.vessel_name:null,embarkation_date:d.search==='vessel'&&d.embarkation_date?d.embarkation_date:null};
+}
+function cpOption(type,attrs,value,label,on){
+  return '<label style="display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px solid var(--border);font-size:15px;font-weight:400;cursor:pointer;">'
+    +'<input type="'+type+'" '+attrs+' value="'+escapeAttr(value)+'"'+(on?' checked':'')+(cpW.readonly?' disabled':'')+' style="width:19px;height:19px;flex:none;margin:0;">'
+    +'<span>'+escapeHtml(label)+'</span></label>';
+}
+var CP_VESSEL_GROUP={'Tanker (Crude)':'oil_tanker','Tanker (Product)':'oil_tanker','Tanker (Chemical)':'chemical_tanker','LNG Carrier':'gas_carrier','LPG Carrier':'gas_carrier','Cruise':'passenger','Ferry':'passenger'};
+function cpFits(c,draft){
+  var pos=cpPositionId(draft.rank), group=CP_VESSEL_GROUP[draft.vessel_type]||'';
+  return (c.applicability||[]).some(function(a){ return a==='optional'||(pos&&a==='position:'+pos)||(group&&a==='vessel:'+group); });
+}
+function cpCertOptions(step){
+  var all=cpCerts(), chosen=cpW.draft.mandatory_certs, known={};
+  all.forEach(function(c){ known[c.id]=true; });
+  if(!all.length)return '<div style="color:var(--warn);">'+escapeHtml(citizenshipT('The certificate list is not loaded. Check the connection and open this form again. What is already chosen is kept.','Список сертификатов не загружен. Проверьте связь и откройте форму снова. Уже выбранное сохраняется.'))+'</div>';
+  var list=all.filter(function(c){ return cpCertStep(c)===step; });
+  if(step==='stcw')chosen.forEach(function(id){ if(!known[id])list.push({id:id,label:id}); });
+  var opt=function(c){ return cpOption('checkbox','data-cp-cert="1"',c.id,c.label||c.id,chosen.indexOf(c.id)>=0); };
+  if(step!=='coc'&&step!=='special')return list.map(opt).join('');
+  // Only what fits the rank and the vessel (and what is already chosen) is in sight.
+  var near=list.filter(function(c){ return cpFits(c,cpW.draft)||chosen.indexOf(c.id)>=0; });
+  var far=list.filter(function(c){ return near.indexOf(c)===-1; });
+  if(!near.length)return list.map(opt).join('');
+  return near.map(opt).join('')+(far.length?'<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">'+escapeHtml(citizenshipT('Other certificates','Другие сертификаты'))+'</summary>'+far.map(opt).join('')+'</details>':'');
+}
+function cpImoDigits(v){ return String(v||'').replace(/\D/g,'').slice(0,7); }
+// The vessel is found by its IMO in the one vessel base (canon 9): the name and
+// the type are filled in; a vessel the base does not know gets a name field.
+function cpImoStatusHtml(){
+  var d=cpW.draft;
+  if(!d.lookup)return d.vessel_name?'<div class="exp-vessel-status found"><strong>'+escapeHtml(d.vessel_name)+'</strong></div>':'';
+  return expVesselStatusHtml(d.lookup,d,'cp-vessel-name','cpImoLookup()',getUiLang()==='ru');
+}
+function cpImoPaint(){
+  var host=document.getElementById('cp-imo-status');
+  if(host)host.innerHTML=cpImoStatusHtml();
+}
+function cpImoInput(el){
+  if(!cpW||!el)return;
+  var digits=cpImoDigits(el.value);
+  if(el.value!==digits)el.value=digits;
+  if(digits===cpW.draft.vessel_imo&&cpW.draft.lookup)return;
+  cpW.draft.vessel_imo=digits;
+  return cpImoLookup();
+}
+async function cpImoLookup(){
+  var w=cpW, d=w&&w.draft;
+  if(!d)return;
+  var n=d.vessel_imo;
+  if(n.length!==7){ d.lookup=null; cpImoPaint(); return; }
+  d.lookup={status:'loading',imo:n};
+  cpImoPaint();
+  var lk=await expVesselLookup(n);
+  if(w!==cpW||d.vessel_imo!==n)return;
+  d.lookup=lk;
+  var changed=d.name_imo!==n;
+  if(changed)d.vessel_name=lk.status==='found'?lk.name:'';
+  if(lk.status==='found'&&lk.type&&(changed||!d.vessel_type)){
+    d.vessel_type=jobsVesselTypeLabel(lk.type);
+    var sel=document.getElementById('cp-vessel-type');
+    if(sel){ sel.value=d.vessel_type; cpNameFollow(); }
+  }
+  d.name_imo=n;
+  cpImoPaint();
+}
+function cpSearchToggle(){
+  var on=document.querySelector('input[name="cp-search"]:checked');
+  [['cp-search-vessel',on&&on.value==='vessel'],['cp-min-rest',!!on],['cp-min-go',!!on]].forEach(function(x){
+    var el=document.getElementById(x[0]);
+    if(el&&el.style)el.style.display=x[1]?(x[0]==='cp-min-go'?'flex':'block'):'none';
+  });
+}
+function cpSearchText(p){
+  var d=String((p&&p.embarkation_date)||'');
+  var imo=String((p&&p.vessel_imo)||'');
+  if(!d&&!imo)return citizenshipT('In advance','Заранее');
+  return [(p&&p.vessel_name)||citizenshipT('Specific vessel','Конкретное судно'),imo?'IMO '+imo:'',d?d.split('-').reverse().join('.'):''].filter(Boolean).join(' · ');
+}
+function cpRankSelectHtml(){
+  var value=cpW.draft.rank, labels=(taxonomyLabels('positions')||[]).slice();
+  if(value&&labels.indexOf(value)===-1)labels=[value].concat(labels);
+  return '<select id="cp-rank"'+(cpW.readonly?' disabled':'')+' onchange="cpNameFollow()"><option value="">'+escapeHtml(citizenshipT('Choose','Выберите'))+'</option>'
+    +labels.map(function(l){ return '<option value="'+escapeAttr(l)+'"'+(l===value?' selected':'')+'>'+escapeHtml(l)+'</option>'; }).join('')+'</select>';
+}
+function cpRow(label,html){
+  return '<div class="'+(cpW.mobile?'mobile-row full':'row full')+'"><div'+(cpW.mobile?' class="mobile-field"':'')+'><label>'+escapeHtml(label)+'</label>'+html+'</div></div>';
+}
+function cpStepBodyHtml(k){
+  var p=cpW.draft, dis=cpW.readonly?' disabled':'', T=citizenshipT;
+  if(k==='minimum'){
+    var chosen=!!p.search;
+    return cpOption('radio','name="cp-search" onchange="cpSearchToggle()"','vessel',T('For a specific vessel, with dates','Под конкретное судно, с датами'),p.search==='vessel')
+      +cpOption('radio','name="cp-search" onchange="cpSearchToggle()"','pool',T('In advance, to have someone to offer later','Заранее, чтобы было кого предложить'),p.search==='pool')
+      +'<div id="cp-min-rest" style="margin-top:12px;display:'+(chosen?'block':'none')+';">'
+      +'<div id="cp-search-vessel" style="display:'+(p.search==='vessel'?'block':'none')+';">'
+      +cpRow(T('IMO number','Номер ИМО'),'<input type="text" id="cp-imo" inputmode="numeric" maxlength="7" autocomplete="off" value="'+escapeAttr(p.vessel_imo)+'"'+dis+' oninput="cpImoInput(this)">'
+        +'<div id="cp-imo-status">'+cpImoStatusHtml()+'</div>')
+      +cpRow(T('Joining date','Дата посадки'),'<input type="date" id="cp-join" value="'+escapeAttr(p.embarkation_date)+'"'+dis+'>')
+      +'<div style="color:var(--text2);font-size:12px;margin-bottom:10px;">'+escapeHtml(T('Seafarers do not see the vessel or this date.','Моряки не видят судно и эту дату.'))+'</div></div>'
+      +cpRow(T('Rank','Должность'),cpRankSelectHtml())
+      +cpRow(crewTr('profile.vessel_type'),'<div onchange="cpNameFollow()">'+(cpW.readonly?profileVesselTypeSelectHtml(p&&p.vessel_type,true):profileVesselTypeSelectHtml(p&&p.vessel_type,false))+'</div>')
+      +'<details'+(p.description||(cpW.id&&p.name)?' open':'')+' style="margin-top:8px;"><summary style="cursor:pointer;color:var(--text2);font-size:13px;">'+escapeHtml(T('Name and note for your team','Название и заметка для своей команды'))+'</summary>'
+      +cpRow(T('Name (filled in for you)','Название (подставляется само)'),'<input type="text" id="cp-name" maxlength="200" value="'+escapeAttr(p.name)+'"'+dis+'>')
+      +'<textarea id="cp-desc" maxlength="2000"'+dis+'>'+escapeHtml(p.description)+'</textarea></details></div>';
+  }
+  if(k==='citizenship')return profileCitizenshipHtml(p,cpW.readonly);
+  if(k==='experience'){
+    var now=cpExperienceKey(p.experience), keys=CP_EXPERIENCE.slice();
+    if(now&&keys.indexOf(now)===-1)keys.push(now);
+    var who=[p.rank,p.vessel_type].filter(Boolean).join(' · ');
+    return (who?'<div style="color:var(--text2);font-size:13px;margin-bottom:6px;">'+escapeHtml(T('Same rank and same vessel type: ','Та же должность и тот же тип судна: ')+who)+'</div>':'')
+      +cpOption('radio','name="cp-exp"','',T('Not required','Не требуется'),!now)
+      +keys.map(function(x){ return cpOption('radio','name="cp-exp"',x,cpExperienceWords(x),x===now); }).join('');
+  }
+  if(k==='flags'){
+    var chosen=p.flag_endorsements, flags=CP_FLAGS.slice();
+    var own=chosen.filter(function(c){ return cpFlagName(c)===c; }).map(function(c){ return [c,c]; });
+    var opt=function(f){ return cpOption('checkbox','data-cp-flag="1"',f[0],f[1],chosen.indexOf(f[0])>=0); };
+    var rest=flags.slice(CP_FLAGS_COMMON);
+    var open=rest.some(function(f){ return chosen.indexOf(f[0])>=0; });
+    return own.concat(flags.slice(0,CP_FLAGS_COMMON)).map(opt).join('')
+      +'<details'+(open?' open':'')+' style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">'+escapeHtml(T('Other flags','Другие флаги'))+'</summary>'+rest.map(opt).join('')+'</details>';
+  }
+  if(k==='special'){
+    var h=cpCertOptions(k);
+    if(cpW.mobile)return h+(profileExtrasCount(p)?'<div class="mobile-muted" style="margin-top:10px;">'+escapeHtml(T('Existing extra requirements are kept.','Имеющиеся дополнительные требования сохраняются.'))+'</div>':'');
+    return h+'<details'+(profileExtrasCount(p)?' open':'')+' style="margin-top:12px;"><summary style="cursor:pointer;font-weight:600;">'+escapeHtml(T('Your own requirements','Свои требования'))+'</summary><div id="cp-extras" style="margin-top:8px;"></div>'
+      +(cpW.readonly?'':'<button class="ghost" onclick="profileAddExtra()" style="margin-top:4px;">'+escapeHtml(T('+ Add','+ Добавить'))+'</button>')+'</details>';
+  }
+  if(k==='stcw'){
+    // A new profile gets the usual set of its rank WHEN THIS STEP IS SEEN, never before.
+    var set=cpStandardSet(p.rank);
+    if(!cpW.id&&!cpW.standard&&!cpW.readonly&&set.length){
+      cpW.standard=true;
+      set.forEach(function(id){ if(p.mandatory_certs.indexOf(id)===-1)p.mandatory_certs.push(id); });
+    }
+    var steps={};
+    cpCerts().forEach(function(c){ steps[c.id]=cpCertStep(c); });
+    var n=p.mandatory_certs.filter(function(id){ return (steps[id]||'stcw')==='stcw'; }).length;
+    return '<div style="border:1px solid var(--border);border-radius:10px;padding:14px 16px;">'
+      +'<div style="font-weight:700;">'+escapeHtml(cpW.standard?T('Standard set for ','Обычный набор: ')+p.rank:T('Chosen certificates','Выбранные сертификаты'))+'</div>'
+      +'<div style="color:var(--text2);font-size:13px;margin:4px 0 8px;">'+escapeHtml(T('Included: ','Включено: ')+n)+'</div>'
+      +'<details><summary style="cursor:pointer;font-weight:700;">'+escapeHtml(T('Change','Изменить'))+'</summary>'+cpCertOptions(k)+'</details></div>';
+  }
+  return cpCertOptions(k);
+}
+function cpRender(){
+  // A form left on the other layout (the window became narrow) must not answer for this one.
+  Array.prototype.slice.call(document.querySelectorAll('[data-cp-form]')).forEach(function(x){ x.remove(); });
+  var T=citizenshipT, st=CP_STEPS[cpW.step], last=cpW.step===CP_STEPS.length-1, first=cpW.step===0;
+  var primary=cpW.mobile?'mobile-primary':'', ghost=cpW.mobile?'mobile-secondary':'ghost';
+  var save=cpW.mobile?'crewMobileProfileSave()':'saveComplianceProfile('+(cpW.id?'\''+escapeAttr(escapeJsString(cpW.id))+'\'':'null')+')';
+  var cancel=cpW.mobile?(cpW.id?'crewMobileProfile()':'crewMobileCompliance()'):'crewShowView(\'compliance\')';
+  var bar='<div aria-hidden="true" style="display:flex;gap:5px;margin-bottom:14px;">'+CP_STEPS.map(function(x,i){ return '<i style="height:5px;flex:1;border-radius:3px;background:'+(i<=cpW.step?'var(--accent)':'var(--border)')+';"></i>'; }).join('')+'</div>';
+  var foot='<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:20px;">'
+    +'<button class="'+ghost+'" data-qa="profile-step-back" onclick="'+(first?cancel:'cpGo(-1)')+'">'+escapeHtml(first?T('Cancel','Отмена'):T('Back','Назад'))+'</button>'
+    +'<span id="cp-min-go" style="display:'+(first&&!cpW.draft.search?'none':'flex')+';gap:8px;">'
+    +(cpW.readonly?'<button class="'+ghost+'" onclick="restoreComplianceProfile(\''+escapeAttr(escapeJsString(cpW.id))+'\')">'+escapeHtml(T('Restore','Вернуть'))+'</button>'
+      :'<button class="'+(last?primary:ghost)+'" data-qa="'+(cpW.mobile?'crew-mobile-profile-save':'profile-step-save')+'" onclick="'+save+'">'+escapeHtml(T('Save and finish','Сохранить и закончить'))+'</button>')
+    +(last?'':'<button class="'+primary+'" data-qa="profile-step-next" onclick="cpGo(1)">'+escapeHtml(cpW.step>=CP_MINIMUM_STEP?T('Add details','Добавить детали'):T('Next','Далее'))+'</button>')
+    +'</span></div>';
+  var head=bar+'<h2 style="margin:2px 0 14px;">'+escapeHtml(T(st.en,st.ru))+'</h2>';
+  var inner=head+cpStepBodyHtml(st.k)+foot;
+  if(cpW.mobile)crewMobileMain('<div class="mobile-card" data-cp-form="1" data-qa="crew-mobile-profile-form">'+inner+'</div>');
+  else{
+    var m=document.getElementById('crew-main');
+    if(m)m.innerHTML='<div class="card" data-cp-form="1" data-qa="profile-form" style="max-width:620px;">'+inner+'</div>';
+  }
+  if(st.k==='special'&&!cpW.mobile)renderProfileExtras(cpW.draft.extra_requirements,cpW.readonly);
+}
+
 function renderComplianceProfileForm(profile) {
-  var m = document.getElementById('crew-main');
-  var editing = !!profile;
-  var readonly = !!(profile && profile.status === 'archived');
-  var ruForm = getUiLang() === 'ru';
-  var title = ruForm ? (editing ? 'Редактировать профиль соответствия' : 'Новый профиль соответствия') : (editing ? 'Edit compliance profile' : 'New compliance profile');
-  m.innerHTML = '<h1>'+title+'</h1>'
-    + '<div class="sub">' + (ruForm ? 'Выберите обязательные документы и дополнительные требования. Уже сохранённые сравнения кандидатов сами не пересчитываются — нажмите «Сопоставить с профилем» в карточке кандидата.' : 'Pick the mandatory documents and the extra requirements. Comparisons already stored are not recalculated — press “Match against a profile” in the candidate card.') + '</div>'
-    + '<div class="card">'
-    + '<div class="row full"><div><label>Name*</label><input type="text" id="cp-name" maxlength="200" value="'+escapeAttr(profile&&profile.name||'')+'" '+(readonly?'disabled':'')+' placeholder="Greek BC-180k Master"></div></div>'
-    + '<div class="row full"><div><label>Rank</label><input type="text" id="cp-rank" maxlength="64" value="'+escapeAttr(profile&&profile.rank||'')+'" '+(readonly?'disabled':'')+' placeholder="Captain"></div></div>'
-    + '<div class="row full"><div><label>'+escapeHtml(crewTr('profile.vessel_type'))+'</label>'
-    + profileVesselTypeSelectHtml(profile&&profile.vessel_type||'', readonly)+'</div></div>'
-    + '<div class="row full"><div><label>'+escapeHtml(citizenshipT('Seafarer citizenship','Гражданство моряка'))+'</label>'+profileCitizenshipHtml(profile, readonly)+'</div></div>'
-    + '<div class="row full"><div><label>Description</label><textarea id="cp-desc" maxlength="2000" '+(readonly?'disabled':'')+' placeholder="Internal comment">'+escapeHtml(profile&&profile.description||'')+'</textarea></div></div>'
-    + '<h3 style="margin:16px 0 8px;">Mandatory certs</h3>'
-    + '<div style="color:var(--text2);font-size:12px;margin-bottom:8px;">Missing any mandatory item will later make the seafarer match fail locally.</div>'
-    + certCheckboxesHtml((profile&&profile.mandatory_certs)||[], readonly)
-    + '<h3 style="margin:18px 0 8px;">Extra requirements</h3>'
-    + '<div id="cp-extras"></div>'
-    + (readonly?'':'<button class="ghost" onclick="profileAddExtra()" style="margin:4px 0 16px;">+ Add requirement</button>')
-    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">'
-    + '<button class="ghost" onclick="crewShowView(\'compliance\')">Cancel</button>'
-    + (readonly
-        ? '<button onclick="restoreComplianceProfile(\''+escapeAttr(escapeJsString(profile.id))+'\')">Restore</button>'
-        : '<button onclick="saveComplianceProfile('+(editing?'\''+escapeAttr(escapeJsString(profile.id))+'\'':'null')+')">Save</button>')
-    + '</div></div>';
-  renderProfileExtras((profile&&profile.extra_requirements)||[], readonly);
+  cpStart(profile, false);
 }
 
 async function saveComplianceProfile(profileId) {
-  var name = val('cp-name');
-  if (!name) { showToast('Profile name is required.', 'error'); return; }
-  var mandatory = Array.prototype.slice.call(document.querySelectorAll('input[data-cp-cert]:checked')).map(function(cb){ return cb.value; });
-  var extras = currentProfileExtrasFromDom();
-  for (var i=0; i<extras.length; i++) {
-    if (!extras[i].id || !extras[i].label) {
-      showToast('Every extra requirement needs label and id.', 'error');
-      return;
-    }
-  }
-  var draft = {
-    name: name,
-    rank: val('cp-rank') || null,
-    vessel_type: val('cp-vessel-type') || null,
-    description: val('cp-desc') || '',
-    mandatory_certs: mandatory,
-    extra_requirements: extras,
-  };
-  var citizenship = profileCitizenshipFromDom();
-  if (citizenship === undefined) { showToast(profileCitizenshipEmptyText(), 'error'); return; }
-  draft.nationalities = citizenship;
+  if (!cpLeave()) return;
+  var draft = cpDraft();
   try {
     var saved = profileId
       ? await invoke('update_compliance_profile', { profileId: profileId, draft: draft })
@@ -19412,6 +19676,9 @@ function crewMobileProfile(){
       +'<div class="mobile-detail-head"><h1>'+escapeHtml(p.name||'Untitled')+'</h1><span class="mobile-status '+(archived?'warn':'ok')+'">'+escapeHtml(p.status||'')+'</span></div>'
       +'<div class="mobile-muted">'+escapeHtml([p.rank,p.vessel_type].filter(Boolean).join(' · '))+'</div>'
       +'<div class="mobile-muted" data-qa="crew-mobile-profile-citizenship">'+escapeHtml(citizenshipT('Citizenship: ','Гражданство: ')+profileCitizenshipText(p))+'</div>'
+      +'<div class="mobile-muted" data-qa="crew-mobile-profile-search">'+escapeHtml(citizenshipT('Search: ','Поиск: ')+cpSearchText(p))+'</div>'
+      +'<div class="mobile-muted" data-qa="crew-mobile-profile-experience">'+escapeHtml(citizenshipT('Experience: ','Опыт: ')+cpExperienceText(p))+'</div>'
+      +'<div class="mobile-muted" data-qa="crew-mobile-profile-flags">'+escapeHtml(citizenshipT('Flag endorsements: ','Флажные подтверждения: ')+cpFlagsText(p))+'</div>'
       +(hidden?'<div class="mobile-kv" data-qa="crew-mobile-profile-hidden" style="margin-top:12px;color:var(--warn);">'+escapeHtml(crewTr('profile.published_hidden')+'. '+profileHiddenWord(p))+'</div>':'')
       +(p.description?'<div class="mobile-kv" style="margin-top:12px;"><div style="white-space:pre-wrap;">'+escapeHtml(p.description)+'</div></div>':'')
       +'</div>'
@@ -19425,40 +19692,15 @@ function crewMobileProfile(){
         :'<button class="mobile-danger" data-qa="crew-mobile-profile-archive" onclick="crewMobileProfileArchive()">'+escapeHtml(crewMT('Archive','В архив'))+'</button>')
       +'</div></div>');
 }
-function crewMobileCertBoxes(selected){
-    var on={}; (selected||[]).forEach(function(id){ on[id]=true; });
-    var items=taxonomyItems('certs')||[];
-    if(!items.length)return '<div class="mobile-muted">'+escapeHtml(crewMT('The certificate list is not loaded.','Список сертификатов не загружен.'))+'</div>';
-    return '<div class="mobile-cert-list">'+items.map(function(c){
-        return '<label><input type="checkbox" data-mcp-cert="1" value="'+escapeAttr(c.id)+'" '+(on[c.id]?'checked':'')+'><span>'+escapeHtml(c.label||c.id)+'</span></label>';
-    }).join('')+'</div>';
-}
 function crewMobileProfileForm(p){
     crewState.selectedComplianceProfile=p||null;
     crewMobileNav(crewMT('Back','Назад'),p?'crewMobileProfile()':'crewMobileCompliance()');
-    crewMobileMain('<div class="mobile-card" data-qa="crew-mobile-profile-form">'
-      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Name','Название'))+'*</label><input id="m-cp-name" type="text" value="'+escapeAttr(p&&p.name||'')+'"></div></div>'
-      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Rank','Должность'))+'</label><input id="m-cp-rank" type="text" value="'+escapeAttr(p&&p.rank||'')+'"></div></div>'
-      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewTr('profile.vessel_type'))+'</label>'+profileVesselTypeSelectHtml(p&&p.vessel_type,false)+'</div></div>'
-      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(citizenshipT('Seafarer citizenship','Гражданство моряка'))+'</label>'+profileCitizenshipHtml(p,false)+'</div></div>'
-      +'<div class="mobile-row full"><div class="mobile-field"><label>'+escapeHtml(crewMT('Description','Описание'))+'</label><textarea id="m-cp-desc">'+escapeHtml(p&&p.description||'')+'</textarea></div></div>'
-      +'<div class="mobile-folder-title">'+escapeHtml(crewMT('Mandatory certificates','Обязательные сертификаты'))+'</div>'
-      +crewMobileCertBoxes((p&&p.mandatory_certs)||[])
-      +(p&&profileExtrasCount(p)?'<div class="mobile-muted" style="margin-top:10px;">'+escapeHtml(crewMT('Existing extra requirements are kept.','Имеющиеся дополнительные требования сохраняются.'))+'</div>':'')
-      +'<div class="mobile-actions" style="margin-top:12px;"><button class="mobile-primary" data-qa="crew-mobile-profile-save" onclick="crewMobileProfileSave()">'+escapeHtml(crewMT('Save','Сохранить'))+'</button></div>'
-      +'</div>');
+    cpStart(p, true);
 }
 async function crewMobileProfileSave(){
     var p=crewState.selectedComplianceProfile||null;
-    var get=function(id){ var e=document.getElementById(id); return e?String(e.value||'').trim():''; };
-    var name=get('m-cp-name');
-    if(!name){ showToast(crewMT('Profile name is required.','Нужно название профиля.'),'error'); return; }
-    var mandatory=Array.prototype.slice.call(document.querySelectorAll('input[data-mcp-cert]:checked')).map(function(cb){ return cb.value; });
-    var draft={ name:name, rank:get('m-cp-rank')||null, description:get('m-cp-desc')||'', mandatory_certs:mandatory, extra_requirements:(p&&p.extra_requirements)||[] };
-    draft.vessel_type=get('cp-vessel-type')||null;
-    var citizenship=profileCitizenshipFromDom();
-    if(citizenship===undefined){ showToast(profileCitizenshipEmptyText(),'error'); return; }
-    draft.nationalities=citizenship;
+    if(!cpLeave())return;
+    var draft=cpDraft();
     try{
         var saved=p?await invoke('update_compliance_profile',{profileId:p.id,draft:draft}):await invoke('create_compliance_profile',{draft:draft});
         crewState.selectedComplianceProfile=saved; crewState.complianceProfilesLoaded=false;
