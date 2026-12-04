@@ -13600,7 +13600,8 @@ function cpStart(profile,mobile){
       nationalities:Array.isArray(p.nationalities)?p.nationalities.slice():null,
       mandatory_certs:(p.mandatory_certs||[]).slice(),extra_requirements:(p.extra_requirements||[]).slice(),
       flag_endorsements:cpFlagCodes(p),experience:p.experience?JSON.parse(JSON.stringify(p.experience)):null,
-      search:p.embarkation_date?'vessel':(profile?'pool':''),vessel_name:p.vessel_name||'',embarkation_date:p.embarkation_date||''}};
+      search:(p.embarkation_date||p.vessel_imo)?'vessel':(profile?'pool':''),vessel_imo:p.vessel_imo||'',name_imo:p.vessel_imo||'',lookup:null,
+      vessel_name:p.vessel_name||'',embarkation_date:p.embarkation_date||''}};
   cpRender();
 }
 function cpAutoName(rank,vessel){ return [rank,vessel].filter(Boolean).join(' · '); }
@@ -13625,8 +13626,11 @@ function cpLeave(back){
   if(k==='search'){
     var pick=document.querySelector('input[name="cp-search"]:checked');
     draft.search=pick?String(pick.value):'';
-    draft.vessel_name=cpField('cp-vessel-name'); draft.embarkation_date=cpField('cp-join');
+    draft.vessel_imo=cpImoDigits(cpField('cp-imo'));
+    if(document.getElementById('cp-vessel-name'))draft.vessel_name=cpField('cp-vessel-name');
+    draft.embarkation_date=cpField('cp-join');
     if(!back&&!draft.search){ showToast(citizenshipT('Choose one of the two.','Выберите один из двух вариантов.'),'error'); return false; }
+    if(!back&&draft.search==='vessel'&&draft.vessel_imo.length!==7){ showToast(citizenshipT('Give the IMO number: 7 digits.','Укажите номер ИМО: 7 цифр.'),'error'); return false; }
     if(!back&&draft.search==='vessel'&&!draft.embarkation_date){ showToast(citizenshipT('Give the joining date.','Укажите дату посадки.'),'error'); return false; }
   }else if(k==='who'){
     var citizenship=profileCitizenshipFromDom();
@@ -13667,6 +13671,7 @@ function cpDraft(){
   return {name:d.name,rank:d.rank||'',vessel_type:d.vessel_type||'',description:d.description||'',nationalities:d.nationalities,
     mandatory_certs:d.mandatory_certs.slice(),extra_requirements:d.extra_requirements.slice(),
     flag_endorsements:d.flag_endorsements.length?d.flag_endorsements.slice():null,experience:d.experience,
+    vessel_imo:d.search==='vessel'&&d.vessel_imo.length===7?d.vessel_imo:null,
     vessel_name:d.search==='vessel'&&d.vessel_name?d.vessel_name:null,embarkation_date:d.search==='vessel'&&d.embarkation_date?d.embarkation_date:null};
 }
 function cpOption(type,attrs,value,label,on){
@@ -13693,14 +13698,51 @@ function cpCertOptions(step){
   if(!near.length)return list.map(opt).join('');
   return near.map(opt).join('')+(far.length?'<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">'+escapeHtml(citizenshipT('Other certificates','Другие сертификаты'))+'</summary>'+far.map(opt).join('')+'</details>':'');
 }
+function cpImoDigits(v){ return String(v||'').replace(/\D/g,'').slice(0,7); }
+// The vessel is found by its IMO in the one vessel base (canon 9): the name and
+// the type are filled in; a vessel the base does not know gets a name field.
+function cpImoStatusHtml(){
+  var d=cpW.draft;
+  if(!d.lookup)return d.vessel_name?'<div class="exp-vessel-status found"><strong>'+escapeHtml(d.vessel_name)+'</strong></div>':'';
+  return expVesselStatusHtml(d.lookup,d,'cp-vessel-name','cpImoLookup()',getUiLang()==='ru');
+}
+function cpImoPaint(){
+  var host=document.getElementById('cp-imo-status');
+  if(host)host.innerHTML=cpImoStatusHtml();
+}
+function cpImoInput(el){
+  if(!cpW||!el)return;
+  var digits=cpImoDigits(el.value);
+  if(el.value!==digits)el.value=digits;
+  if(digits===cpW.draft.vessel_imo&&cpW.draft.lookup)return;
+  cpW.draft.vessel_imo=digits;
+  return cpImoLookup();
+}
+async function cpImoLookup(){
+  var w=cpW, d=w&&w.draft;
+  if(!d)return;
+  var n=d.vessel_imo;
+  if(n.length!==7){ d.lookup=null; cpImoPaint(); return; }
+  d.lookup={status:'loading',imo:n};
+  cpImoPaint();
+  var lk=await expVesselLookup(n);
+  if(w!==cpW||d.vessel_imo!==n)return;
+  d.lookup=lk;
+  var changed=d.name_imo!==n;
+  if(changed)d.vessel_name=lk.status==='found'?lk.name:'';
+  if(lk.status==='found'&&lk.type&&(changed||!d.vessel_type))d.vessel_type=jobsVesselTypeLabel(lk.type);
+  d.name_imo=n;
+  cpImoPaint();
+}
 function cpSearchToggle(){
   var on=document.querySelector('input[name="cp-search"]:checked'), box=document.getElementById('cp-search-vessel');
   if(box&&box.style)box.style.display=on&&on.value==='vessel'?'block':'none';
 }
 function cpSearchText(p){
   var d=String((p&&p.embarkation_date)||'');
-  if(!d)return citizenshipT('In advance','Заранее');
-  return ((p&&p.vessel_name)||citizenshipT('Specific vessel','Конкретное судно'))+' · '+d.split('-').reverse().join('.');
+  var imo=String((p&&p.vessel_imo)||'');
+  if(!d&&!imo)return citizenshipT('In advance','Заранее');
+  return [(p&&p.vessel_name)||citizenshipT('Specific vessel','Конкретное судно'),imo?'IMO '+imo:'',d?d.split('-').reverse().join('.'):''].filter(Boolean).join(' · ');
 }
 function cpRankSelectHtml(){
   var value=cpW.draft.rank, labels=(taxonomyLabels('positions')||[]).slice();
@@ -13717,9 +13759,10 @@ function cpStepBodyHtml(k){
     return cpOption('radio','name="cp-search" onchange="cpSearchToggle()"','vessel',T('For a specific vessel, with dates','Под конкретное судно, с датами'),p.search==='vessel')
       +cpOption('radio','name="cp-search" onchange="cpSearchToggle()"','pool',T('In advance, to have someone to offer later','Заранее, чтобы было кого предложить'),p.search==='pool')
       +'<div id="cp-search-vessel" style="margin-top:12px;display:'+(p.search==='vessel'?'block':'none')+';">'
+      +cpRow(T('IMO number','Номер ИМО'),'<input type="text" id="cp-imo" inputmode="numeric" maxlength="7" autocomplete="off" value="'+escapeAttr(p.vessel_imo)+'"'+dis+' oninput="cpImoInput(this)">'
+        +'<div id="cp-imo-status">'+cpImoStatusHtml()+'</div>')
       +cpRow(T('Joining date','Дата посадки'),'<input type="date" id="cp-join" value="'+escapeAttr(p.embarkation_date)+'"'+dis+'>')
-      +cpRow(T('Vessel name (optional)','Название судна (не обязательно)'),'<input type="text" id="cp-vessel-name" maxlength="200" value="'+escapeAttr(p.vessel_name)+'"'+dis+'>')
-      +'<div style="color:var(--text2);font-size:12px;">'+escapeHtml(T('Seafarers do not see the vessel name or this date.','Моряки не видят название судна и эту дату.'))+'</div></div>';
+      +'<div style="color:var(--text2);font-size:12px;">'+escapeHtml(T('Seafarers do not see the vessel or this date.','Моряки не видят судно и эту дату.'))+'</div></div>';
   }
   if(k==='who'){
     return cpRow(T('Rank','Должность'),cpRankSelectHtml())
