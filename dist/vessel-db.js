@@ -481,7 +481,33 @@ function renderVesselReviewLoading(){
 // By default the seafarer sees vessels of HIS type; one tap on a type adds or removes it, «All types»
 // shows everything. The choice is kept on the device. A type the feed does not name is its own group.
 var VDB_RECENT_TYPES_KEY='skipi-vdb-recent-types-v1';
-var vdbRecentItems=[], vdbRecentOwnType='', vdbRecentTypes=null; // null = own type; [] = all; list = chosen
+var vdbRecentItems=[], vdbRecentOwnTypes=[], vdbRecentTypes=null; // null = own types; [] = all; list = chosen
+// Counselor 04.12.2026: the chosen types are applied by the SERVER before its limit of 25 - a vessel of the
+// seafarer's type is found even when 25 vessels of other types were rated later. `vdbRecentTyped` is the
+// server's answer for the present choice; until it arrives (or if it fails) the choice is applied to the
+// 25 latest vessels of all types, and an empty result says so instead of «no reviews».
+var vdbRecentTyped=null;
+function vdbRecentKey(){ return vdbRecentChosen().slice().sort().join('|'); }
+function vdbRecentTypeToken(v){ return String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,''); }
+function vdbRecentTokens(){
+    var out=[], add=function(v){ var t=vdbRecentTypeToken(v); if(t&&out.indexOf(t)<0)out.push(t); };
+    vdbRecentChosen().forEach(function(label){
+        add(label);
+        if(typeof JOBS_VESSEL_TYPE_FORMS!=='undefined'&&JOBS_VESSEL_TYPE_FORMS&&Array.isArray(JOBS_VESSEL_TYPE_FORMS[label]))JOBS_VESSEL_TYPE_FORMS[label].forEach(add);
+    });
+    return out.slice(0,40);
+}
+function vdbRecentTypedReady(){ return !!(vdbRecentTyped&&vdbRecentTyped.key===vdbRecentKey()); }
+async function vdbRecentLoadTyped(){
+    var key=vdbRecentKey();
+    if(!key||vdbRecentTypedReady())return;
+    try{
+        var items=await invoke('fetch_recent_vessel_reviews',{limit:25,vesselTypes:vdbRecentTokens()});
+        if(vdbRecentKey()!==key)return; // the choice changed while the answer was on its way
+        vdbRecentTyped={key:key,items:Array.isArray(items)?items:[]};
+        vdbRecentPaint();
+    }catch(e){ logError('recent_vessel_reviews_typed',e); }
+}
 function vdbRecentTypeLabel(v){
     var raw=String(v||'').trim();
     if(!raw)return '';
@@ -490,12 +516,12 @@ function vdbRecentTypeLabel(v){
 function vdbRecentTypeName(label){ return /^[a-z0-9_]+$/.test(label)?vdbLabel(label):label; }
 function vdbRecentChosen(){
     if(Array.isArray(vdbRecentTypes))return vdbRecentTypes;
-    return vdbRecentOwnType?[vdbRecentOwnType]:[];
+    return vdbRecentOwnTypes;
 }
 function vdbRecentFiltered(items){
     var chosen=vdbRecentChosen();
     if(!chosen.length)return items;
-    return items.filter(function(x){ return chosen.indexOf(vdbRecentTypeLabel(x&&x.vessel_type))>=0; });
+    return (vdbRecentTypedReady()?vdbRecentTyped.items:items).filter(function(x){ return chosen.indexOf(vdbRecentTypeLabel(x&&x.vessel_type))>=0; });
 }
 function vdbRecentStore(){
     try{ if(vdbRecentTypes===null)localStorage.removeItem(VDB_RECENT_TYPES_KEY); else localStorage.setItem(VDB_RECENT_TYPES_KEY,JSON.stringify(vdbRecentTypes)); }catch(e){}
@@ -503,7 +529,7 @@ function vdbRecentStore(){
 function vdbRecentToggle(label){
     var chosen=vdbRecentChosen().slice(), at=chosen.indexOf(label);
     if(at>=0)chosen.splice(at,1); else chosen.push(label);
-    vdbRecentTypes=chosen; vdbRecentStore(); vdbRecentPaint();
+    vdbRecentTypes=chosen; vdbRecentStore(); vdbRecentPaint(); vdbRecentLoadTyped();
 }
 function vdbRecentAll(){ vdbRecentTypes=[]; vdbRecentStore(); vdbRecentPaint(); }
 function vdbRecentPaint(){
@@ -512,14 +538,14 @@ function vdbRecentPaint(){
 }
 function vdbRecentChipsHtml(items){
     var ru=typeof getUiLang==='function'&&getUiLang()==='ru', seen={}, types=[];
-    if(vdbRecentOwnType){ seen[vdbRecentOwnType]=1; types.push(vdbRecentOwnType); }
+    vdbRecentOwnTypes.concat(vdbRecentChosen()).forEach(function(t){ if(t&&!seen[t]){ seen[t]=1; types.push(t); } });
     items.forEach(function(x){ var t=vdbRecentTypeLabel(x&&x.vessel_type); if(t&&!seen[t]){ seen[t]=1; types.push(t); } });
-    if(types.length<2&&!vdbRecentOwnType)return '';
+    if(types.length<2&&!vdbRecentOwnTypes.length)return '';
     var chosen=vdbRecentChosen();
     var chip=function(on,label,call,qa){ return '<button type="button" data-qa="'+qa+'" aria-pressed="'+(on?'true':'false')+'" onclick="'+call+'" style="font:inherit;font-size:12px;padding:4px 10px;border-radius:999px;cursor:pointer;border:1px solid var(--border);background:'+(on?'var(--accent)':'var(--surface)')+';color:'+(on?'#fff':'var(--text)')+';">'+esc(label)+'</button>'; };
     var h='<div data-qa="vdb-recent-types" style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;">';
     h+=chip(!chosen.length,ru?'Все типы':'All types','vdbRecentAll()','vdb-recent-type-all');
-    types.forEach(function(t){ h+=chip(chosen.indexOf(t)>=0,vdbRecentTypeName(t)+(t===vdbRecentOwnType?(ru?' · мой тип':' · my type'):''),'vdbRecentToggle(\''+escAttr(t)+'\')','vdb-recent-type'); });
+    types.forEach(function(t){ h+=chip(chosen.indexOf(t)>=0,vdbRecentTypeName(t)+(vdbRecentOwnTypes.indexOf(t)>=0?(ru?' · мой тип':' · my type'):''),'vdbRecentToggle(\''+escAttr(t)+'\')','vdb-recent-type'); });
     return h+'</div>';
 }
 // Case 504, step 2 (owner 04.12.2026: details are open to everyone; «лучшее и худшее»). The server sends the
@@ -566,7 +592,9 @@ function renderRecentVesselReviews(items){
     h+=vdbRecentChipsHtml(items);
     var shown=vdbRecentFiltered(items);
     if(!shown.length){
-        h+='<div class="vdb-row" data-qa="vdb-recent-none"><div class="vdb-row-title">'+esc(ru?'По выбранным типам судов свежих оценок пока нет.':'No recent reviews for the vessel types you chose yet.')+'</div>'
+        // said as a fact only on the server's answer for these types; otherwise only the 25 latest were looked at
+        var sure=vdbRecentTypedReady();
+        h+='<div class="vdb-row" data-qa="vdb-recent-none"'+(sure?'':' data-window="1"')+'><div class="vdb-row-title">'+esc(sure?(ru?'По выбранным типам судов оценок пока нет.':'No reviews for the vessel types you chose yet.'):(ru?'Среди 25 последних оценённых судов нет судов выбранных типов.':'None of the 25 latest rated vessels is of the types you chose.'))+'</div>'
           +'<div class="vdb-row-meta">'+esc((ru?'Оценок по другим типам: ':'Reviews for other types: ')+items.length)+' · <a href="#" onclick="vdbRecentAll();return false;">'+esc(ru?'Показать все':'Show all')+'</a></div></div></div>';
         return h;
     }
@@ -601,13 +629,15 @@ async function loadRecentVesselReviews(){
     if(!host)return;
     host.innerHTML='<div class="vdb-section"><h3>Latest vessel reviews</h3><div class="vdb-row"><div class="vdb-row-title">Loading latest reviewed vessels...</div></div></div>';
     // the seafarer's own vessel type and the choice he made earlier on this device
-    vdbRecentOwnType='';
-    try{ var sp=await invoke('get_seafarer_personal'); vdbRecentOwnType=vdbRecentTypeLabel(String((sp&&sp.preferred_vessel_types)||'').split(',')[0]); }catch(e){}
+    // every vessel type of his profile, not only the first one
+    vdbRecentOwnTypes=[]; vdbRecentTyped=null;
+    try{ var sp=await invoke('get_seafarer_personal'); String((sp&&sp.preferred_vessel_types)||'').split(',').forEach(function(v){ var t=vdbRecentTypeLabel(v); if(t&&vdbRecentOwnTypes.indexOf(t)<0)vdbRecentOwnTypes.push(t); }); }catch(e){}
     try{ var kept=JSON.parse(localStorage.getItem(VDB_RECENT_TYPES_KEY)||'null'); vdbRecentTypes=Array.isArray(kept)?kept.filter(function(x){ return typeof x==='string'; }):null; }catch(e){ vdbRecentTypes=null; }
     try{
         var items=await invoke('fetch_recent_vessel_reviews',{limit:25});
         vdbRecentItems=items||[];
         host.innerHTML=renderRecentVesselReviews(vdbRecentItems);
+        await vdbRecentLoadTyped();
         return;
     }catch(e){
         logError('recent_vessel_reviews_invoke',e);
