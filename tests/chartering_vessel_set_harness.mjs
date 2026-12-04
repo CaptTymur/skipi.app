@@ -224,6 +224,45 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   feed.vdbRecentPaint();
   ok(/Best: Salary 4\.5 \(3 reviews\) · Weakest: Internet 2\.0</.test(host.innerHTML), 'case 504: a section without a valid count shows no count rather than a guessed one');
   delete ITEMS[0].section_counts;
+  // Counselor 04.12.2026: the chosen types are applied by the server BEFORE its limit. The window of the 25
+  // latest holds no bulker here, yet an older rated bulker exists - it must be found, not «no reviews».
+  {
+    const WINDOW = [1, 2, 3].map((i) => ({ imo: 9300000 + i, name_current: 'BOX ' + i, vessel_type: 'container', review_count: 1, average_overall: 4 }));
+    const OLDER = [{ imo: 9100001, name_current: 'OLD BULKER', vessel_type: 'bulker', review_count: 1, average_overall: 3 },
+      { imo: 9100002, name_current: 'OLD GAS', vessel_type: 'gas_lpg', review_count: 1, average_overall: 5 }];
+    const asks = [];
+    let serverDown = false;
+    feed.JOBS_VESSEL_TYPE_FORMS = { 'Bulk Carrier': ['bulker', 'bulk_carrier'], Container: ['container'], 'Gas Carrier': ['gas_lpg', 'gas_carrier'] };
+    forms.gas_lpg = 'Gas Carrier'; forms.gas_carrier = 'Gas Carrier';
+    feed.invoke = async (cmd, args) => {
+      if (cmd === 'get_seafarer_personal') return personal;
+      if (cmd !== 'fetch_recent_vessel_reviews') throw new Error(cmd);
+      asks.push(args);
+      if (!args.vesselTypes) return WINDOW;
+      if (serverDown) throw new Error('offline');
+      return WINDOW.concat(OLDER).filter((x) => args.vesselTypes.indexOf(x.vessel_type) >= 0);
+    };
+    delete kept['skipi-vdb-recent-types-v1']; personal = { preferred_vessel_types: 'bulk_carrier' };
+    await feed.loadRecentVesselReviews();
+    const typed = asks.find((a) => a.vesselTypes);
+    ok(typed && typed.limit === 25 && typed.vesselTypes.includes('bulker') && typed.vesselTypes.includes('bulk_carrier') && !typed.vesselTypes.includes('container'),
+      'case 504: the seafarer\'s type goes to the server in every spelling the page knows');
+    ok(rows() === 1 && host.innerHTML.includes('OLD BULKER') && !/data-qa="vdb-recent-none"/.test(host.innerHTML), 'case 504: a vessel of his type rated before the 25 latest is found');
+    personal = { preferred_vessel_types: 'bulk_carrier, gas_lpg' };
+    await feed.loadRecentVesselReviews();
+    ok(rows() === 2 && host.innerHTML.includes('OLD GAS') && (host.innerHTML.match(/· my type/g) || []).length === 2, 'case 504: a profile with several vessel types sees all of them by default');
+    feed.vdbRecentToggle('Container'); await tick();
+    ok(rows() === 5, 'case 504: a type added by a tap is asked from the server as well');
+    feed.vdbRecentAll();
+    ok(rows() === 3 && host.innerHTML.includes('BOX 1') && !host.innerHTML.includes('OLD BULKER'), 'case 504: «All types» is the 25 latest of every type');
+    delete kept['skipi-vdb-recent-types-v1']; personal = { preferred_vessel_types: 'reefer' };
+    await feed.loadRecentVesselReviews();
+    ok(rows() === 0 && /data-qa="vdb-recent-none"><div class="vdb-row-title">No reviews for the vessel types you chose yet\./.test(host.innerHTML), 'case 504: a type nobody rated is a true «no reviews»');
+    serverDown = true; personal = { preferred_vessel_types: 'bulk_carrier' };
+    await feed.loadRecentVesselReviews();
+    ok(rows() === 0 && /data-qa="vdb-recent-none" data-window="1"><div class="vdb-row-title">None of the 25 latest rated vessels is of the types you chose\./.test(host.innerHTML) && /vdbRecentAll\(\)/.test(host.innerHTML),
+      'case 504: without the server\'s answer for his type the page speaks only of the 25 latest, not of «no reviews»');
+  }
   ok(/id="vdb-recent-reviews" data-qa="mobile-vdb-recent"/.test(vdb) && /mobileMainHtml\(h\);\s*loadRecentVesselReviews\(\);/.test(vdb) && /getElementById\('mobile-vdb-imo'\)&&typeof mobileLookupSpecificVessel==='function'\)\{ mobileLookupSpecificVessel\(norm\); return; \}/.test(vdb), 'case 504: the phone screen carries the same feed, and a row opens the vessel through the phone lookup');
 }
 
