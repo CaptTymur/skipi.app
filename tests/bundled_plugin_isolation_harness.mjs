@@ -8331,6 +8331,14 @@ async function s1Boot(map, consent, opts) {
   ok(s.trustScoreFillPct({ live: true, band: 'provisional', confirmed: 1 }) === 33 && s.trustScoreFillPct({ live: true, band: 'verified_contributor', confirmed: 3 }) === 67 && s.trustScoreFillPct({ live: true, band: 'established_contributor', confirmed: 9 }) === 100 && s.trustScoreFillPct({}) === 0, 'trust 507: the fill is the level - a third per step - not the completeness of the profile');
   ok(!/M12 3l7 3v5\.5c0 4\.3-2\.9 7\.8-7 9/.test(String(s.trustScoreRailTab)) && /TRUST_SCORE_ICON/.test(String(s.trustScoreRailTab)) && /TRUST_SCORE_ICON,'','trust'\)/.test(String(s.renderMobileMenu)), 'trust 253: the tile and the rail item carry the handshake, not the shield');
   ok(/id="mhb-'\+meter\+'-meter"/.test(String(s.mobileMenuIconTile)) && /mobileSetTileMeter\('trust',_trustScoreTilePct\)/.test(String(s.trustScoreRefreshTile)) && /setTimeout\(trustScoreRefreshTile,0\)/.test(String(s.renderMobileMenu)) && /\.fam-tile-meter\.trust \.fam-tile-meter-fill \{ background:var\(--green\); \}/.test(HTML), 'trust 507: the home tile shows the same bar, always green, filled when the home screen is drawn');
+  // Case 503 (owner 04.12.2026): crewing and chartering profiles carry the same «Trust rating» with the handshake.
+  {
+    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /return own\?own\.concat\(\[ROLE_TRUST_MODULE\]\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules');
+    ok(/m\.k==='trust'\?TRUST_SCORE_ICON/.test(HTML) && /if\(m\.k==='trust'\)return trustScoreCompanyHtml\(\);/.test(HTML), 'trust 503: the item carries the handshake and opens the rating screen');
+    const company = s.trustScoreCompanyHtml();
+    ok(/Not enough data yet/.test(company) && /data-band="none"/.test(company) && /data-fill="0"/.test(company) && /data-qa="trust-score-icon"/.test(company) && !/\d+\s*(points|баллов|pts|%)/i.test(company.replace(/style="[^"]*"/g, '')), 'trust 503: a company sees «Not enough data yet» with an empty bar - no level, no points');
+    ok(/It doesn’t limit access to Skipi\./.test(company), 'trust 503: the status limits nothing - said on the screen');
+  }
 }
 
 {
