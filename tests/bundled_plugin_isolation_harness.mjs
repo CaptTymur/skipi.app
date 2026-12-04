@@ -8281,7 +8281,7 @@ async function s1Boot(map, consent, opts) {
   st = await s.trustScoreState();
   details = s.trustScoreDetailsHtml(st);
   ok(st.live === true && st.band === 'verified_contributor' && st.confirmed === 1, 'trust: the level comes from the server summary');
-  ok(/Verified contributor/.test(s.trustScoreCardHtml(st)) && !/Not enough data/.test(s.trustScoreCardHtml(st)) && on(s.trustScoreCardHtml(st)) === 2, 'trust: a confirmed level is named and two segments are active');
+  ok(/Verified contributor/.test(s.trustScoreCardHtml(st)) && !/Not enough data/.test(s.trustScoreCardHtml(st)) && /data-fill="67"/.test(s.trustScoreCardHtml(st)) && /data-qa="trust-score-fill" style="[^"]*width:67%/.test(s.trustScoreCardHtml(st)), 'trust 507: a confirmed level is named and the green bar is filled to that level');
   ok(/Verified<\/span>Confirmed by a vessel or a company: 1/.test(details) && /More confirmed events are needed\./.test(details), 'trust 445: with the server summary «verified» is its own row, with the server\'s own wording of what is missing');
   world({ personal: filled, live: { band: { key: 'made_up_level' }, summary: { confirmed_event_count: 0 } } });
   st = await s.trustScoreState();
@@ -8326,6 +8326,11 @@ async function s1Boot(map, consent, opts) {
   ok(/id="mhb-ports"[\s\S]{0,700}<ellipse cx="8\.6" cy="5"/.test(HTML) && /id="mhb-ports"[\s\S]{0,900}M16\.9 21\.4s-3\.5-3\.2/.test(HTML), 'Port DB tile: the icon is a database with a place mark (owner 02.12.2026)');
 
   ok(/mobileMenuIconTile\('menu-tile-profile',"mobileShow\('profile'\)",ru\?'Рейтинг доверия':'Trust rating',/.test(HTML), 'trust: the home tile is called «Trust rating» (owner 02.12.2026) and opens the same screen');
+  // Cases 507 and 253 (owner 04.12.2026): the level is the same green bar as on Documents and Experience, next to a handshake.
+  ok(/data-fill="0"/.test(card) && /data-qa="trust-score-fill" style="[^"]*width:0;/.test(card) && /data-qa="trust-score-icon"/.test(card), 'trust 507: no data - an empty bar next to the handshake, never a guess');
+  ok(s.trustScoreFillPct({ live: true, band: 'provisional', confirmed: 1 }) === 33 && s.trustScoreFillPct({ live: true, band: 'verified_contributor', confirmed: 3 }) === 67 && s.trustScoreFillPct({ live: true, band: 'established_contributor', confirmed: 9 }) === 100 && s.trustScoreFillPct({}) === 0, 'trust 507: the fill is the level - a third per step - not the completeness of the profile');
+  ok(!/M12 3l7 3v5\.5c0 4\.3-2\.9 7\.8-7 9/.test(String(s.trustScoreRailTab)) && /TRUST_SCORE_ICON/.test(String(s.trustScoreRailTab)) && /TRUST_SCORE_ICON,'','trust'\)/.test(String(s.renderMobileMenu)), 'trust 253: the tile and the rail item carry the handshake, not the shield');
+  ok(/id="mhb-'\+meter\+'-meter"/.test(String(s.mobileMenuIconTile)) && /mobileSetTileMeter\('trust',_trustScoreTilePct\)/.test(String(s.trustScoreRefreshTile)) && /setTimeout\(trustScoreRefreshTile,0\)/.test(String(s.renderMobileMenu)) && /\.fam-tile-meter\.trust \.fam-tile-meter-fill \{ background:var\(--green\); \}/.test(HTML), 'trust 507: the home tile shows the same bar, always green, filled when the home screen is drawn');
 }
 
 {
@@ -8451,7 +8456,7 @@ async function s1Boot(map, consent, opts) {
   let gate = null;
   const home = { setTimeout, getUiLang: () => 'en', mobileEsc: String, mobileIsDemo: false, mobileProfileEmpty: false, allDocs: [],
     isNativeMobile: () => true, mobileDemoFlagSelfCheck() {}, mobileCompletenessPercent: () => 0, mobileMenuIconTile: () => '',
-    mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {},
+    mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {}, TRUST_SCORE_ICON: '', trustScoreRefreshTile() {},
     document: { getElementById: (id) => (/^mhb-(docs|experience)-meter$/.test(id) ? node(id) : null) } };
   home.invoke = async (cmd) => {
     if (cmd === 'get_profile_status') return { completeness_pct: 40 };

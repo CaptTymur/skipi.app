@@ -1649,7 +1649,7 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .fam-tile-meter { display:none; position:absolute; left:9px; right:9px; bottom:4px; height:3px; border-radius:999px; background:rgba(127,127,127,.35); overflow:hidden; }
 .fam-tile-meter.on { display:block; }
 .fam-tile-meter-fill { display:block; height:100%; width:0%; border-radius:999px; background:var(--orange); transition:width .18s ease; }
-.fam-tile-meter.full .fam-tile-meter-fill { background:var(--green); }
+.fam-tile-meter.full .fam-tile-meter-fill, .fam-tile-meter.trust .fam-tile-meter-fill { background:var(--green); }
 /* Light is the default theme (canon 20.07); the dark palette keeps --accent a
    deep navy, so the icon takes a legible tint there instead of accent-on-dark. */
 [data-theme="light"] .fam-app-tile .fam-app-icon-box { background:var(--accent-bg); color:var(--accent); }
@@ -3344,6 +3344,17 @@ async function trustContributionLoadSummary(){
 // Nothing is blocked by any of it. A tap shows what is counted and ONE voluntary next step.
 var TRUST_SCORE_BANDS=['provisional','verified_contributor','established_contributor'];
 function trustScoreT(en,ru){ return getUiLang()==='ru'?ru:en; }
+// Case 253 (owner 04.12.2026): the mark of the trust rating is a handshake - trust and friendliness -
+// in every Skipi profile; the shield and the tick no longer stand for it.
+var TRUST_SCORE_ICON='<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>';
+// Case 507 (owner 04.12.2026): the level is shown as the same green bar as on the Documents and
+// Experience tiles. The fill is the server's own level - a third per step, nothing for «no data yet» -
+// and is not the completeness of the profile, which stays a separate figure.
+function trustScoreFillPct(st){
+    if(!st||trustScoreNoData(st))return 0;
+    var at=TRUST_SCORE_BANDS.indexOf(st.band);
+    return at<0?0:Math.round((at+1)/TRUST_SCORE_BANDS.length*100);
+}
 function trustScoreBandLabel(key){
     if(key==='established_contributor')return trustScoreT('Established contribution','Устойчивый вклад');
     if(key==='verified_contributor')return trustScoreT('Verified contributor','Подтверждённый участник');
@@ -3390,9 +3401,11 @@ function trustScoreLevelText(st){
     return trustScoreBandLabel(st.band);
 }
 function trustScoreScaleHtml(st){
-    var at=trustScoreNoData(st)?-1:TRUST_SCORE_BANDS.indexOf(st.band), color=['#8a97a3','#27ae60','#004564'][at]||'#8a97a3', h='<span data-qa="trust-score-scale" data-band="'+(at<0?'none':esc(st.band))+'" role="img" aria-label="'+esc(trustScoreLevelText(st))+'" style="display:flex;gap:4px;margin:8px 0 6px;">';
-    TRUST_SCORE_BANDS.forEach(function(_b,i){ h+='<span data-on="'+(i<=at?'1':'0')+'" style="flex:1;height:8px;border-radius:4px;background:'+(i<=at?color:'var(--border,#d8dee4)')+';"></span>'; });
-    return h+'</span>';
+    var none=trustScoreNoData(st), pct=trustScoreFillPct(st);
+    return '<span data-qa="trust-score-scale" data-band="'+(none?'none':esc(st.band))+'" data-fill="'+pct+'" role="img" aria-label="'+esc(trustScoreLevelText(st))+'" style="display:flex;align-items:center;gap:8px;margin:8px 0 6px;">'
+        +'<svg data-qa="trust-score-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto;">'+TRUST_SCORE_ICON+'</svg>'
+        +'<span style="flex:1;height:6px;border-radius:999px;background:rgba(127,127,127,.35);"><span data-qa="trust-score-fill" style="display:block;height:100%;width:'+(pct?pct+'%':'0')+';border-radius:999px;background:var(--green,#27ae60);"></span></span>'
+        +'</span>';
 }
 function trustScoreCardHtml(st){
     var demo=st.demo?'<span data-qa="trust-score-demo" style="display:block;font-size:11px;color:var(--text2,#5b6770);margin-top:4px;">'+esc(trustScoreT('Demo data — an example, not your rating.','Демо-данные — пример, не ваш рейтинг.'))+'</span>':'';
@@ -3457,12 +3470,21 @@ function trustScoreRailTab(show){
         tab=document.createElement('div');
         tab.className='mod-tab';tab.id='mt-trust';
         tab.setAttribute('onclick','trustScoreOpen()');
-        tab.innerHTML='<i class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.8-7 9-4.1-1.2-7-4.7-7-9V6l7-3z"/><path d="M8.8 12.2l2.3 2.3 4.2-4.6"/></svg></i><span></span>';
+        tab.innerHTML='<i class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24">'+TRUST_SCORE_ICON+'</svg></i><span></span>';
         after.parentNode.insertBefore(tab,after.nextSibling);
     }
     var label=trustScoreT('Trust rating','Рейтинг доверия'), span=tab.querySelector?tab.querySelector('span'):null;
     tab.title=label; if(span)span.textContent=label;
     tab.style.display=show?'flex':'none';
+}
+// The home tile carries the same bar (case 507). The level is asked at most once a minute; a level the
+// app could not read draws an empty track, never a guess.
+var _trustScoreTileAt=0,_trustScoreTilePct=0;
+async function trustScoreRefreshTile(){
+    try{
+        if(Date.now()-_trustScoreTileAt>60000){ _trustScoreTilePct=trustScoreFillPct(await trustScoreState()); _trustScoreTileAt=Date.now(); }
+        mobileSetTileMeter('trust',_trustScoreTilePct);
+    }catch(e){ mobileSetTileMeter('trust',0); }
 }
 // The card on the profile screen: drawn at once in the neutral state, then filled with what is known.
 function trustScoreCardShell(){
@@ -8666,7 +8688,7 @@ function renderMobileShell(){
 function mobileHomeActionHtml(icon,title,sub,onclick){
     return '<button class="mobile-primary-action" type="button" onclick="'+onclick+'"><span class="mobile-action-icon">'+icon+'</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileEsc(title)+'</span><span class="mobile-action-sub">'+mobileEsc(sub)+'</span></span></button>';
 }
-function mobileMenuIconTile(qa,onclick,label,hint,svg,sub){
+function mobileMenuIconTile(qa,onclick,label,hint,svg,sub,meter){
     // The menu-only entry (Profile) shares the module-grid
     // icon shape so the ☰ screen reads as ONE grid of app icons (owner 06.09).
     // `sub` is optional: a tile that carries state shows it in words under the label.
@@ -8675,7 +8697,8 @@ function mobileMenuIconTile(qa,onclick,label,hint,svg,sub){
       +' onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()"'
       +' data-hint="'+mobileEsc(hint)+'" title="'+mobileEsc(hint)+'" aria-label="'+mobileEsc(label)+'"'
       +'>'
-      +'<span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24">'+svg+'</svg></span>'
+      +'<span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24">'+svg+'</svg>'
+      +(meter?'<span class="fam-tile-meter '+meter+'" id="mhb-'+meter+'-meter" data-qa="tile-meter-'+meter+'"><span class="fam-tile-meter-fill"></span></span>':'')+'</span>'
       +'<span class="fam-app-label">'+mobileEsc(label)+'</span>'
       +(sub?'<span class="fam-app-sublabel">'+mobileEsc(sub)+'</span>':'')
       +'</button>';
@@ -8730,13 +8753,14 @@ function renderMobileMenu(){
     h+='<div class="fam-app-grid mobile-menu-extra">'
       +mobileMenuIconTile('menu-tile-profile',"mobileShow('profile')",ru?'Рейтинг доверия':'Trust rating',
           ru?'Уровень доверия и что поможет дальше':'Your trust level and what helps next',
-          '<path d="M12 3l7 3v5.5c0 4.3-2.9 7.8-7 9-4.1-1.2-7-4.7-7-9V6l7-3z"/><path d="M8.8 12.2l2.3 2.3 4.2-4.6"/>')
+          TRUST_SCORE_ICON,'','trust')
       +'</div>';
     mobileMainHtml(h);
     mobileHomeLocalizeModules();
     mobileHomeApplyLayout();
     // The native phone has no bottom rail, so the grid asks for its own meters (case 362).
     setTimeout(mobileRefreshProfileMeter,0);
+    setTimeout(trustScoreRefreshTile,0);
 }
 // Rows of the home tiles (owner 27.11.2026: «возможность сгруппировать значки плиток. чтобы можно было
 // зацепить пальцем и двигать»). The order is rows of tile keys, kept on the device; a long press picks a
