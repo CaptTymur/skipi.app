@@ -212,6 +212,260 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(/d\.letterLoading \|\| cardWebShell\(\)\) return;/.test(html), 'the original letter is still not downloaded in the web version');
 }
 
+// Case 414 (owner 04.12.2026): the compliance profile is made in steps, STCW last.
+{
+  const start = html.indexOf('var CP_STEPS=');
+  const end = html.indexOf('\nfunction renderComplianceProfileForm(', start);
+  assert.ok(start > 0 && end > start, 'the steps are on the page');
+  const certs = [['coc_master','Certificate of Competency',['position:master']],['able_seafarer_deck','Ratings Certificate',['position:ab']],['passport','Passport',['all_seafarers']],['sid',"Seaman's Book",['all_seafarers']],
+    ['visa_us','Visas',['optional']],['tank_adv_oil','Tanker Training',['vessel:oil_tanker']],['bst','STCW Mandatory',['level:support+']],['advanced_ff','STCW Mandatory',['level:operational+']],
+    ['medical_care','STCW Mandatory',['level:management']],['sso','STCW Mandatory',['position:master']],['medical_cert','Medical',['all_seafarers']],['yellow_fever','Medical',['all_seafarers']],['ecdis','Deck Training',['position:master','position:second_officer']],['erm','Engine Training',['position:chief_engineer']]]
+    .map(([id, category, applicability]) => ({ id, label: id.toUpperCase(), category, applicability }));
+  const dom = { values: {}, certs: [], flags: [], radio: null, search: null, cit: null, extras: null, citBox: { innerHTML: '' } };
+  const host = { innerHTML: '' };
+  const toasts = [];
+  const box = {
+    Array, String, Object, Number, JSON, toasts,
+    getUiLang: () => 'en', escapeHtml: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (x) => String(x).replace(/"/g, '&quot;'), escapeJsString: String,
+    showToast: (t) => toasts.push(t), taxonomyLabels: () => ['Master', 'Second Officer'],
+    taxonomyItems: (k) => (k === 'positions' ? [{ id: 'master', label: 'Master', aliases: ['Captain'] }, { id: 'second_officer', label: 'Second Officer', aliases: [] }, { id: 'ab', label: 'Able Seaman (AB)', aliases: [] }] : []),
+    certCatalog: () => certs, profileVesselTypeSelectHtml: () => '<select id="cp-vessel-type"></select>', profileCitizenshipHtml: () => '', profileCitizenshipFromDom: () => dom.cit,
+    profileCitizenshipEmptyText: () => 'empty', profileExtrasCount: (p) => ((p && p.extra_requirements) || []).length, renderProfileExtras() {}, currentProfileExtrasFromDom: () => dom.extras || [],
+    citizenshipCountries: () => [['UA', 'Ukraine'], ['GE', 'Georgia'], ['PH', 'Philippines']],
+    crewMobileNav() {}, lookups: [],
+    expVesselLookup: async (imo) => { box.lookups.push(imo); return imo === '9074729' ? { status: 'found', imo, name: 'STAND STAR', type: 'Bulker' } : { status: 'not_found', imo }; },
+    jobsVesselTypeLabel: (v) => ({ Bulker: 'Bulk Carrier' }[v] || v),
+    expVesselStatusHtml: (lk, st) => (lk && lk.status === 'found' ? '<b>' + lk.name + '</b>' : lk && lk.status === 'not_found' ? '<input id="cp-vessel-name">' : ''), crewMobileMain: (h) => { host.innerHTML = h; }, crewMT: (en) => en, crewTr: (k) => k, crewState: {},
+    document: {
+      getElementById: (id) => (id === 'crew-main' ? host : id === 'cp-cit-box' ? dom.citBox : id === 'cp-other-text' ? (dom.other ? { value: dom.other.text } : null) : id === 'cp-extras' ? (dom.extras ? {} : null) : id in dom.values ? { value: dom.values[id] } : null),
+      querySelector: (q) => (/data-cp-other/.test(q) ? (dom.other ? { checked: dom.other.on } : null) : /cp-search/.test(q) ? (dom.search === null ? null : { value: dom.search }) : /cp-exp/.test(q) ? (dom.radio === null ? null : { value: dom.radio }) : null),
+      querySelectorAll: (q) => (/data-cp-cert/.test(q) ? dom.certs : /data-cp-flag/.test(q) ? dom.flags : []),
+    },
+  };
+  box.citizenshipT = (en) => en;
+  vm.runInNewContext(html.slice(start, end), box);
+  const keys = Array.from(box.CP_STEPS).map((x) => x.k);
+  box.cpStart(null, false);
+  assert.ok(/id="cp-name"/.test(host.innerHTML) && /id="cp-desc"/.test(host.innerHTML) && !/<details[^>]*>\s*<summary[^>]*>[^<]*Name and note/.test(host.innerHTML) && /Only your team sees/.test(host.innerHTML) && /phones, e-mails/.test(host.innerHTML), 'the case name and the notes are open fields, not folded away');
+  assert.deepEqual(keys, ['minimum', 'experience', 'coc', 'passport', 'flags', 'visas', 'special', 'stcw'], 'the first segment is the minimum; then one subject per segment, STCW last');
+  const go = (k) => { box.cpGo(keys.indexOf(k) - box.cpW.step); };
+  const shown = (id) => new RegExp('id="' + id + '" style="[^"]*display:(block|flex)').test(host.innerHTML);
+
+  // owner 04.12.2026: no count of steps, nothing in sight before the first choice
+  box.cpStart(null, false);
+  assert.ok(!/Step \d+ of|Optional/.test(host.innerHTML), 'no «step 1 of 9», nothing marked optional');
+  assert.ok(/value="vessel"/.test(host.innerHTML) && /value="pool"/.test(host.innerHTML) && !/data-cp-cert/.test(host.innerHTML));
+  assert.ok(/For a specific vessel, with dates/.test(host.innerHTML) && /Looking for a seafarer with a specific profile/.test(host.innerHTML), 'the two answers in the owner\'s words');
+  const groups = ['cp-g-imo', 'cp-g-date', 'cp-g-rank', 'cp-g-type', 'cp-g-cit', 'cp-min-go'];
+  const visible = () => groups.filter((id) => box.cpMinVisible()[id]);
+  const pills = () => dom.citBox.innerHTML;
+  const typeImo = (v) => { dom.values['cp-imo'] = String(v).replace(/\D/g, '').slice(0, 7); return box.cpImoInput({ value: v }); };
+  assert.deepEqual(groups.filter(shown), [], 'until the choice is made nothing else is in sight, not even Next or Save');
+  assert.deepEqual(visible(), []);
+  // owner 04.12.2026: the screen grows as it is answered
+  dom.search = 'pool'; dom.values = {};
+  box.cpReveal();
+  assert.deepEqual(visible(), ['cp-g-rank'], 'a seafarer with a specific profile: the rank comes next');
+  dom.values['cp-rank'] = 'Master'; box.cpReveal();
+  assert.deepEqual(visible(), ['cp-g-rank', 'cp-g-type']);
+  dom.values['cp-vessel-type'] = 'Bulk Carrier'; box.cpReveal();
+  assert.deepEqual(visible(), ['cp-g-rank', 'cp-g-type', 'cp-g-cit'], 'then the citizenship - part of the minimum');
+  box.cpCitAdd('UA'); box.cpCitAdd('GE'); box.cpCitAdd('UA');
+  assert.deepEqual(visible(), ['cp-g-rank', 'cp-g-type', 'cp-g-cit', 'cp-min-go'], 'with the minimum complete the buttons appear');
+  assert.ok(box.cpMinVisible()['cp-g-more'], 'and the case name and notes with them');
+  assert.ok(/data-cit-pill="UA"/.test(pills()) && /data-cit-pill="GE"/.test(pills()) && (pills().match(/data-cit-pill="UA"/g) || []).length === 1, 'chosen countries are pills, once each');
+  box.cpCitRemove('UA'); box.cpCitRemove('GE');
+  assert.ok(!visible().includes('cp-min-go'), 'without a citizenship the buttons go away again');
+  box.cpCitAny();
+  assert.ok(visible().includes('cp-min-go') && /data-cit-pill="any"/.test(pills()), '«Any citizenship» is an answer too');
+  box.cpCitAdd('PH');
+  assert.ok(!/data-cit-pill="any"/.test(pills()) && /data-cit-pill="PH"/.test(pills()), 'a country replaces «any»');
+  box.cpCitSuggest({ value: 'phil' });
+  assert.ok(!/data-cit-add="PH"/.test(pills()), 'a chosen country is not offered again');
+  box.cpCitSuggest({ value: 'ukr' });
+  assert.ok(/data-cit-add="UA"/.test(pills()) && !/data-cit-add="GE"/.test(pills()), 'typing narrows the countries');
+  // a specific vessel: the IMO first, then the date, then the rest
+  box.cpStart(null, false);
+  dom.search = 'vessel'; dom.values = {}; box.cpReveal();
+  assert.deepEqual(visible(), ['cp-g-imo']);
+  dom.values['cp-imo'] = '9074729'; box.cpReveal();
+  assert.deepEqual(visible(), ['cp-g-imo', 'cp-g-date']);
+  dom.values['cp-join'] = '2027-01-15'; box.cpReveal();
+  assert.deepEqual(visible(), ['cp-g-imo', 'cp-g-date', 'cp-g-rank']);
+  box.cpStart(null, false);
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 0, 'the question is answered first');
+  dom.search = 'vessel'; dom.values = { 'cp-imo': '', 'cp-join': '2027-01-15', 'cp-rank': 'Master', 'cp-vessel-type': 'Bulk Carrier', 'cp-name': '', 'cp-desc': '' };
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 0, 'a specific vessel needs its IMO number');
+  dom.values['cp-imo'] = '9074729'; dom.values['cp-join'] = '';
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 0, 'and its joining date');
+  typeImo('IMO 9074729');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(box.lookups, ['9074729'], 'seven digits are looked up in the vessel base');
+  assert.equal(box.cpW.draft.vessel_name, 'STAND STAR');
+  assert.equal(box.cpW.draft.vessel_type, 'Bulk Carrier', 'the vessel type comes from the vessel base, under the name of the list');
+  typeImo('1234567');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(box.cpW.draft.vessel_name, '', 'another IMO drops the name of the previous vessel');
+  typeImo('9074729');
+  await new Promise((r) => setTimeout(r, 0));
+  // the minimum is one screen: the answer, the vessel, the rank and the vessel type
+  dom.values = { 'cp-imo': '9074729', 'cp-join': '2027-01-15', 'cp-name': '', 'cp-rank': 'Master', 'cp-vessel-type': '', 'cp-desc': '' };
+  assert.equal(box.cpLeave(), false, 'a new profile without a vessel type does not live: it cannot be published');
+  dom.values['cp-vessel-type'] = 'Bulk Carrier'; dom.values['cp-rank'] = '';
+  assert.equal(box.cpLeave(), false, 'nor without a rank');
+  dom.values['cp-rank'] = 'Master';
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 0, 'the citizenship is part of the minimum');
+  box.cpCitAdd('UA');
+  box.cpGo(1);
+  assert.equal(box.cpW.step, 1);
+  assert.equal(box.cpW.draft.name, 'Master · Bulk Carrier', 'the name is filled in, not asked');
+  const d1 = box.cpDraft();
+  assert.equal(d1.vessel_imo, '9074729'); assert.equal(d1.vessel_name, 'STAND STAR'); assert.equal(d1.embarkation_date, '2027-01-15');
+  assert.ok(/Save and finish/.test(host.innerHTML) && /Add more details/.test(host.innerHTML), 'from here every step can be the last one');
+  // the answer «in advance» sends no vessel, whatever was typed before
+  box.cpGo(-1);
+  assert.ok(/value="vessel" checked/.test(host.innerHTML) && /value="2027-01-15"/.test(host.innerHTML) && /value="9074729"/.test(host.innerHTML) && shown('cp-g-rank') && shown('cp-g-cit') && shown('cp-min-go'), 'going back shows the answer and the minimum');
+  dom.search = 'pool';
+  box.cpGo(1);
+  assert.equal(box.cpDraft().embarkation_date, null); assert.equal(box.cpDraft().vessel_name, null); assert.equal(box.cpDraft().vessel_imo, null);
+  dom.radio = 'min_contracts:2';
+  box.cpGo(1);
+  assert.deepEqual({ ...box.cpDraft().experience }, { min_contracts: 2 });
+  const boxes = () => { dom.certs = [...host.innerHTML.matchAll(/data-cp-cert="1" value="([^"]+)"( checked)?/g)].map((m) => ({ value: m[1], checked: !!m[2] })); return dom.certs.map((c) => c.value); };
+  assert.deepEqual(boxes(), ['coc_master', 'able_seafarer_deck'], 'the third step has the certificates of competency only');
+  const folded = (id) => host.innerHTML.indexOf('value="' + id + '"') > host.innerHTML.indexOf('<details');
+  assert.ok(!folded('coc_master') && folded('able_seafarer_deck') && /Other certificates/.test(host.innerHTML), 'only what fits the rank is in sight, the rest is folded');
+  dom.certs[0].checked = true;
+  box.cpGo(1); dom.certs = [];
+  assert.ok(/value="passport"/.test(host.innerHTML) && /value="sid"/.test(host.innerHTML) && !/coc_master/.test(host.innerHTML));
+  boxes(); box.cpGo(1); dom.certs = [];
+  assert.ok(/Liberia/.test(host.innerHTML) && /Marshall Islands/.test(host.innerHTML), 'the flags');
+  dom.flags = [{ value: 'LR', checked: true }, { value: 'PA', checked: false }];
+  box.cpGo(1); dom.flags = [];
+  assert.deepEqual(boxes(), ['visa_us']);
+  box.cpGo(1); dom.certs = [];
+  assert.ok(/value="polar_basic"/.test(host.innerHTML) && /value="tank_adv_oil"/.test(host.innerHTML), 'the special step carries Polar Code even when the server list has none');
+  assert.ok(!folded('polar_basic') && folded('tank_adv_oil'), 'on a bulk carrier Polar Code is in sight and tanker training is folded');
+  assert.ok(box.cpFits({ applicability: ['vessel:oil_tanker'] }, { vessel_type: 'Tanker (Crude)' }) && box.cpFits({ applicability: ['vessel:gas_carrier'] }, { vessel_type: 'LPG Carrier' }) && !box.cpFits({ applicability: ['vessel:oil_tanker'] }, { vessel_type: 'LPG Carrier' }), 'tanker training follows the vessel type');
+  dom.extras = [];
+  boxes(); dom.certs.find((c) => c.value === 'polar_basic').checked = true;
+  box.cpGo(1); dom.certs = []; dom.extras = null;
+  assert.ok(/Standard set for Master/.test(host.innerHTML) && /<details/.test(host.innerHTML) && !/<details[^>]* open/.test(host.innerHTML), 'STCW is last and folded');
+  const set = boxes().filter((id) => dom.certs.find((c) => c.value === id).checked);
+  assert.deepEqual(set, ['bst', 'advanced_ff', 'medical_care', 'sso', 'medical_cert', 'ecdis'], 'the standard set follows the rank; yellow fever depends on the trading area and is not in it');
+  const d = box.cpDraft();
+  assert.deepEqual(Array.from(d.mandatory_certs).sort(), ['advanced_ff', 'bst', 'coc_master', 'ecdis', 'medical_care', 'medical_cert', 'polar_basic', 'sso']);
+  assert.deepEqual(Array.from(d.flag_endorsements), ['LR']);
+  assert.equal(d.rank, 'Master'); assert.equal(d.vessel_type, 'Bulk Carrier'); assert.deepEqual(Array.from(d.nationalities), ['UA']);
+
+  // owner 04.12.2026: «Other» on every step; the words go to the seafarer as they are
+  box.cpStart(null, false);
+  dom.search = 'pool'; dom.values = { 'cp-rank': 'Master', 'cp-vessel-type': 'Bulk Carrier', 'cp-name': '', 'cp-desc': '' }; box.cpCitAny();
+  dom.certs = []; dom.flags = []; dom.radio = null; dom.other = null;
+  for (const k of keys.slice(1)) {
+    go(k);
+    assert.ok(/data-cp-other="1"/.test(host.innerHTML) && /id="cp-other-text"/.test(host.innerHTML), k + ' has «Other»');
+  }
+  go('visas');
+  dom.other = { on: true, text: '  Saudi Arabia work visa  ' };
+  go('special');
+  dom.other = null;
+  let ex = Array.from(box.cpDraft().extra_requirements);
+  assert.deepEqual(ex.map((x) => [x.id, x.label, x.category]), [['other_visas', 'Saudi Arabia work visa', 'visas']], 'the words are kept as an extra requirement of that step');
+  go('visas');
+  assert.ok(/data-cp-other="1"[^>]* checked/.test(host.innerHTML) && /Saudi Arabia work visa/.test(host.innerHTML), 'and shown again on the step');
+  dom.other = { on: false, text: 'Saudi Arabia work visa' };
+  go('special'); dom.other = null;
+  assert.equal(box.cpDraft().extra_requirements.length, 0, 'unticking «Other» takes it away');
+  go('experience');
+  dom.radio = 'other'; dom.other = { on: true, text: 'Ice class 1A, two winters' };
+  go('coc'); dom.other = null; dom.radio = null;
+  ex = Array.from(box.cpDraft().extra_requirements);
+  assert.equal(box.cpDraft().experience, null, '«Other» experience is not a number');
+  assert.deepEqual(ex.map((x) => [x.id, x.label]), [['other_experience', 'Ice class 1A, two winters']]);
+  dom.extras = null;
+
+  // saving right after the minimum includes nothing the operator has not seen
+  box.cpStart(null, false);
+  dom.certs = []; dom.radio = null; dom.cit = null; dom.search = 'pool';
+  dom.values = { 'cp-rank': 'Master', 'cp-vessel-type': 'Bulk Carrier', 'cp-name': '', 'cp-desc': '' };
+  box.cpCitAny();
+  assert.equal(box.cpLeave(), true, 'the minimum alone is enough to save');
+  assert.equal(box.cpDraft().nationalities, null, '«any» is sent as no restriction');
+  assert.deepEqual(Array.from(box.cpDraft().mandatory_certs), [], 'no certificate is added before its step was seen');
+
+  // editing keeps what the form does not know and adds nothing by itself
+  const stored = { id: 'p1', name: 'Mine', rank: 'Chief of Everything', vessel_type: 'Icebreaker', status: 'active', mandatory_certs: ['bst', 'own_cert'], extra_requirements: [{ id: 'x', label: 'X', weight: 1 }], flag_endorsements: ['LR', 'ZZ'], experience: { min_months: 18 }, vessel_imo: '9074729', vessel_name: 'Old Star', embarkation_date: '2027-02-01' };
+  box.cpStart(stored, false);
+  dom.values = { 'cp-name': 'Mine', 'cp-rank': 'Chief of Everything', 'cp-vessel-type': 'Icebreaker', 'cp-desc': '' };
+  assert.ok(/value="vessel" checked/.test(host.innerHTML) && /Old Star/.test(host.innerHTML) && /profile-step-save/.test(host.innerHTML), 'a saved profile shows its answer and can be saved at once');
+  assert.ok(/value="Chief of Everything" selected/.test(host.innerHTML), 'a rank outside the list is kept as its own option');
+  dom.search = 'vessel'; dom.values['cp-imo'] = '9074729'; dom.values['cp-join'] = '2027-02-01';
+  go('experience');
+  assert.ok(/value="min_months:18"[^>]* checked/.test(host.innerHTML), 'a stored number outside the choices is kept as its own choice');
+  dom.radio = 'min_months:18';
+  go('flags');
+  assert.ok(/data-cp-flag="1" value="ZZ" checked/.test(host.innerHTML), 'a flag outside the list is kept');
+  dom.flags = [{ value: 'LR', checked: true }, { value: 'ZZ', checked: true }];
+  go('stcw'); dom.flags = [];
+  assert.ok(/value="own_cert" checked/.test(host.innerHTML) && !/Standard set for/.test(host.innerHTML), 'an unknown certificate is kept, nothing is added to a saved profile');
+  boxes();
+  box.cpLeave();
+  const e = box.cpDraft();
+  assert.deepEqual(Array.from(e.mandatory_certs).sort(), ['bst', 'own_cert']);
+  assert.equal(e.embarkation_date, '2027-02-01'); assert.equal(e.vessel_name, 'Old Star', 'a saved vessel name is not renamed behind the operator'); assert.equal(e.vessel_imo, '9074729');
+  assert.equal(e.extra_requirements.length, 1); assert.deepEqual({ ...e.experience }, { min_months: 18 }); assert.deepEqual(Array.from(e.flag_endorsements), ['LR', 'ZZ']);
+  assert.deepEqual(stored.mandatory_certs, ['bst', 'own_cert'], 'the stored profile itself is not touched before saving');
+
+  // a profile saved before this rule keeps working without a vessel type
+  box.cpStart({ id: 'p2', name: 'Any ship', rank: 'Master', vessel_type: null, status: 'active' }, false);
+  assert.ok(/value="pool" checked/.test(host.innerHTML), 'a profile without a date is a search in advance');
+  dom.search = 'pool';
+  dom.values = { 'cp-name': 'Any ship', 'cp-rank': 'Master', 'cp-vessel-type': '', 'cp-desc': '' };
+  assert.equal(box.cpLeave(), true);
+  dom.values = {};
+
+  // an archived profile is read-only: every step can be looked at, nothing is collected
+  box.cpStart({ ...stored, status: 'archived' }, false);
+  dom.values = {};
+  box.cpGo(1);
+  assert.ok(/disabled/.test(host.innerHTML) && !/profile-step-save/.test(host.innerHTML) && /restoreComplianceProfile/.test(host.innerHTML));
+
+  // words on the profile card
+  assert.equal(box.cpExperienceText({ rank: 'Master', vessel_type: 'Bulk Carrier', experience: { min_contracts: 1 } }), 'At least 1 contract');
+  assert.equal(box.cpExperienceText({}), 'Not required');
+  assert.equal(box.cpFlagsText({ flag_endorsements: ['LR', 'ZZ'] }), 'Liberia, ZZ');
+  assert.equal(box.cpFlagsText({}), 'Not required');
+  assert.equal(box.cpSearchText({}), 'In advance');
+  assert.equal(box.cpSearchText({ vessel_name: 'Stand Star', embarkation_date: '2027-01-15' }), 'Stand Star · 15.01.2027');
+  assert.equal(box.cpSearchText({ vessel_imo: '9074729', vessel_name: 'Stand Star', embarkation_date: '2027-01-15' }), 'Stand Star · IMO 9074729 · 15.01.2027');
+  assert.equal(box.cpSearchText({ embarkation_date: '2027-01-15' }), 'Specific vessel · 15.01.2027');
+  for (const qa of ['profile-search', 'crew-mobile-profile-search', 'profile-experience', 'profile-flags', 'crew-mobile-profile-experience', 'crew-mobile-profile-flags']) assert.ok(html.includes('data-qa="' + qa + '"'), qa + ' is on the profile card');
+
+  // a form left on the other layout (the window became narrow) must not answer for this one
+  let removed = 0;
+  const plainAll = box.document.querySelectorAll;
+  box.document.querySelectorAll = (q) => (q === '[data-cp-form]' ? [{ remove() { removed += 1; } }] : plainAll(q));
+  box.cpStart(null, true);
+  assert.equal(removed, 1, 'the form of the other layout is taken away before a new one is drawn');
+  assert.ok(/data-cp-form="1"/.test(host.innerHTML), 'and the new one can be taken away in its turn');
+  box.document.querySelectorAll = plainAll;
+
+  // the phone has the same steps
+  box.cpStart(null, true);
+  assert.ok(/data-qa="crew-mobile-profile-form"/.test(host.innerHTML) && /value="vessel"/.test(host.innerHTML), 'the phone shows the same steps');
+  for (const [fn, call] of [['renderComplianceProfileForm', /cpStart\(profile, ?false\)/], ['crewMobileProfileForm', /cpStart\(p, ?true\)/]]) {
+    const at = html.indexOf('function ' + fn + '(');
+    assert.ok(call.test(html.slice(at, html.indexOf('\n}', at))), fn + ' opens the steps');
+  }
+  const rs414 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_compliance.rs', import.meta.url), 'utf8');
+  assert.ok(/pub flag_endorsements: Option<Option<Vec<String>>>/.test(rs414) && /pub experience: Option<Option<serde_json::Value>>/.test(rs414) && /pub vessel_imo: Option<Option<String>>/.test(rs414) && /pub vessel_name: Option<Option<String>>/.test(rs414) && /pub embarkation_date: Option<Option<String>>/.test(rs414), 'the fields travel to the server');
+}
+
 // Case 413: citizenship is the third criterion of a compliance profile.
 {
   const start = html.indexOf('var CITIZENSHIP_FALLBACK=');
@@ -258,13 +512,6 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.deepEqual(Array.from(box.profileCitizenshipFromDom()), ['UA', 'GE']);
   dom.ticked = [];
   assert.equal(box.profileCitizenshipFromDom(), undefined, '«Chosen countries» with nothing ticked is not something to save');
-  for (const fn of ['saveComplianceProfile', 'crewMobileProfileSave']) {
-    const at = html.indexOf('function ' + fn + '(');
-    const body = html.slice(at, html.indexOf('\n}', at));
-    assert.ok(/profileCitizenshipFromDom\(\);[\s\S]{0,40}if ?\(citizenship ?=== ?undefined\) ?\{ ?showToast\(profileCitizenshipEmptyText\(\), ?'error'\); ?return; ?\}[\s\S]{0,40}draft\.nationalities ?= ?citizenship;/.test(body),
-      fn + ' refuses an empty list and sends the choice');
-  }
-
   // a candidate against the list
   const P = { nationalities: ['UA', 'GE'] };
   assert.equal(box.citizenshipVerdict(P, { citizenship_code: 'ge' }), 'match');
