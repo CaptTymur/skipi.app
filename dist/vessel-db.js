@@ -540,11 +540,19 @@ function vdbRecentBestWorst(sections){
     var best=rows[0], worst=rows[rows.length-1];
     return best[1]-worst[1]>=VDB_RECENT_SPREAD?{best:best,worst:worst}:null;
 }
-function vdbRecentBestWorstHtml(sections){
+// Counselor 04.12.2026: a section average says how many reviews stand behind it - the section's own sample
+// (`section_counts`), never the vessel's overall counter, which also counts old one-figure reviews. No valid
+// count from the server - no count shown.
+function vdbRecentBestWorstHtml(sections,counts){
     var bw=vdbRecentBestWorst(sections);
     if(!bw)return '';
     var ru=typeof getUiLang==='function'&&getUiLang()==='ru', name=function(k){ return VDB_RECENT_SECTIONS[k][ru?1:0]; };
-    return '<div class="vdb-row-meta" data-qa="vdb-recent-details">'+esc((ru?'Лучшее: ':'Best: ')+name(bw.best[0])+' '+bw.best[1].toFixed(1)+' · '+(ru?'Слабое: ':'Weakest: ')+name(bw.worst[0])+' '+bw.worst[1].toFixed(1))+'</div>';
+    var part=function(row){
+        var n=counts&&typeof counts[row[0]]==='number'?counts[row[0]]:NaN;
+        var size=isFinite(n)&&n>=1&&Math.floor(n)===n?(ru?' (отзывов: '+n+')':' ('+n+' review'+(n===1?'':'s')+')'):'';
+        return name(row[0])+' '+row[1].toFixed(1)+size;
+    };
+    return '<div class="vdb-row-meta" data-qa="vdb-recent-details">'+esc((ru?'Лучшее: ':'Best: ')+part(bw.best)+' · '+(ru?'Слабое: ':'Weakest: ')+part(bw.worst))+'</div>';
 }
 function renderRecentVesselReviews(items){
     items=items||[];
@@ -582,7 +590,7 @@ function renderRecentVesselReviews(items){
         h+='<div class="vdb-row" data-qa="vdb-recent-row" role="button" tabindex="0" style="cursor:pointer;" onclick="openVesselFromRecentReview(\''+escAttr(imo)+'\')" onkeydown="if(event.key===\'Enter\')openVesselFromRecentReview(\''+escAttr(imo)+'\')">';
         h+='<div class="vdb-row-title">'+esc(name)+' <span style="color:var(--text2);font-weight:500;">IMO '+esc(imo)+'</span></div>';
         h+='<div class="vdb-row-meta">'+esc(meta.join(' · '))+rating+'</div>';
-        h+=vdbRecentBestWorstHtml(item.sections);
+        h+=vdbRecentBestWorstHtml(item.sections,item.section_counts);
         h+='</div>';
     });
     h+='</div></div>';
