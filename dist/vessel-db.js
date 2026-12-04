@@ -117,6 +117,8 @@ async function renderMobileVessels(){
         var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">Vessel DB</div><div class="mobile-card-sub">Search vessel intelligence by IMO, or open a vessel from your Sea Service.</div></div><span class="mobile-action-icon" style="width:38px;height:38px;font-size:18px;">&#9872;</span></div></div>';
         h+='<div class="mobile-card"><div class="mobile-field"><label>IMO number</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" inputmode="numeric" maxlength="7" placeholder="e.g. 9855552" value="'+mobileEsc(mobileVesselPendingImo||'')+'" onkeydown="if(event.key===\'Enter\')mobileLookupVesselByImo(false)"><button class="btn btn-accent" type="button" onclick="mobileLookupVesselByImo(false)">Search</button></div></div></div>';
         h+='<div id="mobile-vdb-result"></div>';
+        // Case 504: the phone opens on the same feed of the latest rated vessels.
+        h+='<div id="vdb-recent-reviews" data-qa="mobile-vdb-recent" style="margin-bottom:12px;"></div>';
         h+='<div class="mobile-section-title">From your Sea Service</div>';
         if(!vessels.length){
             h+='<div class="mobile-card"><div class="mobile-card-title">No vessels linked yet</div><div class="mobile-card-sub">Add sea service with a valid IMO number. Skipi Seafarer will connect the contract to the vessel database.</div></div>';
@@ -125,6 +127,7 @@ async function renderMobileVessels(){
             vessels.forEach(function(v){h+=mobileVesselListCard(v,mobileLatestEntryForImo(entries,v.imo));});
         }
         mobileMainHtml(h);
+        loadRecentVesselReviews();
         var pending=mobileVesselPendingImo||vesselDbPendingImo;
         if(pending)setTimeout(function(){mobileLookupSpecificVessel(pending);},80);
     }catch(e){
@@ -474,21 +477,74 @@ function renderVesselReviewProjection(entry,imo){
 function renderVesselReviewLoading(){
     return '<div class="vrev-head"><span class="vrev-title">Vessel reviews</span><span class="badge badge-none">Checking</span></div>';
 }
+// Case 504 (owner 04.12.2026): Vessel DB opens on what other seafarers said - the latest rated vessels.
+// By default the seafarer sees vessels of HIS type; one tap on a type adds or removes it, «All types»
+// shows everything. The choice is kept on the device. A type the feed does not name is its own group.
+var VDB_RECENT_TYPES_KEY='skipi-vdb-recent-types-v1';
+var vdbRecentItems=[], vdbRecentOwnType='', vdbRecentTypes=null; // null = own type; [] = all; list = chosen
+function vdbRecentTypeLabel(v){
+    var raw=String(v||'').trim();
+    if(!raw)return '';
+    return typeof jobsVesselTypeLabel==='function'?jobsVesselTypeLabel(raw):vdbLabel(raw);
+}
+function vdbRecentTypeName(label){ return /^[a-z0-9_]+$/.test(label)?vdbLabel(label):label; }
+function vdbRecentChosen(){
+    if(Array.isArray(vdbRecentTypes))return vdbRecentTypes;
+    return vdbRecentOwnType?[vdbRecentOwnType]:[];
+}
+function vdbRecentFiltered(items){
+    var chosen=vdbRecentChosen();
+    if(!chosen.length)return items;
+    return items.filter(function(x){ return chosen.indexOf(vdbRecentTypeLabel(x&&x.vessel_type))>=0; });
+}
+function vdbRecentStore(){
+    try{ if(vdbRecentTypes===null)localStorage.removeItem(VDB_RECENT_TYPES_KEY); else localStorage.setItem(VDB_RECENT_TYPES_KEY,JSON.stringify(vdbRecentTypes)); }catch(e){}
+}
+function vdbRecentToggle(label){
+    var chosen=vdbRecentChosen().slice(), at=chosen.indexOf(label);
+    if(at>=0)chosen.splice(at,1); else chosen.push(label);
+    vdbRecentTypes=chosen; vdbRecentStore(); vdbRecentPaint();
+}
+function vdbRecentAll(){ vdbRecentTypes=[]; vdbRecentStore(); vdbRecentPaint(); }
+function vdbRecentPaint(){
+    var host=document.getElementById('vdb-recent-reviews');
+    if(host)host.innerHTML=renderRecentVesselReviews(vdbRecentItems);
+}
+function vdbRecentChipsHtml(items){
+    var ru=typeof getUiLang==='function'&&getUiLang()==='ru', seen={}, types=[];
+    if(vdbRecentOwnType){ seen[vdbRecentOwnType]=1; types.push(vdbRecentOwnType); }
+    items.forEach(function(x){ var t=vdbRecentTypeLabel(x&&x.vessel_type); if(t&&!seen[t]){ seen[t]=1; types.push(t); } });
+    if(types.length<2&&!vdbRecentOwnType)return '';
+    var chosen=vdbRecentChosen();
+    var chip=function(on,label,call,qa){ return '<button type="button" data-qa="'+qa+'" aria-pressed="'+(on?'true':'false')+'" onclick="'+call+'" style="font:inherit;font-size:12px;padding:4px 10px;border-radius:999px;cursor:pointer;border:1px solid var(--border);background:'+(on?'var(--accent)':'var(--surface)')+';color:'+(on?'#fff':'var(--text)')+';">'+esc(label)+'</button>'; };
+    var h='<div data-qa="vdb-recent-types" style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;">';
+    h+=chip(!chosen.length,ru?'Все типы':'All types','vdbRecentAll()','vdb-recent-type-all');
+    types.forEach(function(t){ h+=chip(chosen.indexOf(t)>=0,vdbRecentTypeName(t)+(t===vdbRecentOwnType?(ru?' · мой тип':' · my type'):''),'vdbRecentToggle(\''+escAttr(t)+'\')','vdb-recent-type'); });
+    return h+'</div>';
+}
 function renderRecentVesselReviews(items){
     items=items||[];
+    var ru=typeof getUiLang==='function'&&getUiLang()==='ru';
     var h='<div class="vdb-section"><h3>Latest vessel reviews</h3>';
     if(!items.length){
         h+='<div class="vdb-row"><div class="vdb-row-title">No public vessel reviews yet.</div><div class="vdb-row-meta">Reviewed vessels will appear here after seafarers submit approved reviews.</div></div>';
         h+='</div>';
         return h;
     }
+    h+=vdbRecentChipsHtml(items);
+    var shown=vdbRecentFiltered(items);
+    if(!shown.length){
+        h+='<div class="vdb-row" data-qa="vdb-recent-none"><div class="vdb-row-title">'+esc(ru?'По выбранным типам судов свежих оценок пока нет.':'No recent reviews for the vessel types you chose yet.')+'</div>'
+          +'<div class="vdb-row-meta">'+esc((ru?'Оценок по другим типам: ':'Reviews for other types: ')+items.length)+' · <a href="#" onclick="vdbRecentAll();return false;">'+esc(ru?'Показать все':'Show all')+'</a></div></div></div>';
+        return h;
+    }
     h+='<div class="vdb-list">';
-    items.slice(0,10).forEach(function(item){
+    shown.forEach(function(item){
         var imo=normalizeImo(item.imo);
         if(!imo)return;
         var name=item.name_current||('IMO '+imo);
         var meta=[];
-        if(item.vessel_type)meta.push(vdbLabel(item.vessel_type));
+        if(item.vessel_type)meta.push(vdbRecentTypeName(vdbRecentTypeLabel(item.vessel_type)));
         if(item.flag_current)meta.push(item.flag_current);
         if(item.latest_review_at)meta.push('latest '+vdbDate(item.latest_review_at));
         meta.push((item.review_count||0)+' review'+(Number(item.review_count)===1?'':'s'));
@@ -499,7 +555,7 @@ function renderRecentVesselReviews(items){
         }else if(item.signals_available){
             rating=' · rating locked';
         }
-        h+='<div class="vdb-row" role="button" tabindex="0" style="cursor:pointer;" onclick="openVesselFromRecentReview(\''+escAttr(imo)+'\')" onkeydown="if(event.key===\'Enter\')openVesselFromRecentReview(\''+escAttr(imo)+'\')">';
+        h+='<div class="vdb-row" data-qa="vdb-recent-row" role="button" tabindex="0" style="cursor:pointer;" onclick="openVesselFromRecentReview(\''+escAttr(imo)+'\')" onkeydown="if(event.key===\'Enter\')openVesselFromRecentReview(\''+escAttr(imo)+'\')">';
         h+='<div class="vdb-row-title">'+esc(name)+' <span style="color:var(--text2);font-weight:500;">IMO '+esc(imo)+'</span></div>';
         h+='<div class="vdb-row-meta">'+esc(meta.join(' · '))+rating+'</div>';
         h+='</div>';
@@ -511,18 +567,24 @@ async function loadRecentVesselReviews(){
     var host=document.getElementById('vdb-recent-reviews');
     if(!host)return;
     host.innerHTML='<div class="vdb-section"><h3>Latest vessel reviews</h3><div class="vdb-row"><div class="vdb-row-title">Loading latest reviewed vessels...</div></div></div>';
+    // the seafarer's own vessel type and the choice he made earlier on this device
+    vdbRecentOwnType='';
+    try{ var sp=await invoke('get_seafarer_personal'); vdbRecentOwnType=vdbRecentTypeLabel(String((sp&&sp.preferred_vessel_types)||'').split(',')[0]); }catch(e){}
+    try{ var kept=JSON.parse(localStorage.getItem(VDB_RECENT_TYPES_KEY)||'null'); vdbRecentTypes=Array.isArray(kept)?kept.filter(function(x){ return typeof x==='string'; }):null; }catch(e){ vdbRecentTypes=null; }
     try{
-        var items=await invoke('fetch_recent_vessel_reviews',{limit:10});
-        host.innerHTML=renderRecentVesselReviews(items||[]);
+        var items=await invoke('fetch_recent_vessel_reviews',{limit:25});
+        vdbRecentItems=items||[];
+        host.innerHTML=renderRecentVesselReviews(vdbRecentItems);
         return;
     }catch(e){
         logError('recent_vessel_reviews_invoke',e);
     }
     try{
-        var r=await apiFetch('/api/vessels/recent-reviews?limit=10',{},8000);
+        var r=await apiFetch('/api/vessels/recent-reviews?limit=25',{},8000);
         if(!r.ok)throw new Error('server '+r.status);
         var data=await r.json();
-        host.innerHTML=renderRecentVesselReviews(data.items||[]);
+        vdbRecentItems=data.items||[];
+        host.innerHTML=renderRecentVesselReviews(vdbRecentItems);
     }catch(e){
         logError('recent_vessel_reviews',e);
         host.innerHTML='<div class="vdb-section"><h3>Latest vessel reviews</h3><div class="vdb-row"><div class="vdb-row-title">Latest reviews unavailable.</div><div class="vdb-row-meta">'+esc(String(e))+'</div></div></div>';
@@ -533,6 +595,8 @@ function openVesselFromRecentReview(imo){
     if(!norm)return;
     vesselDbPendingImo=norm;
     vesselDbJobContext=null;
+    // on the phone the same row opens the vessel through the phone lookup
+    if(document.getElementById('mobile-vdb-imo')&&typeof mobileLookupSpecificVessel==='function'){ mobileLookupSpecificVessel(norm); return; }
     var input=document.getElementById('vdb-imo-input');
     if(input){
         input.value=norm;
