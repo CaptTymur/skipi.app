@@ -7966,7 +7966,7 @@ function expShipTile(g,o){
     var h='<button type="button" class="exp-ship" data-qa="exp-ship" data-exp-ship-key="'+escAttr(g.key)+'"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+' onclick="'+o.open+'(\''+jsString(g.key)+'\')">';
     if(n>1)h+='<span class="exp-ship-badge">×'+n+'</span>';
     h+=expShipArt('ship');
-    h+='<span class="exp-ship-name">'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>';
+    h+='<span class="exp-ship-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>';
     h+='<span class="exp-ship-years">'+esc(expShipYears(g))+'</span>';
     return h+'</button>';
 }
@@ -7991,8 +7991,9 @@ function expFleetHtml(entries,o){
     }
     return h+'</div>';
 }
-// After the row is on the screen: the name under each ship is the name in the Vessel DB; a vessel the
-// base does not know yet is drawn as an outline (it becomes a real ship once it is in the base).
+// After the row is on the screen: a ship saved without a name takes the name in the Vessel DB (a name the
+// seafarer served under stays, case 514); a vessel the base does not know yet is drawn as an outline (it
+// becomes a real ship once it is in the base).
 function expFleetHydrate(){
     if(typeof document==='undefined'||!document.querySelectorAll)return;
     var seen={};
@@ -8002,6 +8003,7 @@ function expFleetHydrate(){
         seen[imo]=true;
         expVesselLookup(imo).then(function(lk){
             Array.prototype.forEach.call(document.querySelectorAll('[data-exp-ship-imo="'+imo+'"]'),function(host){expShipApplyLookup(host,lk);});
+            Array.prototype.forEach.call(document.querySelectorAll('[data-exp-contract-imo="'+imo+'"]'),function(el){expContractApplyLookup(el,lk);});
         }).catch(function(){});
     });
 }
@@ -8009,7 +8011,17 @@ function expShipApplyLookup(host,lk){
     if(!host||!lk)return;
     var nameEl=host.querySelector('.exp-ship-name,.exp-card-name');
     if(lk.status==='found'){
-        if(nameEl&&lk.name)nameEl.textContent=lk.name;
+        if(nameEl&&lk.name){
+            // Case 514: the base names the vessel as it is called now; the name of the contract is not replaced by it.
+            var own=nameEl.getAttribute('data-exp-own-name')?String(nameEl.textContent||'').trim():'';
+            if(!own)nameEl.textContent=lk.name;
+            var cur=host.querySelector('[data-exp-ship-current]');
+            if(cur){
+                var differs=!!own&&own.toLowerCase()!==String(lk.name).trim().toLowerCase();
+                cur.textContent=differs?expT('Now in the database: ','Сейчас в базе: ')+lk.name:'';
+                cur.style.display=differs?'':'none';
+            }
+        }
         var typeEl=host.querySelector('[data-exp-ship-type]');
         if(typeEl&&lk.type&&!typeEl.textContent)typeEl.textContent=lk.type;
     }else if(lk.status==='not_found'){
@@ -8020,6 +8032,12 @@ function expShipApplyLookup(host,lk){
         if(years)years.textContent=expT('Not in database','Нет в базе');
     }
 }
+// A contract whose name is not the vessel's current name in the base says so, whatever the card is headed with.
+function expContractApplyLookup(el,lk){
+    if(!el||!lk||lk.status!=='found'||!lk.name)return;
+    var own=String(el.getAttribute('data-exp-contract-name')||'').trim();
+    if(own&&own.toLowerCase()!==String(lk.name).trim().toLowerCase())el.style.display='';
+}
 // The vessel card. `o`: {back, add, open, edit, rate, vessel, addOn, del?}.
 function expShipCardHtml(g,o){
     var latest=g.entries[0]||{};
@@ -8027,7 +8045,8 @@ function expShipCardHtml(g,o){
     var h=EXP_SHIP_DEFS+'<div class="exp-card" data-qa="exp-ship-card">';
     h+='<button type="button" class="exp-card-back" onclick="'+o.back+'">‹ '+expT('Experience','Опыт')+'</button>';
     h+='<div class="exp-card-box"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+'><div class="exp-card-hero">'+expShipArt('ship');
-    h+='<div style="min-width:0;flex:1;"><div class="exp-card-name">'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</div>';
+    h+='<div style="min-width:0;flex:1;"><div class="exp-card-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</div>';
+    if(g.imo)h+='<div class="exp-card-sub" data-exp-ship-current data-qa="exp-ship-current" style="display:none;"></div>';
     h+='<div class="exp-card-sub"><span data-exp-ship-type>'+esc(latest.vessel_type||'')+'</span>'+(latest.flag?' · '+esc(latest.flag):'')+'</div>';
     if(g.imo)h+='<div class="exp-card-sub">IMO '+g.imo+' <span data-exp-ship-note></span></div>';
     if(g.imo)h+='<button type="button" class="exp-card-rating" id="exp-ship-rating" onclick="'+o.vessel+'(\''+jsString(latest.id||'')+'\',\''+g.imo+'\',\''+jsString(g.name||'')+'\')"><span class="stars">☆☆☆☆☆</span></button>';
@@ -8053,9 +8072,11 @@ function expContractRow(e,o,cardName){
     var h='<div class="exp-contract" data-qa="exp-contract"><div style="min-width:0;">';
     h+='<div class="exp-contract-pos">'+esc(e.position||expT('Contract','Контракт'))+'</div>';
     h+='<div class="exp-card-sub">'+esc(period)+(dur?' · '+esc(dur):'')+'</div>';
-    // Case 514: a contract served under another name of the same hull says so.
-    var own=String(e.vessel_name||'').trim();
-    if(own&&cardName&&own.toLowerCase()!==String(cardName).trim().toLowerCase())h+='<div class="exp-card-sub" data-qa="exp-contract-name">'+esc(expT('as ','под названием ')+own)+'</div>';
+    // Case 514: a contract served under another name of the same hull says so; one that differs only from the
+    // name in the base is shown once the base has answered (expContractApplyLookup).
+    var own=String(e.vessel_name||'').trim(),imo=normalizeImo(e.imo);
+    var differs=!!cardName&&own.toLowerCase()!==String(cardName).trim().toLowerCase();
+    if(own&&(differs||imo))h+='<div class="exp-card-sub" data-qa="exp-contract-name"'+(imo?' data-exp-contract-imo="'+imo+'" data-exp-contract-name="'+escAttr(own)+'"':'')+(differs?'':' style="display:none;"')+'>'+esc(expT('During the contract: ','Во время контракта: ')+own)+'</div>';
     if(e.company)h+='<div class="exp-card-sub">'+esc(e.company)+'</div>';
     if(vesselReviewHasLocal(e))h+='<div class="exp-card-sub exp-contract-own">'+esc(localReviewStars(e.local_review.overall_rating))+'</div>';
     h+='</div><div class="exp-contract-btns">';
