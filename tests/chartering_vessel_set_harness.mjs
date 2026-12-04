@@ -213,6 +213,17 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   const details = host.innerHTML.match(/data-qa="vdb-recent-details">[^<]*/g) || [];
   ok(details.length === 1 && /Best: Salary 4\.5 · Weakest: Internet 2\.0/.test(details[0]), 'case 504: a row names the best and the weakest section; inspection pressure and unknown sections are left out');
   ok(feed.vdbRecentBestWorst(ITEMS[1].sections) === null && feed.vdbRecentBestWorst(ITEMS[2].sections) === null && feed.vdbRecentBestWorst(undefined) === null, 'case 504: equal or nearly equal sections, or none, add no line');
+  // Counselor 04.12.2026: every section shown says how many reviews stand behind it - its own sample,
+  // not the vessel's overall counter (which also counts old one-figure reviews)
+  ITEMS[0].review_count = 6;
+  ITEMS[0].section_counts = { salary_benefits: 3, internet_communication: 1, food_galley: 3 };
+  feed.vdbRecentPaint();
+  const sized = host.innerHTML.match(/data-qa="vdb-recent-details">[^<]*/g) || [];
+  ok(sized.length === 1 && /Best: Salary 4\.5 \(3 reviews\) · Weakest: Internet 2\.0 \(1 review\)/.test(sized[0]), 'case 504: each section names its own number of reviews, not the overall counter');
+  ITEMS[0].section_counts = { salary_benefits: 3, internet_communication: 'x' };
+  feed.vdbRecentPaint();
+  ok(/Best: Salary 4\.5 \(3 reviews\) · Weakest: Internet 2\.0</.test(host.innerHTML), 'case 504: a section without a valid count shows no count rather than a guessed one');
+  delete ITEMS[0].section_counts;
   ok(/id="vdb-recent-reviews" data-qa="mobile-vdb-recent"/.test(vdb) && /mobileMainHtml\(h\);\s*loadRecentVesselReviews\(\);/.test(vdb) && /getElementById\('mobile-vdb-imo'\)&&typeof mobileLookupSpecificVessel==='function'\)\{ mobileLookupSpecificVessel\(norm\); return; \}/.test(vdb), 'case 504: the phone screen carries the same feed, and a row opens the vessel through the phone lookup');
 }
 
