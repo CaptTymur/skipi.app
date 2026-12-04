@@ -522,6 +522,30 @@ function vdbRecentChipsHtml(items){
     types.forEach(function(t){ h+=chip(chosen.indexOf(t)>=0,vdbRecentTypeName(t)+(t===vdbRecentOwnType?(ru?' · мой тип':' · my type'):''),'vdbRecentToggle(\''+escAttr(t)+'\')','vdb-recent-type'); });
     return h+'</div>';
 }
+// Case 504, step 2 (owner 04.12.2026: details are open to everyone; «лучшее и худшее»). The server sends the
+// average of each review section. Most reviews give one figure for everything, so a line appears only where
+// the sections really differ: the best and the weakest one. «Inspection pressure» is left out - a high mark
+// there does not read as good or bad at a glance.
+var VDB_RECENT_SECTIONS={general_living_conditions:['Living conditions','Быт'],food_galley:['Food','Питание'],internet_communication:['Internet','Интернет'],
+    technical_condition:['Technical condition','Техсостояние'],spares_stores_tools:['Spares and stores','Снабжение'],workload:['Workload','Нагрузка'],
+    hours_rest_fatigue:['Rest hours','Часы отдыха'],paperwork_bureaucracy:['Paperwork','Бумажная работа'],salary_benefits:['Salary','Зарплата'],
+    crew_change_travel:['Crew change','Смена экипажа'],shore_leave_welfare:['Shore leave','Сход на берег'],medical_welfare_support:['Medical support','Медицина'],
+    company_attitude:['Company','Компания'],safety_culture:['Safety','Безопасность'],leadership_crew_atmosphere:['Leadership and crew','Командование и экипаж']};
+var VDB_RECENT_SPREAD=0.5;
+function vdbRecentBestWorst(sections){
+    var rows=[];
+    Object.keys(sections||{}).forEach(function(k){ var v=Number(sections[k]); if(VDB_RECENT_SECTIONS[k]&&isFinite(v)&&v>=1&&v<=5)rows.push([k,v]); });
+    if(rows.length<2)return null;
+    rows.sort(function(a,b){ return b[1]-a[1]||(a[0]<b[0]?-1:1); });
+    var best=rows[0], worst=rows[rows.length-1];
+    return best[1]-worst[1]>=VDB_RECENT_SPREAD?{best:best,worst:worst}:null;
+}
+function vdbRecentBestWorstHtml(sections){
+    var bw=vdbRecentBestWorst(sections);
+    if(!bw)return '';
+    var ru=typeof getUiLang==='function'&&getUiLang()==='ru', name=function(k){ return VDB_RECENT_SECTIONS[k][ru?1:0]; };
+    return '<div class="vdb-row-meta" data-qa="vdb-recent-details">'+esc((ru?'Лучшее: ':'Best: ')+name(bw.best[0])+' '+bw.best[1].toFixed(1)+' · '+(ru?'Слабое: ':'Weakest: ')+name(bw.worst[0])+' '+bw.worst[1].toFixed(1))+'</div>';
+}
 function renderRecentVesselReviews(items){
     items=items||[];
     var ru=typeof getUiLang==='function'&&getUiLang()==='ru';
@@ -558,6 +582,7 @@ function renderRecentVesselReviews(items){
         h+='<div class="vdb-row" data-qa="vdb-recent-row" role="button" tabindex="0" style="cursor:pointer;" onclick="openVesselFromRecentReview(\''+escAttr(imo)+'\')" onkeydown="if(event.key===\'Enter\')openVesselFromRecentReview(\''+escAttr(imo)+'\')">';
         h+='<div class="vdb-row-title">'+esc(name)+' <span style="color:var(--text2);font-weight:500;">IMO '+esc(imo)+'</span></div>';
         h+='<div class="vdb-row-meta">'+esc(meta.join(' · '))+rating+'</div>';
+        h+=vdbRecentBestWorstHtml(item.sections);
         h+='</div>';
     });
     h+='</div></div>';
