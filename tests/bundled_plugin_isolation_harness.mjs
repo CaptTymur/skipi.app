@@ -8485,6 +8485,60 @@ async function s1Boot(map, consent, opts) {
   } catch (e) { ok(false, 'tile meter on the phone home crashed before it could assert: ' + e.message); }
 }
 
+// Case 414 (owner 04.12.2026): the profile card is a short summary in the order of the steps;
+// «Change» on a line opens that step, «Add more details» the first empty one.
+{
+  const start = HTML.indexOf('var CP_STEPS=');
+  const end = HTML.indexOf('\nfunction renderComplianceProfileForm(', start);
+  const certs = [['coc_master', 'Certificate of Competency'], ['passport', 'Passport'], ['visa_us', 'Visas'], ['bst', 'STCW Mandatory'], ['sso', 'STCW Mandatory']]
+    .map(([id, category]) => ({ id, label: id.toUpperCase(), category, applicability: [] }));
+  const host = { innerHTML: '' };
+  const card = {
+    Array, String, Object, Number, JSON, Math,
+    getUiLang: () => 'en', citizenshipT: (en) => en, escapeHtml: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (x) => String(x).replace(/"/g, '&quot;'), escapeJsString: String,
+    certCatalog: () => certs, taxonomyItems: () => [], taxonomyLabels: () => [], crewTr: (k) => k, crewMT: (en) => en, crewState: {},
+    profileCitizenshipText: (p) => ((p && p.nationalities && p.nationalities.length) ? p.nationalities.join(', ') : 'Any citizenship'),
+    profileVesselTypeSelectHtml: () => '', citizenshipCountries: () => [], expVesselStatusHtml: () => '', showToast() {}, crewMobileMain() {}, crewMobileNav() {},
+    document: { getElementById: (id) => (id === 'crew-main' ? host : null), querySelector: () => null, querySelectorAll: () => [] },
+  };
+  vm.createContext(card);
+  try {
+    ok(start > 0 && end > start, 'profile card: the steps and the summary are on the page');
+    vm.runInContext(HTML.slice(start, end), card);
+    const P = { id: 'p9', name: 'Owner 2', rank: 'Master', vessel_type: 'Bulk Carrier', status: 'active', nationalities: ['UA'],
+      vessel_imo: '9855551', vessel_name: 'SEADUTY', embarkation_date: '2027-01-15', mandatory_certs: ['coc_master', 'bst', 'sso'],
+      experience: { min_contracts: 2 }, flag_endorsements: null, extra_requirements: [{ id: 'other_visas', label: 'Saudi work visa', category: 'visas' }, { id: 'old', label: 'Old free text' }] };
+    const rows = Array.from(card.cpSummaryRows(P));
+    const row = (k) => rows.find((r) => r.key === k) || {};
+    ok(JSON.stringify(rows.map((r) => r.key)) === JSON.stringify(['search', 'rank', 'citizenship', 'experience', 'coc', 'passport', 'flags', 'visas', 'special', 'stcw']), 'profile card: the lines follow the steps');
+    ok(row('search').value === 'SEADUTY · IMO 9855551 · 15.01.2027' && row('search').step === 'minimum', 'profile card: the search line names the vessel and the date');
+    ok(row('rank').value === 'Master · Bulk Carrier' && row('coc').value === 'COC_MASTER' && row('coc').step === 'coc', 'profile card: the rank and the CoC');
+    ok(row('passport').value === 'Not required' && row('passport').filled === false, 'profile card: an empty step says «Not required»');
+    ok(row('visas').value === 'Other: Saudi work visa', 'profile card: words written under «Other» are on the card');
+    ok(/Old free text/.test(row('special').value), 'profile card: an old free-text requirement is not lost');
+    ok(row('stcw').value === 'BST, SSO', 'profile card: the STCW line');
+    ok(card.cpNextStep(P) === 'passport', 'profile card: «Add more details» opens the first empty step');
+    ok(card.cpNextStep({ ...P, mandatory_certs: ['coc_master', 'passport', 'visa_us', 'polar_basic', 'bst'], flag_endorsements: ['LR'] }) === 'experience', 'profile card: with nothing empty it opens the first optional step');
+    const desk = card.cpSummaryHtml(P, false);
+    ok((desk.match(/data-qa="profile-change"/g) || []).length === 10 && /data-qa="profile-add-more"/.test(desk) && /Add more details/.test(desk), 'profile card: «Change» on every line and «Add more details»');
+    ok(/data-qa="profile-search"/.test(desk) && /data-qa="crew-mobile-profile-search"/.test(card.cpSummaryHtml(P, true)), 'profile card: the phone has the same lines');
+    ok(!/profile-change|profile-add-more/.test(card.cpSummaryHtml({ ...P, status: 'archived' }, false)), 'profile card: an archived profile is only read');
+    // «Change» opens that very step of the form
+    card.crewState.selectedComplianceProfile = P;
+    card.crewShowView = (v) => { if (v === 'edit_profile') card.renderComplianceProfileForm(P); };
+    card.renderComplianceProfileForm = (profile) => { const at = card.cpOpenAt; card.cpOpenAt = ''; card.cpStart(profile, false); if (at) card.cpJump(at); };
+    card.cpEdit('flags', false);
+    ok(card.CP_STEPS[card.cpW.step].k === 'flags', 'profile card: «Change» on the flags line opens the flags step');
+    card.cpEdit('minimum', false);
+    ok(card.cpW.step === 0, 'profile card: «Change» on the search line opens the first screen');
+    const fn = (name) => HTML.slice(HTML.indexOf('function ' + name), HTML.indexOf('\n}\n', HTML.indexOf('function ' + name)));
+    ok(/cpOpenAt = '';\s*cpStart\(profile, false\);\s*if \(at\) cpJump\(at\);/.test(fn('renderComplianceProfileForm(')), 'profile card: the computer form opens at the chosen step');
+    ok(/cpStart\(p, true\);\s*if\(at\)cpJump\(at\);/.test(fn('crewMobileProfileForm(')), 'profile card: the phone form opens at the chosen step');
+    ok(/cpSummaryHtml\(p, false\)/.test(fn('renderComplianceProfileDetail(')) && !/Demo rank filter|<code>'\+escapeHtml\(p\.id\)|Match-% per application/.test(fn('renderComplianceProfileDetail(')), 'profile card: the computer card is the summary, without the service id, «Scope» or a promised feature');
+    ok(/cpSummaryHtml\(p, true\)/.test(fn('crewMobileProfile(){')), 'profile card: the phone card is the same summary');
+  } catch (e) { ok(false, 'profile card (case 414) crashed before it could assert: ' + e.message); }
+}
+
 // Case 360: while the account data is downloaded, the screen says that work is going on.
 {
   const body = { children: [], appendChild(n) { n.parentNode = body; body.children.push(n); }, removeChild(n) { body.children = body.children.filter((x) => x !== n); n.parentNode = null; } };
