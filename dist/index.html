@@ -502,6 +502,27 @@ body.mobile-mode .desktop-stack-label { display:none; }
 .crew-shell .tree-item.ti-stack, .crew-shell .cf-row { padding:9px 12px 9px 13px; }
 .crew-shell .tree-item.ti-stack:focus-visible, .crew-shell .cf-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .crew-shell .cf-row-top { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+/* Case 414, item 6: the answer - a pill in the row, a box on top of the card. */
+.cf-verdict { display:inline-block; flex:0 0 auto; font-size:11.5px; font-weight:650; padding:2px 9px; border-radius:10px; white-space:nowrap; background:rgba(127,127,127,.14); color:var(--text2); }
+.cf-verdict.cf-verdict-fits { background:rgba(46,158,91,.16); color:#1f7a45; }
+.cf-verdict.cf-verdict-almost { background:rgba(214,140,0,.16); color:#9a6200; }
+.cf-verdict.cf-verdict-nofit { background:rgba(209,58,58,.14); color:#b42323; }
+.cf-answer .cf-answer-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+.cf-answer .cf-answer-word { font-size:28px; font-weight:750; line-height:1.1; background:none; padding:0; }
+.cf-answer .cf-answer-word.cf-verdict-fits { color:#1f7a45; } .cf-answer .cf-answer-word.cf-verdict-almost { color:#9a6200; }
+.cf-answer .cf-answer-word.cf-verdict-nofit { color:#b42323; } .cf-answer .cf-answer-word.cf-verdict-unchecked { color:var(--text2); }
+.cf-answer .cf-answer-for { font-size:12.5px; color:var(--text2); margin-top:3px; }
+.cf-answer .cf-answer-count { text-align:right; } .cf-answer .cf-answer-count b { display:block; font-size:26px; line-height:1.1; }
+.cf-answer .cf-answer-count span { font-size:11.5px; color:var(--text2); }
+.cf-answer .cf-answer-why { border-top:1px solid var(--border); margin-top:10px; padding-top:8px; font-size:13px; line-height:1.7; }
+.cf-answer .cf-answer-miss { color:#b42323; } .cf-answer .cf-answer-unc { color:#9a6200; } .cf-answer .cf-answer-note { color:var(--text2); }
+.cf-answer .cf-answer-act { margin-top:10px; }
+details.cf-fold > summary { cursor:pointer; list-style:none; display:flex; justify-content:space-between; align-items:center; }
+details.cf-fold > summary::-webkit-details-marker { display:none; }
+details.cf-fold > summary h2 { margin:0; font-size:14px; }
+details.cf-fold > summary::after { content:'\25BE'; color:var(--text2); font-size:12px; }
+details.cf-fold[open] > summary::after { content:'\25B4'; }
+details.cf-fold > .cf-fold-body { margin-top:10px; }
 .crew-shell .cf-row-name { font-size:14px; font-weight:650; overflow-wrap:anywhere; min-width:0; }
 .crew-shell .cf-row-time { font-size:11px; color:var(--text2); white-space:nowrap; flex:0 0 auto; }
 .crew-shell .cf-row-sub { font-size:11.5px; color:var(--text2); margin-top:2px; overflow-wrap:anywhere; }
@@ -14359,6 +14380,29 @@ function crewFlowShareWord(share) {
   // state actually brought a number, so no other word can grow a stray one.
   return (share && typeof share.n === 'number') ? word.replace('{n}', String(share.n)) : word;
 }
+// Case 414, item 6 (owner 04.12.2026): «пользователю нужно получить ответ - подходит
+// или нет, или на сколько подходит». Four answers, read off the same share as before:
+// Fits = every requirement met; Almost = the rank fits and at most half is missing
+// (not confirmed is not missing); Does not fit = the rank does not apply, he fits no
+// profile, or more than half is missing; Not checked = nothing reliable to say yet.
+function crewFlowVerdict(share, row) {
+  var r = share && share.reason;
+  if (r === 'complete') return 'fits';
+  if (r === 'partial') {
+    var miss = (row && typeof row.missing === 'number') ? row.missing : 0;
+    return miss * 2 > share.total ? 'nofit' : 'almost';
+  }
+  if (r === 'rank_not_applicable' || r === 'no_profile_fit') return 'nofit';
+  return 'unchecked';
+}
+function crewFlowVerdictWord(key) {
+  var t = ({ fits:['Подходит','Fits'], almost:['Почти','Almost'], nofit:['Не подходит','Does not fit'] })[key] || ['Не проверен','Not checked'];
+  return getUiLang() === 'ru' ? t[0] : t[1];
+}
+function crewFlowVerdictPillHtml(key, title) {
+  return '<span class="cf-verdict cf-verdict-' + escapeAttr(key) + '" data-verdict="' + escapeAttr(key) + '"'
+    + (title ? ' title="' + escapeAttr(title) + '"' : '') + '>' + escapeHtml(crewFlowVerdictWord(key)) + '</span>';
+}
 // OWNER 02.10, verbatim: «вполне нормально если кандидат не подошел ни под
 // один профиль соответствия, такого можно отмаркировать серым цветом в левой
 // колонке». Fitting nothing is a NORMAL outcome, not an error and not a zero,
@@ -14462,7 +14506,7 @@ function crewFlowNoMatchesYet(item) {
 function crewFlowRowFitHtml(item) {
   var id = String((item && item.intake_id) || '');
   var profileId = crewFlowSelectedProfileId();
-  var cls, share, pctHtml = '';
+  var cls, share, row = null;
   var unevaluatedFits = crewFlowFitsUnevaluated(item);
   // The calm state is asked FIRST because it is about the candidate and the
   // branches below are about one chosen profile: when he fits nothing, naming
@@ -14479,7 +14523,6 @@ function crewFlowRowFitHtml(item) {
     var cached = crewFlowRankCache()[id];
     if (!Array.isArray(cached)) { share = { pct:null, met:0, total:0, reason:'not_loaded' }; cls = 'notloaded'; }
     else {
-      var row = null;
       for (var i = 0; i < cached.length; i++) {
         if (!cached[i] || String(cached[i].profile_id) !== profileId) continue;
         if (!row || Number(cached[i].profile_version) > Number(row.profile_version)) row = cached[i];
@@ -14492,19 +14535,12 @@ function crewFlowRowFitHtml(item) {
       }
     }
   }
-  if (share.pct !== null) {
-    pctHtml = '<span class="cf-pct" data-qa="crew-flow-row-pct" data-pct="' + share.pct + '">'
-      + share.pct + '%</span>';
-  } else {
-    pctHtml = '<span class="cf-pct" data-qa="crew-flow-row-pct" data-pct="none">\u2014</span>';
-  }
-  // The caption rides with the number wherever the number goes (928) — directly
-  // beneath it, not crushed onto the same line where it stops being read.
-  var caption = share.pct !== null
-    ? '<div class="cf-cap">' + escapeHtml(crewFlowShareCaption(share)) + '</div>' : '';
-  return '<div data-qa="crew-flow-row-fit" data-fit="' + escapeAttr(share.reason) + '" class="cf-fitwrap cf-fit-' + cls + '">'
-    + '<div class="cf-fit"><span class="cf-word"><span class="cf-dot" aria-hidden="true"></span>'
-    + escapeHtml(crewFlowShareWord(share)) + '</span>' + pctHtml + '</div>' + caption + '</div>';
+  // The row says the answer in one word; the precise reason and the count stay
+  // one hover away and in full on the card.
+  var verdict = crewFlowVerdict(share, row);
+  var hint = crewFlowShareWord(share) + (share.pct !== null ? ' \u00b7 ' + crewFlowShareCaption(share) : '');
+  return '<span data-qa="crew-flow-row-fit" data-fit="' + escapeAttr(share.reason) + '" data-verdict="' + escapeAttr(verdict) + '" class="cf-fitwrap cf-fit-' + cls + '">'
+    + crewFlowVerdictPillHtml(verdict, hint) + '</span>';
 }
 // The channel a document arrived by, in words. The raw media type is a machine
 // string; it stays available in the card, not in the line an operator scans.
@@ -14993,22 +15029,10 @@ function crewFlowLiveTreeHtml(mode) {
       + ' role="button" tabindex="0" aria-selected="' + (selected === item.intake_id ? 'true' : 'false') + '"'
       + ' onkeydown="crewFlowRowKeydown(event, \'' + escapeAttr(escapeJsString(item.intake_id)) + '\')"'
       + ' onclick="crewFlowOpenCandidate(\'' + escapeAttr(escapeJsString(item.intake_id)) + '\')">'
-      +   '<div class="cf-row-top"><strong class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</strong>'
-      +     '<span class="cf-row-time">' + escapeHtml(pilotFormatTime(item.created_at)) + '</span></div>'
-      +   crewFlowRowFitHtml(item)
-      // Owner 21.11.2026 (task 006): the row is a QUICK ASSESSMENT — who, when, and how
-      // well he fits the chosen profile. Everything else the row used to carry (the
-      // recorded rank and channel, the arithmetic behind the figure, the processing and
-      // review chips) is one fold away, under «Подробнее», and unchanged inside it.
-      +   '<details class="cf-more" data-qa="crew-flow-row-more" onclick="event.stopPropagation()"><summary>' + escapeHtml(crewFlowTr('row_more')) + '</summary>'
-      +   '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>'
-      // OWNER 2026-09-30 (final): the arithmetic behind the figure is available,
-      // not permanently on display. The counts keep their exact wording; only
-      // their prominence changes.
-      +   '<details class="cf-brk" onclick="event.stopPropagation()"><summary>' + escapeHtml(crewFlowTr('fit_breakdown')) + '</summary>'
-      +   '<div class="meta" data-qa="crew-flow-row-match-line">' + crewFlowRowMatchHtml(item) + '</div></details>'
-      +   '<div class="cf-chips">' + crewFlowRowBadges(item) + '</div>'
-      +   '</details>'
+      // Case 414, item 6: who, his post, and the answer. Time, channel chips and the
+      // arithmetic are on the card, not in the line an operator scans.
+      +   '<div class="cf-row-top"><strong class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</strong>' + crewFlowRowFitHtml(item) + '</div>'
+      +   (crewFlowRowSubtitle(item) ? '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>' : '')
       + '</div>';
   }).join('');
 }
@@ -15213,14 +15237,8 @@ function crewFlowLiveMobileHtml(mode) {
   return head + crewFlowProfileSelectHtml('mobile') + crewFlowQueueStatusHtml() + '<div data-qa="crew-flow-live">' + rows.map(function(item){
     return '<button class="mobile-list-item cf-row" data-qa="crew-flow-row" data-intake="' + escapeAttr(item.intake_id) + '"'
       + ' onclick="crewFlowOpenCandidate(\'' + escapeAttr(escapeJsString(item.intake_id)) + '\')">'
-      +   '<div class="cf-row-top"><span class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</span>'
-      +     '<span class="cf-row-time">' + escapeHtml(pilotFormatTime(item.created_at)) + '</span></div>'
-      +   '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>'
-      +   crewFlowRowFitHtml(item)
-      // A <details> inside a <button> is not valid markup, so the phone row keeps
-      // the counts inline, in the same muted weight the disclosure gives them.
-      +   '<div class="mobile-list-meta" data-qa="crew-flow-row-match-line">' + crewFlowRowMatchHtml(item) + '</div>'
-      +   '<div class="mobile-chip-row">' + crewFlowRowBadges(item) + '</div>'
+      +   '<div class="cf-row-top"><span class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</span>' + crewFlowRowFitHtml(item) + '</div>'
+      +   (crewFlowRowSubtitle(item) ? '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>' : '')
       + '</button>';
   }).join('') + '</div>';
 }
@@ -18539,35 +18557,114 @@ function pilotCardFitSummaryHtml() {
         || '<div class="pilot-status" data-qa="pilot-fit-none-applicable">' + escapeHtml(cardT('fit_none')) + '</div>'));
   return explain + noOrigin + cards + cardRankUnreadHtml(split.unread, 'fit', pilotCardFitCardHtml) + cardWithheldHtml('fit');
 }
+// Case 414, item 6 (owner 04.12.2026): the card opens on the answer for the chosen
+// profile - one word, how many requirements are met, and what is missing or not
+// confirmed, named in words. Everything else opens on request.
+function pilotCardRequirementLabel(r) {
+  var ru = getUiLang() === 'ru', q = String((r && r.requirement) == null ? '' : r.requirement), wanted = r && r.wanted != null ? String(r.wanted) : '';
+  var withWanted = function(label){ return label + (wanted && wanted !== 'held' ? ': ' + wanted : ''); };
+  if (q === 'rank') return withWanted(ru ? 'Должность' : 'Rank');
+  if (q === 'experience') return withWanted(ru ? 'Опыт на похожих судах' : 'Experience on similar vessels');
+  if (q === 'mandatory_certs') return ru ? 'Сертификаты (в профиле не указаны)' : 'Certificates (not set in the profile)';
+  var m = /^certificate:flag_coc_endorsement_([a-z]{2})$/i.exec(q);
+  if (m) return (ru ? 'Флажное подтверждение: ' : 'Flag endorsement: ') + cpFlagName(m[1].toUpperCase());
+  m = /^certificate:(.+)$/.exec(q);
+  if (m) {
+    var id = m[1], c = (certCatalog() || []).filter(function(x){ return x && x.id === id; })[0];
+    return (c && c.label) || id;
+  }
+  return q || '—';
+}
+function pilotCardVerdictModel(items, profileId, withheld) {
+  var out = { key:'unchecked', reason:'absent', counted:false, met:0, total:0, missing:[], unconfirmed:[], version:null, rank:null };
+  var pid = String(profileId || ''), row = null;
+  (Array.isArray(items) ? items : []).forEach(function(r){
+    if (!r || String(r.profile_id) !== pid) return;
+    if (!row || Number(r.profile_version) > Number(row.profile_version)) row = r;
+  });
+  if (!row) {
+    var w = (Array.isArray(withheld) ? withheld : []).filter(function(x){ return x && String(x.profile_id) === pid && String(x.applicability) === 'not_applicable'; });
+    if (pid && w.length) { out.key = 'nofit'; out.reason = 'rank_not_applicable'; }
+    return out;
+  }
+  var g = pilotCardReasonGroups(row), reasons = Array.isArray(row.reasons) ? row.reasons : [];
+  var counts = { met:g.met.length, missing:g.missing.length, unconfirmed:g.unconfirmed.length, total:reasons.length,
+    stale:!!row.stale, applicability:(row.applicability != null ? String(row.applicability) : null) };
+  var share = crewFlowMatchShare(counts);
+  out.key = crewFlowVerdict(share, counts); out.reason = share.reason;
+  out.rank = row; out.version = Number(row.profile_version);
+  if (share.reason === 'partial' || share.reason === 'complete') {
+    out.counted = true; out.met = counts.met; out.total = counts.total;
+    out.missing = g.missing.map(pilotCardRequirementLabel);
+    out.unconfirmed = g.unconfirmed.map(pilotCardRequirementLabel);
+  }
+  return out;
+}
+function pilotCardVerdictHtml() {
+  var d = pilotDetail(); if (!d) return '';
+  var ru = getUiLang() === 'ru', T = function(en, rus){ return ru ? rus : en; };
+  var box = function(key, inner){ return '<section class="pilot-card cf-answer" data-qa="crew-flow-answer" data-verdict="' + escapeAttr(key) + '">' + inner + '</section>'; };
+  if (d.ranks == null) return box('loading', '<div class="pilot-status">' + escapeHtml(d.ranksLoading ? pilotT('loading') : cardT('fit_none')) + '</div>');
+  var pid = crewFlowSelectedProfileId();
+  var m = pilotCardVerdictModel(d.ranks.items, pid, cardWithheldProfiles());
+  var act = '';
+  if (m.rank) {
+    var onList = pilotCardActiveConfirmation({ profile_id: pid, profile_version: m.version });
+    act = onList
+      ? '<span class="cf-fitcard-onlist" data-qa="crew-flow-answer-onlist">' + escapeHtml(cardT('fit_on_shortlist')) + '</span>'
+      : '<button data-qa="crew-flow-answer-shortlist" onclick="pilotShortlistConfirm(\'' + escapeAttr(escapeJsString(pid)) + '\',' + String(m.version) + ')"' + (d.pending ? ' disabled' : '') + '>' + escapeHtml(cardT('op_confirm')) + '</button>';
+  }
+  if (m.key === 'unchecked') act = '<button class="ghost" data-qa="crew-flow-answer-compare" onclick="pilotRankNow()"' + (d.pending ? ' disabled' : '') + '>' + escapeHtml(cardT('rank_now')) + '</button>';
+  var head = '<div class="cf-answer-head"><div><div class="cf-answer-word cf-verdict-' + escapeAttr(m.key) + '" data-qa="crew-flow-answer-word">' + escapeHtml(crewFlowVerdictWord(m.key)) + '</div>'
+    + '<div class="cf-answer-for">' + escapeHtml(pid ? T('for ', 'для ') + cardProfileName(pid) : T('No profile chosen yet', 'Профиль пока не выбран')) + '</div></div>'
+    + (m.counted ? '<div class="cf-answer-count" data-qa="crew-flow-answer-count"><b>' + m.met + ' ' + T('of', 'из') + ' ' + m.total + '</b><span>' + escapeHtml(T('requirements met', 'требований выполнено')) + '</span></div>' : '')
+    + '</div>';
+  var why = '';
+  if (m.counted) {
+    why = m.missing.map(function(x){ return '<div class="cf-answer-miss" data-qa="crew-flow-answer-missing">✗ ' + escapeHtml(x) + '</div>'; }).join('')
+      + m.unconfirmed.map(function(x){ return '<div class="cf-answer-unc" data-qa="crew-flow-answer-unconfirmed">? ' + escapeHtml(x) + ' — ' + escapeHtml(T('not confirmed yet', 'пока не подтверждено')) + '</div>'; }).join('');
+  } else if (m.rank) {
+    why = '<div class="cf-answer-note">' + escapeHtml(cardShareWord({ reason: m.reason })) + '</div>';
+  } else if (m.key === 'nofit') {
+    why = '<div class="cf-answer-note">' + escapeHtml(crewFlowTr('fit_rank_not_applicable')) + '</div>';
+  } else {
+    why = '<div class="cf-answer-note">' + escapeHtml(pid ? crewFlowTr('fit_absent') : crewFlowTr('fit_no_profile')) + '</div>';
+  }
+  return box(m.key, head + (why ? '<div class="cf-answer-why">' + why + '</div>' : '') + (act ? '<div class="cf-answer-act">' + act + '</div>' : ''));
+}
+// A section that opens on request, and stays open across redraws of the same card.
+function pilotCardFold(qa, title, body) {
+  var d = pilotDetail(), open = !!(d && d.folds && d.folds[qa]);
+  return '<details class="pilot-card cf-fold" data-qa="' + escapeAttr(qa) + '"' + (open ? ' open' : '') + ' ontoggle="pilotCardFoldToggle(this)">'
+    + '<summary><h2>' + escapeHtml(title) + '</h2></summary><div class="cf-fold-body">' + body + '</div></details>';
+}
+function pilotCardFoldToggle(el) {
+  var d = pilotDetail(); if (!d || !el || !el.getAttribute) return;
+  d.folds = d.folds || {};
+  d.folds[el.getAttribute('data-qa')] = !!el.open;
+}
 function pilotRenderCard(main, afterHeroHtml) {
   var d = pilotDetail();
+  var T = function(en, ru){ return getUiLang() === 'ru' ? ru : en; };
   main.innerHTML = '<div class="pilot-shell" data-qa="crewing-intake-card-view" data-intake="'+escapeAttr(d.intakeId)+'">'
-    // 1. WHO. The card used to open with its own name ("Candidate card") and the
-    //    intake id; the person's name was somewhere further down among the facts.
+    // 1. WHO.
     + '<div class="pilot-hero">'+pilotCardIdentityHtml()+'<div class="pilot-actions"><button class="ghost" data-qa="pilot-card-refresh" onclick="pilotCardRefreshAll()">'+escapeHtml(cardT('refresh'))+'</button><button data-qa="pilot-card-back" onclick="pilotCloseCard()">'+escapeHtml(cardT('back'))+'</button></div></div>'
-    // The host (Crew Flow) puts its operator actions here: directly under the
-    // name, above the fold, and after the answer to "whose card is this".
-    // 1b. No.623: WHAT IS KNOWN about that person, and any failure to load it,
-    //     directly under the heading and above every disclosure on the card.
-    + pilotCardResponseBlockHtml()
-    + (afterHeroHtml || '')
-    // 2. WHAT WAS COMPARED. Several profiles at once, each with its own figure and
-    //    its own unmet/unconfirmed counts, above the source material.
-    + '<section class="pilot-card" data-qa="pilot-section-fit"><div class="pilot-card-head"><h2>'+escapeHtml(cardT('fit_title'))+'</h2></div>'+pilotCardFitSummaryHtml()+'</section>'
+    // 2. THE ANSWER (case 414, item 6): fits or not, and how much, for the chosen profile.
+    + pilotCardVerdictHtml()
     + pilotCardAttemptsHtml()
     + pilotDraftHtml()
-    // 3. THE SOURCE MATERIAL, in the order it is read.
-    + '<section class="pilot-card" data-qa="pilot-section-letter"><div class="pilot-card-head"><h2>'+escapeHtml(cardT('section_letter'))+'</h2></div>'+pilotCardLetterHtml()+'</section>'
-    + '<section class="pilot-card" data-qa="pilot-section-attachments"><div class="pilot-card-head"><h2>'+escapeHtml(cardT('section_attachments'))+'</h2></div>'+pilotCardAttachmentsHtml()+'</section>'
-    + '<section class="pilot-card" data-qa="pilot-section-contacts"><div class="pilot-card-head"><h2>'+escapeHtml(cardT('section_contacts'))+'</h2></div>'+pilotCardContactsHtml()+'</section>'
-    + '<section class="pilot-card" data-qa="pilot-section-facts"><div class="pilot-card-head"><h2>'+escapeHtml(cardT('section_facts'))+'</h2></div>'+pilotCardFactsHtml()+pilotCardFactFormHtml()+'</section>'
-    // 4. The full comparison with every requirement, unchanged.
-    + '<section class="pilot-card" data-qa="pilot-section-ranks"><div class="pilot-card-head"><h2>'+escapeHtml(cardT('section_ranks'))+'</h2><button data-qa="pilot-rank-now" onclick="pilotRankNow()" '+(d.pending?'disabled':'')+'>'+escapeHtml(cardT('rank_now'))+'</button></div><div class="pilot-note">'+escapeHtml(cardT('rank_note'))+'</div>'+pilotCardRanksHtml()+'</section>'
-    // 5. TECHNICAL. Receipt, media type, size, trust and the object list: still
-    //    here, still complete, no longer the first thing on the card. The intake
-    //    id keeps its data-qa so anything that addressed it still finds it.
-    + '<section class="pilot-card" data-qa="pilot-card-header"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></section>'
-    + '<section class="pilot-card" data-qa="pilot-section-history"><div class="pilot-card-head"><h2>'+escapeHtml(cardT('section_history'))+'</h2></div>'+pilotCardHistoryHtml()+'</section></div>';
+    // 3. Everything else opens on request (owner 04.12.2026: «детали разворачивались
+    //    по мере запроса»). Each section keeps its data-qa and its whole content.
+    + (afterHeroHtml ? pilotCardFold('crew-flow-actions-fold', T('Actions', 'Действия'), afterHeroHtml) : '')
+    + pilotCardFold('pilot-section-facts', T('Experience and facts', 'Опыт и сведения'), pilotCardResponseBlockHtml() + pilotCardFactsHtml() + pilotCardFactFormHtml())
+    + pilotCardFold('pilot-section-attachments', T('Documents', 'Документы'), pilotCardAttachmentsHtml())
+    + pilotCardFold('pilot-section-fit', T('Other profiles', 'Другие профили'), pilotCardFitSummaryHtml())
+    + pilotCardFold('pilot-section-letter', T('Letter and contacts', 'Письмо и контакты'), pilotCardLetterHtml()
+        + '<div data-qa="pilot-section-contacts" style="margin-top:12px;"><h3>'+escapeHtml(cardT('section_contacts'))+'</h3>'+pilotCardContactsHtml()+'</div>')
+    + pilotCardFold('pilot-section-ranks', cardT('section_ranks'), '<div class="pilot-card-head"><span class="pilot-note">'+escapeHtml(cardT('rank_note'))+'</span><button data-qa="pilot-rank-now" onclick="pilotRankNow()" '+(d.pending?'disabled':'')+'>'+escapeHtml(cardT('rank_now'))+'</button></div>'+pilotCardRanksHtml())
+    + pilotCardFold('pilot-section-history', T('History', 'История'), pilotCardHistoryHtml()
+        + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>')
+    + '</div>';
 }
 function pilotCardKeydown(ev) {
   if (!ev || ev.key !== 'Escape' || !pilotViewActive() || !pilotDetail()) return;
@@ -19756,8 +19853,7 @@ function mobileRenderCrewFlow(){
     var p=crewState.intakePilot;
     if(p&&p.detail){
         crewMobileNav('','');
-        pilotRenderCard(host);
-        host.innerHTML=crewFlowActionsHtml(p.detail.intakeId)+host.innerHTML;
+        pilotRenderCard(host, crewFlowActionsHtml(p.detail.intakeId));
         return;
     }
     crewMobileNav('','');

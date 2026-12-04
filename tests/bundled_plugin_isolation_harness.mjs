@@ -8539,6 +8539,58 @@ async function s1Boot(map, consent, opts) {
   } catch (e) { ok(false, 'profile card (case 414) crashed before it could assert: ' + e.message); }
 }
 
+
+// Case 414, item 6 (owner 04.12.2026): Crew Flow gives the answer first - fits / almost /
+// does not fit / not checked - in the list and on top of the card; the rest opens on request.
+{
+  const grab = (name) => { const at = HTML.indexOf('\nfunction ' + name + '('); return at < 0 ? '' : HTML.slice(at, HTML.indexOf('\n}\n', at) + 2); };
+  const cf = { Array, String, Object, Number, Math, isFinite, getUiLang: () => 'en',
+    escapeHtml: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (x) => String(x).replace(/"/g, '&quot;'),
+    certCatalog: () => [{ id: 'gmdss_goc', label: 'GMDSS GOC' }], cpFlagName: (c) => ({ PA: 'Panama', MT: 'Malta' })[c] || c,
+    cardApplicability: (r) => ({ stated: !!(r && r.applicability), answer: r && r.applicability }) };
+  vm.createContext(cf);
+  try {
+    const src = ['crewFlowMatchShare', 'crewFlowVerdict', 'crewFlowVerdictWord', 'crewFlowVerdictPillHtml', 'pilotCardReasonGroups', 'pilotCardRequirementLabel', 'pilotCardVerdictModel'].map(grab);
+    ok(src.every(Boolean), 'crew flow answer: the verdict functions are on the page');
+    vm.runInContext('var PILOT_CARD_OUTCOME_GROUP = { met:"met", missing:"missing", unconfirmed_requirement:"unconfirmed", unconfirmed_fact:"unconfirmed" };' + src.join('\n'), cf);
+    const v = (row) => cf.crewFlowVerdict(cf.crewFlowMatchShare(row), row);
+    ok(v({ met: 4, missing: 0, unconfirmed: 0, total: 4 }) === 'fits', 'crew flow answer: every requirement met = Fits');
+    ok(v({ met: 1, missing: 0, unconfirmed: 3, total: 4 }) === 'almost', 'crew flow answer: nothing missing, some not confirmed = Almost');
+    ok(v({ met: 9, missing: 1, unconfirmed: 1, total: 11 }) === 'almost', 'crew flow answer: one of eleven missing = Almost');
+    ok(v({ met: 1, missing: 3, unconfirmed: 0, total: 4 }) === 'nofit', 'crew flow answer: more than half missing = Does not fit');
+    ok(v({ applicability: 'not_applicable', met: 0, missing: 0, unconfirmed: 0, total: 4 }) === 'nofit', 'crew flow answer: the rank does not apply = Does not fit');
+    ok(['rank_unknown', 'stale', 'absent', 'not_loaded', 'no_profile', 'total_zero'].every((reason) => cf.crewFlowVerdict({ reason }, null) === 'unchecked')
+      && cf.crewFlowVerdict({ reason: 'no_profile_fit' }, null) === 'nofit', 'crew flow answer: an unread rank, a stale or missing comparison = Not checked; fits no profile = Does not fit');
+    ok(['fits', 'almost', 'nofit', 'unchecked'].map(cf.crewFlowVerdictWord).join('|') === 'Fits|Almost|Does not fit|Not checked', 'crew flow answer: the four words of the mock-up');
+    const pill = cf.crewFlowVerdictPillHtml('almost', 'Needs a look');
+    ok(/data-verdict="almost"/.test(pill) && />Almost</.test(pill) && /title="Needs a look"/.test(pill), 'crew flow answer: the pill carries the word, the precise reason stays as a hint');
+    const ranks = [
+      { profile_id: 'p1', profile_version: 1, reasons: [{ requirement: 'rank', outcome: 'met', wanted: 'Master' }] },
+      { profile_id: 'p1', profile_version: 2, reasons: [
+        { requirement: 'rank', outcome: 'met', wanted: 'Master', found: 'Master' },
+        { requirement: 'certificate:gmdss_goc', outcome: 'missing', wanted: 'held' },
+        { requirement: 'certificate:flag_coc_endorsement_pa', outcome: 'unconfirmed_fact', wanted: 'held' },
+        { requirement: 'experience', outcome: 'unconfirmed_fact', wanted: 'at least 2 contracts' }] },
+      { profile_id: 'p2', profile_version: 1, applicability: 'not_applicable', reasons: [] }];
+    const m = cf.pilotCardVerdictModel(ranks, 'p1', []);
+    ok(m.key === 'almost' && m.met === 1 && m.total === 4 && m.version === 2, 'crew flow answer: the card takes the newest comparison against the chosen profile');
+    ok(m.missing.join('|') === 'GMDSS GOC' && m.unconfirmed.join('|') === 'Flag endorsement: Panama|Experience on similar vessels: at least 2 contracts',
+      'crew flow answer: what is missing and what is not confirmed are named in words');
+    ok(cf.pilotCardVerdictModel(ranks, 'p2', []).key === 'nofit' && cf.pilotCardVerdictModel([], 'p3', [{ profile_id: 'p3', applicability: 'not_applicable' }]).key === 'nofit'
+      && cf.pilotCardVerdictModel([], 'p4', []).key === 'unchecked', 'crew flow answer: a rank that does not apply = Does not fit; no comparison = Not checked');
+    const fnBody = (name) => grab(name);
+    const tree = fnBody('crewFlowLiveTreeHtml'), mob = fnBody('crewFlowLiveMobileHtml');
+    ok(/crewFlowRowFitHtml\(item\)/.test(tree) && !/cf-row-time|crew-flow-row-more|crew-flow-row-match-line/.test(tree), 'crew flow answer: the computer row is the name, the post and the answer');
+    ok(/crewFlowRowFitHtml\(item\)/.test(mob) && !/cf-row-time|crew-flow-row-match-line|mobile-chip-row/.test(mob), 'crew flow answer: the phone row is the same');
+    const card = fnBody('pilotRenderCard');
+    const at = (qa) => card.indexOf(qa);
+    ok(at('pilotCardVerdictHtml()') > at('pilotCardIdentityHtml()') && at('pilotCardVerdictHtml()') < at('pilot-section-letter'), 'crew flow answer: the answer stands right under the name');
+    ok(['pilot-section-fit', 'pilot-section-letter', 'pilot-section-attachments', 'pilot-section-facts', 'pilot-section-ranks', 'pilot-section-history', 'crew-flow-actions-fold']
+      .every((qa) => new RegExp("pilotCardFold\\('" + qa + "'").test(card)), 'crew flow answer: everything else opens on request');
+    ok(/pilotRenderCard\(host, crewFlowActionsHtml\(/.test(fnBody('mobileRenderCrewFlow')), 'crew flow answer: the phone card is built the same way');
+  } catch (e) { ok(false, 'crew flow answer (case 414) crashed before it could assert: ' + e.message); }
+}
+
 // Case 360: while the account data is downloaded, the screen says that work is going on.
 {
   const body = { children: [], appendChild(n) { n.parentNode = body; body.children.push(n); }, removeChild(n) { body.children = body.children.filter((x) => x !== n); n.parentNode = null; } };
