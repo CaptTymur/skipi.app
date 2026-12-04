@@ -205,6 +205,14 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   personal = {};
   await feed.loadRecentVesselReviews();
   ok(rows() === 4, 'case 504: a profile without a vessel type sees all of them');
+  // step 2 (owner 04.12.2026): the best and the weakest section, only where the sections differ
+  ITEMS[0].sections = { salary_benefits: 4.5, internet_communication: 2, food_galley: 4, vetting_pressure: 1, unknown_section: 5 };
+  ITEMS[1].sections = { salary_benefits: 4, internet_communication: 4, food_galley: 4 };
+  ITEMS[2].sections = { salary_benefits: 4.2, food_galley: 4 };
+  feed.vdbRecentPaint();
+  const details = host.innerHTML.match(/data-qa="vdb-recent-details">[^<]*/g) || [];
+  ok(details.length === 1 && /Best: Salary 4\.5 · Weakest: Internet 2\.0/.test(details[0]), 'case 504: a row names the best and the weakest section; inspection pressure and unknown sections are left out');
+  ok(feed.vdbRecentBestWorst(ITEMS[1].sections) === null && feed.vdbRecentBestWorst(ITEMS[2].sections) === null && feed.vdbRecentBestWorst(undefined) === null, 'case 504: equal or nearly equal sections, or none, add no line');
   ok(/id="vdb-recent-reviews" data-qa="mobile-vdb-recent"/.test(vdb) && /mobileMainHtml\(h\);\s*loadRecentVesselReviews\(\);/.test(vdb) && /getElementById\('mobile-vdb-imo'\)&&typeof mobileLookupSpecificVessel==='function'\)\{ mobileLookupSpecificVessel\(norm\); return; \}/.test(vdb), 'case 504: the phone screen carries the same feed, and a row opens the vessel through the phone lookup');
 }
 
