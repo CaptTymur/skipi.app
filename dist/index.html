@@ -24286,7 +24286,16 @@ function jobsProfilesVisibleItems(items){
 function jobsProfileRequirementRows(profile, docs, docsKnown){
     var rows=[];
     var today=(new Date()).toISOString().slice(0,10);
+    // Case 414: sea time in the same rank on the same vessel type, and flag
+    // endorsements. Said in words; Skipi does not compare them, so never have/missing.
+    var exp=profile && profile.experience, ek=exp&&typeof exp==='object'&&!Array.isArray(exp)?Object.keys(exp):[];
+    if(ek.length===1 && /^min_(contracts|months)$/.test(ek[0]) && Number(exp[ek[0]])>=1){
+        rows.push({kind:'exp',label:cpExperienceWords(ek[0]+':'+Math.floor(Number(exp[ek[0]])))+(getUiLang()==='ru'?' — в этой должности на этом типе судов':' in this rank on this vessel type'),state:'unknown',reason:'not_verifiable'});
+    }
     var certs=(profile && profile.mandatory_certs) || [];
+    if(Array.isArray(profile && profile.flag_endorsements)){
+        cpFlagCodes(profile).forEach(function(code){ rows.push({kind:'flag',label:cpFlagName(code),state:'unknown',reason:'not_verifiable'}); });
+    }
     certs.forEach(function(raw){
         var cid=String(raw||'').trim();
         if(!cid)return;
@@ -24752,7 +24761,9 @@ function jobsProfileRequirementsHtml(rows){
         return '<div style="font-size:12px;color:var(--text2);margin-top:10px;">'+esc(tr('jobs.profiles.no_requirements'))+'</div>';
     }
     var h='';
-    [['cert', ru?'Обязательные сертификаты':'Required certificates'],
+    [['exp', ru?'Опыт на похожих судах':'Experience on similar vessels'],
+     ['cert', ru?'Обязательные сертификаты':'Required certificates'],
+     ['flag', ru?'Флажные подтверждения':'Flag endorsements'],
      ['extra', ru?'Дополнительные требования':'Additional requirements']].forEach(function(g){
         var part=rows.filter(function(r){ return r.kind===g[0]; });
         if(!part.length)return;

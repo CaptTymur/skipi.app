@@ -4649,6 +4649,47 @@ section('J. one feed of cards (case 437)');
   ok(mobileBody !== null && !/mobileLoadJobsFeed|jobsReadinessGate/.test(mobileBody), 'J27 the phone opens the same feed with no readiness gate and no old feed');
 }
 
+
+section('RQ. what the agency asks beyond certificates (case 414 on the seafarer side)');
+// Owner 04.12.2026: a requirement profile now carries sea time in the same rank on
+// the same vessel type and flag endorsements. The seafarer sees both in the opened
+// card, in words, never as raw codes or JSON - and Skipi says it does not check them.
+{
+  const REQ = { ...PROFILE_MATCH, profile_id: 'prof-req-0414',
+    experience: { min_contracts: 2 }, flag_endorsements: ['PA', 'MT'],
+    extra_requirements: [{ id: 'other_visas', label: 'Valid C1/D visa preferred', category: 'visas', weight: 1 }] };
+  const en = await renderJobsScreen({ profiles: [REQ] });
+  for (const axis of ['rank', 'cit', 'type']) en.sandbox.jobsFilterClear(axis);
+  const card = en.profilesHost.innerHTML;
+  const groupAt = (kind) => card.indexOf('data-req-kind="' + kind + '"');
+  ok(groupAt('exp') >= 0 && /At least 2 contracts in this rank on this vessel type/.test(card),
+    'RQ1 the experience asked for is printed in words');
+  ok(groupAt('flag') >= 0 && card.includes('Panama') && card.includes('Malta') && !/>PA<|>MT</.test(card),
+    'RQ2 the flags are printed by name, not by code');
+  ok(groupAt('exp') < groupAt('cert') && groupAt('cert') < groupAt('flag') && groupAt('flag') < groupAt('extra'),
+    'RQ3 the order is experience, certificates, flags, then the agency\'s own words');
+  ok(card.includes('Valid C1/D visa preferred'), 'RQ4 an "Other" written by the agency reaches the seafarer as written');
+  const expRow = card.slice(groupAt('exp'), groupAt('cert'));
+  const flagRow = card.slice(groupAt('flag'), groupAt('extra'));
+  ok(/data-req-state="unknown"/.test(expRow) && !/data-req-state="(have|missing)"/.test(expRow) && /Skipi cannot check this/.test(expRow)
+    && /data-req-state="unknown"/.test(flagRow) && !/data-req-state="(have|missing)"/.test(flagRow),
+    'RQ5 neither is claimed as held or as missing: Skipi says it cannot check them');
+  ok(!/min_contracts|\[object Object\]/.test(card), 'RQ6 no raw key or object reaches the screen');
+  const ru = await renderJobsScreen({ profiles: [REQ], lang: 'ru' });
+  for (const axis of ['rank', 'cit', 'type']) ru.sandbox.jobsFilterClear(axis);
+  const rcard = ru.profilesHost.innerHTML;
+  ok(/Опыт на похожих судах/.test(rcard) && /Флажные подтверждения/.test(rcard) && /Не меньше контрактов: 2/.test(rcard),
+    'RQ7 the two groups are localised in Russian');
+  const plain = await renderJobsScreen({ profiles: [{ ...PROFILE_MATCH, experience: null, flag_endorsements: null }] });
+  for (const axis of ['rank', 'cit', 'type']) plain.sandbox.jobsFilterClear(axis);
+  ok(!/data-req-kind="(exp|flag)"/.test(plain.profilesHost.innerHTML), 'RQ8 a profile that asks neither prints neither group');
+  const odd = await renderJobsScreen({ profiles: [{ ...PROFILE_MATCH, experience: { min_years: 3 }, flag_endorsements: 'PA' }] });
+  for (const axis of ['rank', 'cit', 'type']) odd.sandbox.jobsFilterClear(axis);
+  ok(!odd.error && !/data-req-kind="(exp|flag)"/.test(odd.profilesHost.innerHTML), 'RQ9 a shape this build does not know prints nothing and breaks nothing');
+  ok(/pub flag_endorsements: Option<Vec<String>>/.test(jobsRs) && /pub experience: Option<serde_json::Value>/.test(jobsRs),
+    'RQ10 the app carries both fields from the feed to the screen, both optional');
+}
+
 console.log('');
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);

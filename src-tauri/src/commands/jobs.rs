@@ -241,6 +241,15 @@ pub struct PublishedProfile {
     /// codes; absent or null = any citizenship. The Jobs filter reads it.
     #[serde(default)]
     pub nationalities: Option<Vec<String>>,
+    /// Case 414: flags whose CoC endorsement the profile asks for (codes of
+    /// `cert_catalog.FLAG_STATES`); absent or null = none asked.
+    #[serde(default)]
+    pub flag_endorsements: Option<Vec<String>>,
+    /// Case 414: sea time in the same rank on the same vessel type -
+    /// `{"min_contracts": n}` or `{"min_months": n}`; absent or null = not asked.
+    /// Passed through as sent, the screen words it and ignores unknown shapes.
+    #[serde(default)]
+    pub experience: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -2207,6 +2216,23 @@ mod live_published_profiles_contract {
     fn the_live_answer_parses_with_the_type_the_client_uses() {
         let parsed = parse(LIVE_BODY);
         assert_eq!(parsed.items.len(), 2, "the live answer carried two rows");
+    }
+
+    /// Case 414: the server (`published_profiles.py`, `_step`) sends both
+    /// criteria on every row - null when not asked, otherwise the checked value.
+    #[test]
+    fn the_case_414_criteria_arrive_or_are_absent_without_breaking_the_list() {
+        let with = LIVE_BODY
+            .replacen(r#""extra_requirements":[]}"#, r#""extra_requirements":[],"flag_endorsements":null,"experience":null}"#, 1)
+            .replacen(r#""description":null}]}"#, r#""description":null}],"flag_endorsements":["PA","MT"],"experience":{"min_contracts":2}}"#, 1);
+        assert_ne!(with, LIVE_BODY, "the fixture must actually carry the new keys");
+        let parsed = parse(&with);
+        assert_eq!(parsed.items[0].flag_endorsements, None);
+        assert_eq!(parsed.items[0].experience, None);
+        assert_eq!(parsed.items[1].flag_endorsements.as_deref(), Some(&["PA".to_string(), "MT".to_string()][..]));
+        assert_eq!(parsed.items[1].experience, Some(serde_json::json!({"min_contracts": 2})));
+        let old = parse(LIVE_BODY);
+        assert!(old.items.iter().all(|p| p.flag_endorsements.is_none() && p.experience.is_none()));
     }
 
     #[test]
