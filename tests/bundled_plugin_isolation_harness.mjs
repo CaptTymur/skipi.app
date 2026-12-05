@@ -1953,7 +1953,7 @@ function installNavHistory(app) {
     ok(doc.getElementById('mobile-bottom-nav').style.display === 'none' && doc.getElementById('mobile-top-back').style.display === 'none', 'HG1a: no bottom rail and no ‹ at the root');
     ok(/function renderMobileHome\(\)\{[\s\S]{0,1200}?if\(isNativeMobile\(\)\)\{[\s\S]{0,200}?renderMobileMenu\(\);/.test(HTML), 'HG1a: one markup source — renderMobileHome delegates to renderMobileMenu on native (no second copy of the grid)');
     // Case 262 (27.11.2026): a third reader, desktopRailIcons, copies the tiles' ICONS into the desktop rail — it renders no grid.
-    ok((HTML.match(/getElementById\('mobile-home-modules-tpl'\)/g) || []).length === 3 && (HTML.match(/tpl\.innerHTML\)\?tpl\.innerHTML/g) || []).length === 2, 'HG1a: the module grid is still rendered by exactly two consumers (family home + menu); the desktop rail only copies icons from the template');
+    ok((HTML.match(/getElementById\('mobile-home-modules-tpl'\)/g) || []).length === 4 && (HTML.match(/tpl\.innerHTML\)\?tpl\.innerHTML/g) || []).length === 2, 'HG1a: the module grid is still rendered by exactly two consumers (family home + menu); the desktop rail and the role home (case 563) only copy icons from the template');
     // (b) a module → ‹ / system Back / ⌂ → the grid
     sandbox.mobileShow('docs'); app.runTimers(0);
     ok(sandbox.mobileView === 'docs' && JSON.stringify(sandbox._mobileNavStack) === JSON.stringify(['home', 'docs']), 'HG1b: Documents opened straight from the home grid');

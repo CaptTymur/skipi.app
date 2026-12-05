@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -211,8 +211,9 @@
   KINDS.ports.fields.push(['waiting', 'Usual waiting for a berth, days', 'Обычное ожидание причала, суток', {}], ['berths', 'Berths and terminals (name, cargo, length, depth)', 'Причалы и терминалы (название, груз, длина, глубина)', { wide: true, area: true }],
     ['facilities', 'Facilities', 'Услуги порта', { wide: true }]);
   var KIND_ORDER = ['orders', 'ships', 'contacts', 'docs', 'voyages', 'calcs', 'ports', 'mails', 'rates'];
-  // The rail in the order of the workplace: board, mail, people, own cargo, fleet, papers, voyages, estimates, market, ports, settings.
-  var RAIL = ['bazar', 'mails', 'contacts', 'book', 'ships', 'docs', 'voyages', 'calcs', 'rates', 'ports', 'settings'];
+  // The rail in the order of the workplace: board, mail, people, my circulations, fleet, papers, voyages, estimates, market, ports, settings.
+  // v1.4 (owner 05.12.2026, cases 566 / 567): «My Circulations» stands where «Cargo» stood; the cargo book stays a section (`go('book')`).
+  var RAIL = ['bazar', 'mails', 'contacts', 'circ', 'ships', 'docs', 'voyages', 'calcs', 'rates', 'ports', 'settings'];
   var ALL_KINDS = KIND_ORDER.concat(['filters', 'settings', 'comments']);
   ALL_KINDS.forEach(function (k) { if (k !== 'filters' && k !== 'settings' && k !== 'mails' && k !== 'comments') KINDS[k].fields.push(['tags', 'Tags (comma separated)', 'Теги (через запятую)', { wide: true }]); });
 
@@ -222,6 +223,7 @@
     mails: '<path d="M3.5 6h17v12h-17z"/><path d="M3.5 7l8.5 6 8.5-6"/>',
     contacts: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"/>',
     book: '<path d="M12 3.2l8 4.2v9.2L12 20.8 4 16.6V7.4z"/><path d="M4 7.4l8 4.2 8-4.2M12 11.6v9.2"/>',
+    circ: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9.5a3.5 3.5 0 010 5M19 7a7 7 0 010 10"/>',
     ships: '<path d="M3 15h18l-2.2 4.5H5.2z"/><path d="M7 15V9.5h7l3 5.5M10 9.5V5.5h3v4"/>',
     docs: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
     voyages: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 000-6h-4a3 3 0 010-6h6"/>',
@@ -231,7 +233,7 @@
     settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
   };
   function iconSvg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[k] || '') + '</svg>'; }
-  function sectionLabel(k) { return k === 'bazar' ? t('Bazar', 'Базар') : k === 'book' ? t('Cargo', 'Грузы') : (ru() ? KINDS[k].ru : KINDS[k].en); }
+  function sectionLabel(k) { return k === 'bazar' ? t('Bazar', 'Базар') : k === 'book' ? t('Cargo', 'Грузы') : k === 'circ' ? t('My Circulations', 'Мои рассылки') : (ru() ? KINDS[k].ru : KINDS[k].en); }
   var root = null;
   var deps = {};
   var composeThen = null;
@@ -386,6 +388,47 @@
   }
   function allCargoes() { return state.cargoes.concat(state.market.cargoes); }
   function allPositions() { return state.positions.concat(state.market.positions); }
+  // ---- v1.4 «My Circulations» (owner 05.12.2026, cases 566 / 567) ----------------------------------------------
+  // «Из этого модуля брокер публикует и рассылает свои предложения по грузам и открытым позициям судов. Лента My
+  // Circulations выглядит так же, как Bazar… он видит только те сигналы, которые сам опубликовал в Bazar. В общей ленте
+  // Bazar подсвечивать зелёным только сигналы, которые просматривающий ленту брокер сам опубликовал».
+  // A record of the account is published by the server: `published_at` (UTC, YYYY-MM-DDTHH:MM) is set on
+  // `saveCargo / savePosition` with `published: true` and cleared with `published: false`. Other accounts get it in
+  // their market for 96 hours; the author sees it here, green on the board.
+  var PUB_HOURS = 96;
+  function circ() { return state.section === 'circ'; }
+  function pubAt(x) { var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String((x && x.published_at) || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null; }
+  // '' — not published; 'live' — on the market now; 'expired' — published more than 96 hours ago
+  function pubState(x) { var at = !x || x.shared ? null : pubAt(x); return at === null ? '' : (Date.now() - at) < PUB_HOURS * 3600000 ? 'live' : 'expired'; }
+  function pubLine(x) {
+    var st = pubState(x), when = String(x.published_at || '').replace('T', ' ') + ' UTC';
+    return st === 'live' ? t('on the Skipi market since ', 'на рынке Skipi с ') + when + t(' — other participants see it for 96 hours', ' — другие участники видят 96 часов')
+      : st === 'expired' ? t('was on the Skipi market from ', 'было на рынке Skipi с ') + when + t(' — the 96 hours have passed', ' — 96 часов прошли') : '';
+  }
+  function pubButtons(x, kind) {
+    if ((x.source || 'mine') === 'market') return '';   // a record copied from the market is somebody else's signal
+    var st = pubState(x);
+    return (st === 'live' ? btn(t('Withdraw from Bazar', 'Снять с Базара'), 'publish(\'' + kind + '\',false)', { qa: kind + '-withdraw' })
+      : btn(st === 'expired' ? t('Publish again', 'Опубликовать снова') : t('Publish to Bazar', 'Опубликовать на Базаре'), 'publish(\'' + kind + '\',true)', { primary: true, qa: kind + '-publish' }))
+      + btn(t('Send by mail', 'Разослать письмом'), 'circulate(\'' + kind + '\')', { qa: kind + '-circulate' });
+  }
+  // The text of a circular, as it goes into a letter: the user's own enquiry text when there is one, the facts otherwise.
+  function circularMail(x, kind) {
+    var lines = [], subject;
+    if (kind === 'cargo') {
+      subject = [clean(x.cargo_name), qty(x), clean(x.load_port) + ' / ' + clean(x.discharge_port)].filter(Boolean).join(' ').toUpperCase();
+      if (clean(x.enquiry)) lines.push(String(x.enquiry).replace(/\s+$/, ''));
+      else [['Cargo', [clean(x.cargo_name), qty(x)].filter(Boolean).join(', ')], ['Loading', [clean(x.load_port), clean(x.load_details)].filter(Boolean).join(', ')],
+        ['Discharging', [clean(x.discharge_port), clean(x.discharge_details)].filter(Boolean).join(', ')], ['Laycan', span(x.laycan_from, x.laycan_to)],
+        ['Rates', clean(x.rates)], ['Terms', clean(x.terms)]].forEach(function (r) { if (r[1]) lines.push(r[0] + ': ' + r[1]); });
+    } else {
+      subject = ('MV ' + clean(x.ship_name) + ' OPEN ' + (clean(x.open_place) || '') + ' ' + span(x.open_from, x.open_to)).replace(/\s+/g, ' ').trim().toUpperCase();
+      [['Ship', [clean(x.ship_name), x.imo ? 'IMO ' + x.imo : '', clean(x.ship_type)].filter(Boolean).join(', ')], ['Deadweight', num(x.dwt) ? thousands(num(x.dwt)) + ' mt' : ''],
+        ['Capacity', num(x.capacity) ? thousands(num(x.capacity)) + ' m3' : ''], ['Gear', clean(x.gear)], ['Built / flag', [clean(x.built), clean(x.flag)].filter(Boolean).join(' / ')],
+        ['Open', [clean(x.open_place), span(x.open_from, x.open_to)].filter(Boolean).join(', ')]].forEach(function (r) { if (r[1]) lines.push(r[0] + ': ' + r[1]); });
+    }
+    return { to: '', subject: subject, body: lines.join('\n') };
+  }
   function idArg(x) { return x.shared ? "'" + String(x.id).replace(/[^m0-9]/g, '') + "'" : Number(x.id); }
   function publisher(x) { return [clean(x.contact_name) || clean(x.company), clean(x.contact_email), clean(x.contact_phone)].filter(Boolean).join(' · '); }
   function sharedActions(x, what) {
@@ -704,6 +747,7 @@
       + line(t('Ship must have', 'Судно должно иметь'), [fitNames(c.req_fit), c.req_ice === 'yes' ? t('ice class', 'ледовый класс') : '', num(c.req_capacity_min) ? fmt(c.req_capacity_min) + ' m3+' : '', num(c.req_crane) ? t('gear ', 'краны ') + num(c.req_crane) + ' t+' : '',
         num(c.req_loa_max) ? t('length up to ', 'длина до ') + num(c.req_loa_max) + ' m' : '', num(c.req_beam_max) ? t('beam up to ', 'ширина до ') + num(c.req_beam_max) + ' m' : '', num(c.req_draft_max) ? t('draft up to ', 'осадка до ') + num(c.req_draft_max) + ' m' : ''].filter(Boolean).join(', '))
       + line(t('Listing', 'Размещение'), timedOut(c) === 'laycan' ? t('laycan has passed', 'лейкан прошёл') : timedOut(c) === 'time' ? t('timed out after 96 hours — relaunch', 'истекло через 96 часов — запустите заново') : c.listed_at ? t('listed ', 'размещено ') + moment(c.listed_at) : '')
+      + line(t('Bazar', 'Базар'), pubLine(c))
       + line(t('Pick-up surcharge', 'Надбавка за подбор груза'), clean(c.pus)) + line(t('Deductible', 'Франшиза'), clean(c.deductible))
       + line(t('Freight idea', 'Идея фрахта'), clean(c.freight_idea)) + line(t('Incoterms / HS', 'Инкотермс / HS'), [clean(c.incoterms), clean(c.hs_code)].filter(Boolean).join(' / '))
       + line(t('Ship required', 'Требуется судно'), [clean(c.req_type), c.req_geared === 'yes' ? t('geared', 'с кранами') : '',
@@ -717,7 +761,7 @@
       h += btn(t('Yes, delete the cargo and its ships', 'Да, удалить груз и его суда'), 'removeCargo()', { primary: true, qa: 'cargo-remove-yes' })
         + btn(t('Keep', 'Оставить'), 'askRemove(null)', { qa: 'cargo-remove-no' });
     } else {
-      h += btn(t('Edit', 'Изменить'), 'editCargo()', { qa: 'cargo-edit' }) + (timedOut(c) === 'time' ? btn(t('Relaunch', 'Запустить заново'), 'relaunch()', { primary: true, qa: 'cargo-relaunch' }) : '')
+      h += pubButtons(c, 'cargo') + btn(t('Edit', 'Изменить'), 'editCargo()', { qa: 'cargo-edit' }) + (timedOut(c) === 'time' ? btn(t('Relaunch', 'Запустить заново'), 'relaunch()', { primary: true, qa: 'cargo-relaunch' }) : '')
         + btn(c.archived ? t('Back to active', 'Вернуть в активные') : t('To archive', 'В архив'), 'archive(' + (c.archived ? 'false' : 'true') + ')', { qa: 'cargo-archive-toggle' })
         + btn(t('Delete', 'Удалить'), 'askRemove(\'cargo\')', { qa: 'cargo-remove' })
         + btn(t('Close', 'Закрыть'), 'close()', { qa: 'cargo-close' });
@@ -1091,7 +1135,7 @@
   // One record of a list is a card: what it is, what it carries, a row of labelled facts, and on the right its state or how well it matches.
   function chip(label, value) { return clean(value) ? '<span class="scm-chip">' + (label ? '<span class="scm-chip-k">' + esc(label) + '</span>' : '') + esc(clean(value)) + '</span>' : ''; }
   function cardRow(o) {
-    return '<div class="scm-cardrow' + (o.on ? ' scm-on' : '') + (o.dim ? ' scm-dim' : '') + '" data-qa="' + o.qa + '" role="button" tabindex="0" onclick="' + o.click + '">'
+    return '<div class="scm-cardrow' + (o.on ? ' scm-on' : '') + (o.dim ? ' scm-dim' : '') + (o.pub ? ' scm-pub' : '') + '" data-qa="' + o.qa + '" role="button" tabindex="0" onclick="' + o.click + '">'
       + '<div class="scm-card-main"><div class="scm-card-title">' + esc(o.title || '—') + '</div>' + (o.sub ? '<div class="scm-card-sub">' + esc(o.sub) + '</div>' : '')
       + (o.chips ? '<div class="scm-chips">' + o.chips + '</div>' : '') + '</div>' + (o.side ? '<div class="scm-card-side">' + o.side + '</div>' : '') + '</div>';
   }
@@ -1102,7 +1146,7 @@
     return chip(t('Laycan', 'Лейкан'), span(c.laycan_from, c.laycan_to)) + chip(t('Area', 'Район'), areaName(c.load_area)) + chip(t('Account', 'Аккаунт'), c.account) + chip(t('Ref', 'Номер'), c.ref);
   }
   function boardCargoRow(c, m) {
-    return cardRow({ qa: 'board-cargo-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: !!timedOut(c), click: 'SkipiChartering.open(' + idArg(c) + ')',
+    return cardRow({ qa: 'board-cargo-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), pub: pubState(c) === 'live', click: 'SkipiChartering.open(' + idArg(c) + ')',
       title: clean(c.load_port) + ' → ' + clean(c.discharge_port), sub: [clean(c.cargo_name), qty(c)].filter(Boolean).join(' · '),
       chips: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')),
       side: m ? matchCell(m) + (m.fit && validEmail(clean(c.contact_email)) && (c.source || 'mine') !== 'mine'
@@ -1110,7 +1154,7 @@
         : '<span class="scm-state">' + esc(timedOut(c) ? t('Timed out', 'Срок истёк') : cargoStatusName(c.status)) + '</span><span class="scm-why">' + esc(countsText(c)) + '</span>' });
   }
   function boardPosRow(p, m) {
-    return cardRow({ qa: 'board-pos-' + esc(p.id), on: state.pos && state.pos.id === p.id, dim: posStale(p), click: 'SkipiChartering.openPos(' + idArg(p) + ')',
+    return cardRow({ qa: 'board-pos-' + esc(p.id), on: state.pos && state.pos.id === p.id, dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', click: 'SkipiChartering.openPos(' + idArg(p) + ')',
       title: clean(p.ship_name), sub: [p.imo ? 'IMO ' + p.imo : '', clean(p.ship_type), num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '', num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
       chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine')),
       side: m ? matchCell(m) + (m.fit
@@ -1157,21 +1201,24 @@
       + line(t('Gear', 'Краны'), clean(p.gear)) + line(t('Built / flag', 'Год / флаг'), [clean(p.built), clean(p.flag)].filter(Boolean).join(' / '))
       + line(t('Published by', 'Кто дал'), [clean(p.company), clean(p.contact_email)].filter(Boolean).join(' · ')) + line(t('Source', 'Источник'), sourceName(p.source || 'mine')) + line(t('Hire idea', 'Идея ставки найма'), clean(p.hire_idea))
       + line(t('Length / beam / draft, m', 'Длина / ширина / осадка, м'), [clean(p.loa), clean(p.beam), clean(p.draft)].some(Boolean) ? [clean(p.loa) || '—', clean(p.beam) || '—', clean(p.draft) || '—'].join(' / ') : '')
-      + line(t('Ice class', 'Ледовый класс'), clean(p.ice_class)) + line(t('Fitted with', 'Оснащение'), fitNames(p.fit)) + (posStale(p) ? line(t('Listing', 'Размещение'), t('open dates have passed — update the position', 'даты открытия прошли — обновите позицию')) : '');
+      + line(t('Ice class', 'Ледовый класс'), clean(p.ice_class)) + line(t('Fitted with', 'Оснащение'), fitNames(p.fit)) + line(t('Bazar', 'Базар'), pubLine(p)) + (posStale(p) ? line(t('Listing', 'Размещение'), t('open dates have passed — update the position', 'даты открытия прошли — обновите позицию')) : '');
     h += tagsHtml(p.tags);
     if (clean(p.note)) h += '<div class="scm-pair-note">' + esc(p.note) + '</div>';
     h += commentsHtml('pos:' + Number(p.id));
     h += '<div class="scm-actions">';
     if (state.removing === 'pos') h += btn(t('Yes, delete the position', 'Да, удалить позицию'), 'removePos()', { primary: true, qa: 'pos-remove-yes' }) + btn(t('Keep', 'Оставить'), 'askRemove(null)', { qa: 'pos-remove-no' });
-    else h += btn(t('Edit', 'Изменить'), 'editPos()', { qa: 'pos-edit' }) + btn(t('Delete', 'Удалить'), 'askRemove(\'pos\')', { qa: 'pos-remove' }) + btn(t('Close', 'Закрыть'), 'closePos()', { qa: 'pos-close' });
+    else h += pubButtons(p, 'pos') + btn(t('Edit', 'Изменить'), 'editPos()', { qa: 'pos-edit' }) + btn(t('Delete', 'Удалить'), 'askRemove(\'pos\')', { qa: 'pos-remove' }) + btn(t('Close', 'Закрыть'), 'closePos()', { qa: 'pos-close' });
     return h + '</div></div>';
   }
   function bazarHtml() {
     var q = clean(state.q).toLowerCase(), fq = clean(state.fq).toLowerCase(), left, right;
     var black = blackList();
-    var cargoes = allCargoes().filter(function (c) { return !c.archived && state.src[c.source || 'mine'] && black.indexOf(clean(c.account).toLowerCase()) < 0 && hasText(c, ['ref', 'own_ref', 'account', 'cargo_name', 'load_port', 'discharge_port', 'tags'], q) && passCargo(c, state.flt.cargo); });
+    // «My Circulations»: each list holds only the account's own published records; with a record open, the other half
+    // matches it against the whole board, as on Bazar
+    var mineOnly = circ(), mineCargo = mineOnly && !state.pos, minePos = mineOnly && !state.cargo;
+    var cargoes = (mineCargo ? state.cargoes.filter(function (c) { return !!pubState(c); }) : allCargoes()).filter(function (c) { return !c.archived && (mineCargo || state.src[c.source || 'mine']) && black.indexOf(clean(c.account).toLowerCase()) < 0 && hasText(c, ['ref', 'own_ref', 'account', 'cargo_name', 'load_port', 'discharge_port', 'tags'], q) && passCargo(c, state.flt.cargo); });
     var open = allPositions().filter(function (p) { return (p.status || 'open') === 'open'; });
-    var positions = allPositions().filter(function (p) { return black.indexOf(clean(p.company).toLowerCase()) < 0 && hasText(p, ['ship_name', 'imo', 'ship_type', 'company', 'open_place', 'tags'], fq) && passPos(p, state.flt.fleet); });
+    var positions = (minePos ? state.positions.filter(function (p) { return !!pubState(p); }) : allPositions()).filter(function (p) { return black.indexOf(clean(p.company).toLowerCase()) < 0 && hasText(p, ['ship_name', 'imo', 'ship_type', 'company', 'open_place', 'tags'], fq) && passPos(p, state.flt.fleet); });
     var cargoHead = '<div class="scm-thead scm-tr-cargo">' + th(t('Account', 'Аккаунт'), t('Source · ref', 'Источник · номер')) + th(t('Loading', 'Погрузка'), t('Discharging', 'Выгрузка'))
       + th(t('Cargo', 'Груз'), t('Quantity', 'Количество')) + th(t('Laycan', 'Лейкан'), t('Area', 'Район'));
     var posHead = '<div class="scm-thead scm-tr-pos">' + th(t('Published by', 'Кто дал'), t('Source', 'Источник')) + th(t('Ship', 'Судно'), t('IMO / type', 'ИМО / тип'))
@@ -1182,16 +1229,18 @@
     else if (state.cargo) left = cargoHtml();
     else {
       left = '<div class="scm-pane scm-board" data-qa="bazar-cargo"><div class="scm-bar"><span class="scm-tabs">' + (state.pos ? '<b>' + esc(t('Suitable cargo', 'Подходящие грузы')) + '</b>'
+        : mineOnly ? '<b data-qa="circ-cargo-title">' + esc(t('Cargo', 'Грузы')) + '</b>'
         : '<button type="button" class="scm-btab' + (state.btab === 'cargo' ? ' scm-on' : '') + '" data-qa="bazar-tab-cargo" onclick="SkipiChartering.bazarTab(\'left\',\'cargo\')">' + esc(t('Cargo', 'Грузы')) + '</button>'
         + '<button type="button" class="scm-btab' + (state.btab === 'orders' ? ' scm-on' : '') + '" data-qa="bazar-tab-orders" onclick="SkipiChartering.bazarTab(\'left\',\'orders\')">' + esc(t('Orders', 'Ордера')) + '</button>') + '</span>'
         + '<input class="scm-input scm-search" data-qa="bazar-cargo-search" type="search" placeholder="' + esc(t('Search', 'Поиск')) + '" value="' + esc(state.q) + '" oninput="SkipiChartering.search(this.value)">';
-      SOURCES.forEach(function (x) { left += '<button type="button" class="scm-tab' + (state.src[x] ? ' scm-on' : '') + '" data-qa="bazar-src-' + x + '" onclick="SkipiChartering.toggleSource(\'' + x + '\')">' + esc(sourceName(x)) + '</button>'; });
-      left += filterButton('cargo') + '<button type="button" class="scm-add" data-qa="bazar-cargo-add" title="' + esc(t('Add', 'Добавить')) + '" onclick="SkipiChartering.' + (!state.pos && state.btab === 'orders' ? 'newOrder()' : 'newCargo()') + '">+ ' + esc(!state.pos && state.btab === 'orders' ? t('Order', 'Ордер') : t('Cargo', 'Груз')) + '</button></div>' + filterPanel('cargo');
+      if (!mineOnly) SOURCES.forEach(function (x) { left += '<button type="button" class="scm-tab' + (state.src[x] ? ' scm-on' : '') + '" data-qa="bazar-src-' + x + '" onclick="SkipiChartering.toggleSource(\'' + x + '\')">' + esc(sourceName(x)) + '</button>'; });
+      left += filterButton('cargo') + '<button type="button" class="scm-add" data-qa="bazar-cargo-add" title="' + esc(t('Add', 'Добавить')) + '" onclick="SkipiChartering.' + (!state.pos && state.btab === 'orders' && !mineOnly ? 'newOrder()' : 'newCargo()') + '">+ ' + esc(!state.pos && state.btab === 'orders' && !mineOnly ? t('Order', 'Ордер') : t('Cargo', 'Груз')) + '</button></div>' + filterPanel('cargo');
       var rows = state.pos ? ranked(cargoes, function (c) { return timedOut(c) ? { score: 0, fit: false, why: [t('listing timed out', 'срок размещения истёк')] } : match(c, state.pos); })
+        : mineOnly ? cargoes.filter(function (c) { return pubState(c) === 'live'; }).concat(cargoes.filter(function (c) { return pubState(c) !== 'live'; })).map(function (c) { return { x: c, m: null }; })
         : cargoes.filter(function (c) { return !timedOut(c); }).concat(cargoes.filter(function (c) { return !!timedOut(c); })).map(function (c) { return { x: c, m: null }; });
-      if (!state.pos && state.btab === 'orders') { left += ordersBoardHtml(); rows = []; cargoHead = ''; }
+      if (!state.pos && state.btab === 'orders' && !mineOnly) { left += ordersBoardHtml(); rows = []; cargoHead = ''; }
       else left += cargoHead + (state.pos ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Ships', 'Суда'), '')) + '</div>';
-      if (!rows.length && cargoHead) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + esc(t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
+      if (!rows.length && cargoHead) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + esc(mineCargo ? t('Nothing published yet. Press + and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите + — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
       rows.forEach(function (r) { left += boardCargoRow(r.x, r.m); });
       left += '</div>';
     }
@@ -1201,6 +1250,7 @@
     else if (state.pos) right = posCardHtml();
     else {
       right = '<div class="scm-pane scm-board" data-qa="bazar-fleet"><div class="scm-bar"><span class="scm-tabs">' + (state.cargo ? '<b>' + esc(t('Suitable fleet', 'Подходящий флот')) + '</b>'
+        : mineOnly ? '<b data-qa="circ-fleet-title">' + esc(t('Open positions', 'Открытые позиции')) + '</b>'
         : '<button type="button" class="scm-btab' + (state.ftab === 'fleet' ? ' scm-on' : '') + '" data-qa="bazar-tab-fleet" onclick="SkipiChartering.bazarTab(\'right\',\'fleet\')">' + esc(t('Fleet', 'Флот')) + '</button>'
         + '<button type="button" class="scm-btab' + (state.ftab === 'routes' ? ' scm-on' : '') + '" data-qa="bazar-tab-routes" onclick="SkipiChartering.bazarTab(\'right\',\'routes\')">' + esc(t('Routes', 'Маршруты')) + '</button>') + '</span>'
         + '<input class="scm-input scm-search" data-qa="bazar-fleet-search" type="search" placeholder="' + esc(t('Search', 'Поиск')) + '" value="' + esc(state.fq) + '" oninput="SkipiChartering.fleetSearch(this.value)">'
@@ -1211,9 +1261,9 @@
         : positions.filter(function (p) { return !posStale(p); }).concat(positions.filter(posStale)).map(function (p) { return { x: p, m: null }; });
       if (state.cargo && state.sort === 'dwt') prow.sort(function (a, b) { return (b.m.fit - a.m.fit) || (num(b.x.dwt) - num(a.x.dwt)); });
       if (state.cargo && state.sort === 'open') prow.sort(function (a, b) { return (b.m.fit - a.m.fit) || String(a.x.open_from || a.x.open_to || '9').localeCompare(String(b.x.open_from || b.x.open_to || '9')); });
-      if (!state.cargo && state.ftab === 'routes') { right += '</div>'; return frame(left, right.replace(/<\/div>$/, '') + routesHtml() + '</div>', 'two'); }
+      if (!state.cargo && state.ftab === 'routes' && !mineOnly) { right += '</div>'; return frame(left, right.replace(/<\/div>$/, '') + routesHtml() + '</div>', 'two'); }
       right += posHead + (state.cargo ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Status', 'Статус'), '')) + '</div>';
-      if (!prow.length) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + esc(t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
+      if (!prow.length) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + esc(minePos ? t('Nothing published yet. Press + and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите + — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
       prow.forEach(function (r) { right += boardPosRow(r.x, r.m); });
       right += '</div>';
     }
@@ -1405,7 +1455,7 @@
       ? '<select class="scm-pill" data-qa="m-status-' + qid + '" onclick="event.stopPropagation()" onchange="SkipiChartering.setStatus(' + id + ',this.value)">' + CARGO_STATUS.map(function (x) {
         return '<option value="' + x[0] + '"' + ((c.status || 'rfq') === x[0] ? ' selected' : '') + '>' + esc(ru() ? x[2] : x[1]) + '</option>'; }).join('') + '</select>'
       : '<span class="scm-pill">' + esc(timedOut(c) ? t('Timed out', 'Срок истёк') : cargoStatusName(c.status)) + '</span>';
-    return '<div class="scm-drow' + (timedOut(c) ? ' scm-dim' : '') + '" data-qa="board-cargo-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.open(' + id + ')">'
+    return '<div class="scm-drow' + ((circ() ? pubState(c) !== 'live' : timedOut(c)) ? ' scm-dim' : '') + (pubState(c) === 'live' ? ' scm-pub' : '') + '" data-qa="board-cargo-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.open(' + id + ')">'
       + '<div class="scm-dcol"><span class="scm-dref">' + dot(c.source) + esc(clean(c.ref) || '—') + '</span><b>' + esc(clean(c.cargo_name)) + '</b><span>' + esc(qty(c) || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc(clean(c.freight_idea) ? t('Idea ', 'Идея ') + clean(c.freight_idea) : countsText(c)) + '</span><span class="scm-tags">' + tagChips(c.tags) + '</span></div>'
       + '<div class="scm-dcol scm-dright">' + pill + '<b>' + esc(clean(c.load_port)) + '</b><span>' + esc('→ ' + clean(c.discharge_port)) + '</span><span>' + esc(shortSpan(c.laycan_from, c.laycan_to) || '—') + '</span>'
@@ -1413,7 +1463,7 @@
   }
   function phonePosRow(p) {
     var id = idArg(p), qid = esc(String(p.id));
-    return '<div class="scm-drow' + (posStale(p) ? ' scm-dim' : '') + '" data-qa="board-pos-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.openPos(' + id + ')">'
+    return '<div class="scm-drow' + ((circ() ? pubState(p) !== 'live' : posStale(p)) ? ' scm-dim' : '') + (pubState(p) === 'live' ? ' scm-pub' : '') + '" data-qa="board-pos-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.openPos(' + id + ')">'
       + '<div class="scm-dcol"><span class="scm-dref">' + dot(p.source) + esc(clean(p.company) || clean(p.contact_name) || clean(p.ref) || '—') + '</span><b>' + esc(clean(p.ship_name)) + '</b>'
       + '<span>' + esc([clean(p.ship_type), num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : ''].filter(Boolean).join(' · ') || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc([clean(p.gear), clean(p.built)].filter(Boolean).join(' · ')) + '</span><span class="scm-tags">' + tagChips(p.tags) + '</span></div>'
@@ -1421,16 +1471,16 @@
       + '<span>' + esc(clean(p.open_place) ? areaName(p.open_area) : '') + '</span><span>' + esc(shortSpan(p.open_from, p.open_to) || '—') + '</span><span class="scm-dsoft">' + esc(clean(p.hire_idea) ? t('Idea ', 'Идея ') + clean(p.hire_idea) : '') + '</span></div></div>';
   }
   function phoneBazarHtml(cargoes, positions) {
-    var left = state.mside !== 'right', board = left ? 'cargo' : 'fleet', special = left ? state.btab === 'orders' : state.ftab === 'routes';
+    var mineOnly = circ(), left = state.mside !== 'right', board = left ? 'cargo' : 'fleet', special = !mineOnly && (left ? state.btab === 'orders' : state.ftab === 'routes');
     var all = state.src.mine && state.src.received && state.src.market, one = ['mine', 'received', 'market'].filter(function (x) { return state.src[x]; });
     var show = special ? (left ? 'orders' : 'routes') : all || one.length !== 1 ? 'all' : one[0], sort = state.msort[left ? 'left' : 'right'], n = activeCount(state.flt[board]);
     function opt(v, label, cur) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + esc(label) + '</option>'; }
-    var h = '<div class="scm-ph" data-qa="bazar-phone"><div class="scm-ph-head"><span class="scm-ph-title">' + esc(t('Bazar', 'Базар')) + '</span>'
+    var h = '<div class="scm-ph" data-qa="bazar-phone"><div class="scm-ph-head"><span class="scm-ph-title">' + esc(mineOnly ? t('My Circulations', 'Мои рассылки') : t('Bazar', 'Базар')) + '</span>'
       + '<button type="button" class="scm-ph-add" data-qa="m-add" title="' + esc(t('Add', 'Добавить')) + '" onclick="SkipiChartering.' + (left ? (special ? 'newOrder()' : 'newCargo()') : 'newPos()') + '">+</button></div>'
       + '<div class="scm-seg">' + ['left', 'right'].map(function (x) {
         return '<button type="button" class="scm-seg-b' + ((x === 'left') === left ? ' scm-on' : '') + '" data-qa="m-side-' + x + '" onclick="SkipiChartering.side(\'' + x + '\')">' + esc(x === 'left' ? t('Cargo', 'Грузы') : t('Fleet', 'Флот')) + '</button>'; }).join('') + '</div>'
-      + '<div class="scm-ctl"><select class="scm-ctl-b" data-qa="m-show" onchange="SkipiChartering.mshow(this.value)">' + opt('all', t('All', 'Все'), show) + opt('mine', t('Mine', 'Мои'), show)
-      + (left ? opt('received', t('Received', 'Полученные'), show) : '') + opt('market', t('Market', 'Рынок'), show) + (left ? opt('orders', t('Orders', 'Ордера'), show) : opt('routes', t('Routes', 'Маршруты'), show)) + '</select>'
+      + '<div class="scm-ctl">' + (mineOnly ? '' : '<select class="scm-ctl-b" data-qa="m-show" onchange="SkipiChartering.mshow(this.value)">' + opt('all', t('All', 'Все'), show) + opt('mine', t('Mine', 'Мои'), show)
+      + (left ? opt('received', t('Received', 'Полученные'), show) : '') + opt('market', t('Market', 'Рынок'), show) + (left ? opt('orders', t('Orders', 'Ордера'), show) : opt('routes', t('Routes', 'Маршруты'), show)) + '</select>')
       + '<button type="button" class="scm-ctl-b' + (n || state.fpanel === board ? ' scm-on' : '') + '" data-qa="filter-' + board + '"' + (special ? ' disabled' : '') + ' onclick="SkipiChartering.toggleFilter(\'' + board + '\')">' + esc(t('Filter', 'Фильтр') + (n ? ' · ' + n : '')) + '</button>'
       + '<select class="scm-ctl-b" data-qa="m-sort"' + (special ? ' disabled' : '') + ' onchange="SkipiChartering.msortSet(this.value)">' + opt('new', t('Newest', 'Новые'), sort)
       + (left ? opt('laycan', t('Laycan', 'Лейкан'), sort) : opt('dwt', t('Deadweight', 'Дедвейт'), sort) + opt('open', t('Open date', 'Дата'), sort)) + '</select>'
@@ -1442,15 +1492,17 @@
     if (left && special) h += ordersBoardHtml();
     else if (!left && special) h += routesHtml();
     else if (left) {
-      var cs = cargoes.filter(function (c) { return !timedOut(c); }).concat(cargoes.filter(function (c) { return !!timedOut(c); }));
+      var cs = mineOnly ? cargoes.filter(function (c) { return pubState(c) === 'live'; }).concat(cargoes.filter(function (c) { return pubState(c) !== 'live'; }))
+        : cargoes.filter(function (c) { return !timedOut(c); }).concat(cargoes.filter(function (c) { return !!timedOut(c); }));
       if (sort === 'laycan') cs.sort(function (a, b) { return String(a.laycan_from || a.laycan_to || '9').localeCompare(String(b.laycan_from || b.laycan_to || '9')); });
-      if (!cs.length) h += '<div class="scm-note" data-qa="bazar-cargo-empty">' + esc(t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
+      if (!cs.length) h += '<div class="scm-note" data-qa="bazar-cargo-empty">' + esc(mineOnly ? t('Nothing published yet. Press + and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите + — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
       cs.forEach(function (c) { h += phoneCargoRow(c); });
     } else {
-      var ps = positions.filter(function (p) { return !posStale(p); }).concat(positions.filter(posStale));
+      var ps = mineOnly ? positions.filter(function (p) { return pubState(p) === 'live'; }).concat(positions.filter(function (p) { return pubState(p) !== 'live'; }))
+        : positions.filter(function (p) { return !posStale(p); }).concat(positions.filter(posStale));
       if (sort === 'dwt') ps.sort(function (a, b) { return num(b.dwt) - num(a.dwt); });
       if (sort === 'open') ps.sort(function (a, b) { return String(a.open_from || a.open_to || '9').localeCompare(String(b.open_from || b.open_to || '9')); });
-      if (!ps.length) h += '<div class="scm-note" data-qa="bazar-fleet-empty">' + esc(t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
+      if (!ps.length) h += '<div class="scm-note" data-qa="bazar-fleet-empty">' + esc(mineOnly ? t('Nothing published yet. Press + and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите + — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
       ps.forEach(function (p) { h += phonePosRow(p); });
     }
     return h + '</div></div>';
@@ -1472,10 +1524,10 @@
     else {
       var right = state.pform ? pairFormHtml() : state.form ? cargoFormHtml() : state.cargo ? cargoHtml()
         : bookStatsHtml();
-      var titles = { bazar: t('Bazar', 'Базар'), book: t('Cargo', 'Грузы'), settings: t('Settings', 'Настройки') };
+      var titles = { bazar: t('Bazar', 'Базар'), book: t('Cargo', 'Грузы'), circ: t('My Circulations', 'Мои рассылки'), settings: t('Settings', 'Настройки') };
       KIND_ORDER.forEach(function (k) { titles[k] = ru() ? KINDS[k].ru : KINDS[k].en; });
       body = '<div class="scm-shell' + (deps.rail === false ? ' scm-norail' : '') + '">' + railHtml() + '<div class="scm-main"><div class="scm-top" data-qa="chartering-title">' + esc(titles[state.section]) + '</div>' + datalistsHtml()
-        + (state.section === 'bazar' ? bazarHtml() : kindOf() ? itemsHtml() : state.section === 'settings' ? settingsHtml() : frame(listHtml(), right, state.pform || state.form || state.cargo ? 'opened' : 'closed'))
+        + (state.section === 'bazar' || state.section === 'circ' ? bazarHtml() : kindOf() ? itemsHtml() : state.section === 'settings' ? settingsHtml() : frame(listHtml(), right, state.pform || state.form || state.cargo ? 'opened' : 'closed'))
         + '</div>' + offerFormHtml() + composeHtml() + '</div>';
     }
     return '<div class="scm-wrap" data-qa="chartering-module">' + body + '</div>';
@@ -1617,7 +1669,7 @@
     close: function () { state.cargo = null; state.pairs = []; state.removing = null; rerender(); },
     cancel: function () { state.form = null; state.pform = null; state.posform = null; state.vpick = null; state.errors = {}; rerender(); },
     go: function (section) {
-      if (section !== 'bazar' && section !== 'book' && section !== 'settings' && KIND_ORDER.indexOf(section) < 0) return;
+      if (section !== 'bazar' && section !== 'book' && section !== 'circ' && section !== 'settings' && KIND_ORDER.indexOf(section) < 0) return;
       state.sform = section === 'settings' ? pick(settings(), SETTINGS_FIELDS) : null;
       state.compose = null; composeThen = null; state.oform = null;
       state.section = section; state.form = null; state.pform = null; state.posform = null; state.pos = null; state.removing = null; state.errors = {};
@@ -1854,6 +1906,7 @@
       state.errors = pairErrors(f);
       if (Object.keys(state.errors).length) { rerender(); return; }
       var body = pick(f, POS_FIELDS); if (f.id) body.id = f.id;
+      if (!f.id && circ()) body.published = true;   // a position added in «My Circulations» goes to Bazar at once
       call('savePosition', [body], function (res) {
         state.positions = res.positions || state.positions; state.posform = null;
         if (state.pos && res.position) state.pos = res.position;
@@ -1898,7 +1951,21 @@
       var body = pick(f, CARGO_FIELDS); if (f.id) body.id = f.id;
       body.tags = autoTags(body); body.rates = normRates(body.rates);
       if (!f.id || !body.listed_at) body.listed_at = nowLocal();
-      call('saveCargo', [body], function (res) { take(res); state.form = null; toast(t('Cargo saved.', 'Груз сохранён.'), 'success'); });
+      var out = !f.id && circ();   // a cargo added in «My Circulations» goes to Bazar at once
+      if (out) body.published = true;
+      call('saveCargo', [body], function (res) { take(res); state.form = null; toast(out ? t('Published to Bazar.', 'Опубликовано на Базаре.') : t('Cargo saved.', 'Груз сохранён.'), 'success'); });
+    },
+    // v1.4: put the open record of the account on the Skipi market, or take it off
+    publish: function (kind, on) {
+      var said = function () { toast(on ? t('Published to Bazar. Other participants see it for 96 hours.', 'Опубликовано на Базаре. Другие участники видят 96 часов.') : t('Withdrawn from Bazar.', 'Снято с Базара.'), 'success'); };
+      if (kind === 'cargo') { if (!state.cargo || state.cargo.shared) return; call('saveCargo', [{ id: state.cargo.id, published: !!on }], function (res) { take(res); said(); }); return; }
+      if (!state.pos || state.pos.shared) return;
+      call('savePosition', [{ id: state.pos.id, published: !!on }], function (res) { state.positions = res.positions || state.positions; if (res.position) state.pos = res.position; said(); });
+    },
+    // v1.4: the same offer as a letter — the user's mail program opens with the circular, the recipients are his to name
+    circulate: function (kind) {
+      var x = kind === 'cargo' ? state.cargo : state.pos; if (!x || x.shared) return;
+      compose(circularMail(x, kind === 'cargo' ? 'cargo' : 'pos'), kind === 'cargo' ? clean(x.ref) : clean(x.ship_name));
     },
     archive: function (on) {
       if (!state.cargo) return;
