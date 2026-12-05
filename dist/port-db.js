@@ -37,12 +37,22 @@
     for (var i = 0; i < all.length; i++) if (all[i].key === key) return t(all[i].en, all[i].ru);
     return '';
   }
-  // «Skipi · SK-7F3A9C · Chief Officer · Bulk Carrier» — never a name.
+  // Case 505 (owner 05.12.2026): the author's trust level is shown as one word — how complete the profile is
+  // and how the person uses Skipi; no points, and not a check of what the review says.
+  function levelWord(key) {
+    if (key === 'established') return t('Established contribution', 'Устойчивый вклад');
+    if (key === 'active') return t('Active participant', 'Активный участник');
+    if (key === 'starting') return t('Starting out', 'На старте');
+    return '';
+  }
+  // «Skipi · SK-7F3A9C · Chief Officer · Bulk Carrier · Active participant» — never a name.
   function signature(x) {
     var parts = ['Skipi'];
     if (x && x.author) parts.push(String(x.author));
     if (x && x.rank) parts.push(String(x.rank));
     if (x && x.vessel_type) parts.push(String(x.vessel_type));
+    var level = levelWord(x && x.author_level);
+    if (level) parts.push(level);
     return parts.join(' · ');
   }
   function chipsText(tags) {
