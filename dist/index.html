@@ -7720,6 +7720,8 @@ function mobileExperienceInitialState(entry,prefill){
         vessel_type:mobileExperiencePick(entry,prefill,'vessel_type'),
         flag:mobileExperiencePick(entry,prefill,'flag'),
         company:mobileExperiencePick(entry,prefill,'company'),
+        technical_manager:entry.technical_manager||'',technical_manager_imo:entry.technical_manager_imo||'',
+        commercial_manager:entry.commercial_manager||'',crewing_agency:entry.crewing_agency||'',
         sign_on:mobileExperiencePick(entry,prefill,'sign_on'),
         sign_off:mobileExperiencePick(entry,prefill,'sign_off'),
         dwt:mobileExperiencePick(entry,prefill,'dwt'),
@@ -7752,6 +7754,9 @@ function mobileExperienceSyncStep(){
     }else if(s.step===3){
         s.flag=mobileExperienceRead('mwh-flag');
         s.company=mobileExperienceRead('mwh-company');
+        ['technical_manager','technical_manager_imo','commercial_manager','crewing_agency'].forEach(function(k){
+            if(document.getElementById('mwh-'+k))s[k]=mobileExperienceRead('mwh-'+k);
+        });
     }else if(s.step===4){
         s.sign_on=mobileExperienceRead('mwh-on');
         s.sign_off=mobileExperienceRead('mwh-off');
@@ -7844,7 +7849,9 @@ function mobileExperiencePayloadFromState(){
     mobileExperienceSyncStep();
     if(!mobileExperienceValidateStep(1)||!mobileExperienceValidateStep(2)||!mobileExperienceValidateStep(4))return null;
     var s=mobileExperienceWizardState;
-    return {
+    var roles=expRolesPayload(function(k){return s[k];});
+    if(!roles){s.step=3;mobileRenderExperienceWizard();return null;}
+    return Object.assign({
         vesselName:s.vessel_name,
         vesselType:s.vessel_type||null,
         imo:normalizeImo(s.imo),
@@ -7856,7 +7863,7 @@ function mobileExperiencePayloadFromState(){
         dwt:s.dwt||null,
         teu:s.teu||null,
         notes:s.notes||null
-    };
+    },roles);
 }
 function mobileRenderExperienceWizard(){
     var s=mobileExperienceWizardState;
@@ -7881,6 +7888,17 @@ function mobileRenderExperienceWizard(){
         h+='<div class="mobile-card">';
         h+=mobileExperienceInput('mwh-flag',ru?'Флаг':'Flag',s.flag,'placeholder="Panama, Liberia..." autocomplete="off"');
         h+=mobileExperienceInput('mwh-company',ru?'Компания / менеджер':'Company / manager',s.company,'placeholder="Company name" autocomplete="off"');
+        h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;" data-qa="exp-roles">';
+        EXP_ROLES.forEach(function(r){
+            h+='<button type="button" class="mobile-pill" style="padding:7px 12px;font-size:13px;cursor:pointer;'+(expRoleFilled(s,r.key)?'display:none;':'')+'" id="mwh-role-add-'+r.key+'" data-qa="exp-role-add-'+r.key+'" onclick="expRoleOpen(\'mwh\',\''+r.key+'\')">+ '+mobileEsc(ru?r.ru:r.en)+'</button>';
+        });
+        h+='</div>';
+        EXP_ROLES.forEach(function(r){
+            h+='<div id="mwh-role-'+r.key+'"'+(expRoleFilled(s,r.key)?'':' style="display:none;"')+'>';
+            h+=mobileExperienceInput('mwh-'+r.key,ru?r.ru:r.en,s[r.key],'maxlength="160" autocomplete="off"');
+            if(r.key==='technical_manager')h+=mobileExperienceInput('mwh-technical_manager_imo',ru?'Номер компании ИМО (необязательно)':'IMO company number (optional)',s.technical_manager_imo,'inputmode="numeric" maxlength="7" autocomplete="off"');
+            h+='</div>';
+        });
         h+='</div>';
     }else if(s.step===4){
         h+='<div class="mobile-card">';
@@ -7902,6 +7920,9 @@ function mobileRenderExperienceWizard(){
         if(s.dwt)h+=mobileExperienceSummaryRow('DWT',s.dwt);
         h+=mobileExperienceSummaryRow(ru?'Флаг':'Flag',s.flag);
         h+=mobileExperienceSummaryRow(ru?'Компания':'Company',s.company);
+        EXP_ROLES.forEach(function(r){
+            if(expRoleFilled(s,r.key))h+=mobileExperienceSummaryRow(ru?r.ru:r.en,(s[r.key]||'')+(r.key==='technical_manager'&&s.technical_manager_imo?' (IMO '+s.technical_manager_imo+')':''));
+        });
         h+=mobileExperienceSummaryRow(ru?'Период':'Period',(s.sign_on||'?')+' - '+(s.sign_off||'present'));
         h+='</div>';
     }
@@ -8182,6 +8203,8 @@ function expContractRow(e,o,cardName){
     var differs=!!cardName&&own.toLowerCase()!==String(cardName).trim().toLowerCase();
     if(own&&(differs||imo))h+='<div class="exp-card-sub" data-qa="exp-contract-name"'+(imo?' data-exp-contract-imo="'+imo+'" data-exp-contract-name="'+escAttr(own)+'"':'')+(differs?'':' style="display:none;"')+'>'+esc(expT('During the contract: ','Во время контракта: ')+own)+'</div>';
     if(e.company)h+='<div class="exp-card-sub">'+esc(e.company)+'</div>';
+    var roles=expRolesLine(e);
+    if(roles)h+='<div class="exp-card-sub" data-qa="exp-contract-roles">'+esc(roles)+'</div>';
     if(vesselReviewHasLocal(e))h+='<div class="exp-card-sub exp-contract-own">'+esc(localReviewStars(e.local_review.overall_rating))+'</div>';
     h+='</div><div class="exp-contract-btns">';
     if(normalizeImo(e.imo))h+='<button type="button" class="exp-icon-btn" title="'+expT('Rate vessel','Оценить судно')+'" onclick="'+o.rate+'(\''+jsString(e.id)+'\')">★</button>';
@@ -23734,6 +23757,7 @@ function renderWorkEntryForm(entry){
     h+='<div class="field" id="wh-teu-field" style="display:none;"><label>TEU</label><input id="wh-teu" type="text" inputmode="numeric" value="'+val('teu')+'"></div>';
     h+='<div class="field"><label>Flag</label><input id="wh-flag" placeholder="Start typing… (Panama, Liberia, Marshall Islands, …)" autocomplete="off" value="'+val('flag')+'"></div>';
     h+='<div class="field"><label>Company</label><input id="wh-company" placeholder="Shipping Co." value="'+val('company')+'"></div>';
+    h+=expRolesDesktopHtml(entry);
     h+='<div class="field"><label>Sign On</label><input id="wh-on" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)" value="'+val('sign_on')+'"></div>';
     h+='<div class="field"><label>Sign Off</label><input id="wh-off" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)" value="'+val('sign_off')+'"></div>';
     h+='</div>';
@@ -23803,6 +23827,53 @@ async function populatePrevVesselsDatalist(){
     dl.innerHTML=h;
 }
 
+// Case 516: who managed the vessel and who sent the seafarer, per contract. Every role is optional and
+// shown on request; the technical manager may carry its own IMO company number (not the vessel's).
+var EXP_ROLES=[
+    {key:'technical_manager',en:'Technical manager',ru:'Технический менеджер'},
+    {key:'commercial_manager',en:'Commercial manager',ru:'Коммерческий менеджер'},
+    {key:'crewing_agency',en:'Crewing agency',ru:'Крюинговая компания'}
+];
+function expRoleFilled(e,key){return !!(e&&(e[key]||(key==='technical_manager'&&e.technical_manager_imo)));}
+function expRoleOpen(prefix,key){
+    var f=document.getElementById(prefix+'-role-'+key),b=document.getElementById(prefix+'-role-add-'+key);
+    if(f)f.style.display='';if(b)b.style.display='none';
+    var i=document.getElementById(prefix+'-'+key);if(i)i.focus();
+}
+function expRolesDesktopHtml(e){
+    var h='<div class="field" style="grid-column:1/-1;" data-qa="exp-roles"><div style="display:flex;gap:6px;flex-wrap:wrap;">';
+    EXP_ROLES.forEach(function(r){
+        h+='<button type="button" class="btn btn-outline btn-sm" id="wh-role-add-'+r.key+'" data-qa="exp-role-add-'+r.key+'"'+(expRoleFilled(e,r.key)?' style="display:none;"':'')+' onclick="expRoleOpen(\'wh\',\''+r.key+'\')">+ '+r.en+'</button>';
+    });
+    h+='</div></div>';
+    EXP_ROLES.forEach(function(r){
+        h+='<div class="field" id="wh-role-'+r.key+'"'+(expRoleFilled(e,r.key)?'':' style="display:none;"')+'><label>'+r.en+'</label><input id="wh-'+r.key+'" maxlength="160" autocomplete="off" value="'+escAttr(e&&e[r.key]||'')+'">';
+        if(r.key==='technical_manager')h+='<input id="wh-technical_manager_imo" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="IMO company number (optional)" style="margin-top:6px;" value="'+escAttr(e&&e.technical_manager_imo||'')+'">';
+        h+='</div>';
+    });
+    return h;
+}
+// The four values for add_work_history / update_work_history; '' clears a role, so it is always sent.
+function expRolesPayload(get){
+    var out={technicalManager:get('technical_manager'),technicalManagerImo:get('technical_manager_imo'),commercialManager:get('commercial_manager'),crewingAgency:get('crewing_agency')};
+    Object.keys(out).forEach(function(k){out[k]=String(out[k]==null?'':out[k]).trim();});
+    if(out.technicalManagerImo&&!/^\d{7}$/.test(out.technicalManagerImo)){
+        showToast(expT('IMO company number must contain exactly 7 digits','Номер компании ИМО — ровно 7 цифр'),'warn');
+        return null;
+    }
+    return out;
+}
+// One line for the contract row: "Technical manager: X (IMO 1234567) · Crewing agency: Z".
+function expRolesLine(e){
+    var parts=[];
+    EXP_ROLES.forEach(function(r){
+        if(!expRoleFilled(e,r.key))return;
+        var t=expT(r.en,r.ru)+': '+(e[r.key]||'');
+        if(r.key==='technical_manager'&&e.technical_manager_imo)t+=(e[r.key]?' ':'')+'(IMO '+e.technical_manager_imo+')';
+        parts.push(t);
+    });
+    return parts.join(' · ');
+}
 function readWorkFormPayload(){
     var v=function(id){return document.getElementById(id).value.trim()||null;};
     var imo=normalizeImo(v('wh-imo'));
@@ -23817,7 +23888,9 @@ function readWorkFormPayload(){
         return null;
     }
     if(!pos){showToast('Position is required','warn');return null;}
-    return {
+    var roles=expRolesPayload(function(k){var el=document.getElementById('wh-'+k);return el?el.value:'';});
+    if(!roles)return null;
+    return Object.assign({
         vesselName:vessel,
         vesselType:workTypeValue(),
         imo:imo,
@@ -23829,7 +23902,7 @@ function readWorkFormPayload(){
         dwt:v('wh-dwt'),
         teu:v('wh-teu'),
         notes:v('wh-notes')
-    };
+    },roles);
 }
 
 async function saveWork(){
