@@ -905,6 +905,37 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .chs-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
 .chs-row { display:flex; justify-content:space-between; gap:10px; align-items:center; border:1px solid var(--border); border-radius:6px; padding:9px 12px; margin-bottom:6px; cursor:pointer; background:var(--surface); }
 .chs-row small { color:var(--text2); }
+.chcp { display:flex; gap:18px; align-items:flex-start; padding:16px 20px; max-width:1180px; }
+.chcp.chcp-mobile { display:block; padding:0; }
+.chcp-col { flex:1 1 0; min-width:0; }
+.chcp-col-wide { flex:1.3 1 0; position:sticky; top:12px; }
+.chcp-top { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:8px; }
+.chcp-top h2, .chcp-head h2 { margin:0; font-size:18px; }
+.chcp-top h2 small { font-weight:500; color:var(--text2); font-size:13px; }
+.chcp-top input { flex:1 1 180px; max-width:280px; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:13px; }
+.chcp-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+.chcp-chip { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:999px; padding:4px 12px; font:inherit; font-size:12px; cursor:pointer; }
+.chcp-chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.chcp-row.on { border-color:var(--accent); }
+.chcp-rating { font-weight:700; font-size:15px; min-width:34px; text-align:right; }
+.chcp-rating.none { color:var(--text2); font-weight:500; }
+.chcp-flag { display:inline-flex; align-items:center; gap:4px; color:var(--text2); vertical-align:middle; margin-right:3px; font-size:12px; font-weight:600; }
+.chcp-flag.warn { color:var(--red); }
+.chcp-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+.chcp-sub, .chcp-note { font-size:12px; color:var(--text2); margin-top:4px; overflow-wrap:anywhere; }
+.chcp-score { text-align:right; white-space:nowrap; }
+.chcp-score strong { font-size:28px; line-height:1; display:block; }
+.chcp-score small { color:var(--text2); font-size:12px; }
+.chcp-explain { font-size:13px; font-weight:600; margin-top:10px; }
+.chcp-mark { border:1px solid var(--border); border-radius:6px; padding:9px 12px; margin-top:10px; background:var(--surface); font-size:13px; }
+.chcp-mark ul { margin:8px 0 0; padding-left:18px; }
+.chcp-mark li { margin-bottom:5px; overflow-wrap:anywhere; }
+.chcp-mark small, .chcp-recent small, .chcp-tags small { color:var(--text2); }
+.chcp-contacts { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:13px; }
+.chcp-contacts a { color:var(--accent); overflow-wrap:anywhere; }
+.chcp-tags { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; }
+.chcp-tags span { border:1px solid var(--border); border-radius:999px; padding:3px 10px; background:var(--surface); }
+.chcp-recent { font-size:13px; padding:6px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
 .exp-vessel-rating-link { border:0; background:transparent; padding:0; margin:0; display:flex; align-items:center; gap:7px; flex-wrap:wrap; color:var(--text2); font:inherit; text-align:left; cursor:pointer; }
 .exp-vessel-rating-link .stars { color:var(--yellow); font-size:15px; line-height:1; letter-spacing:1px; }
 .exp-vessel-rating-link.empty .stars { color:var(--text2); opacity:.55; }
@@ -12866,6 +12897,8 @@ var ROLE_MODULES={
     // Bazar, Mail, Contacts, Cargo, Fleet, Documents, Voyages, Calculator, Markets, Ports, Settings.
     broker:[
         {k:'chartering',ru:'Фрахтование',en:'Chartering'},
+        // case 562: «Counterparties» stands where the module's «Contacts» tile stood (charteringRailSections), so it is not drawn here
+        {k:'counterparties',among:'chartering',ru:'Контрагенты',en:'Counterparties'},
         {k:'vessels',view:'vessels',ru:'База судов',en:'Vessel DB'},
         {k:'ports',view:'ports',ru:'База портов',en:'Port DB'},
         {k:'apps',view:'apps',ru:'Приложения',en:'Apps'}
@@ -12905,6 +12938,7 @@ function trustScoreCompanyHtml(){
 }
 function roleStubHtml(m){
     if(m.k==='trust')return trustScoreCompanyHtml();
+    if(m.k==='counterparties')return charteringCounterpartsHtml(); // case 562: a screen of the home, mounted right after
     var ru=getUiLang()==='ru';
     var text=m.from
         ?(ru?'Модуль переносится в единое приложение Skipi. Пока он работает в отдельном приложении '+m.from+'.'
@@ -20194,6 +20228,7 @@ function roleShellApply(){
     if(!mods)return;
     var spacer=bar.querySelector('.mb-spacer');
     mods.forEach(function(m){
+        if(m.among)return;
         var sections=m.k==='chartering'?charteringRailSections():[];
         if(sections.length){ // tasks/036: the sections of the chartering workplace are the tiles
             sections.forEach(function(x){
@@ -20235,6 +20270,7 @@ function roleShowModule(k){
         var host=document.getElementById('scr-content');
         if(host){ host.innerHTML=k==='chartering'?'<div id="chartering-root"></div>':roleModuleHtml(m); show('scr-content'); }
         if(k==='chartering')charteringMount();
+        if(k==='counterparties')charteringCounterpartsMount();
     }
     var tab=document.getElementById('mt-role-'+k);
     if(tab)tab.classList.add('active');
@@ -20251,6 +20287,7 @@ function roleOpenDefault(){
 function renderMobileRoleMenu(){
     var h='<div class="mobile-menu" data-qa="mobile-role-menu"><div class="fam-app-grid">';
     roleModules().forEach(function(m){
+        if(m.among)return;
         var sections=m.k==='chartering'?charteringRailSections():[];
         if(sections.length){ // owner 29.11.2026: the sections of the chartering workplace are the tiles of the home screen
             sections.forEach(function(x){
@@ -20269,6 +20306,7 @@ function renderMobileRoleStub(){
     if(m.k==='chartering'){ mobileMainHtml('<div id="chartering-root" class="scm-mobile"></div>'); return charteringMount(); }
     mobileMainHtml(roleModuleHtml(m));
     if(m.live)crewMobileMount(m.k);
+    if(m.k==='counterparties')charteringCounterpartsMount();
 }
 // «Фрахтование» (owner 27.11.2026, case 280, tasks/031): the workplace of a chartering account is
 // the module @skipi/chartering (dist/skipi-chartering.js + css, pin dist/CHARTERING_VERSION). The
@@ -20312,7 +20350,14 @@ function charteringRailSections(){
     // tasks/039, tasks/040: ships live in Vessel DB and ports in Port DB, so the module's «Fleet» and «Ports» sections get no tile
     // Case 568 (owner 05.12.2026): «Voyages», «Calculator» and «Markets» get no tile either.
     if(!charteringHomeRail())return [];
-    try{ return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&CHARTERING_NO_TILE.indexOf(x.id)<0; }); }catch(e){ return []; }
+    try{
+        return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&CHARTERING_NO_TILE.indexOf(x.id)<0; }).map(function(x){
+            // case 562: the «Contacts» tile is «Counterparties» - a screen of the home, not a section of the module
+            if(x.id!=='contacts')return x;
+            return {id:'counterparties',home:true,label:chT('Контрагенты','Counterparties'),active:false,
+                icon:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.300 2.700-6 6-6s6 2.700 6 6"/><path d="M15 11l2 2 4-4"/></svg>'};
+        });
+    }catch(e){ return []; }
 }
 function charteringRailMark(id){
     document.querySelectorAll('.modules-bar .mod-tab').forEach(function(el){ el.classList.remove('active'); });
@@ -20320,6 +20365,7 @@ function charteringRailMark(id){
     if(tab)tab.classList.add('active');
 }
 function charteringGo(id){
+    if(id==='counterparties'){ roleShowModule('counterparties'); charteringRailMark(id); return; }
     var root=document.getElementById('chartering-root');
     if(root&&typeof root.querySelector==='function'&&root.querySelector('.scm-shell')){ window.SkipiChartering.go(id); return; }
     charteringPendingSection=id;
@@ -20834,6 +20880,169 @@ function charteringOpenPort(id){
     chPortOwnRender();
 }
 // [chartering-port-set:end]
+// [chartering-counterparts:begin] Case 562. Owner 05.12.2026: «заменить текущий модуль Contacts нашим ранее разработанным
+// модулем „Контрагенты“ из старого Skipi Broker… накапливать историю опубликованных сигналов и рассылаемых писем по каждому
+// публикатору, сравнивать публикаторов между собой и присваивать им рейтинги по наблюдаемому поведению. Классифицировать
+// характерные приёмы: признаки спама, публикации разных вакансий, признаки скрытого мандата. В карточке конкретного
+// публикатора показывать аналитику и объяснять оценку на примерах из его сигналов и писем».
+// The source is the «Контрагенты» view of Skipi Broker (skipi-broker dist/index.html, renderPartners /
+// renderCounterpartDossier / FLAG_META): the list «counterparty · domain · cargo · tonnage · last» with the marks of
+// behaviour, the search and the side filter, and the dossier. There the profile came from a file that stopped being
+// updated; here the server counts the same profile from the history of the Skipi market (commands
+// chartering_counterparts / chartering_counterpart) and hands the examples behind every mark.
+var chCp={items:null,failed:false,observedFrom:'',q:'',side:'',sort:'last',key:'',detail:null,detailFailed:false};
+// the marks of the old module, same codes; `warn` marks are the ones that lower the rating
+var CH_CP_FLAGS={
+    spammer:{en:'Repeats',ru:'Повторы',warn:true,svg:'<path d="M3 2h10v3H3zm0 5h10v3H3zm0 5h10v3H3z"/>'},
+    stale_lister:{en:'Long-running',ru:'Долго ходит',warn:true,svg:'<path d="M8 1a7 7 0 100 14A7 7 0 008 1zm.5 3v4l3 1.8-.5.9L7.5 8.5V4z"/>'},
+    multi_persona:{en:'Several senders',ru:'Несколько отправителей',warn:true,svg:'<circle cx="5" cy="6" r="2.5"/><circle cx="11" cy="6" r="2.5"/><path d="M1 14c.5-2.5 2-4 4-4s3.5 1.5 4 4zM7 14c.5-2.5 2-4 4-4s3.5 1.5 4 4z"/>'},
+    relay_chain:{en:'Relay',ru:'Пересылка',warn:true,svg:'<path d="M2 4h5v8H2zM9 4h5v8H9zM7 7h2v2H7z"/>'},
+    high_urgency:{en:'Urgent',ru:'Срочно',svg:'<path d="M9 1L2 9h5l-1 6 7-8H8z"/>'},
+    wa_first:{en:'WhatsApp',ru:'WhatsApp',svg:'<path d="M8 1a7 7 0 00-6 10.5L1 15l3.5-1A7 7 0 108 1zm3 9.6c-.6.9-1.700.9-3.200.3-1.800-.7-3-2.500-3.100-2.600-.100-.100-.700-1-.700-1.900s.500-1.300.600-1.500c.400-.4.900-.2 1 .100l.600 1.300c.100.300-.200.600-.400.900.300.600 1.300 1.800 2.600 2.200.300-.300.600-.900.900-.800l1.200.600c.300.200.300.500.500 1.400z"/>'},
+    russia_trading:{en:'Russia trade',ru:'Работа с Россией',svg:'<path d="M2 3h12v3H2z" opacity=".35"/><path d="M2 6h12v3H2z" opacity=".7"/><path d="M2 9h12v3H2z"/>'},
+    no_russia:{en:'No Russia',ru:'Без России',svg:'<path d="M8 1a7 7 0 100 14A7 7 0 008 1zm0 2a5 5 0 014 8L5 4a5 5 0 013-1zM4 5l7 7a5 5 0 01-7-7z"/>'},
+    no_ukraine:{en:'No Ukraine',ru:'Без Украины',svg:'<path d="M8 1a7 7 0 100 14A7 7 0 008 1zm0 2a5 5 0 014 8L5 4a5 5 0 013-1zM4 5l7 7a5 5 0 01-7-7z"/>'},
+    'new':{en:'New',ru:'Новый',svg:'<path d="M8 1l2 5h5l-4 3 1.500 6L8 12l-4.500 3L5 9 1 6h5z"/>'}
+};
+function chCpFlagName(code){ var f=CH_CP_FLAGS[code]; return f?chT(f.ru,f.en):code; }
+function chCpBadges(flags,withText){
+    return (flags||[]).map(function(code){
+        var f=CH_CP_FLAGS[code]; if(!f)return '';
+        return '<span class="chcp-flag'+(f.warn?' warn':'')+'" data-qa="chcp-flag-'+code+'" title="'+escAttr(chCpFlagName(code))+'"><svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">'+f.svg+'</svg>'+(withText?'<span>'+esc(chCpFlagName(code))+'</span>':'')+'</span>';
+    }).join('');
+}
+function chCpAge(stamp){
+    var at=Date.parse(String(stamp||'').length===16?stamp+':00Z':stamp); if(!at)return '';
+    var m=Math.max(0,Math.floor((Date.now()-at)/60000));
+    if(m<60)return m+chT(' мин',' min');
+    var h=Math.floor(m/60); if(h<24)return h+chT(' ч',' h');
+    return Math.floor(h/24)+chT(' д',' d');
+}
+function chCpRating(p){ return p.rating===null||p.rating===undefined?'':Number(p.rating).toFixed(1); }
+// what a mark says, in words, from the numbers the server counted
+function chCpFlagText(d){
+    var v=d.value||{}, ru=getUiLang()==='ru';
+    switch(d.flag){
+        case 'spammer': return ru?('Повторов уже разосланного: '+v.repeats+' из '+v.signals+' сигналов'):(v.repeats+' of '+v.signals+' signals repeat an announcement already sent');
+        case 'stale_lister': return ru?('Одно объявление ходит '+v.days+' дн.'):('The same announcement has circulated for '+v.days+' days');
+        case 'multi_persona': return ru?'Одно объявление пришло с нескольких адресов — признак скрытого мандата':'The same announcement came from several addresses — a sign of a hidden mandate';
+        case 'relay_chain': return ru?('Объявлений, которые раньше вышли у других: '+v.announcements+' из '+v.of):(v.announcements+' of '+v.of+' announcements were first published by others');
+        case 'high_urgency': return ru?('Со словами о срочности: '+v.signals+' из '+v.of):(v.signals+' of '+v.of+' signals are marked urgent');
+        case 'wa_first': return ru?('WhatsApp назван в '+v.signals+' из '+v.of+' сигналов'):('WhatsApp is named in '+v.signals+' of '+v.of+' signals');
+        case 'russia_trading': return ru?('Сигналов с российскими портами: '+v.signals):(v.signals+' signals with Russian ports');
+        case 'no_russia': return ru?('Сигналов с оговоркой «без России»: '+v.signals):(v.signals+' signals say «no Russia»');
+        case 'no_ukraine': return ru?('Сигналов с оговоркой «без Украины»: '+v.signals):(v.signals+' signals say «no Ukraine»');
+        case 'new': return ru?('Первый сигнал '+v.first_seen):('First seen '+v.first_seen);
+    }
+    return '';
+}
+function chCpExampleText(x){
+    var ru=getUiLang()==='ru', parts=[];
+    if(x.times)parts.push(ru?(x.times+' раз'):(x.times+' times'));
+    if(x.from&&x.to&&x.from!==x.to)parts.push(x.from+' – '+x.to); else if(x.from||x.at)parts.push(x.from||x.at);
+    if(x.addresses)parts.push(x.addresses.join(', '));
+    if(x.first_by)parts.push((ru?'сначала у ':'first by ')+x.first_by+(x.first_at?' · '+x.first_at:''));
+    return parts.join(' · ');
+}
+function chCpRows(){
+    var rows=(chCp.items||[]).slice(), q=chCp.q.trim().toLowerCase();
+    if(q)rows=rows.filter(function(p){ return String(p.name||'').toLowerCase().indexOf(q)>=0||String(p.key||'').indexOf(q)>=0; });
+    if(chCp.side)rows=rows.filter(function(p){ return p.side===chCp.side; });
+    var by={last:function(p){ return p.last_seen||''; },rating:function(p){ return p.rating===null||p.rating===undefined?-1:p.rating; },signals:function(p){ return p.signals||0; }}[chCp.sort];
+    rows.sort(function(a,b){ var x=by(a),y=by(b); return x<y?1:x>y?-1:String(a.key).localeCompare(String(b.key)); });
+    return rows;
+}
+function chCpChip(group,value,label){
+    var on=chCp[group]===value;
+    return '<button type="button" class="chcp-chip'+(on?' on':'')+'" data-qa="chcp-'+group+'-'+(value||'all')+'" onclick="chCpSet(\''+group+'\',\''+value+'\')">'+esc(label)+'</button>';
+}
+function chCpSet(group,value){ chCp[group]=value; chCpRenderList(); }
+function chCpSearch(el){ chCp.q=el.value; chCpRenderList(true); }
+function chCpListHtml(){
+    if(chCp.failed)return '<p class="chs-note" data-qa="chcp-failed">'+esc(chT('Не удалось прочитать контрагентов. Проверьте связь и откройте раздел ещё раз.','Could not read the counterparties. Check the connection and open the section again.'))+'</p>';
+    if(chCp.items===null)return '<p class="chs-note">'+esc(chT('Загрузка…','Loading…'))+'</p>';
+    var rows=chCpRows();
+    if(!rows.length)return '<p class="chs-note" data-qa="chcp-empty">'+esc(chCp.items.length?chT('Никого не найдено.','Nobody found.'):chT('Публикаторов пока нет: рынок пуст.','No publishers yet: the market is empty.'))+'</p>';
+    return rows.map(function(p){
+        var sub=[p.domain||'',chT('грузы ','cargo ')+p.cargo_count,chT('суда ','tonnage ')+p.tonnage_count,chCpAge(p.last_seen)].filter(Boolean).join(' · ');
+        return '<div class="chs-row chcp-row'+(chCp.key===p.key?' on':'')+'" data-qa="chcp-row" data-key="'+escAttr(p.key)+'" onclick="chCpOpen(this.getAttribute(\'data-key\'))"><div style="min-width:0;"><strong>'+esc(p.name||p.key)+'</strong> '+chCpBadges(p.flags,false)+'<br><small>'+esc(sub)+'</small></div>'
+            +'<span class="chcp-rating'+(chCpRating(p)?'':' none')+'" data-qa="chcp-row-rating">'+(chCpRating(p)||'–')+'</span></div>';
+    }).join('');
+}
+function chCpRenderList(keepInput){
+    var host=document.getElementById('chcp-list'); if(host)host.innerHTML=chCpListHtml();
+    var count=document.getElementById('chcp-count'); if(count)count.textContent=chCp.items?String(chCpRows().length):'';
+    if(!keepInput){ var bar=document.getElementById('chcp-filters'); if(bar)bar.innerHTML=chCpFiltersHtml(); }
+}
+function chCpFiltersHtml(){
+    return '<div class="chcp-chips">'+chCpChip('side','',chT('Все','All'))+chCpChip('side','cargo',chT('Грузы','Cargo'))+chCpChip('side','tonnage',chT('Суда','Tonnage'))+chCpChip('side','both',chT('Грузы и суда','Both'))+'</div>'
+        +'<div class="chcp-chips">'+chCpChip('sort','last',chT('Свежие','Latest'))+chCpChip('sort','rating',chT('Оценка','Rating'))+chCpChip('sort','signals',chT('Сигналы','Signals'))+'</div>';
+}
+function chCpDossierHtml(){
+    var mobile=shouldUseMobileShell();
+    var back=mobile?'<button type="button" class="btn btn-outline btn-sm" data-qa="chcp-back" onclick="chCpBack()" style="margin-bottom:10px;">&#8249; '+esc(chT('Контрагенты','Counterparties'))+'</button>':'';
+    if(chCp.detailFailed)return back+'<p class="chs-note" data-qa="chcp-detail-failed">'+esc(chT('Не удалось открыть досье. Проверьте связь и повторите.','Could not open the dossier. Check the connection and try again.'))+'</p>';
+    var p=chCp.detail;
+    if(!p)return back+'<p class="chs-note">'+esc(chCp.key?chT('Загрузка…','Loading…'):chT('Выберите контрагента — откроется досье.','Choose a counterparty to open the dossier.'))+'</p>';
+    var ru=getUiLang()==='ru', h=back;
+    h+='<div class="chcp-head" data-qa="chcp-dossier"><div style="min-width:0;"><h2>'+esc(p.name||p.key)+'</h2><div class="chcp-sub">'+esc(p.domain||'')+'</div></div>'
+        +'<div class="chcp-score" data-qa="chcp-score">'+(chCpRating(p)?'<strong>'+chCpRating(p)+'</strong><small>'+esc(chT('из 5','of 5'))+'</small>':'<small>'+esc(chT('Мало данных','Not enough data yet'))+'</small>')+'</div></div>';
+    h+='<div class="chcp-sub">'+esc([chT('сигналов ','signals ')+p.signals,chT('грузы ','cargo ')+p.cargo_count,chT('суда ','tonnage ')+p.tonnage_count,chT('дней с сигналами ','active days ')+p.active_days,String(p.first_seen||'').slice(0,10)+' – '+String(p.last_seen||'').slice(0,10)].join(' · '))+'</div>';
+    if(chCpRating(p)){
+        // the rating in one line: 5 less what each mark takes; and the place among the rated publishers
+        var sum='5.0'+(p.explain||[]).map(function(x){ return ' − '+Number(x.minus).toFixed(1)+' '+chCpFlagName(x.flag); }).join('')+' = '+chCpRating(p);
+        h+='<div class="chcp-explain" data-qa="chcp-explain">'+esc(sum)+(p.place?' · '+esc(ru?('место '+p.place+' из '+p.rated):('place '+p.place+' of '+p.rated)):'')+'</div>';
+    }
+    h+='<div class="chcp-note">'+esc(chT('Оценка считается только по наблюдаемым сигналам рынка Skipi'+(chCp.observedFrom?' с '+chCp.observedFrom:'')+'.','The rating is counted only from the signals seen on the Skipi market'+(chCp.observedFrom?' since '+chCp.observedFrom:'')+'.'))+'</div>';
+    (p.flag_details||[]).forEach(function(d){
+        h+='<div class="chcp-mark" data-qa="chcp-mark-'+d.flag+'"><div>'+chCpBadges([d.flag],true)+' <span>'+esc(chCpFlagText(d))+'</span></div>';
+        if((d.examples||[]).length)h+='<ul>'+d.examples.map(function(x){ return '<li><strong>'+esc(x.title||'')+'</strong><br><small>'+esc(chCpExampleText(x))+'</small></li>'; }).join('')+'</ul>';
+        h+='</div>';
+    });
+    var c=p.contacts||{};
+    if((c.emails||[]).length||(c.phones||[]).length){
+        h+='<div class="chs-group">'+esc(chT('Контакты','Contacts'))+'</div><div class="chcp-contacts">';
+        (c.emails||[]).forEach(function(e){ h+='<a href="#" data-qa="chcp-mail" data-to="'+escAttr(e)+'" onclick="chCpMail(this.getAttribute(\'data-to\'));return false;">'+esc(e)+'</a>'; });
+        (c.phones||[]).forEach(function(t){ h+='<a href="tel:'+escAttr(String(t).replace(/[^+\d]/g,''))+'" data-qa="chcp-phone">'+esc(t)+'</a>'; });
+        h+='</div>';
+    }
+    var list=function(title,rows){ if(!(rows||[]).length)return ''; return '<div class="chs-group">'+esc(title)+'</div><div class="chcp-tags">'+rows.map(function(r){ return '<span>'+esc(r[0])+' <small>'+r[1]+'</small></span>'; }).join('')+'</div>'; };
+    h+=list(chT('Грузы','Cargoes'),p.cargoes)+list(chT('Маршруты','Routes'),p.routes)+list(chT('Где открываются суда','Open places'),p.open_places);
+    if((p.recent||[]).length){
+        h+='<div class="chs-group">'+esc(chT('Последние сигналы','Latest signals'))+'</div>';
+        p.recent.forEach(function(r){ h+='<div class="chcp-recent"><strong>'+esc(r.title||'')+'</strong><br><small>'+esc((r.kind==='cargo'?chT('груз','cargo'):chT('судно','tonnage'))+' · '+String(r.at||'').replace('T',' ')+' UTC')+'</small></div>'; });
+    }
+    return h;
+}
+function chCpRenderDossier(){ var host=document.getElementById('chcp-dossier'); if(host)host.innerHTML=chCpDossierHtml(); }
+function chCpOpen(key){
+    chCp.key=key; chCp.detail=null; chCp.detailFailed=false;
+    if(shouldUseMobileShell())chCpScreen(); else { chCpRenderList(true); chCpRenderDossier(); }
+    invoke('chartering_counterpart',{key:key}).then(function(res){
+        if(chCp.key!==key)return;
+        chCp.detail=(res&&res.counterpart)||null; chCp.detailFailed=!chCp.detail; chCpRenderDossier();
+    },function(){ if(chCp.key!==key)return; chCp.detailFailed=true; chCpRenderDossier(); });
+}
+function chCpBack(){ chCp.key=''; chCp.detail=null; chCpScreen(); }
+function chCpMail(to){ invoke('chartering_open_mail',{mail:{to:to,subject:'',body:''}}).catch(function(){ showToast(chT('Не удалось открыть письмо.','Could not open the letter.'),'warn'); }); }
+// The screen. A computer: the list on the left, the dossier on the right (as in Skipi Broker). A phone: one of the two.
+function chCpScreen(){
+    var mobile=shouldUseMobileShell();
+    var head='<div class="chcp-top"><h2 data-qa="chcp-title">'+esc(chT('Контрагенты','Counterparties'))+' <small id="chcp-count"></small></h2>'
+        +'<input type="search" id="chcp-q" data-qa="chcp-search" placeholder="'+escAttr(chT('Компания или домен','Company or domain'))+'" value="'+escAttr(chCp.q)+'" oninput="chCpSearch(this)"></div><div id="chcp-filters">'+chCpFiltersHtml()+'</div>';
+    var list='<div class="chcp-col">'+head+'<div id="chcp-list">'+chCpListHtml()+'</div></div>', dossier='<div class="chcp-col chcp-col-wide"><div id="chcp-dossier">'+chCpDossierHtml()+'</div></div>';
+    var host=document.getElementById('chcp-root');
+    if(host)host.innerHTML=mobile?(chCp.key?dossier:list):list+dossier;
+    chCpRenderList(true);
+}
+function charteringCounterpartsHtml(){ return '<div id="chcp-root" class="chcp'+(shouldUseMobileShell()?' chcp-mobile':'')+'" data-qa="chartering-counterparts"></div>'; }
+function charteringCounterpartsMount(){
+    chCp.key=''; chCp.detail=null; chCp.failed=false; chCpScreen();
+    invoke('chartering_counterparts').then(function(res){
+        chCp.items=(res&&res.items)||[]; chCp.observedFrom=String((res&&res.observed_from)||''); chCp.failed=false; chCpScreen();
+    },function(){ if(chCp.items===null)chCp.failed=true; chCpScreen(); });
+}
+// [chartering-counterparts:end]
 // tasks/032: the workplace is open while the account's access lasts. When it is paused the
 // server keeps the records and answers nothing else, so the page says so instead of mounting
 // the module. Any other answer — or none (no connection) — opens the module, which speaks for itself.

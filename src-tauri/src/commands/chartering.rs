@@ -148,6 +148,23 @@ pub async fn chartering_market(state: State<'_, AppState>) -> Result<Value, Stri
     run(format!("{}/market", BASE), Call::Get, Some(token)).await
 }
 
+/// Case 562 (owner 05.12.2026): «Counterparties» — the publishers of the shared market and what their
+/// signals show: `{items: [profile], observed_from, signals}`. Counted by the server from the market's
+/// history; read-only, the same for every chartering account.
+#[tauri::command]
+pub async fn chartering_counterparts(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(format!("{}/counterparts", BASE), Call::Get, Some(token)).await
+}
+
+/// One publisher's dossier: `{counterpart}` with contacts, cargoes, routes and the examples behind each mark.
+#[tauri::command]
+pub async fn chartering_counterpart(state: State<'_, AppState>, key: String) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    let key = super::crewing_contact::percent_encode(key.trim());
+    run(format!("{}/counterparts/profile?key={}", BASE, key), Call::Get, Some(token)).await
+}
+
 /// `{positions: [position]}` — newest first.
 #[tauri::command]
 pub async fn chartering_positions(state: State<'_, AppState>) -> Result<Value, String> {

@@ -93,7 +93,7 @@ ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections(
   const railDeps = sandbox.charteringDeps(); await tick();
   ok(railDeps.rail === false && typeof railDeps.onSection === 'function', 'on a computer the module is mounted without its own strip and reports its section to the home');
   const ids = sandbox.charteringRailSections().map((x) => x.id);
-  ok(same(ids, ['bazar', 'mails', 'contacts', 'book', 'docs']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings», without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 — and without «Voyages», «Calculator» and «Markets», case 568 (' + ids.join(', ') + ')');
+  ok(same(ids, ['bazar', 'mails', 'counterparties', 'book', 'docs']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings», without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 — and without «Voyages», «Calculator» and «Markets», case 568; «Contacts» is «Counterparties», case 562 (' + ids.join(', ') + ')');
   ok(sandbox.charteringRailSections().every((x) => x.label && /^<svg viewBox="0 0 24 24"/.test(x.icon)), 'each with its label and the module\'s own mark');
   railDeps.onSection('docs');
   ok(tiles['mt-role-chartering-docs'].on.has('active') && !tiles['mt-role-chartering-bazar'].on.has('active'), 'the tile of the open section is the active one');
@@ -204,6 +204,92 @@ const rust = read('src-tauri', 'src', 'commands', 'chartering.rs');
 ok(/fn mailto_link\(/.test(rust) && /link\.len\(\) > MAILTO_MAX[\s\S]{0,80}write_and_open_draft/.test(rust) && rust.includes('X-Unsent: 1'),
   'which opens a mailto: link, and on a computer an .eml draft when the letter is too long for a link');
 ok(!/smtp|lettre|send_mail/i.test(rust), 'Skipi itself sends nothing');
+
+// ---- case 562 (owner 05.12.2026): «Counterparties» in place of the module's «Contacts» ----------------
+// «заменить текущий модуль Contacts нашим ранее разработанным модулем „Контрагенты“ из старого Skipi Broker… сравнивать
+// публикаторов между собой и присваивать им рейтинги по наблюдаемому поведению… В карточке конкретного публикатора
+// показывать аналитику и объяснять оценку на примерах из его сигналов и писем».
+{
+  const a = html.indexOf('// [chartering-counterparts:begin]'), b = html.indexOf('// [chartering-counterparts:end]');
+  ok(a > 0 && b > a, 'case 562: the «Counterparties» block was located in dist/index.html');
+  const els = {}, asked = [], mails = [];
+  const node = (id) => (els[id] = els[id] || { id, innerHTML: '', textContent: '', value: '' });
+  let phone = false, fail562 = false;
+  const profile = (key, name, over) => Object.assign({ key, name, domain: key, cargo_count: 2, tonnage_count: 3, signals: 5, announcements: 5, repeats: 0, side: 'both',
+    first_seen: '2026-11-25T08:00', last_seen: '2026-12-04T08:00', active_days: 4, rating: 5, flags: [], place: 1, rated: 2 }, over || {});
+  const list = [profile('calm.test', 'Calm Shipping'), profile('noisy.test', 'Noisy <b>Brokers</b>', { rating: 3, flags: ['spammer', 'stale_lister'], side: 'tonnage', cargo_count: 0, signals: 10, repeats: 7, place: 2, last_seen: '2026-12-05T08:00' }),
+    profile('fresh.test', 'Fresh Co', { rating: null, signals: 2, side: 'cargo', tonnage_count: 0, place: undefined })];
+  const dossier = Object.assign({}, list[1], {
+    flag_details: [{ flag: 'spammer', value: { repeats: 7, signals: 10, share: 0.7 }, examples: [{ title: 'MV TRADER OPEN MARMARA', times: 8, from: '2026-11-25', to: '2026-12-02' }] },
+      { flag: 'stale_lister', value: { days: 7, announcements: 1 }, examples: [{ title: 'MV TRADER OPEN MARMARA', days: 7, times: 8, from: '2026-11-25', to: '2026-12-02' }] }],
+    explain: [{ flag: 'spammer', minus: 1.5 }, { flag: 'stale_lister', minus: 0.5 }],
+    contacts: { emails: ['ops@noisy.test'], phones: ['+90 532 123 45 67'], names: [] }, cargoes: [], routes: [], open_places: [['Marmara', 8]],
+    recent: [{ kind: 'tonnage', title: 'MV TRADER OPEN MARMARA', at: '2026-12-02T08:00' }] });
+  const box = {
+    console, Promise, Date, String, Number, Math, Object,
+    getUiLang: () => 'en', chT: (ru, en) => en, shouldUseMobileShell: () => phone, showToast: () => {},
+    esc: (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    escAttr: (v) => String(v || '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
+    document: { getElementById: (id) => (id === 'chcp-root' || id in els ? node(id) : null) },
+    invoke: (cmd, args) => {
+      asked.push([cmd, args]);
+      if (fail562) return Promise.reject('offline');
+      if (cmd === 'chartering_counterparts') return Promise.resolve({ items: list, observed_from: '2026-11-25', signals: 17 });
+      if (cmd === 'chartering_counterpart') return Promise.resolve({ counterpart: dossier });
+      if (cmd === 'chartering_open_mail') { mails.push(args.mail); return Promise.resolve(); }
+      return Promise.reject('unknown ' + cmd);
+    },
+  };
+  vm.createContext(box);
+  vm.runInContext(html.slice(a, b), box);
+  // the inner containers exist once the screen has drawn them
+  const draw = () => { ['chcp-list', 'chcp-count', 'chcp-filters', 'chcp-dossier'].forEach((id) => { if (node('chcp-root').innerHTML.includes('id="' + id + '"')) node(id); else delete els[id]; }); };
+  const run562 = (code) => { const out = vm.runInContext(code, box); draw(); return out; };
+  ok(run562('charteringCounterpartsHtml()').includes('data-qa="chartering-counterparts"'), 'case 562: the screen has its own container');
+  run562('charteringCounterpartsMount()'); await tick(); draw(); run562('chCpScreen()');
+  ok(same(asked[0], ['chartering_counterparts', undefined]), 'case 562: opening the screen reads the publishers through its own native command');
+  let page = node('chcp-root').innerHTML;
+  ok(page.includes('Calm Shipping') && page.includes('Noisy &lt;b&gt;Brokers&lt;/b&gt;') && !page.includes('<b>Brokers'), 'case 562: the list shows every publisher by name, and a name from a letter stays text');
+  ok(page.indexOf('Noisy') < page.indexOf('Calm Shipping'), 'case 562: the freshest publisher stands first');
+  ok(/data-qa="chcp-flag-spammer"[\s\S]*data-qa="chcp-flag-stale_lister"/.test(page) && page.includes('title="Repeats"'), 'case 562: a publisher carries the marks of its behaviour, the codes of the old module');
+  ok(/data-qa="chcp-row-rating">3\.0</.test(page) && /class="chcp-rating none" data-qa="chcp-row-rating">–</.test(page), 'case 562: a rating next to the name; a publisher with few signals has none');
+  ok(page.includes('cargo 0 · tonnage 3') && page.includes('noisy.test'), 'case 562: with the domain and the counts of cargo and tonnage signals — the columns of the old module');
+  run562("chCpSet('sort','rating')");
+  ok(node('chcp-list').innerHTML.indexOf('Calm Shipping') < node('chcp-list').innerHTML.indexOf('Noisy'), 'case 562: publishers are compared: the list sorts by rating');
+  run562("chCpSet('side','tonnage')");
+  ok(node('chcp-list').innerHTML.includes('Noisy') && !node('chcp-list').innerHTML.includes('Calm Shipping') && node('chcp-count').textContent === '1', 'case 562: the side filter of the old module: cargo, tonnage, both');
+  run562("chCpSet('side','')"); run562("chCpSearch({value:'fresh'})");
+  ok(node('chcp-list').innerHTML.includes('Fresh Co') && !node('chcp-list').innerHTML.includes('Noisy'), 'case 562: the search finds by company or domain');
+  run562("chCpSearch({value:''})");
+  asked.length = 0;
+  run562("chCpOpen('noisy.test')"); await tick(); draw();
+  ok(same(asked, [['chartering_counterpart', { key: 'noisy.test' }]]), 'case 562: a row opens the dossier of that publisher');
+  const card = node('chcp-dossier').innerHTML;
+  ok(card.includes('data-qa="chcp-score"><strong>3.0</strong>') && card.includes('5.0 − 1.5 Repeats − 0.5 Long-running = 3.0') && card.includes('place 2 of 2'),
+    'case 562: the dossier explains the rating: what each mark took, and the place among the rated publishers');
+  ok(card.includes('7 of 10 signals repeat an announcement already sent') && /MV TRADER OPEN MARMARA<\/strong><br><small>8 times · 2026-11-25 – 2026-12-02/.test(card),
+    'case 562: every mark is explained on examples from the publisher\'s own signals');
+  ok(card.includes('since 2026-11-25'), 'case 562: and says what the rating is counted from');
+  ok(card.includes('data-to="ops@noisy.test"') && card.includes('href="tel:+905321234567"') && card.includes('Marmara') && card.includes('2026-12-02 08:00 UTC'), 'case 562: contacts, places and the latest signals with the time zone named');
+  run562("chCpMail('ops@noisy.test')");
+  ok(same(mails, [{ to: 'ops@noisy.test', subject: '', body: '' }]), 'case 562: an address opens a letter in the user\'s own mail program');
+  // phone: one of the two at a time
+  phone = true; run562('charteringCounterpartsMount()'); await tick(); draw(); run562('chCpScreen()');
+  ok(node('chcp-root').innerHTML.includes('id="chcp-list"') && !node('chcp-root').innerHTML.includes('id="chcp-dossier"'), 'case 562: on a phone the list stands alone');
+  run562("chCpOpen('noisy.test')"); await tick(); draw(); run562('chCpRenderDossier()');
+  ok(!node('chcp-root').innerHTML.includes('id="chcp-list"') && node('chcp-dossier').innerHTML.includes('data-qa="chcp-back"'), 'case 562: and the dossier opens on its own screen with the way back');
+  run562('chCpBack()');
+  ok(node('chcp-root').innerHTML.includes('id="chcp-list"'), 'case 562: back returns to the list');
+  // no connection: said in words, nothing invented
+  phone = false; fail562 = true; run562('chCp.items=null'); run562('charteringCounterpartsMount()'); await tick(); draw(); run562('chCpScreen()');
+  ok(node('chcp-root').innerHTML.includes('data-qa="chcp-failed"'), 'case 562: with no connection the screen says so');
+  // the tile and the native side
+  ok(/if\(x\.id!=='contacts'\)return x;\s*return \{id:'counterparties',home:true/.test(html) && html.includes("if(id==='counterparties'){ roleShowModule('counterparties'); charteringRailMark(id); return; }"),
+    'case 562: the tile stands where «Contacts» stood — third, between «Mail» and «Cargo» — and opens the screen');
+  ok(/\{k:'counterparties',among:'chartering',ru:'Контрагенты',en:'Counterparties'\}/.test(html) && (html.match(/if\(m\.among\)return;/g) || []).length === 2, 'case 562: and is not drawn a second time among the role modules');
+  ok(['chartering_counterparts', 'chartering_counterpart'].every((c) => lib.includes('chartering::' + c + ',')) && /counterparts\/profile\?key=\{\}/.test(rust) && rust.includes('percent_encode(key.trim())'),
+    'case 562: both requests are native commands; the key goes into the address encoded');
+}
 
 console.log('chartering_harness: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

@@ -21,7 +21,9 @@ assert.deepEqual(Array.from(Object.keys(ctx.ROLE_MODULES)), ['crewing', 'broker'
 // Documents is not a tab (a viewer opened from inside), Port DB is not built yet.
 assert.deepEqual(keys('crewing'), ['crewflow', 'compliance', 'seafarers', 'vessels']);
 // tasks/031: the chartering workplace is the module @skipi/chartering (Bazar lives inside it).
-assert.deepEqual(keys('broker'), ['chartering', 'vessels', 'ports', 'apps']);
+// Case 562 (owner 05.12.2026): «Counterparties» is a screen of the home that stands among the chartering tiles.
+assert.deepEqual(keys('broker'), ['chartering', 'counterparties', 'vessels', 'ports', 'apps']);
+assert.equal(ctx.ROLE_MODULES.broker[1].among, 'chartering');
 for (const role of ['crewing', 'broker']) {
   for (const mod of ctx.ROLE_MODULES[role]) {
     assert.ok(mod.ru && mod.en, `${role}/${mod.k} has both labels`);

@@ -185,6 +185,8 @@ pub fn run() {
             vessel_space::vessel_notice_report,
             chartering::chartering_access,
             chartering::chartering_market,
+            chartering::chartering_counterparts,
+            chartering::chartering_counterpart,
             store::store_offer,
             store::store_purchase,
             store::store_restore,
