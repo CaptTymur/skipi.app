@@ -861,8 +861,13 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 /* Case 536: the bell next to Settings and its unread bubble. */
 .mb-bell, .notif-bell { position:relative; display:flex; align-items:center; justify-content:center; }
 .notif-badge { position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box; border-radius:8px; background:var(--orange,#e67e22); color:#fff; font-size:10px; font-weight:800; line-height:16px; text-align:center; }
-/* Case 516, owner 05.12.2026: the desktop sea service form opens step by step, like the phone wizard. */
-#wh-form.wh-need-vessel .wh-after-vessel, #wh-form.wh-need-vessel .wh-after-position, #wh-form.wh-need-position .wh-after-position { display:none !important; }
+/* Case 516, owner 05.12.2026: the desktop sea service form is a wizard with Back / Next, like the phone one. */
+#wh-form[data-step="1"] .wh-step:not(.wh-s1), #wh-form[data-step="2"] .wh-step:not(.wh-s2), #wh-form[data-step="3"] .wh-step:not(.wh-s3), #wh-form[data-step="4"] .wh-step:not(.wh-s4), #wh-form[data-step="5"] .wh-step:not(.wh-s5) { display:none !important; }
+.wh-progress { display:flex; gap:6px; margin:0 0 10px; }
+.wh-progress span { flex:1; height:4px; border-radius:2px; background:var(--border); }
+.wh-progress span.done { background:var(--green); }
+.wh-progress span.now { background:var(--accent); }
+.wh-step-title { font-size:15px; font-weight:700; margin:0 0 14px; }
 .exp-ship-badge { position:absolute; top:0; right:calc(50% - 46px); background:var(--orange); color:#fff; font-size:11px; font-weight:800; border-radius:10px; padding:1px 6px; }
 .exp-ship.pending .exp-ship-badge { background:var(--yellow); }
 .exp-ship.focus .exp-ship-art { filter:drop-shadow(0 0 6px var(--accent-bg2)); }
@@ -23752,53 +23757,72 @@ function renderWorkEntryForm(entry){
     var saveCall=isEdit?'updateWork(\''+escAttr(entry.id)+'\')':'saveWork()';
     var val=function(key){return entry&&entry[key]!=null?esc(entry[key]):'';};
     var h='<h2 style="font-size:18px;margin-bottom:16px;">'+title+'</h2>';
-    // Owner 05.12.2026 (and his rule of 04.12): the minimum first, the rest as the answers come. A new record
-    // shows the IMO alone; the found vessel brings the position; the position brings the dates and Save. Flag,
-    // company, the three roles and notes are actions that open their field. No step counter. An existing
-    // record opens with everything it has.
+    // Owner 05.12.2026 («почему в вебе не пошагово?», «а где кнопка некст?»): the same steps as the phone wizard —
+    // vessel, position, company and flag (with the three roles), contract dates, size and notes — with Back and
+    // Next. A progress strip, no «step N of M». Save is on the last step; an existing record can be saved from any.
     var filled=function(key){return !!(entry&&entry[key]!=null&&String(entry[key]).trim()!=='');};
-    var later=' class="field wh-after-position"';
-    var opt=function(key,label,input){
-        return '<div'+later+' id="wh-role-'+key+'"'+(filled(key)?'':' style="display:none;"')+'><label>'+label+'</label>'+input+'</div>';
-    };
-    var pill=function(key,label){
-        return '<button type="button" class="btn btn-outline btn-sm" id="wh-role-add-'+key+'" data-qa="exp-field-add-'+key+'"'+(filled(key)?' style="display:none;"':'')+' onclick="expRoleOpen(\'wh\',\''+key+'\')">+ '+label+'</button>';
-    };
-    h+='<div style="max-width:480px;" id="wh-form" data-qa="exp-form" data-edit="'+(isEdit?'1':'0')+'" oninput="workFormProgress()" onchange="workFormProgress()">';
+    var step=function(n){return ' class="field wh-step wh-s'+n+'"';};
+    h+='<div style="max-width:480px;" id="wh-form" data-qa="exp-form" data-edit="'+(isEdit?'1':'0')+'" data-step="1" oninput="workFormProgress()" onchange="workFormProgress()">';
+    h+='<div class="wh-progress" id="wh-progress"></div><div class="wh-step-title" id="wh-step-title" data-qa="exp-form-step-title"></div>';
     h+='<div class="field-grid">';
-    h+='<div class="field"><label>IMO *</label><input id="wh-imo" inputmode="numeric" maxlength="7" placeholder="1234567" autocomplete="off" required value="'+val('imo')+'" oninput="workImoInput(this)"><div id="wh-vessel-status"></div></div>';
-    h+='<div class="field wh-after-vessel"><label>Position *</label><select id="wh-position" onchange="syncWorkPositionCustom(true)"></select><input id="wh-position_custom" placeholder="Type position" style="display:none;margin-top:6px;"></div>';
-    h+='<div'+later+'><label>Sign On</label><input id="wh-on" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)" value="'+val('sign_on')+'"></div>';
-    h+='<div'+later+'><label>Sign Off</label><input id="wh-off" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)" value="'+val('sign_off')+'"></div>';
-    h+='<div'+later+' id="wh-dwt-field"><label>DWT</label><input id="wh-dwt" type="text" inputmode="numeric" value="'+val('dwt')+'"></div>';
-    h+='<div'+later+' id="wh-teu-field" style="display:none;"><label>TEU</label><input id="wh-teu" type="text" inputmode="numeric" value="'+val('teu')+'"></div>';
-    h+=expRolesDesktopHtml(entry,pill('flag','Flag')+pill('company','Company'),pill('notes','Notes'),
-        opt('flag','Flag','<input id="wh-flag" placeholder="Start typing… (Panama, Liberia, Marshall Islands, …)" autocomplete="off" value="'+val('flag')+'">')+
-        opt('company','Company','<input id="wh-company" placeholder="Shipping Co." value="'+val('company')+'">'));
+    h+='<div'+step(1)+' style="grid-column:1/-1;"><label>IMO *</label><input id="wh-imo" inputmode="numeric" maxlength="7" placeholder="1234567" autocomplete="off" required value="'+val('imo')+'" oninput="workImoInput(this)"><div id="wh-vessel-status"></div></div>';
+    h+='<div'+step(2)+' style="grid-column:1/-1;"><label>Position *</label><select id="wh-position" onchange="syncWorkPositionCustom(true)"></select><input id="wh-position_custom" placeholder="Type position" style="display:none;margin-top:6px;"></div>';
+    h+='<div'+step(3)+'><label>Flag</label><input id="wh-flag" placeholder="Start typing… (Panama, Liberia, Marshall Islands, …)" autocomplete="off" value="'+val('flag')+'"></div>';
+    h+='<div'+step(3)+'><label>Company</label><input id="wh-company" placeholder="Shipping Co." value="'+val('company')+'"></div>';
+    h+=expRolesDesktopHtml(entry);
+    h+='<div'+step(4)+'><label>Sign On</label><input id="wh-on" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)" value="'+val('sign_on')+'"></div>';
+    h+='<div'+step(4)+'><label>Sign Off</label><input id="wh-off" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)" value="'+val('sign_off')+'"></div>';
+    h+='<div'+step(5)+' id="wh-dwt-field"><label>DWT</label><input id="wh-dwt" type="text" inputmode="numeric" value="'+val('dwt')+'"></div>';
+    h+='<div'+step(5)+' id="wh-teu-field" style="display:none;"><label>TEU</label><input id="wh-teu" type="text" inputmode="numeric" value="'+val('teu')+'"></div>';
     h+='</div>';
-    h+='<div class="field wh-after-position" id="wh-role-notes"'+(filled('notes')?'':' style="display:none;"')+'><label>Notes</label><input id="wh-notes" placeholder="Route, remarks..." value="'+val('notes')+'"></div>';
+    h+='<div'+step(5)+'><label>Notes</label><input id="wh-notes" placeholder="Route, remarks..." value="'+val('notes')+'"></div>';
     if(isEdit){
-        h+='<div id="wh-files" style="margin-top:12px;padding:10px;border:1px dashed var(--border);border-radius:6px;background:var(--bg2);font-size:12px;color:var(--text2);">Loading supporting documents...</div>';
+        h+='<div class="wh-step wh-s5" id="wh-files" style="margin-top:12px;padding:10px;border:1px dashed var(--border);border-radius:6px;background:var(--bg2);font-size:12px;color:var(--text2);">Loading supporting documents...</div>';
     }
-    h+='<div class="actions" style="margin-top:12px;"><span class="wh-after-position"><button class="btn btn-accent" data-qa="exp-form-save" onclick="'+saveCall+'">'+(isEdit?'Save changes':'Save')+'</button> </span><button class="btn btn-outline" onclick="showWorkHistory()">Cancel</button></div>';
+    h+='<div class="actions" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">';
+    h+='<button class="btn btn-outline" type="button" id="wh-back" data-qa="exp-form-back" onclick="workFormGo(-1)">Back</button>';
+    h+='<button class="btn btn-accent" type="button" id="wh-next" data-qa="exp-form-next" onclick="workFormGo(1)">Next</button>';
+    h+='<button class="btn '+(isEdit?'btn-outline':'btn-accent')+'" type="button" id="wh-save" data-qa="exp-form-save" onclick="'+saveCall+'">'+(isEdit?'Save changes':'Save')+'</button>';
+    h+='<button class="btn btn-outline" type="button" onclick="showWorkHistory()">Cancel</button></div>';
     h+='</div>';
     return h;
 }
 
-// What the form shows now: a new record waits for the vessel, then for the position.
+// The desktop wizard: which step is shown, and which of Back / Next / Save it offers.
+var WORK_FORM_STEPS=['Vessel','Position','Company and flag','Contract dates','Size and notes'];
+function workFormStepReady(step){
+    if(step===1)return !!normalizeImo((document.getElementById('wh-imo')||{}).value)&&!!workVesselValue();
+    if(step===2)return !!workPositionValue();
+    return true;
+}
 function workFormProgress(){
     var f=document.getElementById('wh-form');
     if(!f)return;
-    var edit=f.getAttribute('data-edit')==='1';
-    f.classList.toggle('wh-need-vessel',!edit&&!workVesselValue());
-    f.classList.toggle('wh-need-position',!edit&&!workPositionValue());
+    var step=Math.min(WORK_FORM_STEPS.length,Math.max(1,parseInt(f.getAttribute('data-step'),10)||1));
+    var edit=f.getAttribute('data-edit')==='1',last=step===WORK_FORM_STEPS.length;
+    var show=function(id,on){var el=document.getElementById(id);if(el)el.style.display=on?'':'none';};
+    show('wh-back',step>1);
+    show('wh-next',!last&&workFormStepReady(step));
+    show('wh-save',last||edit);
+    var title=document.getElementById('wh-step-title');
+    if(title)title.textContent=WORK_FORM_STEPS[step-1];
+    var bar=document.getElementById('wh-progress');
+    if(bar)bar.innerHTML=WORK_FORM_STEPS.map(function(_,i){return '<span class="'+(i+1<step?'done':(i+1===step?'now':''))+'"></span>';}).join('');
 }
-// A field that already holds a value (a prefilled contract on the same vessel) is open, not behind its action.
-function workFormOpenFilled(){
-    ['flag','company','notes'].forEach(function(k){
-        var el=document.getElementById('wh-'+k),f=document.getElementById('wh-role-'+k),b=document.getElementById('wh-role-add-'+k);
-        if(el&&String(el.value||'').trim()){if(f)f.style.display='';if(b)b.style.display='none';}
-    });
+function workFormGo(delta){
+    var f=document.getElementById('wh-form');
+    if(!f)return;
+    var step=parseInt(f.getAttribute('data-step'),10)||1;
+    if(delta>0&&!workFormStepReady(step))return;
+    f.setAttribute('data-step',String(Math.min(WORK_FORM_STEPS.length,Math.max(1,step+delta))));
+    workFormProgress();
+    var first=f.querySelector('.wh-s'+f.getAttribute('data-step')+' input, .wh-s'+f.getAttribute('data-step')+' select');
+    if(first&&first.offsetParent!==null)first.focus();
+}
+// A save that is refused goes to the step that holds the answer it is missing.
+function workFormShowStep(n){
+    var f=document.getElementById('wh-form');
+    if(f){f.setAttribute('data-step',String(n));workFormProgress();}
 }
 async function populateWorkEntryFormControls(entry){
     entry=entry||{};
@@ -23811,7 +23835,6 @@ async function populateWorkEntryFormControls(entry){
         var flagList=workFormListWithCurrent(MARITIME_FLAGS,entry.flag||'');
         attachClosedCombobox(flagEl,flagList,maritimeFlagComboOptions());
     }
-    workFormOpenFilled();
     workFormProgress();
 }
 
@@ -23872,14 +23895,14 @@ function expRoleOpen(prefix,key){
     if(f)f.style.display='';if(b)b.style.display='none';
     var i=document.getElementById(prefix+'-'+key);if(i)i.focus();
 }
-function expRolesDesktopHtml(e,pillsBefore,pillsAfter,fieldsBefore){
-    var h='<div class="field wh-after-position" style="grid-column:1/-1;" data-qa="exp-roles"><div style="display:flex;gap:6px;flex-wrap:wrap;">'+(pillsBefore||'');
+function expRolesDesktopHtml(e){
+    var h='<div class="field wh-step wh-s3" style="grid-column:1/-1;" data-qa="exp-roles"><div style="display:flex;gap:6px;flex-wrap:wrap;">';
     EXP_ROLES.forEach(function(r){
         h+='<button type="button" class="btn btn-outline btn-sm" id="wh-role-add-'+r.key+'" data-qa="exp-role-add-'+r.key+'"'+(expRoleFilled(e,r.key)?' style="display:none;"':'')+' onclick="expRoleOpen(\'wh\',\''+r.key+'\')">+ '+r.en+'</button>';
     });
-    h+=(pillsAfter||'')+'</div></div>'+(fieldsBefore||'');
+    h+='</div></div>';
     EXP_ROLES.forEach(function(r){
-        h+='<div class="field wh-after-position" id="wh-role-'+r.key+'"'+(expRoleFilled(e,r.key)?'':' style="display:none;"')+'><label>'+r.en+'</label><input id="wh-'+r.key+'" maxlength="160" autocomplete="off" value="'+escAttr(e&&e[r.key]||'')+'">';
+        h+='<div class="field wh-step wh-s3" id="wh-role-'+r.key+'"'+(expRoleFilled(e,r.key)?'':' style="display:none;"')+'><label>'+r.en+'</label><input id="wh-'+r.key+'" maxlength="160" autocomplete="off" value="'+escAttr(e&&e[r.key]||'')+'">';
         if(r.key==='technical_manager')h+='<input id="wh-technical_manager_imo" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="IMO company number (optional)" style="margin-top:6px;" value="'+escAttr(e&&e.technical_manager_imo||'')+'">';
         h+='</div>';
     });
@@ -23911,17 +23934,19 @@ function readWorkFormPayload(){
     var imo=normalizeImo(v('wh-imo'));
     if(!imo){
         showToast('IMO number must contain exactly 7 digits','warn');
+        workFormShowStep(1);
         var imoEl=document.getElementById('wh-imo');if(imoEl)imoEl.focus();
         return null;
     }
     var vessel=workVesselValue(),pos=workPositionValue();
     if(!vessel){
         showToast((workVesselState&&workVesselState.lookup&&workVesselState.lookup.status==='loading')?'Searching for the vessel…':'Vessel name is required','warn');
+        workFormShowStep(1);
         return null;
     }
-    if(!pos){showToast('Position is required','warn');return null;}
+    if(!pos){showToast('Position is required','warn');workFormShowStep(2);return null;}
     var roles=expRolesPayload(function(k){var el=document.getElementById('wh-'+k);return el?el.value:'';});
-    if(!roles)return null;
+    if(!roles){workFormShowStep(3);return null;}
     return Object.assign({
         vesselName:vessel,
         vesselType:workTypeValue(),

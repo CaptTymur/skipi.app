@@ -8391,24 +8391,35 @@ async function s1Boot(map, consent, opts) {
       const row516 = s.expContractRow({ id: 'r1', position: 'Master', vessel_name: 'ARIANDA', imo: '9811000', company: 'Old Field Ltd', technical_manager: 'Tech Ship', technical_manager_imo: '1234567', crewing_agency: 'Crew <Agency>' }, { rate: 'r', edit: 'e' }, 'ARIANDA');
       ok(/data-qa="exp-contract-roles">Technical manager: Tech Ship \(IMO 1234567\) · Crewing agency: Crew &lt;Agency&gt;</.test(row516) && />Old Field Ltd</.test(row516), 'case 516: the contract row names the filled roles next to the company field, escaped');
       ok(!/exp-contract-roles/.test(s.expContractRow({ id: 'r2', position: 'Master', vessel_name: 'ARIANDA', imo: '9811000' }, { rate: 'r', edit: 'e' }, 'ARIANDA')), 'case 516: a contract without roles shows no roles line');
-      // Owner 05.12.2026: the desktop form opens step by step — the IMO alone, then the position, then the dates and Save.
+      // Owner 05.12.2026 («почему в вебе не пошагово?», «а где кнопка некст?»): the desktop form is a wizard like the phone one.
       const new516 = s.renderWorkEntryForm(null);
-      ok(/id="wh-form" data-qa="exp-form" data-edit="0"/.test(new516) && /<div class="field"><label>IMO \*<\/label>/.test(new516) && /<div class="field wh-after-vessel"><label>Position \*/.test(new516) && /<div class="field wh-after-position"><label>Sign On/.test(new516) && /<span class="wh-after-position"><button class="btn btn-accent" data-qa="exp-form-save"/.test(new516), 'case 516: a new record shows the IMO first; the position waits for the vessel; the dates and Save wait for the position');
-      ok(['flag', 'company', 'notes'].every((k) => new RegExp('data-qa="exp-field-add-' + k + '" onclick="expRoleOpen\\(\'wh\',\'' + k + '\'\\)">\\+ ').test(new516) && new RegExp('id="wh-role-' + k + '" style="display:none;"').test(new516)) && !/Step \d/.test(new516), 'case 516: flag, company and notes are actions that open their field; no step counter');
-      const edit516 = s.renderWorkEntryForm({ id: 'e9', vessel_name: 'ARIANDA', imo: '9811000', position: 'Master', company: 'Old Field Ltd', notes: '' });
-      ok(/data-edit="1"/.test(edit516) && /id="wh-role-company"><label>Company<\/label><input id="wh-company"[^>]*value="Old Field Ltd"/.test(edit516) && /id="wh-role-add-company"[^>]* style="display:none;"/.test(edit516) && /id="wh-role-flag" style="display:none;"/.test(edit516), 'case 516: an existing record opens with the fields it has; the empty ones stay behind their actions');
+      ok(/id="wh-form" data-qa="exp-form" data-edit="0" data-step="1"/.test(new516) && /class="field wh-step wh-s1"[^>]*><label>IMO \*/.test(new516) && /class="field wh-step wh-s2"[^>]*><label>Position \*/.test(new516) && /class="field wh-step wh-s3"><label>Flag/.test(new516) && /class="field wh-step wh-s3"><label>Company/.test(new516) && /class="field wh-step wh-s4"><label>Sign On/.test(new516) && /class="field wh-step wh-s5"><label>Notes/.test(new516), 'case 516: the desktop form has the steps of the phone wizard — vessel, position, company and flag, dates, size and notes');
+      ok(/class="field wh-step wh-s3" style="grid-column:1\/-1;" data-qa="exp-roles"/.test(new516) && /class="field wh-step wh-s3" id="wh-role-technical_manager" style="display:none;"/.test(new516), 'case 516: the three roles belong to the «Company and flag» step');
+      ok(/id="wh-back" data-qa="exp-form-back" onclick="workFormGo\(-1\)">Back</.test(new516) && /id="wh-next" data-qa="exp-form-next" onclick="workFormGo\(1\)">Next</.test(new516) && /id="wh-save" data-qa="exp-form-save" onclick="saveWork\(\)">Save</.test(new516) && !/Step \d/.test(new516), 'case 516: Back, Next and Save; no «step N of M»');
+      ok(/data-edit="1"/.test(s.renderWorkEntryForm({ id: 'e9', vessel_name: 'ARIANDA', imo: '9811000', position: 'Master' })), 'case 516: an existing record is marked as an edit');
       {
         const grab = (name) => { const at = HTML.indexOf('\nfunction ' + name + '('); return HTML.slice(at, HTML.indexOf('\n}\n', at) + 2); };
-        const classes = new Set(); let edit = '0', vessel = '', position = '';
-        const form = { getAttribute: () => edit, classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
-        const box = { document: { getElementById: (id) => (id === 'wh-form' ? form : null) }, workVesselValue: () => vessel, workPositionValue: () => position };
-        vm.createContext(box); vm.runInContext(grab('workFormProgress'), box);
-        box.workFormProgress(); const first = [...classes].sort().join(',');
-        vessel = 'ARIANDA'; box.workFormProgress(); const second = [...classes].join(',');
-        position = 'Master'; box.workFormProgress(); const third = [...classes].join(',');
-        vessel = ''; position = ''; edit = '1'; box.workFormProgress(); const editing = [...classes].join(',');
-        ok(first === 'wh-need-position,wh-need-vessel' && second === 'wh-need-position' && third === '' && editing === '', 'case 516: the form waits for the vessel, then for the position, then waits for nothing; an edit never waits');
-        ok(/#wh-form\.wh-need-vessel \.wh-after-vessel, #wh-form\.wh-need-vessel \.wh-after-position, #wh-form\.wh-need-position \.wh-after-position \{ display:none !important; \}/.test(HTML), 'case 516: what the form waits for is hidden by one style rule');
+        const el = (extra) => Object.assign({ style: { display: '' }, textContent: '', innerHTML: '', value: '' }, extra || {});
+        const attrs = { 'data-step': '1', 'data-edit': '0' };
+        const els = { 'wh-form': el({ getAttribute: (k) => attrs[k], setAttribute: (k, v) => { attrs[k] = v; }, querySelector: () => null }), 'wh-back': el(), 'wh-next': el(), 'wh-save': el(), 'wh-step-title': el(), 'wh-progress': el(), 'wh-imo': el() };
+        let vessel = '', position = '';
+        const box = { Math, parseInt, String, document: { getElementById: (id) => els[id] || null }, workVesselValue: () => vessel, workPositionValue: () => position, normalizeImo: (v) => (/^\d{7}$/.test(String(v || '')) ? String(v) : null) };
+        vm.createContext(box);
+        vm.runInContext(HTML.slice(HTML.indexOf('\nvar WORK_FORM_STEPS='), HTML.indexOf('\n', HTML.indexOf('\nvar WORK_FORM_STEPS=') + 1)) + grab('workFormStepReady') + grab('workFormProgress') + grab('workFormGo') + grab('workFormShowStep'), box);
+        const shown = () => ['wh-back', 'wh-next', 'wh-save'].filter((id) => els[id].style.display !== 'none').join(',');
+        box.workFormProgress(); const s1 = shown() + '|' + els['wh-step-title'].textContent;
+        box.workFormGo(1); const stuck = attrs['data-step'];
+        els['wh-imo'].value = '9811000'; vessel = 'ARIANDA'; box.workFormProgress(); const s1ready = shown();
+        box.workFormGo(1); const s2 = attrs['data-step'] + ':' + shown() + '|' + els['wh-step-title'].textContent;
+        position = 'Master'; box.workFormProgress(); const s2ready = shown();
+        box.workFormGo(1); box.workFormGo(1); box.workFormGo(1); const s5 = attrs['data-step'] + ':' + shown() + '|' + els['wh-step-title'].textContent;
+        box.workFormGo(1); const stays = attrs['data-step'];
+        ok(s1 === '|Vessel' && stuck === '1' && s1ready === 'wh-next', 'case 516: the first step offers Next only when the vessel is known (the IMO found, or its name typed)');
+        ok(s2 === '2:wh-back|Position' && s2ready === 'wh-back,wh-next', 'case 516: the position step offers Next only when a position is chosen');
+        ok(s5 === '5:wh-back,wh-save|Size and notes' && stays === '5' && /class="done"><\/span><span class="done"><\/span><span class="done"><\/span><span class="done"><\/span><span class="now">/.test(els['wh-progress'].innerHTML), 'case 516: the last step offers Save in place of Next; the strip shows where the form is');
+        attrs['data-edit'] = '1'; box.workFormShowStep(2);
+        ok(attrs['data-step'] === '2' && shown() === 'wh-back,wh-next,wh-save', 'case 516: an existing record can be saved from any step; a refused save goes to the step it needs');
+        ok(/#wh-form\[data-step="1"\] \.wh-step:not\(\.wh-s1\), #wh-form\[data-step="2"\] \.wh-step:not\(\.wh-s2\)/.test(HTML), 'case 516: a step shows only its own fields');
       }
       const st516 = s.mobileExperienceInitialState({ id: 'm1', vessel_name: 'ARIANDA', imo: '9811000', position: 'Master', commercial_manager: 'Commercial Bulk' }, null);
       ok(st516.commercial_manager === 'Commercial Bulk' && st516.technical_manager === '' && st516.technical_manager_imo === '', 'case 516: the phone wizard starts from the roles of the record being edited');
