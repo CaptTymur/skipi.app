@@ -8243,54 +8243,58 @@ async function s1Boot(map, consent, opts) {
   // then «What counts» and «Profile completeness» as two separate folded rows.
   s.vesselReviewHasLocal = (e) => !!(e && e.local_review);
   const on = (html) => (html.match(/data-on="1"/g) || []).length;
-  // A new account: nothing confirmed, nothing reachable → «Not enough data yet», no active segment.
-  world({});
+  // Owner 05.12.2026 (case 505): the rating is how complete the profile is and how the person uses Skipi.
+  // Nothing is asked of the server; checking the data is a separate, later layer.
+  let asks = 0; const countAsks = () => { const f = s.apiFetch; s.apiFetch = async (...a) => { asks += 1; return f(...a); }; };
+  // A new account: an empty profile is «Starting out» with an empty bar.
+  world({}); countAsks();
   let st = await s.trustScoreState();
-  ok(st.band === 'provisional' && st.confirmed === 0 && st.live === false && st.demo === false, 'trust: with no confirmed data the state is the neutral start');
+  ok(s.trustScoreParts(st).score === 0 && st.demo === false && asks === 0, 'trust 505: an empty profile scores nothing, and the server is not asked');
   let card = s.trustScoreCardHtml(st);
-  ok(/Not enough data yet/.test(card) && !/Starting out/.test(card) && !/\b0\b\s*(points|%)|low|bad|error/i.test(card), 'trust 445: the card says «Not enough data yet» — no zero, no low level, no error');
-  ok(/data-qa="trust-score-scale" data-band="none"/.test(card) && on(card) === 0 && /aria-label="Not enough data yet"/.test(card), 'trust 445: with no data no segment of the scale is active, and the scale is named in words');
+  ok(/Starting out/.test(card) && !/Not enough data yet/.test(card) && /data-qa="trust-score-scale" data-band="starting" data-fill="0"/.test(card) && /aria-label="Starting out"/.test(card), 'trust 505: a seafarer always has a level — an empty profile is «Starting out», named in words');
   let details = s.trustScoreDetailsHtml(st);
   ok(!/\d+\s*(points|баллов|pts)/i.test(card + details), 'trust: no points or weights are shown anywhere');
   ok(details.indexOf('data-qa="trust-score-title"') < details.indexOf('data-qa="trust-score-status"')
     && details.indexOf('data-qa="trust-score-status"') < details.indexOf('data-qa="trust-score-next"')
-    && details.indexOf('data-qa="trust-score-next"') < details.indexOf('data-qa="trust-score-counts"')
-    && details.indexOf('data-qa="trust-score-counts"') < details.indexOf('data-qa="trust-score-profile"'),
-    'trust 445: title → status → one action → «What counts» → «Profile completeness»');
+    && details.indexOf('data-qa="trust-score-next"') < details.indexOf('data-qa="trust-score-profile"')
+    && details.indexOf('data-qa="trust-score-profile"') < details.indexOf('data-qa="trust-score-counts"')
+    && details.indexOf('data-qa="trust-score-counts"') < details.indexOf('data-qa="trust-score-basis"'),
+    'trust 505: title → status → one action → «Profile completeness» → «Activity on Skipi» → what the rating is');
   ok(/Only you can see this status\. It doesn’t limit access to Skipi\./.test(details), 'trust 445: the status is private and limits nothing — said next to it');
-  ok(s.trustScoreNextStep(st).key === 'experience' && /Add a sea service entry/.test(details) && /not confirmed automatically/.test(s.trustScoreNextStep(st).sub), 'trust 445: no sea service → «Add a sea service entry», and the caption says it is not confirmed automatically');
+  ok(/The rating shows how complete your profile is and how you use Skipi\. It is not a check of your data\./.test(details) && !/confirmed by|Confirmation is not available|separate from the trust rating|Verified/i.test(details), 'trust 505: the screen says what the rating is made of, and no longer speaks of confirmation by a vessel or a company');
+  ok(s.trustScoreNextStep(st).key === 'experience' && /Add a sea service entry/.test(details), 'trust 505: no sea service → «Add a sea service entry»');
   ok((details.match(/data-qa="trust-score-step"/g) || []).length === 1 && /class="btn btn-outline" type="button" data-qa="trust-score-step"/.test(details) && (details.match(/Add a sea service entry/g) || []).length === 1, 'trust 445: one action, a secondary button, its title not repeated as a heading');
   ok(/<details data-qa="trust-score-counts"/.test(details) && /<details data-qa="trust-score-profile"/.test(details) && !/<details[^>]* open/.test(details), 'trust 445: the two detail rows are separate and folded');
-  // Sea service typed in by the person: added by you, not confirmed, and the status does not move.
+  // A profile that is being filled in: the level moves with it.
   world({ personal: filled, work: [{ id: 'w1', imo: '9811000' }, { id: 'w2' }], status: { stcw_level: 'management', position: 'master', completeness_pct: 40 } });
   st = await s.trustScoreState();
   details = s.trustScoreDetailsHtml(st);
-  ok(st.basics === true && st.entries === 2 && st.docsPct === 40 && st.band === 'provisional' && on(details) === 0, 'trust: own sea service does not move the status');
-  const counts = (details.match(/<details data-qa="trust-score-counts"[\s\S]*?<\/details>/) || [''])[0];
+  let parts = s.trustScoreParts(st);
+  ok(st.basics === true && st.entries === 2 && st.docsPct === 40 && st.rated === 0 && parts.profile === 42 && parts.activity === 0 && parts.score === 42, 'trust 505: citizenship, rank and type 15 + sea service 15 + documents by their share (40 % of 30) = 42');
+  ok(/Active participant/.test(details) && /data-band="active" data-fill="42"/.test(details) && /data-qa="trust-score-fill" style="[^"]*width:42%/.test(details), 'trust 505: 42 of 100 is «Active participant», and the bar is filled to it');
   const prof = (details.match(/<details data-qa="trust-score-profile"[\s\S]*?<\/details>/) || [''])[0];
-  ok(/Added by you/.test(counts) && /Not confirmed automatically/.test(counts) && !/Verified</.test(counts) && !/Required documents/.test(counts), 'trust 445: «What counts» names own entries as added by you; no «verified» state without the server; documents are not a trust signal');
-  ok(/Required documents: 40%/.test(prof) && /An uploaded document is not a verified one/.test(prof) && /separate from the trust rating/.test(prof), 'trust 445: documents live under «Profile completeness», apart from the rating');
-  const step = s.trustScoreNextStep(st);
-  ok(step.key === 'review' && step.id === 'w1' && /trustScoreStepRun\(this,'review','w1'\)/.test(details), 'trust 445: a voyage with no confirmation → «Rate a vessel you worked on», for a vessel that can be rated');
-  ok(step.sub === 'Your review helps other seafarers choose a vessel. It doesn’t change your trust rating yet.' && /Confirmation is not available yet\./.test(details) && !/grows from|Check in on your vessel/.test(details), 'trust 445: the action does not promise a higher rating');
-  world({ personal: filled, work: [{ id: 'w1', imo: '9811000', local_review: { overall_rating: 4 } }, { id: 'w2' }] });
+  const counts = (details.match(/<details data-qa="trust-score-counts"[\s\S]*?<\/details>/) || [''])[0];
+  ok(/Required documents: 40%/.test(prof) && /Sea service records: 2/.test(prof) && /Citizenship, rank and vessel type/.test(prof), 'trust 505: «Profile completeness» lists what it is made of');
+  ok(/Activity on Skipi/.test(counts) && /Vessels you rated: 0/.test(counts), 'trust 505: «Activity on Skipi» counts the vessels the seafarer rated');
+  let step = s.trustScoreNextStep(st);
+  ok(step.key === 'docs' && /Required documents for your rank: 40%\./.test(step.sub) && /trustScoreStepRun\(this,'docs',''\)/.test(details), 'trust 505: documents not complete → «Add the required documents»');
+  world({ personal: filled, work: [{ id: 'w1', imo: '9811000' }, { id: 'w2' }], status: { stcw_level: 'management', position: 'master', completeness_pct: 100 } });
+  st = await s.trustScoreState(); details = s.trustScoreDetailsHtml(st); step = s.trustScoreNextStep(st);
+  ok(step.key === 'review' && step.id === 'w1' && /trustScoreStepRun\(this,'review','w1'\)/.test(details) && step.sub === 'Your review helps other seafarers choose a vessel.', 'trust 505: the profile is complete → «Rate a vessel you worked on», for a vessel that can be rated');
+  ok(s.trustScoreParts(st).score === 60 && /Active participant/.test(details), 'trust 505: a complete profile with no activity is 60 — the top level needs activity');
+  // Rating a vessel is the activity that counts; two contracts on one vessel are one vessel.
+  world({ personal: filled, work: [{ id: 'w1', imo: '9811000', local_review: { overall_rating: 4 } }, { id: 'w3', imo: '9811000' }, { id: 'w2' }], status: { stcw_level: 'management', position: 'master', completeness_pct: 100 } });
   st = await s.trustScoreState();
+  ok(st.rated === 1 && s.trustScoreParts(st).score === 80 && /Established contribution/.test(s.trustScoreCardHtml(st)) && /data-fill="80"/.test(s.trustScoreCardHtml(st)), 'trust 505: one rated vessel adds 20 — «Established contribution»');
   ok(s.trustScoreNextStep(st) === null && !/data-qa="trust-score-next"/.test(s.trustScoreDetailsHtml(st)), 'trust 445: no vessel left to rate → no action, the block is not shown');
-  // The account server's own level is shown as it is.
-  world({ personal: filled, work: [{ id: 'w1', imo: '9811000' }], live: { band: { key: 'verified_contributor' }, summary: { confirmed_event_count: 1 }, what_is_missing: [{ code: 'more_confirmed_events', label_en: 'More confirmed events are needed.', label_ru: 'Нужно больше подтверждённых событий.' }] } });
+  world({ personal: filled, work: [{ id: 'w1', imo: '9811000', local_review: { overall_rating: 4 } }, { id: 'w2', imo: '9074729', local_review: { overall_rating: 5 } }, { id: 'w4', imo: '9300001', local_review: { overall_rating: 3 } }], status: { stcw_level: 'management', position: 'master', completeness_pct: 100 } });
   st = await s.trustScoreState();
-  details = s.trustScoreDetailsHtml(st);
-  ok(st.live === true && st.band === 'verified_contributor' && st.confirmed === 1, 'trust: the level comes from the server summary');
-  ok(/Verified contributor/.test(s.trustScoreCardHtml(st)) && !/Not enough data/.test(s.trustScoreCardHtml(st)) && /data-fill="67"/.test(s.trustScoreCardHtml(st)) && /data-qa="trust-score-fill" style="[^"]*width:67%/.test(s.trustScoreCardHtml(st)), 'trust 507: a confirmed level is named and the green bar is filled to that level');
-  ok(/Verified<\/span>Confirmed by a vessel or a company: 1/.test(details) && /More confirmed events are needed\./.test(details), 'trust 445: with the server summary «verified» is its own row, with the server\'s own wording of what is missing');
-  world({ personal: filled, live: { band: { key: 'made_up_level' }, summary: { confirmed_event_count: 0 } } });
-  st = await s.trustScoreState();
-  ok(st.band === 'provisional' && /Not enough data yet/.test(s.trustScoreCardHtml(st)), 'trust: an unknown level from the server is not shown as a level');
+  ok(st.rated === 3 && s.trustScoreParts(st).activity === 40 && s.trustScoreParts(st).score === 100 && asks === 0, 'trust 505: activity is capped at 40, the whole rating at 100; the server was never asked');
   // Russian: the long words fit the same structure.
   app.sandbox.localStorage.setItem(app.sandbox.UI_LANG_KEY, 'ru');
-  world({ personal: filled, work: [{ id: 'w1', imo: '9811000' }] });
+  world({ personal: filled, work: [{ id: 'w1', imo: '9811000' }], status: { stcw_level: 'management', position: 'master', completeness_pct: 100 } });
   details = s.trustScoreDetailsHtml(await s.trustScoreState());
-  ok(/Пока недостаточно данных/.test(details) && /Оценить судно, на котором работали/.test(details) && /white-space:normal/.test(details) && /overflow-wrap:anywhere/.test(details), 'trust 445: Russian text — the button and the block wrap long words');
+  ok(/Активный участник/.test(details) && /Оценить судно, на котором работали/.test(details) && /Активность в Skipi/.test(details) && /Это не проверка ваших данных\./.test(details) && /white-space:normal/.test(details) && /overflow-wrap:anywhere/.test(details), 'trust 445: Russian text — the button and the block wrap long words');
   app.sandbox.localStorage.setItem(app.sandbox.UI_LANG_KEY, 'en');
   // Demo: a clearly marked example.
   world({ demo: true, personal: filled, work: [{ id: 'w1' }] });
@@ -8328,7 +8332,7 @@ async function s1Boot(map, consent, opts) {
   ok(/mobileMenuIconTile\('menu-tile-profile',"mobileShow\('profile'\)",ru\?'Рейтинг доверия':'Trust rating',/.test(HTML), 'trust: the home tile is called «Trust rating» (owner 02.12.2026) and opens the same screen');
   // Cases 507 and 253 (owner 04.12.2026): the level is the same green bar as on Documents and Experience, next to a handshake.
   ok(/data-fill="0"/.test(card) && /data-qa="trust-score-fill" style="[^"]*width:0;/.test(card) && /data-qa="trust-score-icon"/.test(card), 'trust 507: no data - an empty bar next to the handshake, never a guess');
-  ok(s.trustScoreFillPct({ live: true, band: 'provisional', confirmed: 1 }) === 33 && s.trustScoreFillPct({ live: true, band: 'verified_contributor', confirmed: 3 }) === 67 && s.trustScoreFillPct({ live: true, band: 'established_contributor', confirmed: 9 }) === 100 && s.trustScoreFillPct({}) === 0, 'trust 507: the fill is the level - a third per step - not the completeness of the profile');
+  ok(s.trustScoreFillPct({ basics: true, entries: 1, docsPct: 50, rated: 1 }) === 65 && s.trustScoreFillPct({}) === 0 && s.trustScoreFillPct({ none: true, basics: true }) === 0, 'trust 505: the fill is the score — profile completeness plus activity; a profile with no rating defined stays empty');
   ok(!/M12 3l7 3v5\.5c0 4\.3-2\.9 7\.8-7 9/.test(String(s.trustScoreRailTab)) && /TRUST_SCORE_ICON/.test(String(s.trustScoreRailTab)) && /TRUST_SCORE_ICON,'','trust'\)/.test(String(s.renderMobileMenu)), 'trust 253: the tile and the rail item carry the handshake, not the shield');
   ok(/id="mhb-'\+meter\+'-meter"/.test(String(s.mobileMenuIconTile)) && /mobileSetTileMeter\('trust',_trustScoreTilePct\)/.test(String(s.trustScoreRefreshTile)) && /setTimeout\(trustScoreRefreshTile,0\)/.test(String(s.renderMobileMenu)) && /\.fam-tile-meter\.trust \.fam-tile-meter-fill \{ background:var\(--green\); \}/.test(HTML), 'trust 507: the home tile shows the same bar, always green, filled when the home screen is drawn');
   // Case 503 (owner 04.12.2026): crewing and chartering profiles carry the same «Trust rating» with the handshake.
