@@ -8376,6 +8376,24 @@ async function s1Boot(map, consent, opts) {
     const other514 = shown514(row514({ id: 'w1', position: 'Master', vessel_name: 'OLD STAR', imo: '9811000', sign_on: '2023-01-10', sign_off: '2023-07-10' }, 'ARIANDA'));
     const same514 = shown514(row514({ id: 'w2', position: 'Master', vessel_name: 'Arianda', imo: '9811000', sign_on: '2025-02-01', sign_off: '2025-08-01' }, 'ARIANDA'));
     ok(other514 && other514.text === 'During the contract: OLD STAR' && !other514.hidden && same514 && same514.hidden, 'case 514: on the vessel card a contract served under another name says «During the contract: <name>»; the same name is not repeated');
+    // Case 516: per-contract company roles — technical manager (own IMO company number), commercial manager, crewing agency.
+    {
+      const none516 = s.expRolesDesktopHtml(null);
+      ok(['technical_manager', 'commercial_manager', 'crewing_agency'].every((k) => new RegExp('data-qa="exp-role-add-' + k + '" onclick="expRoleOpen\\(\'wh\',\'' + k + '\'\\)">\\+ ').test(none516) && new RegExp('id="wh-role-' + k + '" style="display:none;"').test(none516)), 'case 516: a new record offers each role as an action; no role field is open until asked for');
+      const some516 = s.expRolesDesktopHtml({ technical_manager: 'Tech <Ship>', technical_manager_imo: '1234567' });
+      ok(/id="wh-role-technical_manager"><label>Technical manager<\/label><input id="wh-technical_manager"[^>]*value="Tech &lt;Ship&gt;"/.test(some516) && /id="wh-technical_manager_imo"[^>]*maxlength="7"[^>]*value="1234567"/.test(some516) && /id="wh-role-add-technical_manager"[^>]* style="display:none;"/.test(some516) && /id="wh-role-crewing_agency" style="display:none;"/.test(some516), 'case 516: a filled role is open with its value (escaped); the others stay behind their actions');
+      const warned516 = [];
+      const before516 = s.showToast; s.showToast = (m) => warned516.push(m);
+      const pay516 = s.expRolesPayload((k) => ({ technical_manager: ' Tech ', technical_manager_imo: '1234567', crewing_agency: null })[k]);
+      ok(pay516 && pay516.technicalManager === 'Tech' && pay516.technicalManagerImo === '1234567' && pay516.commercialManager === '' && pay516.crewingAgency === '', 'case 516: the four values are always sent, trimmed; an empty one is an empty string (clears the role)');
+      ok(s.expRolesPayload((k) => (k === 'technical_manager_imo' ? '12345' : '')) === null && warned516.length === 1, 'case 516: an IMO company number that is not 7 digits is refused with a message');
+      s.showToast = before516;
+      const row516 = s.expContractRow({ id: 'r1', position: 'Master', vessel_name: 'ARIANDA', imo: '9811000', company: 'Old Field Ltd', technical_manager: 'Tech Ship', technical_manager_imo: '1234567', crewing_agency: 'Crew <Agency>' }, { rate: 'r', edit: 'e' }, 'ARIANDA');
+      ok(/data-qa="exp-contract-roles">Technical manager: Tech Ship \(IMO 1234567\) · Crewing agency: Crew &lt;Agency&gt;</.test(row516) && />Old Field Ltd</.test(row516), 'case 516: the contract row names the filled roles next to the company field, escaped');
+      ok(!/exp-contract-roles/.test(s.expContractRow({ id: 'r2', position: 'Master', vessel_name: 'ARIANDA', imo: '9811000' }, { rate: 'r', edit: 'e' }, 'ARIANDA')), 'case 516: a contract without roles shows no roles line');
+      const st516 = s.mobileExperienceInitialState({ id: 'm1', vessel_name: 'ARIANDA', imo: '9811000', position: 'Master', commercial_manager: 'Commercial Bulk' }, null);
+      ok(st516.commercial_manager === 'Commercial Bulk' && st516.technical_manager === '' && st516.technical_manager_imo === '', 'case 516: the phone wizard starts from the roles of the record being edited');
+    }
     // Counselor 04.12.2026 11:37 UTC: two contracts of one hull under two names, the base knows a third (synthetic, IMO 7533135).
     {
       const base = { status: 'found', imo: '7533135', name: 'MIG CONCORD', type: 'General Cargo' };

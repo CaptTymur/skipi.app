@@ -378,11 +378,21 @@ pub mod vault_sync {
             epoch: state.sync_epoch.load(Ordering::SeqCst),
         })
     }
+    // Case 516: tells the account server this version knows the per-contract role keys.
+    const ROLE_FIELDS_HEADER: &str = "x-skipi-sync-fields";
     fn client() -> Result<reqwest::blocking::Client, String> {
         reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(60))
             .connect_timeout(std::time::Duration::from_secs(5))
             .redirect(reqwest::redirect::Policy::none())
+            .default_headers(
+                [(
+                    reqwest::header::HeaderName::from_static(ROLE_FIELDS_HEADER),
+                    reqwest::header::HeaderValue::from_static("roles"),
+                )]
+                .into_iter()
+                .collect(),
+            )
             .build()
             .map_err(err)
     }
@@ -898,6 +908,12 @@ pub mod vault_sync {
             ] {
                 data.insert(k.into(), w[k].clone());
             }
+            // Present only when filled: a record without roles keeps the shape it always had.
+            for k in db::WORK_ROLE_KEYS {
+                if w[k].as_str().is_some_and(|v| !v.is_empty()) {
+                    data.insert(k.into(), w[k].clone());
+                }
+            }
             out.insert(
                 key("experience", id),
                 entity("experience", id, Value::Object(data), Value::Null),
@@ -974,6 +990,12 @@ pub mod vault_sync {
                 "teu",
                 "notes",
                 "created_at",
+                // Case 516. A version that does not list these rejects the whole manifest, so the
+                // server shows them only to a client that sends ROLE_FIELDS_HEADER.
+                "technical_manager",
+                "technical_manager_imo",
+                "commercial_manager",
+                "crewing_agency",
             ],
             "experience_file" => &["entry_id", "kind", "created_at"],
             _ => &[
@@ -1300,6 +1322,7 @@ pub mod vault_sync {
                     super::super::work_history::work_entry_storage_dir(root, conn, id)?;
                 }
                 conn.execute("INSERT INTO work_history(id,vessel_name,imo,vessel_type,flag,company,position,sign_on,sign_off,dwt,teu,notes,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(id) DO UPDATE SET vessel_name=excluded.vessel_name,imo=excluded.imo,vessel_type=excluded.vessel_type,flag=excluded.flag,company=excluded.company,position=excluded.position,sign_on=excluded.sign_on,sign_off=excluded.sign_off,dwt=excluded.dwt,teu=excluded.teu,notes=excluded.notes",params![id,text(d,"vessel_name"),d["imo"].as_str(),d["vessel_type"].as_str(),d["flag"].as_str(),d["company"].as_str(),text(d,"position"),d["sign_on"].as_str(),d["sign_off"].as_str(),d["dwt"].as_str(),d["teu"].as_str(),d["notes"].as_str(),d["created_at"].as_str().unwrap_or("1970-01-01T00:00:00Z")]).map_err(err)?;
+                db::set_work_entry_roles(conn, id, db::WORK_ROLE_KEYS.map(|k| Some(d[k].as_str().unwrap_or("")))).map_err(err)?;
             }
             "experience_file" => {
                 conn.execute("INSERT INTO work_history_files(id,entry_id,file_name,kind) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET entry_id=excluded.entry_id,file_name=excluded.file_name,kind=excluded.kind",params![id,text(d,"entry_id"),file.ok_or("Missing staged evidence")?,d["kind"].as_str()]).map_err(err)?;
@@ -3011,6 +3034,52 @@ pub mod vault_sync {
             let all = scan(&conn, &root, "A").unwrap();
             assert_eq!(all["experience:legacy"]["data"]["imo"], Value::Null);
             assert_eq!(all["experience:legacy"]["data"]["notes"], "historic entry");
+            drop(conn);
+            fs::remove_dir_all(root).unwrap();
+        }
+        #[test]
+        fn contract_roles_round_trip_and_a_record_without_them_keeps_its_old_shape() {
+            // Case 516: technical manager (with its own IMO company number), commercial manager and
+            // crewing agency belong to one contract.
+            let (root, conn) = fixture();
+            let mut plain = entity(
+                "experience",
+                "plain",
+                json!({"vessel_name":"MV Plain","position":"Master","imo":"9876543"}),
+                Value::Null,
+            );
+            plain["revision"] = json!(1);
+            apply_entity(&conn, &root, &plain, None).unwrap();
+            let mut roles = entity(
+                "experience",
+                "roles",
+                json!({"vessel_name":"MV Roles","position":"Master","imo":"9876543","company":"Old Field Ltd",
+                       "technical_manager":"Tech Ship Management","technical_manager_imo":"1234567",
+                       "crewing_agency":"Crew Agency"}),
+                Value::Null,
+            );
+            roles["revision"] = json!(1);
+            validate_entity(&roles).unwrap();
+            apply_entity(&conn, &root, &roles, None).unwrap();
+            let all = scan(&conn, &root, "A").unwrap();
+            let seen = &all["experience:roles"]["data"];
+            assert_eq!(seen["technical_manager"], "Tech Ship Management");
+            assert_eq!(seen["technical_manager_imo"], "1234567");
+            assert_eq!(seen["crewing_agency"], "Crew Agency");
+            assert_eq!(seen["company"], "Old Field Ltd");
+            assert!(seen.get("commercial_manager").is_none(), "an empty role is not sent");
+            let plain_seen = all["experience:plain"]["data"].as_object().unwrap();
+            assert!(db::WORK_ROLE_KEYS.iter().all(|k| !plain_seen.contains_key(*k)));
+            assert_eq!(plain_seen.len(), 12);
+            // the other device cleared a role: it is cleared here
+            roles["data"].as_object_mut().unwrap().remove("crewing_agency");
+            apply_entity(&conn, &root, &roles, None).unwrap();
+            let all = scan(&conn, &root, "A").unwrap();
+            assert!(all["experience:roles"]["data"].get("crewing_agency").is_none());
+            let listed = db::get_work_history(&conn).unwrap();
+            let row = listed.iter().find(|w| w["id"] == "roles").unwrap();
+            assert_eq!(row["technical_manager_imo"], "1234567");
+            assert_eq!(row["imo"], "9876543", "the company number is kept apart from the vessel number");
             drop(conn);
             fs::remove_dir_all(root).unwrap();
         }

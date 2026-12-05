@@ -289,6 +289,13 @@ fn migrations() -> Vec<(u32, &'static str)> {
                 entry_id TEXT PRIMARY KEY, relative_dir TEXT NOT NULL
             );
         "#),
+        // Case 516: who managed the vessel and who sent the seafarer, per contract.
+        (12, r#"
+            ALTER TABLE work_history ADD COLUMN technical_manager TEXT;
+            ALTER TABLE work_history ADD COLUMN technical_manager_imo TEXT;
+            ALTER TABLE work_history ADD COLUMN commercial_manager TEXT;
+            ALTER TABLE work_history ADD COLUMN crewing_agency TEXT;
+        "#),
     ]
 }
 
@@ -862,7 +869,8 @@ mod tests {
                 "CREATE TABLE work_history (
             id TEXT PRIMARY KEY, vessel_name TEXT NOT NULL, vessel_type TEXT, imo TEXT,
             flag TEXT, company TEXT, position TEXT, sign_on TEXT, sign_off TEXT, notes TEXT,
-            created_at TEXT NOT NULL, evidence_folder TEXT, dwt TEXT, teu TEXT);
+            created_at TEXT NOT NULL, evidence_folder TEXT, dwt TEXT, teu TEXT,
+            technical_manager TEXT, technical_manager_imo TEXT, commercial_manager TEXT, crewing_agency TEXT);
             CREATE TABLE vessel_review_receipts (work_history_id TEXT, overall_rating REAL,
             summary_json TEXT, submitted_at TEXT, lock_until TEXT);",
             )
@@ -1890,6 +1898,29 @@ pub fn add_work_entry(
     Ok(())
 }
 
+/// Case 516: the per-contract company roles, in this order. `None` leaves a role as it is (a caller
+/// that does not know the roles must not clear them); an empty string clears it.
+pub const WORK_ROLE_KEYS: [&str; 4] = [
+    "technical_manager",
+    "technical_manager_imo",
+    "commercial_manager",
+    "crewing_agency",
+];
+
+pub fn set_work_entry_roles(conn: &Connection, id: &str, roles: [Option<&str>; 4]) -> Result<()> {
+    let r = roles.map(|v| v.map(str::trim));
+    conn.execute(
+        "UPDATE work_history SET
+             technical_manager = CASE WHEN ?2 IS NULL THEN technical_manager ELSE NULLIF(?2, '') END,
+             technical_manager_imo = CASE WHEN ?3 IS NULL THEN technical_manager_imo ELSE NULLIF(?3, '') END,
+             commercial_manager = CASE WHEN ?4 IS NULL THEN commercial_manager ELSE NULLIF(?4, '') END,
+             crewing_agency = CASE WHEN ?5 IS NULL THEN crewing_agency ELSE NULLIF(?5, '') END
+         WHERE id = ?1",
+        params![id, r[0], r[1], r[2], r[3]],
+    )?;
+    Ok(())
+}
+
 pub fn update_work_entry(
     conn: &Connection,
     id: &str,
@@ -1944,7 +1975,8 @@ pub fn get_work_history(conn: &Connection) -> Result<Vec<serde_json::Value>> {
     let mut stmt = conn.prepare(
         "SELECT wh.id, wh.vessel_name, wh.vessel_type, wh.imo, wh.flag, wh.company, wh.position,
                 wh.sign_on, wh.sign_off, wh.notes, wh.created_at, wh.evidence_folder, wh.dwt, wh.teu,
-                vr.overall_rating, vr.summary_json, vr.submitted_at, vr.lock_until
+                vr.overall_rating, vr.summary_json, vr.submitted_at, vr.lock_until,
+                wh.technical_manager, wh.technical_manager_imo, wh.commercial_manager, wh.crewing_agency
          FROM work_history wh
          LEFT JOIN vessel_review_receipts vr ON vr.work_history_id = wh.id
          ORDER BY COALESCE(wh.sign_on, wh.created_at) DESC"
@@ -1982,6 +2014,10 @@ pub fn get_work_history(conn: &Connection) -> Result<Vec<serde_json::Value>> {
                 "evidence_folder": row.get::<_, Option<String>>(11)?,
                 "dwt": row.get::<_, Option<String>>(12)?,
                 "teu": row.get::<_, Option<String>>(13)?,
+                "technical_manager": row.get::<_, Option<String>>(18)?,
+                "technical_manager_imo": row.get::<_, Option<String>>(19)?,
+                "commercial_manager": row.get::<_, Option<String>>(20)?,
+                "crewing_agency": row.get::<_, Option<String>>(21)?,
                 "local_review": local_review,
             }))
         })?

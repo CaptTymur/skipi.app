@@ -16,6 +16,23 @@ pub(crate) fn normalize_required_imo(imo: Option<String>) -> Result<String, Stri
     Ok(digits)
 }
 
+/// Case 516: the IMO Company Number of the technical manager is optional; when given it is seven digits
+/// and is kept apart from the IMO number of the vessel.
+fn normalize_company_imo(value: Option<String>) -> Result<Option<String>, String> {
+    let v = match value {
+        Some(v) => v,
+        None => return Ok(None),
+    };
+    let v = v.trim();
+    if v.is_empty() {
+        return Ok(Some(String::new()));
+    }
+    if v.len() != 7 || !v.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("IMO company number must be 7 digits".to_string());
+    }
+    Ok(Some(v.to_string()))
+}
+
 #[tauri::command]
 pub fn add_work_history(
     state: State<AppState>,
@@ -30,7 +47,12 @@ pub fn add_work_history(
     dwt: Option<String>,
     teu: Option<String>,
     notes: Option<String>,
+    technical_manager: Option<String>,
+    technical_manager_imo: Option<String>,
+    commercial_manager: Option<String>,
+    crewing_agency: Option<String>,
 ) -> Result<String, String> {
+    let company_imo = normalize_company_imo(technical_manager_imo)?;
     let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
     let conn = lock.as_ref().ok_or("No vault open")?;
     let id = uuid::Uuid::new_v4().to_string();
@@ -51,6 +73,17 @@ pub fn add_work_history(
         notes.as_deref(),
     )
     .map_err(|e| e.to_string())?;
+    db::set_work_entry_roles(
+        conn,
+        &id,
+        [
+            technical_manager.as_deref(),
+            company_imo.as_deref(),
+            commercial_manager.as_deref(),
+            crewing_agency.as_deref(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(id)
 }
 
@@ -69,9 +102,14 @@ pub fn update_work_history(
     dwt: Option<String>,
     teu: Option<String>,
     notes: Option<String>,
+    technical_manager: Option<String>,
+    technical_manager_imo: Option<String>,
+    commercial_manager: Option<String>,
+    crewing_agency: Option<String>,
 
     expected_revision: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
+    let company_imo = normalize_company_imo(technical_manager_imo)?;
     let vessel_name = vessel_name.trim();
     let position = position.trim();
     if vessel_name.is_empty() {
@@ -107,6 +145,17 @@ pub fn update_work_history(
         dwt.as_deref(),
         teu.as_deref(),
         notes.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    db::set_work_entry_roles(
+        conn,
+        &id,
+        [
+            technical_manager.as_deref(),
+            company_imo.as_deref(),
+            commercial_manager.as_deref(),
+            crewing_agency.as_deref(),
+        ],
     )
     .map_err(|e| e.to_string())?;
     super::account_sync::vault_sync::edit_result(conn, "experience", &id)
