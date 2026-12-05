@@ -69,7 +69,7 @@ fn feed_limit(limit: Option<u32>) -> u32 {
     limit.unwrap_or(20).clamp(1, 50)
 }
 
-/// `{reviews: [{code, stars, tags, text, rank, vessel_type, ...}]}` - the latest reviews of all ports
+/// `{reviews: [{code, stars, tags, text, rank, vessel_type, author_level, ...}]}` - the latest reviews of all ports
 /// (case 505). Open; with a session the account's own review is marked `mine`.
 #[tauri::command]
 pub async fn port_reviews_recent(

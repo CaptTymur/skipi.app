@@ -175,9 +175,9 @@ function fakeServer(signedIn) {
 {
   const kept = {};
   const FEED = [
-    { id: 1, code: 'UAODS', stars: 2, text: '<i>long</i> wait at the roads', tags: ['bribes'], updated_at: '2026-12-03T10:00:00', mine: false, author: 'SK-111111', rank: 'Master', vessel_type: 'Bulk Carrier' },
+    { id: 1, code: 'UAODS', stars: 2, text: '<i>long</i> wait at the roads', tags: ['bribes'], updated_at: '2026-12-03T10:00:00', mine: false, author: 'SK-111111', rank: 'Master', vessel_type: 'Bulk Carrier', author_level: 'active' },
     { id: 2, code: 'NLRTM', stars: 5, text: 'fast and friendly', tags: ['shore_leave'], updated_at: '2026-12-02T10:00:00', mine: false, author: 'SK-222222', rank: 'Chief Officer', vessel_type: 'Container' },
-    { id: 3, code: 'GEPTI', stars: 4, text: 'ok', tags: [], updated_at: '2026-12-01T10:00:00', mine: true, author: 'SK-333333', rank: null, vessel_type: 'bulk carrier' },
+    { id: 3, code: 'GEPTI', stars: 4, text: 'ok', tags: [], updated_at: '2026-12-01T10:00:00', mine: true, author: 'SK-333333', rank: null, vessel_type: 'bulk carrier', author_level: 'made_up' },
     { id: 4, code: 'SEGOT', stars: 3, text: 'no type given', tags: [], updated_at: '2026-11-30T10:00:00', mine: false, author: 'SK-444444', rank: null, vessel_type: null },
   ];
   let personal = { preferred_vessel_types: 'Bulk Carrier, Tanker' }, asked = null, feedOff = false;
@@ -194,6 +194,7 @@ function fakeServer(signedIn) {
   ok(rows(s) === 2 && s.results.innerHTML.includes('Odesa') && s.results.innerHTML.includes('Poti') && !s.results.innerHTML.includes('Rotterdam'), 'case 505: by default only reviews from the reader\'s own vessel type, whatever the spelling');
   ok(s.results.innerHTML.includes('&lt;i&gt;long&lt;/i&gt; wait') && !s.results.innerHTML.includes('<i>long</i>') && s.results.innerHTML.includes('Skipi · SK-111111 · Master · Bulk Carrier') && s.results.innerHTML.includes('>Bribes<'), 'case 505: a row carries the port, the stars, the chips, the text as text and the nameless signature');
   ok(/Bulk Carrier · my type/.test(s.results.innerHTML) && s.results.innerHTML.includes('data-qa="port-feed-type-all"'), 'case 505: his type is marked and «All types» is one tap away');
+  ok(s.results.innerHTML.includes('Skipi · SK-111111 · Master · Bulk Carrier · Active participant') && /Skipi · SK-333333 · bulk carrier(?! ·)/.test(s.results.innerHTML.replace(/ · yours/g, '')) && !/made_up|\d+\s*(points|pts|%)/.test(s.results.innerHTML), 'case 505: the signature ends with the word of the author\'s trust level — no points; an unknown level is not shown');
   s.api.feedType('container');
   ok(rows(s) === 3 && s.results.innerHTML.includes('Rotterdam') && JSON.parse(kept['skipi-pdb-feed-types-v1']).length === 2, 'case 505: another type is added by a tap and the choice is kept on the device');
   s.api.feedAll();
