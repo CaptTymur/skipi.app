@@ -3424,7 +3424,7 @@ function trustScoreDetailsHtml(st){
     h+='<div data-qa="trust-score-title" style="font-size:20px;font-weight:700;margin-bottom:12px;">'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</div>';
     h+='<div data-qa="trust-score-status"><span style="display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;'+grey+'">'+esc(trustScoreT('Current status','Текущий статус'))+'</span>';
     h+='<strong data-qa="trust-score-level" style="display:block;font-size:19px;line-height:1.25;margin-top:2px;">'+esc(trustScoreLevelText(st))+'</strong>'+trustScoreScaleHtml(st);
-    h+='<span style="display:block;font-size:12px;'+grey+'">'+esc(trustScoreT('Only you can see this status. It doesn’t limit access to Skipi.','Этот статус видите только вы. Он не ограничивает доступ к Skipi.'))+'</span>';
+    h+='<span style="display:block;font-size:12px;'+grey+'">'+esc(trustScoreT('Your level is shown as one word next to your port reviews. It doesn’t limit access to Skipi.','Уровень виден одним словом рядом с вашими отзывами о портах. Он не ограничивает доступ к Skipi.'))+'</span>';
     if(st.demo)h+='<span style="display:block;font-size:11px;'+grey+'margin-top:4px;">'+esc(trustScoreT('Demo data — an example, not your rating.','Демо-данные — пример, не ваш рейтинг.'))+'</span>';
     h+='</div>';
     var step=trustScoreNextStep(st);
