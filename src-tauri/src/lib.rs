@@ -112,7 +112,7 @@ pub(crate) fn base64_encode(data: &[u8]) -> String {
 pub fn run() {
     use commands::{
         account_sync, agency_mailing, ai, app_login, assistant, chartering, crewing, cv_commands, documents, email,
-        jobs, mail_intent, messaging, motion, packages, plugin_device, plugin_reviews, port_reviews, profile, review, store, vault, vessel_space,
+        jobs, mail_intent, messaging, motion, notifications, packages, plugin_device, plugin_reviews, port_reviews, profile, review, store, vault, vessel_space,
         work_history,
     };
 
@@ -172,6 +172,9 @@ pub fn run() {
             port_reviews::port_review_delete,
             port_reviews::port_review_report,
             port_reviews::port_survey_save,
+            // Notifications of the account (case 536)
+            notifications::notifications_list,
+            notifications::notifications_seen,
             vessel_space::vessel_space_me,
             vessel_space::vessel_space_lookup,
             vessel_space::vessel_space_checkin,

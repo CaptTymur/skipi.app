@@ -1145,7 +1145,14 @@ function bootMobile(opts) {
   // 2026-11-30 (case 354, owner: «эту галочку уберем… это ненужный барьер»): the first-run profile form lost the
   // «Ready to accept job offers» checkbox. The pin is re-based the same honest way: put ONLY that block back and
   // the previous pin 1dfb6fbc must come back byte for byte.
-  const liveNow354 = lines.slice(start, end + 1).join('\n') + '\n';
+  // 2026-12-05 (case 536, owner: «рядом с значком настроек колокольчик с уведомлениями»): the rail gained ONE
+  // control, the bell #mb-bell, right before the gear. The pin is re-based and kept honest the same way: take
+  // ONLY the bell out and the previous pin d799c64f must come back byte for byte.
+  const liveNow536 = lines.slice(start, end + 1).join('\n') + '\n';
+  const BELL_536 = "<div class=\"mb-gear mb-bell\" id=\"mb-bell\" data-qa=\"rail-notifications\" onclick=\"notifOpen()\" title=\"Notifications\" role=\"button\" tabindex=\"0\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\"/><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\"/></svg><span class=\"notif-badge\" data-qa=\"notif-badge\" style=\"display:none;\"></span></div>\n    ";
+  ok(sha256Text(liveNow536) === 'c2bf098fa56bd1e5277b66360a0c2226bf0ff1d4f92a882e843d85564e3cf8b1', 'desktop static markup region sha256 == the re-based pin (case 536: the bell next to Settings)');
+  ok(liveNow536.split(BELL_536).length === 2 && /id="mb-bell"[^>]*onclick="notifOpen\(\)"/.test(BELL_536), 'case 536: the bell is in the rail exactly once, right before the gear, and opens the notifications');
+  const liveNow354 = liveNow536.replace(BELL_536, '');
   const READY_BLOCK = "        <div style=\"margin-top:14px;\">\n            <label style=\"display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;\"><input type=\"checkbox\" id=\"fp-ready_for_offers\" onchange=\"fpToggleReady(this.checked)\" style=\"width:16px;height:16px;accent-color:var(--accent);\"> Ready to accept job offers</label>\n            <div style=\"margin:4px 0 0 24px;font-size:11px;color:var(--text2);\">On adds availability fields (phones, airports, available date, salary). Turn off to finish with just the basics.</div>\n        </div>\n";
   const READY_BEFORE = "        <div class=\"field\" style=\"margin-top:8px;\"><label>Home address *</label><input id=\"fp-home_address\" placeholder=\"Street, city, country, ZIP\"></div>\n";
   const READY_AFTER = "        <div style=\"margin-top:16px;display:flex;gap:8px;justify-content:space-between;align-items:center;\">\n";
@@ -8405,6 +8412,76 @@ async function s1Boot(map, consent, opts) {
     }
     ok(/expVesselContractRead\(s,'mwh-vessel'\);/.test(String(s.mobileExperienceSyncStep)) && /expVesselContractRead\(st,'wh-vessel-name'\);/.test(String(s.workVesselValue)), 'case 514: both forms read the contract name before saving');
   }
+}
+
+{
+  section('case 536 — notifications: a bell next to Settings, the list from the accounts server, the last list kept on the device');
+  const LIST = { seen_at: '2026-12-05T10:00:00', unread: 2, items: [
+    { id: 'vessel-review:9811000:2026-12-05T11:00:00', kind: 'vessel_review', at: '2026-12-05T11:00:00', imo: '9811000', vessel: 'EVER <GIVEN>' },
+    { id: 'release:9.9.9', kind: 'release', at: '2026-12-05T10:30:00', version: '9.9.9' },
+    { id: 'release:0.0.1', kind: 'release', at: '2026-01-01T00:00:00', version: '0.0.1' },
+    { id: 'later:1', kind: 'a_kind_from_the_future', at: '2026-12-05T12:00:00' },
+  ] };
+  let answer = LIST, work = [], calls = [];
+  const app = bootApp({ invokeOverride: async (cmd) => {
+    calls.push(cmd);
+    if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
+    if (cmd === 'notifications_seen') return { seen_at: '2026-12-05T13:00:00', unread: 0, items: [] };
+    if (cmd === 'get_work_history') return work;
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  // where the bell is
+  const rail = HTML.indexOf('id="mb-bell"'), gear = HTML.indexOf('id="mb-gear"');
+  const hb = HTML.indexOf('data-qa="app-header-notifications"'), hg = HTML.indexOf('data-qa="app-header-settings"');
+  ok(rail > 0 && rail < gear && gear - rail < 900 && hb > 0 && hb < hg && hg - hb < 900, 'case 536: the bell stands right before the gear — in the rail and in the phone header');
+  ok(!/body\.mobile-native[^{]*app-header-notifications[^{]*\{\s*display:none/.test(HTML) && !/body\.mobile-native[^{]*#mobile-bell-btn[^{]*\{\s*display:none/.test(HTML), 'case 536: the phone build does not hide the bell');
+  ok((HTML.match(/class="notif-badge"/g) || []).length === 2 && /onclick="notifOpen\(\)"/.test(HTML.slice(rail, gear)) && /onclick="notifOpen\(\)"/.test(HTML.slice(hb, hg)), 'case 536: both bells open the list and carry the unread bubble');
+  ok(/setTimeout\(notifRefresh,4000\);/.test(HTML) && /setInterval\(notifRefresh,900000\)/.test(HTML), 'case 536: the list is asked for after the app opens and then every quarter of an hour');
+  // small rules
+  ok(s.notifVersionNewer('0.4.212', '0.4.211') && s.notifVersionNewer('0.4.10', '0.4.9') && !s.notifVersionNewer('0.4.211', '0.4.211') && !s.notifVersionNewer('0.4.9', '0.4.10'), 'case 536: versions are compared as numbers');
+  const own = s.notifDropOwn(LIST.items, [{ id: 'w1', imo: '9811000', local_review: { submitted_at: '2026-12-05T10:58:00Z' } }]);
+  ok(own.length === 3 && !own.some((x) => x.kind === 'vessel_review'), 'case 536: a review the seafarer himself sent minutes before is not news to him');
+  ok(s.notifDropOwn(LIST.items, [{ id: 'w1', imo: '9811000', local_review: { submitted_at: '2026-11-01T10:00:00Z' } }]).length === 4, 'case 536: a later review by someone else of a vessel he once rated is news');
+  // the list arrives: unread is counted against «read up to», the bubble shows it, the list is kept
+  const badge = app.doc._make('span', { className: 'notif-badge' });
+  s.document.querySelectorAll = (q) => (q === '.notif-badge' ? [badge] : []);
+  let n = await s.notifRefresh();
+  ok(n.items.length === 4 && n.unread === 3 && badge.textContent === '3' && badge.style.display === '', 'case 536: three things are newer than «read up to» — the bubble says 3');
+  ok(JSON.parse(s.localStorage.getItem('skipi-notifications-v1')).items.length === 4, 'case 536: the list is kept on the device');
+  // what a row says
+  s.hostPlatform = 'linux'; s.APP_VERSION = '0.4.211';
+  const html = s.notifListHtml(n);
+  ok((html.match(/data-qa="notif-item"/g) || []).length === 3 && !/a_kind_from_the_future/.test(html), 'case 536: a kind this version does not know is not drawn as an empty row');
+  ok(/New review of EVER &lt;GIVEN&gt;/.test(html) && !/<GIVEN>/.test(html) && /A vessel you worked on\./.test(html) && /data-qa="notif-vessel" onclick="notifAct\(this,'vessel','9811000','EVER &lt;GIVEN&gt;'\)"/.test(html), 'case 536: a review of a vessel he worked on names the vessel as text — in the row and inside the action — and offers to open it');
+  ok(/Skipi 9\.9\.9 is out/.test(html) && /data-qa="notif-update"/.test(html) && /Skipi 0\.0\.1 is out[\s\S]*?You have this version\./.test(html) && (html.match(/data-qa="notif-update"/g) || []).length === 1, 'case 536: a newer release offers «Update»; an old one says «You have this version»');
+  ok((html.match(/data-new="1"/g) || []).length === 2 && (html.match(/data-new="0"/g) || []).length === 1, 'case 536: rows newer than «read up to» are marked new');
+  s.hostPlatform = 'web';
+  ok(/always the latest version/.test(s.notifListHtml(n)) && !/data-qa="notif-update"/.test(s.notifListHtml(n)), 'case 536: in the browser there is nothing to update');
+  s.hostPlatform = 'linux';
+  ok(/data-qa="notif-empty"/.test(s.notifListHtml({ items: [], seen_at: '' })) && /Nothing new yet\./.test(s.notifListHtml({ items: [], seen_at: '' })), 'case 536: an empty list says so');
+  // opening the list: read, bubble out, the rows on the screen still show what was new
+  let shown = null; s.uiConfirm = async (h, o) => { shown = { h, o }; return false; };
+  calls = [];
+  await s.notifOpen(); await efSettle();
+  ok(shown && /data-qa="notif-list"/.test(shown.h) && shown.o.hideConfirm === true && (shown.h.match(/data-new="1"/g) || []).length === 2, 'case 536: the list opens with what was new still marked');
+  ok(calls.includes('notifications_seen') && badge.style.display === 'none' && s._notif.unread === 0, 'case 536: opening the list tells the server it is read, and the bubble goes out');
+  // actions
+  const went = []; let closed = 0;
+  s.checkForUpdate = (silent) => went.push('update:' + silent); s.openExternalUrlSafe = (u) => went.push('store:' + u);
+  s.openVesselFromExperience = (id, imo, name) => went.push('vessel:' + imo + ':' + name); s.mobileOpenVesselFromExperience = (id, imo) => went.push('mvessel:' + imo);
+  s.isMobileMode = () => false;
+  s.notifAct({ closest: () => ({ querySelector: () => ({ click: () => { closed += 1; } }) }) }, 'update', '', '');
+  s.hostPlatform = 'android'; s.notifAct(null, 'update', '', '');
+  s.hostPlatform = 'linux'; s.notifAct(null, 'vessel', '9811000', 'EVER GIVEN'); s.isMobileMode = () => true; s.notifAct(null, 'vessel', '9811000', 'EVER GIVEN');
+  ok(closed === 1 && went.join() === 'update:false,store:https://play.google.com/store/apps/details?id=app.skipi.seafarer,vessel:9811000:EVER GIVEN,mvessel:9811000', 'case 536: «Update» runs the updater on a computer and opens the store on a phone; a vessel row opens that vessel');
+  // no network: the last list this device received
+  answer = new Error('offline'); s._notif = { items: [], unread: 0, seen_at: '' };
+  n = await s.notifRefresh();
+  ok(n.items.length === 4, 'case 536: without a network the bell shows the last list the device received');
+  s.localStorage.removeItem('skipi-notifications-v1'); s._notif = { items: [], unread: 0, seen_at: '' };
+  n = await s.notifRefresh();
+  ok(n.items.length === 0 && badge.style.display === 'none', 'case 536: with no network and nothing kept the bell is simply quiet — no error');
 }
 
 {
