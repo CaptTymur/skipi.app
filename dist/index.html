@@ -3344,67 +3344,67 @@ async function trustContributionLoadSummary(){
 // invents points or weights. No confirmed data yet → a neutral «not enough confirmed data yet», never
 // a zero or a bad mark. Sea service typed in by the person counts as filled in, never as confirmed.
 // Nothing is blocked by any of it. A tap shows what is counted and ONE voluntary next step.
-var TRUST_SCORE_BANDS=['provisional','verified_contributor','established_contributor'];
+// Owner 05.12.2026 (case 505): there is no party yet that could confirm what a seafarer says, so the trust
+// rating is the degree to which the profile is filled in and the degree of interaction with the platform.
+// Checking the data (validation) is a separate layer that comes later and is not promised here.
+// Completeness, up to 60: citizenship + rank + vessel type 15, a sea service record 15, required documents up
+// to 30 by their share. Interaction, up to 40: 20 for each rated vessel. Three levels by thirds.
+var TRUST_SCORE_BANDS=['starting','active','established'];
 function trustScoreT(en,ru){ return getUiLang()==='ru'?ru:en; }
 // Case 253 (owner 04.12.2026): the mark of the trust rating is a handshake - trust and friendliness -
 // in every Skipi profile; the shield and the tick no longer stand for it.
 var TRUST_SCORE_ICON='<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>';
 // Case 507 (owner 04.12.2026): the level is shown as the same green bar as on the Documents and
-// Experience tiles. The fill is the server's own level - a third per step, nothing for «no data yet» -
-// and is not the completeness of the profile, which stays a separate figure.
+// Experience tiles. The fill is the score itself.
+function trustScoreParts(st){
+    var docs=Math.max(0,Math.min(100,Number(st&&st.docsPct)||0));
+    var profile=(st&&st.basics?15:0)+(st&&st.entries>0?15:0)+Math.round(docs*0.3);
+    var activity=Math.min(40,(Number(st&&st.rated)||0)*20);
+    return {profile:profile,activity:activity,score:profile+activity};
+}
 function trustScoreFillPct(st){
     if(!st||trustScoreNoData(st))return 0;
-    var at=TRUST_SCORE_BANDS.indexOf(st.band);
-    return at<0?0:Math.round((at+1)/TRUST_SCORE_BANDS.length*100);
+    return trustScoreParts(st).score;
+}
+function trustScoreBand(st){
+    var score=trustScoreParts(st).score;
+    return score>=67?'established':(score>=34?'active':'starting');
 }
 function trustScoreBandLabel(key){
-    if(key==='established_contributor')return trustScoreT('Established contribution','Устойчивый вклад');
-    if(key==='verified_contributor')return trustScoreT('Verified contributor','Подтверждённый участник');
+    if(key==='established')return trustScoreT('Established contribution','Устойчивый вклад');
+    if(key==='active')return trustScoreT('Active participant','Активный участник');
     return trustScoreT('Starting out','На старте');
 }
 async function trustScoreState(){
-    var st={demo:false,live:false,band:'provisional',confirmed:0,missing:'',basics:false,entries:0,rateId:'',docsPct:null};
-    var summary=null;
+    var st={demo:false,basics:false,entries:0,rated:0,rateId:'',docsPct:null};
     try{ st.demo=await trustContributionDemoModeEnabled(); }catch(e){}
-    if(st.demo){
-        summary=trustContributionSafeSummary(trustContributionFixture());
-    }else{
-        try{
-            var bearer=await trustContributionCreateSession();
-            var resp=await apiFetch('/api/me/trust-summary',{method:'GET',headers:{'Accept':'application/json','Authorization':'Bearer '+bearer}},8000);
-            if(resp.ok){ summary=trustContributionSafeSummary(await resp.json()); st.live=true; }
-        }catch(e){ /* no confirmed data reachable: the neutral start state below */ }
-    }
-    if(summary){
-        if(TRUST_SCORE_BANDS.indexOf(summary.band.key)>=0)st.band=summary.band.key;
-        st.confirmed=Number(summary.summary.confirmed_event_count)||0;
-        var miss=summary.what_is_missing[0];
-        if(miss&&!/^no_action/.test(miss.code))st.missing=getUiLang()==='ru'?(miss.label_ru||miss.label_en):(miss.label_en||miss.label_ru);
-    }
     try{ var p=await invoke('get_seafarer_personal')||{}; st.basics=fpStartKeys().every(function(k){ return !!String(p[k]||'').trim(); }); }catch(e){}
-    try{ var wh=(await invoke('get_work_history'))||[]; st.entries=wh.length; var rate=wh.filter(function(e){ return e&&normalizeImo(e.imo)&&!vesselReviewHasLocal(e); })[0]; if(rate)st.rateId=String(rate.id); }catch(e){}
+    try{
+        var wh=(await invoke('get_work_history'))||[]; st.entries=wh.length;
+        var seen={};
+        wh.forEach(function(e){ var imo=e&&normalizeImo(e.imo); if(imo&&vesselReviewHasLocal(e)&&!seen[imo]){ seen[imo]=1; st.rated+=1; } });
+        var rate=wh.filter(function(e){ var imo=e&&normalizeImo(e.imo); return imo&&!seen[imo]; })[0]; if(rate)st.rateId=String(rate.id);
+    }catch(e){}
     try{ var ps=await invoke('get_profile_status'); if(ps&&ps.stcw_level&&ps.position)st.docsPct=Math.round(ps.completeness_pct||0); }catch(e){}
     return st;
 }
-// Case 445 (owner 02.12.2026, variant A): status first, then ONE available action as a secondary button,
-// then «What counts» and «Profile completeness» as two separate folded rows.
-// No confirmed level from the server → «Not enough data yet» and no active segment: not a zero, not a
-// low level, not a network error.
-function trustScoreNoData(st){ return !(st.live||st.demo)||(st.band==='provisional'&&!st.confirmed); }
-// One available action, or `null` — then the block is not shown. Confirming sea service is not available
-// in the app yet (checked 02.12.2026), so no step promises a higher rating.
+// A profile whose rating is not defined yet (a company, case 503) says «Not enough data yet» with an empty
+// bar. A seafarer always has a level: an empty profile is «Starting out» with an empty bar.
+function trustScoreNoData(st){ return !st||st.none===true; }
+// One available action, or `null` — then the block is not shown: the first thing that is still missing.
 function trustScoreNextStep(st){
-    if(!st.entries)return {key:'experience',id:'',title:trustScoreT('Add a sea service entry','Добавить запись о стаже'),sub:trustScoreT('An entry you add is not confirmed automatically.','Запись, которую вы добавите, не подтверждается автоматически.')};
-    if(st.rateId)return {key:'review',id:st.rateId,title:trustScoreT('Rate a vessel you worked on','Оценить судно, на котором работали'),sub:trustScoreT('Your review helps other seafarers choose a vessel. It doesn’t change your trust rating yet.','Ваш отзыв помогает другим морякам выбрать судно. На рейтинг доверия он пока не влияет.')};
+    if(!st.entries)return {key:'experience',id:'',title:trustScoreT('Add a sea service entry','Добавить запись о стаже'),sub:trustScoreT('Your sea service is a part of your profile.','Ваш морской стаж — часть профиля.')};
+    if(st.docsPct!==null&&st.docsPct<100)return {key:'docs',id:'',title:trustScoreT('Add the required documents','Добавить обязательные документы'),sub:trustScoreT('Required documents for your rank: ','Обязательные документы для вашей должности: ')+st.docsPct+'%.'};
+    if(st.rateId)return {key:'review',id:st.rateId,title:trustScoreT('Rate a vessel you worked on','Оценить судно, на котором работали'),sub:trustScoreT('Your review helps other seafarers choose a vessel.','Ваш отзыв помогает другим морякам выбрать судно.')};
     return null;
 }
 function trustScoreLevelText(st){
     if(trustScoreNoData(st))return trustScoreT('Not enough data yet','Пока недостаточно данных');
-    return trustScoreBandLabel(st.band);
+    return trustScoreBandLabel(trustScoreBand(st));
 }
 function trustScoreScaleHtml(st){
     var none=trustScoreNoData(st), pct=trustScoreFillPct(st);
-    return '<span data-qa="trust-score-scale" data-band="'+(none?'none':esc(st.band))+'" data-fill="'+pct+'" role="img" aria-label="'+esc(trustScoreLevelText(st))+'" style="display:flex;align-items:center;gap:8px;margin:8px 0 6px;">'
+    return '<span data-qa="trust-score-scale" data-band="'+(none?'none':trustScoreBand(st))+'" data-fill="'+pct+'" role="img" aria-label="'+esc(trustScoreLevelText(st))+'" style="display:flex;align-items:center;gap:8px;margin:8px 0 6px;">'
         +'<svg data-qa="trust-score-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto;">'+TRUST_SCORE_ICON+'</svg>'
         +'<span style="flex:1;height:6px;border-radius:999px;background:rgba(127,127,127,.35);"><span data-qa="trust-score-fill" style="display:block;height:100%;width:'+(pct?pct+'%':'0')+';border-radius:999px;background:var(--green,#27ae60);"></span></span>'
         +'</span>';
@@ -3419,7 +3419,6 @@ function trustScoreCardHtml(st){
 function trustScoreDetailsHtml(st){
     var grey='color:var(--text2,#5b6770);', line='border-top:1px solid var(--border,#d8dee4);';
     var tick=function(ok,text,note){ return '<div data-qa="trust-score-fact" style="display:flex;gap:8px;margin:6px 0;font-size:13px;"><span style="flex:0 0 18px;font-weight:700;color:'+(ok?'#27ae60':'#8a97a3')+';">'+(ok?'&#10003;':'&#9675;')+'</span><span>'+esc(text)+(note?'<span style="display:block;font-size:11px;'+grey+'">'+esc(note)+'</span>':'')+'</span></div>'; };
-    var row=function(kind,text){ return '<div data-qa="trust-score-count" style="margin:8px 0;font-size:13px;"><span style="display:block;font-size:11px;'+grey+'">'+esc(kind)+'</span>'+esc(text)+'</div>'; };
     var fold=function(qa,title,body){ return '<details data-qa="'+qa+'" style="'+line+'padding:10px 0 2px;"><summary style="cursor:pointer;font-weight:700;min-height:28px;">'+esc(title)+'</summary>'+body+'</details>'; };
     var h='<div data-qa="trust-score-details" style="text-align:left;overflow-wrap:anywhere;">';
     h+='<div data-qa="trust-score-title" style="font-size:20px;font-weight:700;margin-bottom:12px;">'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</div>';
@@ -3434,20 +3433,23 @@ function trustScoreDetailsHtml(st){
         h+='<span style="display:block;font-size:13px;'+grey+'margin-top:4px;">'+esc(step.sub)+'</span>';
         h+='<button class="btn btn-outline" type="button" data-qa="trust-score-step" onclick="trustScoreStepRun(this,\''+step.key+'\',\''+jsString(step.id)+'\')" style="width:100%;margin-top:10px;min-height:44px;white-space:normal;">'+esc(step.title)+'</button></div>';
     }else h+='<div style="height:14px;"></div>';
-    var counts=row(trustScoreT('Added by you','Добавлено вами'),trustScoreT('Sea service records: ','Записей о морском стаже: ')+st.entries+trustScoreT('. Not confirmed automatically.','. Автоматически не подтверждаются.'));
-    if(st.live||st.demo)counts+=row(trustScoreT('Verified','Проверено'),trustScoreT('Confirmed by a vessel or a company: ','Подтверждено судном или компанией: ')+st.confirmed);
-    counts+='<div style="font-size:11px;'+grey+'margin:8px 0;">'+esc(trustScoreT('Only what a vessel or a company has confirmed counts towards the rating. Confirmation is not available yet.','В рейтинге учитывается только то, что подтвердили судно или компания. Подтверждение пока недоступно.'))+(st.missing?' '+esc(st.missing):'')+'</div>';
-    h+=fold('trust-score-counts',trustScoreT('What counts','Что учитывается'),counts);
-    var prof=tick(st.basics,trustScoreT('Citizenship, rank and vessel type','Гражданство, должность и тип судна'));
+    var bar=function(pct){ return '<span style="display:block;height:4px;border-radius:999px;background:rgba(127,127,127,.35);margin:6px 0 8px;"><span style="display:block;height:100%;width:'+pct+'%;border-radius:999px;background:var(--green,#27ae60);"></span></span>'; };
+    var parts=trustScoreParts(st);
+    var prof=bar(Math.round(parts.profile/60*100));
+    prof+=tick(st.basics,trustScoreT('Citizenship, rank and vessel type','Гражданство, должность и тип судна'));
     prof+=tick(st.entries>0,trustScoreT('Sea service records: ','Записей о морском стаже: ')+st.entries);
-    prof+=tick(st.docsPct!==null&&st.docsPct>=100,trustScoreT('Required documents: ','Обязательные документы: ')+(st.docsPct===null?'—':st.docsPct+'%'),trustScoreT('An uploaded document is not a verified one, and no company sees it.','Загруженный документ не считается проверенным, и компании его не видят.'));
-    prof+='<div style="font-size:11px;'+grey+'margin:8px 0;">'+esc(trustScoreT('Profile completeness is separate from the trust rating.','Заполненность профиля — отдельно от рейтинга доверия.'))+'</div>';
+    prof+=tick(st.docsPct!==null&&st.docsPct>=100,trustScoreT('Required documents: ','Обязательные документы: ')+(st.docsPct===null?'—':st.docsPct+'%'));
     h+=fold('trust-score-profile',trustScoreT('Profile completeness','Заполненность профиля'),prof);
+    var act=bar(Math.round(parts.activity/40*100));
+    act+=tick(st.rated>0,trustScoreT('Vessels you rated: ','Оценено судов: ')+st.rated);
+    h+=fold('trust-score-counts',trustScoreT('Activity on Skipi','Активность в Skipi'),act);
+    h+='<div data-qa="trust-score-basis" style="'+line+'font-size:11px;'+grey+'padding:10px 0 2px;">'+esc(trustScoreT('The rating shows how complete your profile is and how you use Skipi. It is not a check of your data.','Рейтинг показывает, насколько заполнен профиль и как вы пользуетесь Skipi. Это не проверка ваших данных.'))+'</div>';
     return h+'</div>';
 }
 function trustScoreGo(key,id){
     var mobile=typeof isMobileMode==='function'&&isMobileMode();
     if(key==='experience'){ if(mobile)mobileShow('experience'); else showView('experience'); }
+    else if(key==='docs'){ if(mobile)mobileShow('docs'); else showView('files'); }
     else if(key==='review'){
         if(!id){ if(mobile)mobileShow('experience'); else showView('experience'); }
         else if(mobile)mobileStartAssessment(id); else expDesktopRate(id);
@@ -3491,7 +3493,7 @@ async function trustScoreRefreshTile(){
 // The card on the profile screen: drawn at once in the neutral state, then filled with what is known.
 function trustScoreCardShell(){
     return '<button class="mobile-card" id="trust-score-card" data-qa="trust-score-card" type="button" onclick="trustScoreOpen()" style="width:100%;text-align:left;color:inherit;display:block;">'
-        +trustScoreCardHtml({demo:false,band:'provisional',confirmed:0})+'</button>';
+        +trustScoreCardHtml({demo:false})+'</button>';
 }
 async function trustScoreRefreshCard(){
     try{ var st=await trustScoreState(), el=document.getElementById('trust-score-card'); if(el)el.innerHTML=trustScoreCardHtml(st); }catch(e){ logError('trust_score_card',e); }
@@ -12759,7 +12761,7 @@ function roleModuleLabel(m){ return getUiLang()==='ru'?m.ru:m.en; }
 // handshake. What counts for a company is not decided yet, so the screen says «Not enough data yet»
 // with an empty bar - no level, no points, nothing invented - and limits nothing.
 function trustScoreCompanyHtml(){
-    var none={live:false,demo:false,band:'provisional',confirmed:0};
+    var none={none:true};
     return '<div class="role-stub" data-qa="role-stub-trust" style="max-width:520px;"><div data-qa="trust-score-company">'
         +'<h2 data-qa="trust-score-title">'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</h2>'
         +'<div style="font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text2,#5b6770);margin-top:10px;">'+esc(trustScoreT('Current status','Текущий статус'))+'</div>'
