@@ -19,6 +19,7 @@ pub mod jobs;
 pub mod mail_intent;
 pub mod messaging;
 pub mod motion;
+pub mod notifications;
 pub mod packages;
 pub mod plugin_device;
 pub mod plugin_reviews;

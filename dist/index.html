@@ -858,6 +858,9 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-ship.filler { cursor:default; pointer-events:none; }
 .exp-ship-name { display:block; margin-top:3px; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .exp-ship-years { display:block; margin-top:1px; font-size:10px; color:var(--text2); min-height:12px; }
+/* Case 536: the bell next to Settings and its unread bubble. */
+.mb-bell, .notif-bell { position:relative; display:flex; align-items:center; justify-content:center; }
+.notif-badge { position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box; border-radius:8px; background:var(--orange,#e67e22); color:#fff; font-size:10px; font-weight:800; line-height:16px; text-align:center; }
 .exp-ship-badge { position:absolute; top:0; right:calc(50% - 46px); background:var(--orange); color:#fff; font-size:11px; font-weight:800; border-radius:10px; padding:1px 6px; }
 .exp-ship.pending .exp-ship-badge { background:var(--yellow); }
 .exp-ship.focus .exp-ship-art { filter:drop-shadow(0 0 6px var(--accent-bg2)); }
@@ -1916,6 +1919,7 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
         </div>
         <button class="fam-icon-btn mobile-feedback-btn" id="mobile-feedback-btn" type="button" data-qa="app-header-feedback" onclick="openMobileFeedbackMenu()" title="Отправить отзыв или сообщить о проблеме" aria-label="Отправить отзыв или сообщить о проблеме"><span class="mobile-feedback-mark">!</span><span class="mobile-feedback-text" style="display:none;"></span></button>
         <button class="fam-icon-btn" type="button" data-qa="app-header-assistant" style="display:none;" onclick="openAssistant()" title="Assistant" aria-label="Assistant">&#128172;</button>
+        <button class="fam-icon-btn notif-bell" type="button" id="mobile-bell-btn" data-qa="app-header-notifications" onclick="notifOpen()" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="notif-badge" data-qa="notif-badge" style="display:none;"></span></button>
         <button class="fam-icon-btn" type="button" data-qa="app-header-settings" onclick="openSettings()" title="Settings" aria-label="Settings">&#9881;</button>
     </div>
     <main class="mobile-main" id="mobile-main"></main>
@@ -2011,6 +2015,7 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
         <span class="mb-vault-name" id="pf-vault-name">Vault</span>
         <span class="mb-caret">&#9662;</span>
     </div>
+    <div class="mb-gear mb-bell" id="mb-bell" data-qa="rail-notifications" onclick="notifOpen()" title="Notifications" role="button" tabindex="0"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="notif-badge" data-qa="notif-badge" style="display:none;"></span></div>
     <div class="mb-gear" id="mb-gear" onclick="openSettings()" title="Settings">&#9881;</div>
 </div>
 
@@ -3497,6 +3502,103 @@ function trustScoreCardShell(){
 }
 async function trustScoreRefreshCard(){
     try{ var st=await trustScoreState(), el=document.getElementById('trust-score-card'); if(el)el.innerHTML=trustScoreCardHtml(st); }catch(e){ logError('trust_score_card',e); }
+}
+
+// ── Notifications (case 536, owner 05.12.2026): a bell next to Settings ─────────────────────────────
+// The list comes from the accounts server (a new release; a new review of a vessel the seafarer served
+// on; more kinds later). The last list is kept on the device, so the bell shows it without a network.
+var NOTIF_CACHE_KEY='skipi-notifications-v1';
+var NOTIF_STORE={android:'https://play.google.com/store/apps/details?id=app.skipi.seafarer',ios:'https://apps.apple.com/app/skipi-seafarer/id6782521461'};
+var _notif={items:[],unread:0,seen_at:''};
+function notifT(en,ru){ return getUiLang()==='ru'?ru:en; }
+function notifCacheRead(){
+    try{ var v=JSON.parse(localStorage.getItem(NOTIF_CACHE_KEY)||'null'); if(v&&Array.isArray(v.items))return {items:v.items,unread:Number(v.unread)||0,seen_at:String(v.seen_at||'')}; }catch(e){}
+    return null;
+}
+function notifCacheWrite(){ try{ localStorage.setItem(NOTIF_CACHE_KEY,JSON.stringify(_notif)); }catch(e){} }
+// «1.2.10» is newer than «1.2.9»: numbers, not text.
+function notifVersionNewer(a,b){
+    var x=String(a||'').split('.'),y=String(b||'').split('.');
+    for(var i=0;i<Math.max(x.length,y.length);i++){ var p=parseInt(x[i],10)||0,q=parseInt(y[i],10)||0; if(p!==q)return p>q; }
+    return false;
+}
+// A review the seafarer wrote on this device is not news to him: the server knows only reviews sent from the web.
+function notifDropOwn(items,work){
+    var own={};
+    (work||[]).forEach(function(e){ var imo=e&&normalizeImo(e.imo),at=e&&e.local_review&&e.local_review.submitted_at; if(imo&&at){ var t=Date.parse(at); if(!isNaN(t)&&(!own[imo]||t>own[imo]))own[imo]=t; } });
+    return (items||[]).filter(function(x){
+        if(!x||x.kind!=='vessel_review'||!own[x.imo])return !!x;
+        var at=Date.parse(String(x.at||'')+'Z');
+        return isNaN(at)||own[x.imo]<at-600000;
+    });
+}
+function notifPaint(){
+    if(typeof document==='undefined'||!document.querySelectorAll)return;
+    Array.prototype.forEach.call(document.querySelectorAll('.notif-badge'),function(el){
+        el.textContent=_notif.unread>9?'9+':String(_notif.unread||'');
+        el.style.display=_notif.unread>0?'':'none';
+    });
+}
+async function notifRefresh(){
+    try{
+        var r=await invoke('notifications_list');
+        var work=[]; try{ work=(await invoke('get_work_history'))||[]; }catch(e){}
+        var seen=String((r&&r.seen_at)||'');
+        var items=notifDropOwn((r&&r.items)||[],work);
+        _notif={items:items,unread:items.filter(function(x){ return String(x.at||'')>seen; }).length,seen_at:seen};
+        notifCacheWrite();
+    }catch(e){
+        var kept=notifCacheRead(); if(kept)_notif=kept;   // offline or signed out: the last list this device received
+    }
+    notifPaint();
+    return _notif;
+}
+function notifDate(at){
+    var d=new Date(String(at||'')+'Z'); if(isNaN(d.getTime()))return '';
+    try{ return d.toLocaleDateString(getUiLang()==='ru'?'ru':'en',{day:'numeric',month:'short',year:'numeric'}); }catch(e){ return String(at).slice(0,10); }
+}
+function notifItemHtml(x,seen){
+    var fresh=String(x.at||'')>String(seen||''), title='', sub='', act='';
+    var btn=function(qa,kind,imo,name,label){ return '<button class="btn btn-outline" type="button" data-qa="'+qa+'" onclick="notifAct(this,\''+kind+'\',\''+escAttr(jsString(imo))+'\',\''+escAttr(jsString(name))+'\')" style="margin-top:8px;min-height:36px;">'+esc(label)+'</button>'; };
+    if(x.kind==='release'){
+        title=notifT('Skipi '+x.version+' is out','Вышла версия Skipi '+x.version);
+        if(hostPlatform==='web')sub=notifT('Skipi in the browser is always the latest version.','Skipi в браузере — всегда последняя версия.');
+        else if(notifVersionNewer(x.version,APP_VERSION)){ sub=notifT('You have ','У вас ')+APP_VERSION+'.'; act=btn('notif-update','update','','',notifT('Update','Обновить')); }
+        else sub=notifT('You have this version.','У вас эта версия.');
+    }else if(x.kind==='vessel_review'){
+        title=notifT('New review of ','Новый отзыв о судне ')+(x.vessel||('IMO '+x.imo));
+        sub=notifT('A vessel you worked on.','Вы работали на этом судне.');
+        act=btn('notif-vessel','vessel',x.imo,x.vessel||'',notifT('Open the vessel','Открыть судно'));
+    }else return '';   // a kind this version does not know is not shown as an empty row
+    return '<div data-qa="notif-item" data-kind="'+escAttr(x.kind)+'" data-new="'+(fresh?'1':'0')+'" style="padding:10px 0;border-top:1px solid var(--border,#d8dee4);">'
+        +'<div style="display:flex;gap:8px;align-items:baseline;"><strong style="flex:1;min-width:0;">'+(fresh?'<span style="color:var(--orange,#e67e22);">&#9679; </span>':'')+esc(title)+'</strong>'
+        +'<span style="font-size:11px;color:var(--text2,#5b6770);white-space:nowrap;">'+esc(notifDate(x.at))+'</span></div>'
+        +'<div style="font-size:13px;color:var(--text2,#5b6770);margin-top:2px;">'+esc(sub)+'</div>'+act+'</div>';
+}
+function notifListHtml(n){
+    var rows=(n.items||[]).map(function(x){ return notifItemHtml(x,n.seen_at); }).join('');
+    return '<div data-qa="notif-list" style="text-align:left;overflow-wrap:anywhere;"><div style="font-size:20px;font-weight:700;margin-bottom:8px;">'+esc(notifT('Notifications','Уведомления'))+'</div>'
+        +(rows||'<div data-qa="notif-empty" style="font-size:13px;color:var(--text2,#5b6770);padding:10px 0;">'+esc(notifT('Nothing new yet.','Пока ничего нового.'))+'</div>')+'</div>';
+}
+// The action closes the list first, then leads to its screen (the same way as the trust rating step).
+function notifAct(el,kind,imo,name){
+    try{ var ov=el&&el.closest?el.closest('.skipi-fs-overlay'):null, c=ov?ov.querySelector('#uic-cancel'):null; if(c)c.click(); }catch(e){}
+    if(kind==='update'){
+        if(NOTIF_STORE[hostPlatform])openExternalUrlSafe(NOTIF_STORE[hostPlatform]);
+        else checkForUpdate(false);
+    }else if(kind==='vessel'){
+        if(typeof isMobileMode==='function'&&isMobileMode())mobileOpenVesselFromExperience('',imo,name); else openVesselFromExperience('',imo,name);
+    }
+}
+async function notifOpen(){
+    var n=await notifRefresh();
+    var shown={items:n.items,seen_at:n.seen_at};
+    if(n.unread>0){
+        // opened = read: the bubble goes out now, the rows keep their «new» dot while the list is on the screen
+        _notif={items:n.items,unread:0,seen_at:n.seen_at}; notifPaint();
+        invoke('notifications_seen').then(function(r){ if(r&&r.seen_at){ _notif.seen_at=String(r.seen_at); notifCacheWrite(); } }).catch(function(){});
+    }
+    await uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
 }
 
 var RECOVERY_BIND_FLAG_KEY = 'skipi_seafarer_recovery_bind';
@@ -20848,6 +20950,9 @@ async function loadVault(info){
     roleOpenDefault();
     // Check for updates silently after vault loads
     setTimeout(function(){checkForUpdate(true);},3000);
+    // Case 536: the bell — now, and then every quarter of an hour while the app is open
+    setTimeout(notifRefresh,4000);
+    if(!window._notifTimer)window._notifTimer=setInterval(notifRefresh,900000);
 	    if(isSeafarer){
 	        startJobsPolling();
 	        setTimeout(prewarmJobsFeedIfReady, 800);
