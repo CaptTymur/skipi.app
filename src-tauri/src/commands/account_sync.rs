@@ -570,21 +570,39 @@ pub mod vault_sync {
     // Case 535: one synchronization pass inventories the vault once per entity, and every inventory used
     // to read and hash every document file again while holding the database lock — so the screens that
     // read the local cache (sea service, documents) waited behind it on every launch. A file that has
-    // not changed (same size, same modification time) is hashed once per process.
-    type BlobSeen = HashMap<PathBuf, (u64, std::time::SystemTime, Value)>;
+    // not changed (same size, same modification and status-change time) is hashed once, and the answer
+    // is kept in `_sync/blob-seen.json` (paths relative to the vault), so the next launch does not read
+    // the documents again either.
+    type BlobStamp = (u64, i128, i128);
+    type BlobSeen = HashMap<PathBuf, (BlobStamp, Value)>;
     static BLOB_SEEN: OnceLock<Mutex<BlobSeen>> = OnceLock::new();
-    // How many times this thread really read a file: what the test of the rule above counts.
+    // Vaults whose kept answers are loaded, and whether there is anything new to keep.
+    static BLOB_KEPT: OnceLock<Mutex<(BTreeSet<PathBuf>, bool)>> = OnceLock::new();
+    // How many times this thread really read a file: what the tests of the rule above count.
     thread_local! { static BLOB_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+    fn blob_stamp(path: &Path, limit: usize) -> Option<BlobStamp> {
+        let m = fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= limit as u64)?;
+        let modified = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos() as i128;
+        // The status-change time moves on every write, even when the modification time is put back.
+        #[cfg(unix)]
+        let changed = {
+            use std::os::unix::fs::MetadataExt;
+            m.ctime() as i128 * 1_000_000_000 + m.ctime_nsec() as i128
+        };
+        #[cfg(not(unix))]
+        let changed = 0;
+        Some((m.len(), modified, changed))
+    }
+    fn blob_value(name: &str, sha256: &str, size: u64) -> Value {
+        json!({"sha256":sha256,"size":size,"mime":mime(name),"filename":name})
+    }
     fn blob(path: &Path, limit: usize) -> Result<Value, String> {
-        let stamp = fs::metadata(path)
-            .ok()
-            .filter(|m| m.is_file() && m.len() <= limit as u64)
-            .and_then(|m| m.modified().ok().map(|t| (m.len(), t)));
+        let stamp = blob_stamp(path, limit);
         let seen = BLOB_SEEN.get_or_init(|| Mutex::new(HashMap::new()));
-        if let Some((len, modified)) = stamp {
+        if let Some(stamp) = stamp {
             let known = seen.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((l, t, v)) = known.get(path) {
-                if *l == len && *t == modified {
+            if let Some((s, v)) = known.get(path) {
+                if *s == stamp {
                     return Ok(v.clone());
                 }
             }
@@ -595,13 +613,77 @@ pub mod vault_sync {
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or("Invalid attachment filename")?;
-        let v = json!({"sha256":digest(&b),"size":b.len(),"mime":mime(name),"filename":name});
-        if let Some((len, modified)) = stamp.filter(|(len, _)| *len == b.len() as u64) {
+        let v = blob_value(name, &digest(&b), b.len() as u64);
+        if let Some(stamp) = stamp.filter(|(len, _, _)| *len == b.len() as u64) {
             seen.lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .insert(path.to_path_buf(), (len, modified, v.clone()));
+                .insert(path.to_path_buf(), (stamp, v.clone()));
+            BLOB_KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).1 = true;
         }
         Ok(v)
+    }
+    fn blob_kept_file(root: &Path) -> Option<PathBuf> {
+        let dir = safe_path(root, Path::new("_sync")).ok()?;
+        fs::create_dir_all(&dir).ok()?;
+        Some(dir.join("blob-seen.json"))
+    }
+    // Both are best effort: without the kept answers the files are simply read again.
+    fn blob_kept_load(root: &Path) {
+        {
+            let mut kept = BLOB_KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+            if !kept.0.insert(root.to_path_buf()) {
+                return;
+            }
+        }
+        let rows: Map<String, Value> = match blob_kept_file(root)
+            .and_then(|f| fs::read(f).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+        {
+            Some(rows) => rows,
+            None => return,
+        };
+        let mut seen = BLOB_SEEN.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
+        for (rel, row) in rows {
+            let path = match safe_path(root, Path::new(&rel)) {
+                Ok(path) => path,
+                Err(_) => continue,
+            };
+            let name = path.file_name().and_then(|s| s.to_str()).map(str::to_owned);
+            let stamp = (
+                row[0].as_u64(),
+                row[1].as_str().and_then(|s| s.parse::<i128>().ok()),
+                row[2].as_str().and_then(|s| s.parse::<i128>().ok()),
+            );
+            if let (Some(name), (Some(len), Some(modified), Some(changed)), Some(sha)) = (name, stamp, row[3].as_str()) {
+                seen.entry(path).or_insert(((len, modified, changed), blob_value(&name, sha, len)));
+            }
+        }
+    }
+    fn blob_kept_save(root: &Path) {
+        {
+            let mut kept = BLOB_KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+            if !kept.1 {
+                return;
+            }
+            kept.1 = false;
+        }
+        let mut rows = Map::new();
+        {
+            let seen = BLOB_SEEN.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
+            for (path, ((len, modified, changed), v)) in seen.iter() {
+                if let (Ok(rel), true) = (path.strip_prefix(root), path.exists()) {
+                    if let Some(rel) = rel.to_str() {
+                        rows.insert(rel.into(), json!([len, modified.to_string(), changed.to_string(), v["sha256"]]));
+                    }
+                }
+            }
+        }
+        if let Some(file) = blob_kept_file(root) {
+            let tmp = file.with_extension("tmp");
+            if fs::write(&tmp, Value::Object(rows).to_string()).is_ok() {
+                let _ = fs::rename(&tmp, &file);
+            }
+        }
     }
 
     // Save recoverable copies before every destructive writer, even offline.
@@ -746,6 +828,7 @@ pub mod vault_sync {
         root: &Path,
         account: &str,
     ) -> Result<BTreeMap<String, Value>, String> {
+        blob_kept_load(root);
         let known = ledger(conn, account)?;
         let mut out = BTreeMap::new();
         let mut profile = Map::new();
@@ -854,6 +937,7 @@ pub mod vault_sync {
                 }
             }
         }
+        blob_kept_save(root);
         Ok(out)
     }
     fn validate_entity(e: &Value) -> Result<(), String> {
@@ -2860,6 +2944,57 @@ pub mod vault_sync {
             fs::remove_file(&file).unwrap();
             assert!(blob(&file, MAX_BLOB).is_err());
             fs::remove_dir_all(dir).unwrap();
+        }
+        #[test]
+        fn a_new_launch_does_not_read_unchanged_documents_again() {
+            // Case 535, the owner's path: close the application, open it again. What was hashed in
+            // the previous run is kept in the vault and trusted while the file has not changed.
+            let (root, conn) = fixture();
+            let forget = |root: &Path| {
+                BLOB_SEEN.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap().retain(|p, _| !p.starts_with(root));
+                BLOB_KEPT.get_or_init(Default::default).lock().unwrap().0.remove(root);
+            };
+            fs::create_dir_all(root.join("docs")).unwrap();
+            let file = root.join("docs/coc.pdf");
+            fs::write(&file, b"first content").unwrap();
+            let reads = || BLOB_READS.with(|n| n.get());
+            let before = reads();
+            let first = blob(&file, MAX_BLOB).unwrap();
+            scan(&conn, &root, "a").unwrap();
+            assert_eq!(reads() - before, 1);
+            forget(&root); // the process ended
+            scan(&conn, &root, "a").unwrap(); // the next launch inventories the vault
+            assert_eq!(blob(&file, MAX_BLOB).unwrap(), first);
+            assert_eq!(reads() - before, 1, "the next launch trusts what the previous one hashed");
+            // new content of the same size with the modification time put back is still read again
+            forget(&root);
+            let modified = fs::metadata(&file).unwrap().modified().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            fs::write(&file, b"OTHER content").unwrap();
+            fs::File::options().write(true).open(&file).unwrap().set_modified(modified).unwrap();
+            scan(&conn, &root, "a").unwrap();
+            let second = blob(&file, MAX_BLOB).unwrap();
+            if cfg!(unix) {
+                assert_ne!(second["sha256"], first["sha256"], "kept answers never hide new content");
+                assert_eq!(reads() - before, 2);
+            }
+            // the vault folder moved (an iPhone update moves the container): paths are kept relative
+            scan(&conn, &root, "a").unwrap();
+            forget(&root);
+            let moved = root.with_extension("moved");
+            drop(conn);
+            fs::rename(&root, &moved).unwrap();
+            let seen = reads();
+            blob_kept_load(&moved);
+            assert_eq!(blob(&moved.join("docs/coc.pdf"), MAX_BLOB).unwrap(), second);
+            assert_eq!(reads(), seen);
+            // a damaged file of kept answers is ignored
+            forget(&moved);
+            fs::write(moved.join("_sync/blob-seen.json"), b"{not json").unwrap();
+            blob_kept_load(&moved);
+            assert_eq!(blob(&moved.join("docs/coc.pdf"), MAX_BLOB).unwrap(), second);
+            assert_eq!(reads(), seen + 1);
+            fs::remove_dir_all(moved).unwrap();
         }
         #[test]
         fn legacy_sea_service_with_unknown_imo_and_empty_fields_round_trips() {
