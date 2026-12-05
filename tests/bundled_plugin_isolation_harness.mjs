@@ -8260,7 +8260,7 @@ async function s1Boot(map, consent, opts) {
     && details.indexOf('data-qa="trust-score-profile"') < details.indexOf('data-qa="trust-score-counts"')
     && details.indexOf('data-qa="trust-score-counts"') < details.indexOf('data-qa="trust-score-basis"'),
     'trust 505: title → status → one action → «Profile completeness» → «Activity on Skipi» → what the rating is');
-  ok(/Only you can see this status\. It doesn’t limit access to Skipi\./.test(details), 'trust 445: the status is private and limits nothing — said next to it');
+  ok(/Your level is shown as one word next to your port reviews\. It doesn’t limit access to Skipi\./.test(details) && !/Only you can see/.test(details), 'trust 505: the screen says where the level is seen, and that it limits nothing');
   ok(/The rating shows how complete your profile is and how you use Skipi\. It is not a check of your data\./.test(details) && !/confirmed by|Confirmation is not available|separate from the trust rating|Verified/i.test(details), 'trust 505: the screen says what the rating is made of, and no longer speaks of confirmation by a vessel or a company');
   ok(s.trustScoreNextStep(st).key === 'experience' && /Add a sea service entry/.test(details), 'trust 505: no sea service → «Add a sea service entry»');
   ok((details.match(/data-qa="trust-score-step"/g) || []).length === 1 && /class="btn btn-outline" type="button" data-qa="trust-score-step"/.test(details) && (details.match(/Add a sea service entry/g) || []).length === 1, 'trust 445: one action, a secondary button, its title not repeated as a heading');
