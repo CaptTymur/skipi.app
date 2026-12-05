@@ -12919,6 +12919,13 @@ function roleModuleIconSvg(m){
     var ico=tab&&typeof tab.querySelector==='function'?tab.querySelector('.mod-ico'):null;
     return ico&&ico.innerHTML?ico.innerHTML:'<svg viewBox="0 0 24 24">'+roleModuleIconPaths(m)+'</svg>';
 }
+// Case 563 (owner 05.12.2026): on the phone a module shared with the seafarer profile (Vessel DB, Port DB, Apps)
+// carries the seafarer tile's own icon - one source (#mobile-home-modules-tpl), the same the desktop rail copies.
+function roleModuleMobileIconPaths(m){
+    var tpl=document.getElementById('mobile-home-modules-tpl'),src=tpl&&(tpl.content||tpl);
+    var svg=m.view&&src&&typeof src.querySelector==='function'?src.querySelector('[data-mview="'+m.view+'"] svg'):null;
+    return svg&&svg.innerHTML?svg.innerHTML:roleModuleIconPaths(m);
+}
 // ===== CREWING PILOT MODULES START =====================================================
 // Crew Flow and Compliance Profile of the crewing role are the pilot's modules, carried over from the Skipi Crewing
 // client (skipi-crewing dist/index.html at 4b82cd8) — owner 25.11.2026: the modules must be
@@ -20251,7 +20258,7 @@ function renderMobileRoleMenu(){
             });
             return;
         }
-        h+=mobileMenuIconTile('role-tile-'+m.k,"roleShowModule('"+m.k+"')",roleModuleLabel(m),roleModuleLabel(m),roleModuleIconPaths(m));
+        h+=mobileMenuIconTile('role-tile-'+m.k,"roleShowModule('"+m.k+"')",roleModuleLabel(m),roleModuleLabel(m),roleModuleMobileIconPaths(m));
     });
     h+='</div></div>';
     mobileMainHtml(h);
@@ -20299,11 +20306,13 @@ function charteringDeps(){
 // профилем фрахтования мы уже должны попасть на рабочее место фрахтования» — so on a phone the same
 // sections are the tiles of the home screen (renderMobileRoleMenu), and the module draws no strip there either.
 var charteringPendingSection='';
+var CHARTERING_NO_TILE=['settings','ships','ports','voyages','calcs','rates'];
 function charteringHomeRail(){ return !!(window.SkipiChartering&&typeof window.SkipiChartering.sections==='function'); }
 function charteringRailSections(){
     // tasks/039, tasks/040: ships live in Vessel DB and ports in Port DB, so the module's «Fleet» and «Ports» sections get no tile
+    // Case 568 (owner 05.12.2026): «Voyages», «Calculator» and «Markets» get no tile either.
     if(!charteringHomeRail())return [];
-    try{ return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&x.id!=='settings'&&x.id!=='ships'&&x.id!=='ports'; }); }catch(e){ return []; }
+    try{ return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&CHARTERING_NO_TILE.indexOf(x.id)<0; }); }catch(e){ return []; }
 }
 function charteringRailMark(id){
     document.querySelectorAll('.modules-bar .mod-tab').forEach(function(el){ el.classList.remove('active'); });
@@ -20622,13 +20631,16 @@ function charteringShowVesselDb(){
     var mobile=shouldUseMobileShell();
     if(mobile){
         mobileMainHtml('<div class="mobile-card" data-qa="ch-vessel-db"><div class="mobile-card-title">'+esc(chT('База судов','Vessel DB'))+'</div><div class="mobile-card-sub">'+esc(chT('Найдите судно в базе Skipi по номеру ИМО или откройте одно из своих.','Find a ship in the Skipi base by its IMO number, or open one of yours.'))+'</div></div>'
-            +chVesselSearchHtml(true)+'<div id="mobile-vdb-result"></div><div id="ch-my-ships"></div>');
+            +chVesselSearchHtml(true)+'<div id="mobile-vdb-result"></div><div id="vdb-recent-reviews" data-qa="mobile-vdb-recent" style="margin-bottom:12px;"></div><div id="ch-my-ships"></div>');
     }else{
-        document.getElementById('scr-content').innerHTML='<div class="editor-narrow vdb-lookup-shell" data-qa="ch-vessel-db">'+chVesselSearchHtml(false)+'<div class="vdb-result" id="vdb-result"></div><div id="ch-my-ships"></div></div>';
+        document.getElementById('scr-content').innerHTML='<div class="editor-narrow vdb-lookup-shell" data-qa="ch-vessel-db">'+chVesselSearchHtml(false)+'<div class="vdb-result" id="vdb-result"></div><div id="vdb-recent-reviews"></div><div id="ch-my-ships"></div></div>';
         show('scr-content'); updateTabs(chT('База судов','Vessel DB'));
     }
     chShips=null;
     chShipsLoad(true).then(chMyShipsRender,chMyShipsRender);
+    // Case 563 (owner 05.12.2026): the shared module opens the same way in every profile - the feed of the
+    // latest rated vessels with its type filters is on the screen at once, an empty «My ships» does not hide it.
+    if(typeof loadRecentVesselReviews==='function')loadRecentVesselReviews();
 }
 // [chartering-vessel-set:end]
 // [chartering-port-set:begin] tasks/040, case 328. Owner 29.11.2026: «нам нужно оставить только один модуль портов (наш)

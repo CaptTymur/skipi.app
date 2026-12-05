@@ -41,6 +41,7 @@ const sandbox = {
   escAttr: (v) => String(v || '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
   normalizeImo: (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length === 7 ? d : ''; },
   show: () => {}, updateTabs: () => {}, mobileMainHtml: (h) => { el('mobile-main').innerHTML = h; },
+  loadRecentVesselReviews: () => calls.push(['recent-reviews']),
   lookupVesselByImo: () => calls.push(['lookup', el('vdb-imo-input').value]),
   mobileLookupVesselByImo: () => calls.push(['mobile-lookup', el('mobile-vdb-imo').value]),
   document: { getElementById: (id) => (id in els || /^(vdb-|mobile-vdb-|ch-|scr-content)/.test(id) ? el(id) : null) },
@@ -86,7 +87,7 @@ const run = (code) => vm.runInContext(code, sandbox);
 }
 
 // ---- no «Fleet» tile; Vessel DB hands a chartering account over ---------------
-ok(/x\.id!=='settings'&&x\.id!=='ships'/.test(html), 'the home rail and the phone home screen get no «Fleet» tile');
+ok(/CHARTERING_NO_TILE=\['settings','ships'/.test(html) && /CHARTERING_NO_TILE\.indexOf\(x\.id\)<0/.test(html), 'the home rail and the phone home screen get no «Fleet» tile');
 ok(/async function showVesselDatabase\(\)\{\n\s*if\(typeof charteringVesselRole==='function'&&charteringVesselRole\(\)\)return charteringShowVesselDb\(\);/.test(vdb)
   && /async function renderMobileVessels\(\)\{\n\s*if\(typeof charteringVesselRole==='function'&&charteringVesselRole\(\)\)return charteringShowVesselDb\(\);/.test(vdb),
   'Vessel DB opens the chartering screen for a chartering account, on a computer and on a phone');
@@ -102,7 +103,14 @@ sandbox.currentAccountType = 'broker';
 // ---- the screen: search, «My ships» ------------------------------------------
 run('charteringShowVesselDb()'); await tick();
 ok(el('scr-content').innerHTML.includes('id="vdb-imo-input"') && el('scr-content').innerHTML.includes('id="ch-my-ships"'), 'the screen has the IMO search and the «My ships» list');
-ok(same(calls.map((c) => c[0]), ['chartering_items']) && calls[0][1].kind === 'ships', 'it reads the account\'s ship records — and asks for no seafarer reviews');
+ok(same(calls.map((c) => c[0]), ['chartering_items', 'recent-reviews']) && calls[0][1].kind === 'ships', 'it reads the account\'s ship records');
+// Case 563 (owner 05.12.2026): «общий модуль Skipi выглядит одинаково во всех профилях… Пустой личный список My Ships не должен скрывать доступные оценки».
+{
+  const page = el('scr-content').innerHTML;
+  ok(page.indexOf('id="vdb-imo-input"') < page.indexOf('id="vdb-recent-reviews"') && page.indexOf('id="vdb-recent-reviews"') < page.indexOf('id="ch-my-ships"'),
+    'case 563: under the search stands the feed of the latest rated vessels — the seafarer module\'s own, before «My ships»');
+  ok(/function charteringShowVesselDb\(\)\{[\s\S]*?loadRecentVesselReviews\(\);\s*\}/.test(html) && !/chShips\.length[^;]*loadRecentVesselReviews/.test(html), 'case 563: the feed is asked for whether or not the account has ships of its own');
+}
 ok(el('ch-my-ships').innerHTML.includes('OLD TRADER') && el('ch-my-ships').innerHTML.includes('без номера ИМО'), 'a record kept by the former «Fleet» is in the list, marked as having no IMO number');
 
 // ---- a ship of the shared base: add it with the card's data ------------------
@@ -161,6 +169,8 @@ ok(same(calls, [['chartering_item_remove', { kind: 'ships', itemId: 3 }]]) && !e
 mobile = true; calls.length = 0;
 run('charteringShowVesselDb()'); await tick();
 ok(el('mobile-main').innerHTML.includes('id="mobile-vdb-imo"') && el('mobile-main').innerHTML.includes('id="ch-my-ships"') && el('ch-my-ships').innerHTML.includes('NORD STAR'), 'on a phone the same screen: search and «My ships»');
+ok(el('mobile-main').innerHTML.indexOf('id="vdb-recent-reviews"') > 0 && el('mobile-main').innerHTML.indexOf('id="vdb-recent-reviews"') < el('mobile-main').innerHTML.indexOf('id="ch-my-ships"') && calls.some((c) => c[0] === 'recent-reviews'),
+  'case 563: and the feed of the latest rated vessels before «My ships»');
 run("charteringOpenShip('10')");
 ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a ship opens through the phone lookup');
 

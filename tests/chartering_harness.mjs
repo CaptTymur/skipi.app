@@ -93,7 +93,7 @@ ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections(
   const railDeps = sandbox.charteringDeps(); await tick();
   ok(railDeps.rail === false && typeof railDeps.onSection === 'function', 'on a computer the module is mounted without its own strip and reports its section to the home');
   const ids = sandbox.charteringRailSections().map((x) => x.id);
-  ok(same(ids, ['bazar', 'mails', 'contacts', 'book', 'docs', 'voyages', 'calcs', 'rates']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings», and without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 (' + ids.join(', ') + ')');
+  ok(same(ids, ['bazar', 'mails', 'contacts', 'book', 'docs']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings», without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 — and without «Voyages», «Calculator» and «Markets», case 568 (' + ids.join(', ') + ')');
   ok(sandbox.charteringRailSections().every((x) => x.label && /^<svg viewBox="0 0 24 24"/.test(x.icon)), 'each with its label and the module\'s own mark');
   railDeps.onSection('docs');
   ok(tiles['mt-role-chartering-docs'].on.has('active') && !tiles['mt-role-chartering-bazar'].on.has('active'), 'the tile of the open section is the active one');
@@ -113,7 +113,7 @@ ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections(
   sandbox.charteringGo('bazar'); el.querySelector = () => null;
   mobile = true;
   const phoneDeps = sandbox.charteringDeps(); await tick();
-  ok(phoneDeps.rail === false && sandbox.charteringRailSections().length === 8, 'on a phone the module draws no strip either: its sections are the tiles of the home screen');
+  ok(phoneDeps.rail === false && sandbox.charteringRailSections().length === 5, 'on a phone the module draws no strip either: its sections are the tiles of the home screen');
   mobile = false;
 }
 ok(html.includes("if(currentAccountType==='broker'&&charteringHomeRail()){") && html.includes('data-qa="settings-chartering" onclick="charteringOpenSettings()"'), 'the settings window of a chartering account carries the entry');
@@ -121,6 +121,10 @@ ok(html.includes("host.appSpecificSections.push(charteringSection());") && html.
 ok(/var sections=m\.k==='chartering'\?charteringRailSections\(\):\[\];/.test(html) && html.includes("tile.onclick=function(){ charteringGo(x.id); };"), 'the role rail draws the sections as tiles');
 ok(html.includes("h+=mobileMenuIconTile('chartering-tile-'+x.id,\"charteringGo('\"+x.id+\"')\",x.label,x.label,") && /var sections=m\.k==='chartering'\?charteringRailSections\(\):\[\];\s*if\(sections\.length\)\{ \/\/ owner 29\.11\.2026/.test(html),
   'the phone home screen of a chartering account is the tiles of the workplace sections');
+// Case 563 (owner 05.12.2026): a module shared with the seafarer profile carries the seafarer tile's icon on the phone too.
+ok(html.includes("roleModuleLabel(m),roleModuleLabel(m),roleModuleMobileIconPaths(m));") && /function roleModuleMobileIconPaths\(m\)\{[\s\S]{0,260}?querySelector\('\[data-mview="'\+m\.view\+'"\] svg'\)[\s\S]{0,120}?:roleModuleIconPaths\(m\);/.test(html)
+  && ['vessels', 'ports', 'apps'].every((v) => new RegExp('data-mview="' + v + '"[^>]*>\\s*<span class="fam-app-icon-box"[^>]*><svg').test(html)),
+  'case 563: on the phone Vessel DB, Port DB and Apps of a role profile take their icons from the seafarer tiles — one source');
 ok(/const KINDS: \[&str; 12\] = \[[^\]]*"comments",\s*\];/.test(read('src-tauri', 'src', 'commands', 'chartering.rs')), 'the native side lets the new kind «comments» through');
 
 // ---- access: trial / active / no answer open the workplace, paused does not ----

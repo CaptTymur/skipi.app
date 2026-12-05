@@ -95,7 +95,7 @@ const mount = () => run('SkipiPortDb.mount')(rootEl, { invoke: sandbox.invoke, l
 }
 
 // ---- one place about ports ------------------------------------------------------
-ok(/x\.id!=='settings'&&x\.id!=='ships'&&x\.id!=='ports'/.test(html), 'the home rail and the phone home screen get no «Ports» tile of the module');
+ok(/CHARTERING_NO_TILE=\[[^\]]*'ports'/.test(html) && /CHARTERING_NO_TILE\.indexOf\(x\.id\)<0/.test(html), 'the home rail and the phone home screen get no «Ports» tile of the module');
 ok(/\{k:'ports',view:'ports',ru:'База портов',en:'Port DB'\}/.test(html), 'the «Port DB» tile of a chartering account opens the port base, not a «coming soon» page');
 ok(/if\(roleModules\(\)\)\{[\s\S]{0,400}if\(mobileView==='ports'\)return renderMobilePorts\(\);[\s\S]{0,200}mobileView='home';/.test(html), 'on a phone the tile opens the port base for a role account too');
 ok(html.includes('portExtra: charteringPortBlock, listExtra: charteringPortList'), 'the home hands the chartering block to the Port DB screen');
