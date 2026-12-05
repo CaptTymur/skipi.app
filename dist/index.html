@@ -23817,7 +23817,8 @@ function workFormGo(delta){
     f.setAttribute('data-step',String(Math.min(WORK_FORM_STEPS.length,Math.max(1,step+delta))));
     workFormProgress();
     var first=f.querySelector('.wh-s'+f.getAttribute('data-step')+' input, .wh-s'+f.getAttribute('data-step')+' select');
-    if(first&&first.offsetParent!==null)first.focus();
+    // the flag field opens its list on focus, and the list would cover Back and Next
+    if(first&&first.id!=='wh-flag'&&first.offsetParent!==null)first.focus();
 }
 // A save that is refused goes to the step that holds the answer it is missing.
 function workFormShowStep(n){

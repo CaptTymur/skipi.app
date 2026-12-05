@@ -8419,6 +8419,13 @@ async function s1Boot(map, consent, opts) {
         ok(s5 === '5:wh-back,wh-save|Size and notes' && stays === '5' && /class="done"><\/span><span class="done"><\/span><span class="done"><\/span><span class="done"><\/span><span class="now">/.test(els['wh-progress'].innerHTML), 'case 516: the last step offers Save in place of Next; the strip shows where the form is');
         attrs['data-edit'] = '1'; box.workFormShowStep(2);
         ok(attrs['data-step'] === '2' && shown() === 'wh-back,wh-next,wh-save', 'case 516: an existing record can be saved from any step; a refused save goes to the step it needs');
+        {
+          let focused = 0; const flag = { id: 'wh-flag', offsetParent: {}, focus: () => { focused++; } }, other = { id: 'wh-on', offsetParent: {}, focus: () => { focused++; } };
+          attrs['data-step'] = '2'; els['wh-form'].querySelector = () => flag; box.workFormGo(1); const onFlag = focused;
+          els['wh-form'].querySelector = () => other; box.workFormGo(1);
+          ok(onFlag === 0 && focused === 1, 'case 516: arriving at «Company and flag» does not put the cursor in the flag field (its list would cover Next); other steps focus their first field');
+          els['wh-form'].querySelector = () => null;
+        }
         ok(/#wh-form\[data-step="1"\] \.wh-step:not\(\.wh-s1\), #wh-form\[data-step="2"\] \.wh-step:not\(\.wh-s2\)/.test(HTML), 'case 516: a step shows only its own fields');
       }
       const st516 = s.mobileExperienceInitialState({ id: 'm1', vessel_name: 'ARIANDA', imo: '9811000', position: 'Master', commercial_manager: 'Commercial Bulk' }, null);
