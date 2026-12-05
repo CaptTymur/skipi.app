@@ -86,14 +86,14 @@ sandbox.charteringMount();
 await tick(); await tick(); await tick();
 ok(calls[0][0] === 'chartering_access', 'opening the screen first asks whether the workplace is open to this account');
 ok(calls.length > 1 && calls.every((c) => c[0].startsWith('chartering_')), 'opening the screen reads the account\'s records through native commands (' + calls.map((c) => c[0]).filter((c, i, a) => a.indexOf(c) === i).join(', ') + ')');
-ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections().filter((x) => ['book', 'settings'].includes(x.id)).map((x) => x.label), ['Грузы', 'Настройки']), 'and draws the workplace, and names its sections, in the language of the interface');
+ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections().filter((x) => ['circ', 'settings'].includes(x.id)).map((x) => x.label), ['Мои рассылки', 'Настройки']), 'and draws the workplace, and names its sections, in the language of the interface');
 
 // ---- tasks/036 (case 316): on a computer the sections stand in the home rail, the settings behind the gear ----
 {
   const railDeps = sandbox.charteringDeps(); await tick();
   ok(railDeps.rail === false && typeof railDeps.onSection === 'function', 'on a computer the module is mounted without its own strip and reports its section to the home');
   const ids = sandbox.charteringRailSections().map((x) => x.id);
-  ok(same(ids, ['bazar', 'mails', 'counterparties', 'book', 'docs']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings», without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 — and without «Voyages», «Calculator» and «Markets», case 568; «Contacts» is «Counterparties», case 562 (' + ids.join(', ') + ')');
+  ok(same(ids, ['bazar', 'mails', 'counterparties', 'circ', 'docs']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings», without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 — and without «Voyages», «Calculator» and «Markets», case 568; «Contacts» is «Counterparties», case 562; «Cargo» is «My Circulations» of module 1.4.0, cases 566 / 567 (' + ids.join(', ') + ')');
   ok(sandbox.charteringRailSections().every((x) => x.label && /^<svg viewBox="0 0 24 24"/.test(x.icon)), 'each with its label and the module\'s own mark');
   railDeps.onSection('docs');
   ok(tiles['mt-role-chartering-docs'].on.has('active') && !tiles['mt-role-chartering-bazar'].on.has('active'), 'the tile of the open section is the active one');

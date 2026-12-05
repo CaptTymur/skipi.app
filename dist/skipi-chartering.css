@@ -45,6 +45,9 @@
 .scm-cardrow:hover{background:var(--hover);}
 .scm-cardrow.scm-on{background:var(--scm-soft);box-shadow:inset 3px 0 0 var(--scm-accent);}
 .scm-cardrow.scm-dim{opacity:.6;}
+/* v1.4: the account's own record that is on the Skipi market now — green, for its author only */
+.scm-cardrow.scm-pub,.scm-drow.scm-pub{background:rgba(39,174,96,.12);box-shadow:inset 3px 0 0 var(--scm-go);}
+.scm-cardrow.scm-pub:hover{background:rgba(39,174,96,.18);}
 .scm-card-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px;}
 .scm-card-title{font-size:14.5px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;}
 .scm-card-sub{font-size:12.5px;color:var(--text2);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
