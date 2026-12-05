@@ -113,11 +113,11 @@ pub mod vault_sync {
     use rusqlite::params;
     use sha2::{Digest, Sha256};
     use std::{
-        collections::{BTreeMap, BTreeSet},
+        collections::{BTreeMap, BTreeSet, HashMap},
         fs,
         io::Read,
         path::{Path, PathBuf},
-        sync::atomic::Ordering,
+        sync::{atomic::Ordering, Mutex, OnceLock},
     };
     use tauri::Manager;
 
@@ -567,13 +567,41 @@ pub mod vault_sync {
         }
         Ok(b)
     }
+    // Case 535: one synchronization pass inventories the vault once per entity, and every inventory used
+    // to read and hash every document file again while holding the database lock — so the screens that
+    // read the local cache (sea service, documents) waited behind it on every launch. A file that has
+    // not changed (same size, same modification time) is hashed once per process.
+    type BlobSeen = HashMap<PathBuf, (u64, std::time::SystemTime, Value)>;
+    static BLOB_SEEN: OnceLock<Mutex<BlobSeen>> = OnceLock::new();
+    // How many times this thread really read a file: what the test of the rule above counts.
+    thread_local! { static BLOB_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
     fn blob(path: &Path, limit: usize) -> Result<Value, String> {
+        let stamp = fs::metadata(path)
+            .ok()
+            .filter(|m| m.is_file() && m.len() <= limit as u64)
+            .and_then(|m| m.modified().ok().map(|t| (m.len(), t)));
+        let seen = BLOB_SEEN.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Some((len, modified)) = stamp {
+            let known = seen.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((l, t, v)) = known.get(path) {
+                if *l == len && *t == modified {
+                    return Ok(v.clone());
+                }
+            }
+        }
         let b = file_bytes(path, limit)?;
+        BLOB_READS.with(|n| n.set(n.get() + 1));
         let name = path
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or("Invalid attachment filename")?;
-        Ok(json!({"sha256":digest(&b),"size":b.len(),"mime":mime(name),"filename":name}))
+        let v = json!({"sha256":digest(&b),"size":b.len(),"mime":mime(name),"filename":name});
+        if let Some((len, modified)) = stamp.filter(|(len, _)| *len == b.len() as u64) {
+            seen.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(path.to_path_buf(), (len, modified, v.clone()));
+        }
+        Ok(v)
     }
 
     // Save recoverable copies before every destructive writer, even offline.
@@ -2799,6 +2827,39 @@ pub mod vault_sync {
             assert!(!untouched_slot(&with("template_id", Value::Null)), "a custom certificate is never a scaffold");
             // Yellow fever has no typical term: a date there can only come from the user.
             assert!(!untouched_slot(&json!({"template_id":"yellow_fever","valid_to":"2030-01-01"})));
+        }
+        #[test]
+        fn an_unchanged_file_is_read_and_hashed_once_however_often_the_vault_is_inventoried() {
+            // Case 535: the screens that read the local cache waited behind a sync that re-hashed
+            // every document on every inventory.
+            let dir = std::env::temp_dir().join(format!("skipi-535-{}", uuid::Uuid::new_v4()));
+            fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("coc.pdf");
+            fs::write(&file, b"first content").unwrap();
+            let reads = || BLOB_READS.with(|n| n.get());
+            let before = reads();
+            let first = blob(&file, MAX_BLOB).unwrap();
+            for _ in 0..25 {
+                assert_eq!(blob(&file, MAX_BLOB).unwrap(), first);
+            }
+            assert_eq!(reads() - before, 1, "an unchanged file is read once");
+            // a changed file is read again, and its new content is what is reported
+            fs::write(&file, b"second content, longer").unwrap();
+            let second = blob(&file, MAX_BLOB).unwrap();
+            assert_ne!(second["sha256"], first["sha256"]);
+            assert_eq!(second["size"], 22);
+            assert_eq!(reads() - before, 2);
+            // same size, later modification time: still read again
+            fs::write(&file, b"SECOND content, longer").unwrap();
+            let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+            fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+            let third = blob(&file, MAX_BLOB).unwrap();
+            assert_ne!(third["sha256"], second["sha256"]);
+            assert_eq!(reads() - before, 3);
+            // a missing file is still an error, never a remembered answer
+            fs::remove_file(&file).unwrap();
+            assert!(blob(&file, MAX_BLOB).is_err());
+            fs::remove_dir_all(dir).unwrap();
         }
         #[test]
         fn legacy_sea_service_with_unknown_imo_and_empty_fields_round_trips() {
