@@ -205,6 +205,20 @@ ok(/fn mailto_link\(/.test(rust) && /link\.len\(\) > MAILTO_MAX[\s\S]{0,80}write
   'which opens a mailto: link, and on a computer an .eml draft when the letter is too long for a link');
 ok(!/smtp|lettre|send_mail/i.test(rust), 'Skipi itself sends nothing');
 
+// ---- case 563 (owner 05.12.2026): Vessel DB of a chartering account opens on the latest rated vessels ----
+// «общий модуль Skipi выглядит одинаково во всех профилях… При открытии сразу показывать поиск по IMO, последние доступные
+// оценки судов и фильтры по типам. Пустой личный список My Ships не должен скрывать доступные оценки».
+{
+  const fn = (html.match(/function charteringShowVesselDb\(\)\{[\s\S]*?\n\}\n/) || [''])[0];
+  const phone = fn.indexOf("mobileMainHtml("), desk = fn.indexOf("document.getElementById('scr-content').innerHTML=");
+  const order = (part) => part.indexOf('vdb-result"') > 0 && part.indexOf('vdb-result"') < part.indexOf('id="vdb-recent-reviews"') && part.indexOf('id="vdb-recent-reviews"') < part.indexOf('id="ch-my-ships"');
+  ok(phone > 0 && desk > phone && order(fn.slice(phone, desk)) && order(fn.slice(desk)),
+    'case 563: on a computer and on a phone the feed of the latest rated vessels stands under the search, before «My ships»');
+  ok(/chShipsLoad\(true\)\.then\(chMyShipsRender,chMyShipsRender\);[\s\S]{0,400}if\(typeof loadRecentVesselReviews==='function'\)loadRecentVesselReviews\(\);\s*\}/.test(fn),
+    'case 563: the feed — the seafarer module\'s own, with its type filters — is asked for whether or not the account has ships of its own');
+  ok(/CHARTERING_NO_TILE=\['voyages','calcs','rates'\]/.test(html) && html.includes("&&CHARTERING_NO_TILE.indexOf(x.id)<0; })"), 'case 568: «Voyages», «Calculator» and «Markets» get no tile');
+}
+
 // ---- case 562 (owner 05.12.2026): «Counterparties» in place of the module's «Contacts» ----------------
 // «заменить текущий модуль Contacts нашим ранее разработанным модулем „Контрагенты“ из старого Skipi Broker… сравнивать
 // публикаторов между собой и присваивать им рейтинги по наблюдаемому поведению… В карточке конкретного публикатора
