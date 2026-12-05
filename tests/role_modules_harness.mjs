@@ -22,7 +22,8 @@ assert.deepEqual(Array.from(Object.keys(ctx.ROLE_MODULES)), ['crewing', 'broker'
 assert.deepEqual(keys('crewing'), ['crewflow', 'compliance', 'seafarers', 'vessels']);
 // tasks/031: the chartering workplace is the module @skipi/chartering (Bazar lives inside it).
 // Case 562 (owner 05.12.2026): «Counterparties» is a screen of the home that stands among the chartering tiles.
-assert.deepEqual(keys('broker'), ['chartering', 'counterparties', 'vessels', 'ports', 'apps']);
+// Case 565 (owner 05.12.2026): «Map», carried over from the old Skipi Broker.
+assert.deepEqual(keys('broker'), ['chartering', 'counterparties', 'map', 'vessels', 'ports', 'apps']);
 assert.equal(ctx.ROLE_MODULES.broker[1].among, 'chartering');
 for (const role of ['crewing', 'broker']) {
   for (const mod of ctx.ROLE_MODULES[role]) {

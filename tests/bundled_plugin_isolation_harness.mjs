@@ -3696,6 +3696,9 @@ const SHIPPED_EXPECTED = [
   'VESSEL_VERSION', 'skipi-vessel.css', 'skipi-vessel.js',
   // Chartering (owner 27.11.2026, case 280): the vendored @skipi/chartering — screen, styles and pin.
   'CHARTERING_VERSION', 'skipi-chartering.css', 'skipi-chartering.js',
+  // Map of the chartering profile (owner 05.12.2026, case 565): the module carried over from the old Skipi Broker, with
+  // Leaflet and the outline of the world it draws instead of tiles.
+  'chartering-map.css', 'chartering-map.js', 'leaflet/leaflet.css', 'leaflet/leaflet.js', 'leaflet/world.geojson',
 ];
 const DIST_ALL = [];
 (function walk(dir) {

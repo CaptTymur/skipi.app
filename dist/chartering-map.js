@@ -1,0 +1,383 @@
+// Skipi «Map» of the chartering profile — case 565 (owner 05.12.2026): «Найди существующий модуль „Карта“ в старом
+// Skipi Broker и перенеси его в профиль „Фрахтование“. Добавь плитку „Карта“ на главный экран профиля».
+// Carried over from skipi-broker dist/map.js (Skipi Map lightweight module v0.1.0, commit 054b533): the map of sea and
+// country outlines without tiles (Leaflet 1.9.4 + leaflet/world.geojson, both from the same place), the table of port
+// coordinates, the cargo colours, and the three modes — «Map» (signals as pulsing dots with the route), «Flows»
+// (port-to-port lines, the thicker the more signals), «Timeline» (the slider and the play button).
+// What differs from the source: the data. There it was the old Broker server's signal lists and analytics; here it
+// is the Skipi market the home hands over (deps.market() → {cargoes, positions}, the records of Bazar, 96 hours).
+// Not carried over: the layer of navigational warnings (its data came from a collector that is not part of Skipi).
+(function () {
+  'use strict';
+  // --- carried over verbatim: skipi-broker dist/map.js:59 (PORT_COORDS) ---
+  var PORT_COORDS = {
+      "constanta":[44.17,28.65], "constantza":[44.17,28.65], "burgas":[42.50,27.47],
+      "varna":[43.21,27.92], "odessa":[46.49,30.74], "odesa":[46.49,30.74], "yuzhny":[46.62,31.10],
+      "chornomorsk":[46.27,30.65], "illichevsk":[46.31,30.66], "pivdennyi":[46.62,31.10],
+      "kandla":[22.97,70.22], "mundra":[22.83,69.72], "paradip":[20.27,86.61], "visakhapatnam":[17.69,83.30],
+      "chennai":[13.08,80.27], "tuticorin":[8.78,78.13], "krishnapatnam":[14.27,80.13], "mumbai":[18.94,72.84],
+      "dar es salaam":[-6.80,39.30], "tanga":[-5.07,39.10], "mtwara":[-10.27,40.18],
+      "fos":[43.43,4.95], "marseille":[43.30,5.36],
+      "novorossiysk":[44.72,37.78], "tuapse":[44.10,39.07], "kavkaz":[45.34,36.69],
+      "yeisk":[46.71,38.27], "rostov":[47.23,39.72], "taganrog":[47.22,38.91],
+      "mariupol":[47.10,37.55], "kerch":[45.36,36.47], "sevastopol":[44.62,33.53],
+      "sulina":[45.16,29.65], "braila":[45.27,27.96], "galati":[45.43,28.04],
+      "izmail":[45.35,28.84], "reni":[45.45,28.28], "samsun":[41.29,36.33],
+      "trabzon":[41.00,39.72], "zonguldak":[41.45,31.80],
+      "marmara":[40.97,28.95], "istanbul":[41.01,28.97], "izmit":[40.77,29.94],
+      "tekirdag":[40.98,27.51], "bandirma":[40.35,27.97], "gemlik":[40.43,29.16],
+      "aliaga":[38.80,26.95], "izmir":[38.42,27.14], "piraeus":[37.94,23.65],
+      "thessaloniki":[40.63,22.95], "limassol":[34.67,33.04], "larnaca":[34.92,33.63],
+      "mersin":[36.79,34.62], "iskenderun":[36.59,36.18], "aegean":[38.50,25.50],
+      "alexandria":[31.21,29.92], "damietta":[31.42,31.81], "portsaid":[31.26,32.30],
+      "port said":[31.26,32.30], "suez":[29.97,32.55], "haifa":[32.82,35.00],
+      "ashdod":[31.81,34.65],
+      "trieste":[45.65,13.78], "venice":[45.43,12.34], "ravenna":[44.42,12.20],
+      "ancona":[43.62,13.51], "civitavecchia":[42.10,11.79], "augusta":[37.21,15.22],
+      "cagliari":[39.21,9.11], "naples":[40.83,14.25], "valletta":[35.90,14.51],
+      "tarragona":[41.11,1.25], "barcelona":[41.34,2.17], "valencia":[39.45,-0.32],
+      "cartagena":[37.60,-0.98], "algeciras":[36.13,-5.45], "sagunto":[39.65,-0.21],
+      "sibenik":[43.74,15.89], "split":[43.51,16.43], "koper":[45.55,13.73],
+      "rijeka":[45.32,14.45], "ploce":[43.06,17.43], "bar":[42.09,19.10],
+      "tunis":[36.79,10.30], "sfax":[34.73,10.76], "bejaia":[36.75,5.07],
+      "algiers":[36.78,3.06], "oran":[35.71,-0.65], "annaba":[36.90,7.77],
+      "casablanca":[33.61,-7.62], "agadir":[30.42,-9.59], "med":[37.00,18.00],
+      "lisbon":[38.71,-9.14], "sines":[37.95,-8.87], "setubal":[38.52,-8.89],
+      "la coruna":[43.37,-8.40], "bilbao":[43.34,-3.04], "rotterdam":[51.92,4.48],
+      "amsterdam":[52.40,4.85], "antwerp":[51.22,4.42], "ghent":[51.10,3.74],
+      "hamburg":[53.55,9.99], "bremen":[53.10,8.74], "gdansk":[54.36,18.65],
+      "klaipeda":[55.71,21.13], "riga":[57.00,24.05], "tallinn":[59.44,24.75],
+      "ust luga":[59.66,28.27], "primorsk":[60.36,28.61],
+      "spb":[59.94,30.31], "st petersburg":[59.94,30.31], "saint petersburg":[59.94,30.31],
+      "petersburg":[59.94,30.31], "leningrad":[59.94,30.31],
+      "azov":[47.11,39.42], "vyborg":[60.71,28.75],
+      "kaliningrad":[54.71,20.51], "baltiysk":[54.65,19.91],
+      "vladivostok":[43.12,131.89], "nakhodka":[42.82,132.88],
+      "vostochny":[42.74,133.07], "korsakov":[46.63,142.78],
+      "murmansk":[68.97,33.08], "arkhangelsk":[64.55,40.54],
+      "vanino":[49.10,140.27], "magadan":[59.57,150.80], "sakhalin":[47.00,142.50],
+      "taman":[45.21,36.71], "temryuk":[45.27,37.39],
+      "dakar":[14.69,-17.45], "abidjan":[5.33,-4.03], "tema":[5.62,0.00],
+      "lome":[6.13,1.22], "cotonou":[6.36,2.43], "lagos":[6.45,3.40],
+      "onne":[4.74,7.16], "douala":[4.05,9.69], "pointe noire":[-4.78,11.86],
+      "pointenoire":[-4.78,11.86], "luanda":[-8.79,13.24], "walvis bay":[-22.95,14.50],
+      "waf":[5.00,3.00],
+      "kandla":[22.99,70.22], "mundra":[22.84,69.71], "pipavav":[20.93,71.50],
+      "mumbai":[18.95,72.83], "jnpt":[18.95,72.95], "navasheva":[18.95,72.95],
+      "mormugao":[15.41,73.81], "mangalore":[12.89,74.84], "cochin":[9.97,76.27],
+      "tuticorin":[8.78,78.20], "chennai":[13.10,80.30], "kakinada":[16.97,82.25],
+      "kakinada anchor":[16.97,82.25], "visakhapatnam":[17.69,83.22],
+      "visakhapatnam outer":[17.68,83.30], "paradip":[20.27,86.69],
+      "haldia":[22.04,88.07], "kolkata":[22.55,88.34], "krishnapatnam":[14.25,80.10],
+      "wci":[20.00,72.00], "eci":[15.00,82.00],
+      "fujairah":[25.13,56.34], "khor fakkan":[25.34,56.36], "jebel ali":[25.02,55.06],
+      "dubai":[25.27,55.30], "bahrain":[26.20,50.59], "dammam":[26.45,50.10],
+      "jubail":[27.00,49.66], "jeddah":[21.49,39.16], "yanbu":[24.09,38.06],
+      "aqaba":[29.53,35.00], "muscat":[23.61,58.59], "sohar":[24.36,56.71],
+      "salalah":[16.94,54.01],
+      "djibouti":[11.59,43.15], "berbera":[10.43,45.02], "mombasa":[-4.04,39.66],
+      "dar es salaam":[-6.80,39.30], "maputo":[-25.96,32.59], "durban":[-29.87,31.04],
+      "richards bay":[-28.79,32.07], "cape town":[-33.92,18.42],
+      "singapore":[1.29,103.85], "port kelang":[2.95,101.40], "port klang":[2.95,101.40],
+      "tanjung pelepas":[1.36,103.55], "manila":[14.60,120.97], "subic bay":[14.79,120.27],
+      "ho chi minh":[10.78,106.70], "haiphong":[20.86,106.69], "bangkok":[13.72,100.49],
+      "laem chabang":[13.07,100.88],
+      "shanghai":[31.23,121.47], "ningbo":[29.87,121.55], "zhoushan":[30.00,122.10],
+      "zhousan":[30.00,122.10], "qingdao":[36.07,120.38], "tianjin":[39.13,117.20],
+      "dalian":[38.92,121.61], "yantai":[37.46,121.45], "rizhao":[35.42,119.46],
+      "qinhuangdao":[39.93,119.62], "lianyungang":[34.60,119.16],
+      "guangzhou":[23.13,113.27], "shenzhen":[22.55,114.06], "xiamen":[24.48,118.08],
+      "fuzhou":[26.07,119.32], "hong kong":[22.32,114.17], "hongkong":[22.32,114.17],
+      "dung quat":[15.38,108.79], "north china":[38.00,120.00], "ne china":[39.00,121.00],
+      "south china":[23.00,113.00],
+      "yokohama":[35.45,139.65], "tokyo":[35.66,139.79], "nagoya":[35.10,136.88],
+      "osaka":[34.65,135.43], "kobe":[34.69,135.20], "chiba":[35.60,140.10],
+      "kashima":[35.93,140.69], "busan":[35.10,129.04], "incheon":[37.46,126.62],
+      "ulsan":[35.50,129.39], "pohang":[36.04,129.38], "gwangyang":[34.90,127.74],
+      "japan":[35.50,139.00],
+      "newcastle":[-32.92,151.78], "port hedland":[-20.31,118.58],
+      "dampier":[-20.66,116.71], "fremantle":[-32.05,115.74],
+      "gladstone":[-23.84,151.25], "townsville":[-19.27,146.83],
+      "abbot point":[-19.87,148.07], "kembla":[-34.48,150.92],
+      "west black sea":[42.50,28.00], "east black sea":[43.50,38.00],
+      "north black sea":[46.00,32.00], "south black sea":[42.00,33.00],
+      "houston":[29.74,-95.30], "corpus christi":[27.81,-97.40], "new orleans":[29.95,-90.07],
+      "nola":[29.95,-90.07], "tampa":[27.95,-82.46], "savannah":[32.08,-81.10],
+      "charleston":[32.78,-79.93], "norfolk":[36.85,-76.29], "baltimore":[39.29,-76.61],
+      "new york":[40.71,-74.01], "santos":[-23.97,-46.33], "itaqui":[-2.57,-44.37],
+      "vitoria":[-20.32,-40.31], "praia mole":[-20.28,-40.23], "tubarao":[-20.27,-40.24],
+      "ponta da madeira":[-2.57,-44.36], "buenos aires":[-34.61,-58.38],
+      "rosario":[-32.95,-60.66], "san lorenzo":[-32.74,-60.74], "necochea":[-38.55,-58.74],
+      "bahia blanca":[-38.72,-62.27], "paranagua":[-25.51,-48.51],
+      "gibraltar":[36.14,-5.35], "canaries":[28.10,-15.50], "azores":[37.74,-25.66],
+  };
+  // --- carried over: skipi-broker dist/map.js:162 (_portCoords) ---
+  // The curated table of the source first; a port it does not know is asked from the home (deps.portCoords —
+  // Skipi's own base of ports, UN/LOCODE), so that the map and Port DB speak of the same ports.
+  // `country` — the two-letter code the signal carries, when it does; the home decides what a bare name is worth.
+  function portCoords(raw, country) {
+    var known = tableCoords(raw) || areaCoords(raw);
+    country = /^[A-Za-z]{2}$/.test(String(country || '')) ? String(country).toUpperCase() : '';
+    if (known || !raw || typeof deps.portCoords !== 'function') return known;
+    var key = country + ':' + String(raw).trim().toLowerCase();
+    if (!(key in asked)) { var got = null; try { got = deps.portCoords(String(raw), country); } catch (e) { got = null; } asked[key] = Array.isArray(got) && isFinite(got[0]) && isFinite(got[1]) ? [Number(got[0]), Number(got[1])] : null; }
+    return asked[key];
+  }
+  // Not in the source: a ship is often said to be open in a sea, not in a port. The middle of that sea, roughly — enough
+  // to see where the tonnage is.
+  var AREA_COORDS = { 'adriatic': [43.0, 15.0], 'east med': [34.5, 30.0], 'emed': [34.5, 30.0], 'west med': [39.0, 5.0], 'wmed': [39.0, 5.0], 'central med': [36.5, 15.5], 'med': [36.5, 15.5],
+    'black sea': [43.3, 34.0], 'blacksea': [43.3, 34.0], 'marmara': [40.7, 28.2], 'aegean': [38.5, 25.0], 'red sea': [20.5, 38.5], 'baltic': [57.5, 19.5], 'north sea': [56.0, 3.5],
+    'irish sea': [53.7, -5.0], 'caribs': [15.5, -75.0], 'caribbean': [15.5, -75.0], 'persian gulf': [26.5, 52.0], 'arabian gulf': [26.5, 52.0], 'sea of azov': [46.0, 36.5], 'azov': [46.0, 36.5], 'caspian': [41.5, 50.5] };
+  function areaCoords(raw) {
+    var key = String(raw || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\bsea of\b/, 'sea of').replace(/\s+/g, ' ').trim().replace(/^e med$/, 'east med').replace(/^w med$/, 'west med').replace(/^(the )/, '');
+    return AREA_COORDS[key] || null;
+  }
+  function tableCoords(raw) {
+    if (!raw) return null;
+    var key = String(raw).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    if (!key) return null;
+    if (PORT_COORDS[key]) return PORT_COORDS[key];
+    var tokens = key.split(' ');
+    for (var n = tokens.length; n > 0; n--) {
+      var head = tokens.slice(0, n).join(' ');
+      if (PORT_COORDS[head]) return PORT_COORDS[head];
+      var compact = head.replace(/\s+/g, '');
+      if (PORT_COORDS[compact]) return PORT_COORDS[compact];
+    }
+    if (PORT_COORDS[tokens[0]]) return PORT_COORDS[tokens[0]];
+    return null;
+  }
+  // --- carried over: skipi-broker dist/map.js:513 (_rgba), :521 (_flowColor) ---
+  function rgba(hex, alpha) {
+    var m = String(hex || '').match(/^#?([0-9a-f]{6})$/i);
+    if (!m) return hex;
+    var i = parseInt(m[1], 16);
+    return 'rgba(' + ((i >> 16) & 255) + ',' + ((i >> 8) & 255) + ',' + (i & 255) + ',' + alpha + ')';
+  }
+  function flowColor(cargo) {
+    var c = (cargo || '').toLowerCase();
+    if (/grain|wheat|corn|barley|rice|soy|rapeseed|sun|oats|rye|sorghum|maize|sugar|millet|pea\b|bean|seed/.test(c)) return '#e2b93d';
+    if (/coal|iron|ore|bauxite|manganese|chrome|alumina|nickel|zinc|copper|lead|magnetite|hematite|pellet|sinter|slag|petcoke/.test(c)) return '#1a1a1a';
+    if (/steel|hrc|crc|rebar|billet|wire|pig\s?iron|coil|plate|slab|beam|pipe|tube|girder/.test(c)) return '#d89b65';
+    if (/urea|npk|dap|map|potash|sulph|sulf|fertil|ammonium|nitrate|phosphate|kcl|nitrogen|amms/.test(c)) return '#7a4fb3';
+    if (/cement|clinker|gypsum|lime|chalk/.test(c)) return '#9aa0a6';
+    if (/big[\s-]?bag|bag\b|project|container|crate|pallet|woodpulp|paper/.test(c)) return '#004564';
+    if (/wood|log|lumber|timber|pulp/.test(c)) return '#8b5a3c';
+    if (/scrap|hms\b/.test(c)) return '#8b3a47';
+    return '#4ec970';
+  }
+  var SHIP_COLOR = '#004564', HOUR = 3600000, WINDOW_HOURS = 96, TL_STEP_HOURS = 6;
+
+  var root = null, deps = {}, map = null, layer = null, raf = null, asked = {};
+  var st = { mode: 'map', cargo: true, ships: true, age: '', q: '', data: { cargoes: [], positions: [] }, state: 'loading', step: WINDOW_HOURS / TL_STEP_HOURS, playing: false, shown: [] };
+
+  function ru() { try { return typeof deps.lang === 'function' && deps.lang() === 'ru'; } catch (e) { return false; } }
+  function t(en, rus) { return ru() ? rus : en; }
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function el(id) { return typeof document !== 'undefined' ? document.getElementById(id) : null; }
+  function listedAt(x) { var at = Date.parse(String(x.listed_at || '').length === 16 ? x.listed_at + ':00Z' : x.listed_at); return isFinite(at) ? at : null; }
+  function ageText(x) {
+    var at = listedAt(x); if (at === null) return '';
+    var h = Math.max(0, (Date.now() - at) / HOUR);
+    return h < 1 ? Math.round(h * 60) + t(' min', ' мин') : h < 24 ? Math.round(h) + t(' h', ' ч') : Math.round(h / 24) + t(' d', ' д');
+  }
+  function qty(c) { var n = Number(String(c.qty_min || '').replace(/[\s,]/g, '')); return isFinite(n) && n > 0 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ' + (c.unit === 'm3' ? 'm3' : 'mt') : ''; }
+  function cargoTitle(c) { return [c.cargo_name || t('Cargo', 'Груз'), qty(c)].filter(Boolean).join(' · '); }
+  function route(c) { return (c.load_port || '?') + ' → ' + (c.discharge_port || '?'); }
+  function shipTitle(p) { return [p.ship_name || p.ship_type || t('Ship', 'Судно'), p.dwt ? p.dwt + ' dwt' : ''].filter(Boolean).join(' · '); }
+
+  // What the filters let through. `until` — the moment of the timeline (null: now).
+  function passes(x, text, until) {
+    var at = listedAt(x);
+    if (until !== null) { if (at === null || at > until || at < until - WINDOW_HOURS * HOUR) return false; }
+    else if (st.age && (at === null || Date.now() - at > Number(st.age) * HOUR)) return false;
+    var q = st.q.trim().toLowerCase();
+    return !q || text.toLowerCase().indexOf(q) >= 0;
+  }
+  function visibleCargo(until) {
+    return !st.cargo ? [] : st.data.cargoes.filter(function (c) { return portCoords(c.load_port, c.load_country) && passes(c, [c.cargo_name, c.load_port, c.discharge_port, c.ref].join(' '), until); });
+  }
+  function visibleShips(until) {
+    return !st.ships ? [] : st.data.positions.filter(function (p) { return portCoords(p.open_place, p.open_country) && passes(p, [p.ship_name, p.ship_type, p.open_place, p.ref].join(' '), until); });
+  }
+  // Port-to-port flows of the cargo signals on the map: how many signals, how much cargo, the commonest cargo.
+  function flows(cargoes) {
+    var by = {};
+    cargoes.forEach(function (c) {
+      if (!portCoords(c.discharge_port, c.discharge_country)) return;
+      var key = String(c.load_port).toLowerCase() + '>' + String(c.discharge_port).toLowerCase();
+      var f = by[key] = by[key] || { from: c.load_port, to: c.discharge_port, fromAt: portCoords(c.load_port, c.load_country), toAt: portCoords(c.discharge_port, c.discharge_country), signals: 0, mt: 0, cargo: {} };
+      f.signals += 1;
+      var n = Number(String(c.qty_min || '').replace(/[\s,]/g, '')); if (isFinite(n) && c.unit !== 'm3') f.mt += n;
+      var name = String(c.cargo_name || '?'); f.cargo[name] = (f.cargo[name] || 0) + 1;
+    });
+    return Object.keys(by).map(function (k) {
+      var f = by[k]; f.top = Object.keys(f.cargo).sort(function (a, b) { return f.cargo[b] - f.cargo[a]; })[0]; return f;
+    }).sort(function (a, b) { return b.signals - a.signals; });
+  }
+  function timelineMoment() { return Date.now() - (WINDOW_HOURS / TL_STEP_HOURS - st.step) * TL_STEP_HOURS * HOUR; }
+
+  // ---- the screen -------------------------------------------------------------------------------------------------
+  function tab(mode, label) { return '<button type="button" class="chmap-tab' + (st.mode === mode ? ' on' : '') + '" data-qa="chmap-mode-' + mode + '" onclick="SkipiCharteringMap.mode(\'' + mode + '\')">' + esc(label) + '</button>'; }
+  function check(key, label) { return '<label class="chmap-check"><input type="checkbox" data-qa="chmap-show-' + key + '"' + (st[key] ? ' checked' : '') + ' onchange="SkipiCharteringMap.show(\'' + key + '\',this.checked)"> ' + esc(label) + '</label>'; }
+  function panelHtml() {
+    var h = '<div class="chmap-tabs">' + tab('map', t('Map', 'Карта')) + tab('flows', t('Flows', 'Грузопотоки')) + tab('timeline', t('Timeline', 'Шкала времени')) + '</div>';
+    h += '<div class="chmap-checks">' + check('cargo', t('Cargo', 'Грузы')) + (st.mode === 'flows' ? '' : check('ships', t('Open ships', 'Открытые суда'))) + '</div>';
+    h += '<input type="search" class="chmap-input" data-qa="chmap-search" placeholder="' + esc(t('Cargo, port or ship', 'Груз, порт или судно')) + '" value="' + esc(st.q) + '" oninput="SkipiCharteringMap.search(this.value)">';
+    if (st.mode !== 'timeline') {
+      h += '<select class="chmap-input" data-qa="chmap-age" onchange="SkipiCharteringMap.age(this.value)">' + [['', t('Last 96 hours', 'Последние 96 часов')], ['6', t('Last 6 hours', 'Последние 6 часов')], ['24', t('Last 24 hours', 'Последние 24 часа')], ['72', t('Last 72 hours', 'Последние 72 часа')]]
+        .map(function (o) { return '<option value="' + o[0] + '"' + (st.age === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+    }
+    return h + '<div class="chmap-count" id="chmap-count" data-qa="chmap-count"></div><div class="chmap-list" id="chmap-list" data-qa="chmap-list"></div>';
+  }
+  function timelineHtml() {
+    return '<div class="chmap-tl" data-qa="chmap-timeline"><button type="button" class="chmap-tl-btn" data-qa="chmap-tl-back" onclick="SkipiCharteringMap.step(-1)">‹</button>'
+      + '<button type="button" class="chmap-tl-btn" id="chmap-tl-play" data-qa="chmap-tl-play" onclick="SkipiCharteringMap.play()">' + (st.playing ? '❚❚' : '▶') + '</button>'
+      + '<button type="button" class="chmap-tl-btn" data-qa="chmap-tl-forward" onclick="SkipiCharteringMap.step(1)">›</button>'
+      + '<input type="range" class="chmap-tl-slider" id="chmap-tl-slider" data-qa="chmap-tl-slider" min="0" max="' + (WINDOW_HOURS / TL_STEP_HOURS) + '" step="1" value="' + st.step + '" oninput="SkipiCharteringMap.slide(this.value)">'
+      + '<span class="chmap-tl-date" id="chmap-tl-date" data-qa="chmap-tl-date"></span></div>';
+  }
+  function html() {
+    if (st.state === 'failed') return '<div class="chmap-note" data-qa="chmap-failed">' + esc(t('The map could not read the market. Check the connection and open it again.', 'Карта не смогла прочитать рынок. Проверьте связь и откройте её ещё раз.')) + '</div>';
+    return '<div class="chmap-shell"><button type="button" class="chmap-filter-btn" data-qa="chmap-filter-btn" onclick="SkipiCharteringMap.toggleFilters()">' + esc(t('Filters', 'Фильтры')) + '</button>'
+      + '<div class="chmap-side" id="chmap-side" data-qa="chmap-side">' + panelHtml() + '</div>'
+      + '<div class="chmap-wrap"><div id="chmap-canvas" class="chmap-canvas" data-qa="chmap-canvas"></div><div class="chmap-hint" id="chmap-hint" data-qa="chmap-hint" style="display:none;"></div>'
+      + (st.mode === 'timeline' ? timelineHtml() : '') + '</div></div>';
+  }
+  function listRow(kind, x, title, sub) {
+    return '<div class="chmap-row" data-qa="chmap-row-' + kind + '" role="button" tabindex="0" onclick="SkipiCharteringMap.focus(\'' + kind + '\',\'' + esc(String(x.id)).replace(/[^m0-9]/g, '') + '\')"><div class="chmap-row-title">' + esc(title) + '</div><div class="chmap-row-sub">' + esc(sub) + '</div></div>';
+  }
+  function popupHtml(kind, x) {
+    var title = kind === 'cargo' ? cargoTitle(x) : shipTitle(x), sub = kind === 'cargo' ? route(x) : (x.open_place || '');
+    return '<div class="chmap-pop"><b>' + esc(title) + '</b><br>' + esc(sub) + (ageText(x) ? '<br><span class="chmap-pop-age">' + esc(ageText(x)) + '</span>' : '')
+      + '<br><a href="#" data-qa="chmap-open" onclick="SkipiCharteringMap.open(\'' + kind + '\',\'' + esc(String(x.id)).replace(/[^m0-9]/g, '') + '\');return false;">' + esc(t('Open in Bazar', 'Открыть на Базаре')) + '</a></div>';
+  }
+
+  // ---- the map (Leaflet), carried over: skipi-broker dist/map.js:614 (_vizInitMap) ---------------------------------
+  function initMap() {
+    if (map || typeof L === 'undefined' || !el('chmap-canvas')) return map;
+    map = L.map('chmap-canvas', { worldCopyJump: true, preferCanvas: true, zoomControl: true, attributionControl: false, minZoom: 2, maxZoom: 8 });
+    map.getContainer().classList.add('chmap-bg');
+    map.setView([30, 25], 3);
+    var land = L.layerGroup().addTo(map);
+    layer = L.layerGroup().addTo(map);
+    // Sea is the background, land comes from the bundled outline: no tiles, nothing asked from the network.
+    fetch('leaflet/world.geojson').then(function (r) { return r.json(); }).then(function (gj) {
+      var light = document.documentElement.getAttribute('data-theme') !== 'dark';
+      L.geoJSON(gj, { style: function () { return { fillColor: light ? '#f4f7fb' : '#1a2535', fillOpacity: 1, color: light ? '#8a9bb0' : '#3d5775', weight: 0.7, opacity: 0.9, interactive: false }; } }).addTo(land);
+      try { map.invalidateSize(); } catch (e) { /* the container may be gone */ }
+    }).catch(function () { /* the outline is decoration: the signals are drawn without it */ });
+    [50, 150, 350, 800].forEach(function (d) { setTimeout(function () { try { if (map) map.invalidateSize(); } catch (e) { /* gone */ } }, d); });
+    return map;
+  }
+  function drawCargo(c, plain) {
+    var from = portCoords(c.load_port, c.load_country), to = portCoords(c.discharge_port, c.discharge_country), color = flowColor(c.cargo_name);
+    var marker = plain ? L.circleMarker(from, { radius: 6, color: color, weight: 2, fillColor: color, fillOpacity: 0.55 })
+      : L.marker(from, { riseOnHover: true, icon: L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7],
+        html: '<div class="chmap-pulse"><div class="ring" style="border-color:' + color + ';"></div><div class="core" style="background:' + color + ';box-shadow:0 0 6px ' + rgba(color, 0.55) + ';"></div></div>' }) });
+    marker.bindTooltip(esc(cargoTitle(c)) + '<br>' + esc(route(c)), { className: 'chmap-label', direction: 'top', offset: [0, -10] });
+    marker.bindPopup(popupHtml('cargo', c));
+    layer.addLayer(marker); c._marker = marker;
+    if (to) {
+      layer.addLayer(L.polyline([from, to], { color: color, weight: 1.6, opacity: 0.55, dashArray: '4 6' }));
+      layer.addLayer(L.circleMarker(to, { radius: 3.5, color: color, weight: 1.2, fillColor: color, fillOpacity: 0.45 }).bindTooltip('↓ ' + esc(c.discharge_port || '?'), { className: 'chmap-label', direction: 'top', offset: [0, -4] }));
+    }
+  }
+  function drawShip(p) {
+    var marker = L.circleMarker(portCoords(p.open_place, p.open_country), { radius: 5, color: SHIP_COLOR, weight: 2, fillColor: SHIP_COLOR, fillOpacity: 0.55 });
+    marker.bindTooltip(esc(shipTitle(p)) + '<br>@ ' + esc(p.open_place || '?'), { className: 'chmap-label', direction: 'top', offset: [0, -6] });
+    marker.bindPopup(popupHtml('ship', p));
+    layer.addLayer(marker); p._marker = marker;
+  }
+  function redraw() {
+    var until = st.mode === 'timeline' ? timelineMoment() : null, cargoes = visibleCargo(until), ships = st.mode === 'flows' ? [] : visibleShips(until);
+    var rows = '', count, hint = '';
+    if (map && layer) layer.clearLayers();
+    if (st.mode === 'flows') {
+      var fl = flows(cargoes);
+      fl.forEach(function (f) {
+        rows += '<div class="chmap-row" data-qa="chmap-row-flow"><div class="chmap-row-title">' + esc(f.from + ' → ' + f.to) + '</div><div class="chmap-row-sub">' + esc(t('signals ', 'сигналов ') + f.signals + ' · ' + f.top + (f.mt ? ' · ' + (f.mt >= 1e6 ? (f.mt / 1e6).toFixed(1) + 'M' : Math.round(f.mt / 1000) + 'k') + ' mt' : '')) + '</div></div>';
+        if (!map || !layer) return;
+        var from = f.fromAt, to = f.toAt, color = flowColor(f.top);
+        layer.addLayer(L.polyline([from, to], { color: color, weight: 1 + Math.log(1 + f.signals) * 1.6, opacity: 0.78 }).bindTooltip('<b>' + esc(f.from + ' → ' + f.to) + '</b><br>' + esc(t('signals: ', 'сигналов: ') + f.signals) + '<br>' + esc(f.top), { className: 'chmap-label', direction: 'top', sticky: true }));
+        layer.addLayer(L.circleMarker(from, { radius: 4, color: color, weight: 1.2, fillColor: color, fillOpacity: 0.85 }));
+        layer.addLayer(L.circleMarker(to, { radius: 3.5, color: '#e55561', weight: 1.2, fillColor: '#e55561', fillOpacity: 0.7 }));
+      });
+      count = t('Port pairs: ', 'Пар портов: ') + fl.length;
+      if (!fl.length) hint = t('No cargo signals with both ports known in this selection.', 'В этой выборке нет грузов, у которых известны оба порта.');
+    } else {
+      cargoes.forEach(function (c) { rows += listRow('cargo', c, cargoTitle(c), route(c) + (ageText(c) ? ' · ' + ageText(c) : '')); if (map && layer) drawCargo(c, st.mode === 'timeline'); });
+      ships.forEach(function (p) { rows += listRow('ship', p, shipTitle(p), (p.open_place || '') + (ageText(p) ? ' · ' + ageText(p) : '')); if (map && layer) drawShip(p); });
+      count = t('Cargo ', 'Грузы ') + cargoes.length + ' · ' + t('ships ', 'суда ') + ships.length;
+      // said plainly: a signal whose port is not in the table of coordinates is on Bazar but not on the map
+      var off = (st.cargo ? st.data.cargoes.filter(function (c) { return !portCoords(c.load_port, c.load_country); }).length : 0) + (st.ships ? st.data.positions.filter(function (p) { return !portCoords(p.open_place, p.open_country); }).length : 0);
+      if (off && until === null) count += ' · ' + t('not on the map (port unknown): ', 'нет на карте (порт не распознан): ') + off;
+      if (!cargoes.length && !ships.length) hint = st.state === 'loading' ? t('Loading the market…', 'Загружаю рынок…') : t('Nothing to show for this selection.', 'По этой выборке показать нечего.');
+    }
+    st.shown = cargoes.concat(ships);
+    if (el('chmap-list')) el('chmap-list').innerHTML = rows;
+    if (el('chmap-count')) el('chmap-count').textContent = count;
+    if (el('chmap-hint')) { el('chmap-hint').style.display = hint ? '' : 'none'; el('chmap-hint').textContent = hint; }
+    if (st.mode === 'timeline' && el('chmap-tl-date')) el('chmap-tl-date').textContent = new Date(until).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  }
+  function render() {
+    stop();
+    if (map) { try { map.remove(); } catch (e) { /* already gone */ } map = null; layer = null; }
+    if (!root) return;
+    root.innerHTML = html();
+    if (st.state !== 'failed') initMap();
+    redraw();
+  }
+  function stop() { st.playing = false; if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf); raf = null; if (el('chmap-tl-play')) el('chmap-tl-play').textContent = '▶'; }
+  function find(kind, id) {
+    var list = kind === 'cargo' ? st.data.cargoes : st.data.positions;
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+
+  window.SkipiCharteringMap = {
+    VERSION: '1.0.0',
+    // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
+    // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
+    mount: function (container, d) {
+      root = container; deps = d || {}; asked = {}; st.state = 'loading'; st.data = { cargoes: [], positions: [] }; render();
+      Promise.resolve().then(function () { return deps.market(); }).then(function (res) {
+        if (root !== container) return;
+        st.data = { cargoes: (res && res.cargoes) || [], positions: (res && res.positions) || [] }; st.state = 'ready'; redraw();
+      }, function () { if (root !== container) return; st.state = 'failed'; render(); });
+    },
+    unmount: function () { stop(); if (map) { try { map.remove(); } catch (e) { /* gone */ } } map = null; layer = null; root = null; },
+    mode: function (m) { if (['map', 'flows', 'timeline'].indexOf(m) < 0) return; st.mode = m; render(); },
+    show: function (key, on) { if (key === 'cargo' || key === 'ships') { st[key] = !!on; redraw(); } },
+    age: function (v) { st.age = ['', '6', '24', '72'].indexOf(String(v)) >= 0 ? String(v) : ''; redraw(); },
+    search: function (v) { st.q = String(v || ''); redraw(); },
+    toggleFilters: function () { var side = el('chmap-side'); if (side && side.classList) side.classList.toggle('open'); },
+    slide: function (v) { var n = Math.round(Number(v)); st.step = Math.max(0, Math.min(WINDOW_HOURS / TL_STEP_HOURS, isFinite(n) ? n : 0)); redraw(); },
+    step: function (delta) { this.slide(st.step + delta); if (el('chmap-tl-slider')) el('chmap-tl-slider').value = st.step; },
+    // the play button of the source: one step every 700 ms, stops at «now»
+    play: function () {
+      if (st.playing) { stop(); return; }
+      if (st.step >= WINDOW_HOURS / TL_STEP_HOURS) this.slide(0);
+      st.playing = true; if (el('chmap-tl-play')) el('chmap-tl-play').textContent = '❚❚';
+      var self = this, last = 0;
+      var frame = function (ts) {
+        if (!st.playing) return;
+        if (!root || !el('chmap-canvas')) { stop(); return; }   // the screen was left
+        if (!last) last = ts;
+        if (ts - last >= 700) { last = ts; if (st.step >= WINDOW_HOURS / TL_STEP_HOURS) { stop(); return; } self.step(1); }
+        raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+    },
+    focus: function (kind, id) {
+      var x = find(kind === 'cargo' ? 'cargo' : 'ship', id); if (!x || !map) return;
+      var at = kind === 'cargo' ? portCoords(x.load_port, x.load_country) : portCoords(x.open_place, x.open_country); if (!at) return;
+      map.setView(at, Math.max(map.getZoom(), 5));
+      if (x._marker && x._marker.openPopup) x._marker.openPopup();
+      var side = el('chmap-side'); if (side && side.classList) side.classList.remove('open');
+    },
+    open: function (kind, id) { if (typeof deps.open === 'function') deps.open(kind === 'cargo' ? 'cargo' : 'ship', id); },
+    // for tests and for the home: the pure parts
+    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _state: st
+  };
+})();

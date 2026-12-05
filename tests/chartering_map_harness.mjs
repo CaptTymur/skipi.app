@@ -1,0 +1,119 @@
+// «Map» of the chartering profile — case 565.
+//
+// Owner, 05.12.2026: «Найди существующий модуль „Карта“ в старом Skipi Broker и перенеси его в профиль „Фрахтование“.
+// Добавь плитку „Карта“ на главный экран профиля. Проверь, что из плитки открывается карта и её существующие функции
+// работают». The module is dist/chartering-map.js (carried over from skipi-broker dist/map.js) with Leaflet and the
+// outline of the world; the data is the Skipi market the home hands over.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
+let pass = 0, fail = 0;
+function ok(cond, msg) { if (cond) { pass += 1; console.log('  ✓ ' + msg); } else { fail += 1; console.error('  ✗ ' + msg); } }
+const tick = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const html = read('dist', 'index.html');
+const code = read('dist', 'chartering-map.js');
+
+// ---- the files that travel with it ---------------------------------------------------------
+ok(read('dist', 'leaflet', 'leaflet.js').startsWith('/* @preserve\n * Leaflet 1.9.4'), 'Leaflet 1.9.4 is bundled (no network at run time)');
+ok(crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'dist', 'leaflet', 'leaflet.js'))).digest('hex') === 'db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a',
+  'and is byte-for-byte the file of the old Skipi Broker');
+ok(JSON.parse(read('dist', 'leaflet', 'world.geojson')).features.length > 100, 'the outline of the world is bundled: the map asks for no tiles');
+ok(!/https?:\/\//.test(code.replace(/\/\/.*$/gm, '')) && !/tile\.openstreetmap|L\.tileLayer/.test(code), 'the module names no outside address and draws no tile layer');
+ok(!/XMLHttpRequest|invoke\(|Authorization/.test(code) && (code.match(/fetch\(/g) || []).length === 1 && code.includes("fetch('leaflet/world.geojson')"), 'its only request is the bundled outline; the market comes from the home');
+
+// ---- the module without a browser: the list, the filters, the three modes ----------------------
+const els = {};
+const node = (id) => (els[id] = els[id] || { id, innerHTML: '', textContent: '', value: '', style: {}, classList: { toggle() {}, remove() {} } });
+const rootEl = { innerHTML: '' };
+const now = Date.now(), ago = (h) => new Date(now - h * 3600000).toISOString().slice(0, 16);
+const market = {
+  cargoes: [
+    { id: 'm1', ref: 'SK-M-0001', cargo_name: 'Wheat', qty_min: '6800', unit: 'mt', load_port: 'Constanta', discharge_port: 'Alexandria', listed_at: ago(2) },
+    { id: 'm2', ref: 'SK-M-0002', cargo_name: 'Wheat', qty_min: '5000', unit: 'mt', load_port: 'Constanta', discharge_port: 'Alexandria', listed_at: ago(30) },
+    { id: 'm3', ref: 'SK-M-0003', cargo_name: 'Steel coils', qty_min: '3000', unit: 'mt', load_port: 'Nowhereville', discharge_port: 'Alexandria', listed_at: ago(3) },
+    { id: 'm4', ref: 'SK-M-0004', cargo_name: 'Urea <b>', qty_min: '4000', unit: 'mt', load_port: 'Smallport', load_country: 'RO', discharge_port: 'Elsewhere', listed_at: ago(80) }],
+  positions: [
+    { id: 'm7', ship_name: 'TRADER', dwt: '7200', open_place: 'Marmara', listed_at: ago(5) },
+    { id: 'm8', ship_name: 'NORD', dwt: '5000', open_place: 'East Med', listed_at: ago(50) },
+    { id: 'm9', ship_name: 'GHOST', open_place: 'Atlantis', listed_at: ago(1) }] };
+const opened = [], asked = [];
+let refuse = false;
+const sandbox = { console, Promise, Date, JSON, Math, Number, String, Object, Array, isFinite, parseInt, setTimeout,
+  document: { getElementById: (id) => (rootEl.innerHTML.includes('id="' + id + '"') ? node(id) : null), documentElement: { getAttribute: () => 'light' } } };
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(code, sandbox);
+const M = sandbox.SkipiCharteringMap;
+const deps = { lang: () => 'en', market: () => (refuse ? Promise.reject('offline') : Promise.resolve(market)), open: (kind, id) => opened.push([kind, id]),
+  portCoords: (name, country) => { asked.push([name, country]); return name === 'Smallport' && country === 'RO' ? [44.1, 28.6] : null; } };
+M.mount(rootEl, deps); await tick();
+const list = () => node('chmap-list').innerHTML, count = () => node('chmap-count').textContent;
+
+ok(rootEl.innerHTML.includes('data-qa="chmap-mode-map"') && rootEl.innerHTML.includes('data-qa="chmap-mode-flows"') && rootEl.innerHTML.includes('data-qa="chmap-mode-timeline"'),
+  'the three modes of the old module: Map, Flows, Timeline');
+ok(same(Array.from(M._tableCoords('CONSTANTA')), [44.17, 28.65]) && same(Array.from(M._tableCoords('Constantza port')), [44.17, 28.65]) && M._tableCoords('Atlantis') === null,
+  'the table of port coordinates is the old module\'s, with its forgiving match');
+ok((list().match(/data-qa="chmap-row-cargo"/g) || []).length === 3 && (list().match(/data-qa="chmap-row-ship"/g) || []).length === 2,
+  'cargo signals stand at their loading ports and open ships at the places they are open: both in the list beside the map');
+ok(list().includes('Wheat · 6,800 mt') && list().includes('Constanta → Alexandria') && list().includes('TRADER · 7200 dwt'), 'each with what it is and where');
+ok(list().includes('Urea &lt;b&gt;') && !list().includes('<b>'), 'a name from a circular stays text');
+ok(asked.some((a) => a[0] === 'Smallport' && a[1] === 'RO') && list().includes('Smallport'), 'a port the table does not know is asked from the home with the country the signal names — Skipi\'s own base of ports');
+ok(/not on the map \(port unknown\): 2$/.test(count()) && count().startsWith('Cargo 3 · ships 2'), 'a signal whose port is not known is not guessed: it is counted as not on the map (' + count() + ')');
+ok(Array.isArray(M._areaCoords('East Med')) && M._areaCoords('Alexandria') === null, 'a ship said to be open in a sea is shown in that sea');
+
+M.age('24'); ok(count().startsWith('Cargo 1 · ships 1'), 'the age filter: the last 24 hours');
+M.age(''); M.search('wheat'); ok(count().startsWith('Cargo 2 · ships 0'), 'the search by cargo, port or ship');
+M.search(''); M.show('ships', false); ok(count().startsWith('Cargo 3 · ships 0'), 'the layer switches: cargo, open ships');
+M.show('ships', true);
+
+M.mode('flows'); await tick();
+const flows = M._flows(market.cargoes.filter((c) => M._portCoords(c.load_port, c.load_country)));
+ok(flows.length === 1 && flows[0].signals === 2 && flows[0].mt === 11800 && flows[0].top === 'Wheat', 'Flows: port-to-port pairs with the number of signals, the tonnage and the commonest cargo');
+ok(count() === 'Port pairs: 1' && list().includes('signals 2 · Wheat · 12k mt') && !rootEl.innerHTML.includes('data-qa="chmap-show-ships"'), 'Flows shows them in the list; a pair needs both ports known');
+
+M.mode('timeline'); await tick();
+ok(rootEl.innerHTML.includes('data-qa="chmap-tl-slider"') && rootEl.innerHTML.includes('data-qa="chmap-tl-play"') && / UTC$/.test(node('chmap-tl-date').textContent), 'Timeline: the slider, the play button and the moment shown, with the time zone named');
+ok(count() === 'Cargo 3 · ships 2', 'at «now» the timeline shows what the market holds');
+M.slide(12); // 24 hours back
+ok(count() === 'Cargo 2 · ships 1', 'moved back a day it shows only what had been published by then (' + count() + ')');
+M.step(1); ok(M._state.step === 13, 'the step buttons move the moment');
+M.mode('map'); await tick();
+
+M.open('cargo', 'm1'); M.open('ship', 'm7');
+ok(same(opened, [['cargo', 'm1'], ['ship', 'm7']]), 'a record of the map is handed to the home to open on Bazar');
+
+refuse = true; M.mount(rootEl, deps); await tick();
+ok(rootEl.innerHTML.includes('data-qa="chmap-failed"'), 'with no connection the screen says so');
+M.unmount();
+
+// ---- the home ------------------------------------------------------------------------------
+ok(/\{k:'map',ru:'Карта',en:'Map'\}/.test(html) && /map:'<path d="M9 4/.test(html), 'the chartering home has the «Map» tile with its own mark');
+ok(html.includes("if(m.k==='map')return charteringMapHtml();") && (html.match(/charteringMapMount\(\);/g) || []).length === 2, 'the tile opens the map on a computer and on a phone');
+ok(/function chMapLoad\(\)\{[\s\S]*?css\('leaflet\/leaflet\.css'\); css\('chartering-map\.css'\);[\s\S]*?js\('leaflet\/leaflet\.js'\)[\s\S]*?js\('chartering-map\.js'\)/.test(html)
+  && !html.includes('<script src="chartering-map.js">') && !html.includes('<script src="leaflet/leaflet.js">'), 'Leaflet and the module are loaded when the tile is first opened — other profiles do not pay for them');
+ok(html.includes("market:function(){ return invoke('chartering_market'); }") && html.includes('open:charteringMapOpen') && html.includes('portCoords:charteringMapPortCoords'),
+  'the map reads the same market as Bazar, through the same native command');
+ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S]*?if\(kind==='cargo'\)C\.open\(id\); else C\.openPos\(id\);/.test(html), 'a record opens on Bazar once the workplace has read the market');
+{
+  // the home's port lookup: inside the named country; without a country only a name that one sea port in the world carries
+  const a = html.indexOf('function charteringMapPortCoords('), b = html.indexOf('// A record of the map opens on Bazar:');
+  const port = (code2, name, lat) => ({ code: code2, nameAscii: name, functions: ['1'], coords: { lat, lon: 1 } });
+  const base = [port('ROSMP', 'Smallport', 44), port('USSMP', 'Smallport', 30), port('GEBUS', 'Batumi', 41), port('ROSMX', 'Smallport Nord', 45), { code: 'DEINL', nameAscii: 'Inland', functions: ['3'], coords: { lat: 50, lon: 1 } }];
+  const box = { String, window: { SKIPI_PORTS_DATA: {}, SkipiPorts: { search: (q, o) => base.filter((p) => p.nameAscii.toLowerCase().indexOf(q) >= 0 && (!o.country || p.code.slice(0, 2) === o.country)) } } };
+  vm.createContext(box); vm.runInContext(html.slice(a, b), box);
+  const at = (n, c) => { const r = box.charteringMapPortCoords(n, c); return r ? r[0] : null; };
+  ok(at('Smallport', 'RO') === 44 && at('Smallport', 'US') === 30, 'the home finds a port by name inside the country the signal names');
+  ok(at('Smallport', '') === null && at('Batumi', '') === 41, 'without a country: only when exactly one sea port carries that name — namesakes are not guessed');
+  ok(at('Inland', 'DE') === null && at('Xy', '') === null, 'a place that is not a sea port, or a name too short, is not a port of the map');
+}
+
+console.log('chartering_map_harness: ' + pass + ' passed, ' + fail + ' failed');
+if (fail) process.exit(1);
