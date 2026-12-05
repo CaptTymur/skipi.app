@@ -12951,7 +12951,9 @@ function roleStubHtml(m){
 function roleModuleIconSvg(m){
     var tab=document.getElementById('mt-'+(m.view||m.k));
     var ico=tab&&typeof tab.querySelector==='function'?tab.querySelector('.mod-ico'):null;
-    return ico&&ico.innerHTML?ico.innerHTML:'<svg viewBox="0 0 24 24">'+roleModuleIconPaths(m)+'</svg>';
+    // Case 563: when the seafarer tab has not got its icon yet (the role rail may be drawn first), the icon is taken
+    // straight from the phone tiles - the same source, so the rail never falls back to the four squares for a shared module.
+    return ico&&ico.innerHTML?ico.innerHTML:'<svg viewBox="0 0 24 24">'+roleModuleMobileIconPaths(m)+'</svg>';
 }
 // Case 563 (owner 05.12.2026): on the phone a module shared with the seafarer profile (Vessel DB, Port DB, Apps)
 // carries the seafarer tile's own icon - one source (#mobile-home-modules-tpl), the same the desktop rail copies.

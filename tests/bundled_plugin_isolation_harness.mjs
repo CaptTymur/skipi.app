@@ -8134,6 +8134,10 @@ async function s1Boot(map, consent, opts) {
   });
   ok(/function roleModuleHtml\(m\)\{ return m\.live\?\(shouldUseMobileShell\(\)\?crewMobileHostHtml\(\):crewShellHtml\(\)\):roleStubHtml\(m\); \}/.test(HTML), 'a live crewing module has a phone screen and a desktop screen');
   ok(/mobileMainHtml\(roleModuleHtml\(m\)\);\s*if\(m\.live\)crewMobileMount\(m\.k\);/.test(HTML), 'the crewing phone screen is mounted when its tile opens');
+  // Case 563 (owner 05.12.2026): Vessel DB, Port DB and Apps of a role profile carry the seafarer icons on the computer
+  // rail too, whether or not the seafarer tabs have their icons yet (seen on production: three tiles with four squares).
+  ok(/function roleModuleIconSvg\(m\)\{[\s\S]{0,700}?return ico&&ico\.innerHTML\?ico\.innerHTML:'<svg viewBox="0 0 24 24">'\+roleModuleMobileIconPaths\(m\)\+'<\/svg>';/.test(HTML),
+    'case 563: the desktop rail takes the icon of a shared module from the phone tiles when the seafarer tab has none yet');
   ok(/getElementById\(pilotHostIsMobile\(\) \? 'crew-mobile-main' : 'crew-main'\)/.test(HTML), 'the carried-over renderers draw into the crew container, never into the page\'s own #mobile-main');
   ok(/profileVesselTypeSelectHtml\(p&&p\.vessel_type,false\)/.test(HTML), 'the phone form of a profile has the vessel type publication requires');
 }
