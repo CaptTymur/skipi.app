@@ -70,10 +70,10 @@
       }
     },
     "android": {
-      "versionCode": 4217
+      "versionCode": 4218
     },
     "iOS": {
-      "bundleVersion": "4217"
+      "bundleVersion": "4218"
     }
   }
 }
