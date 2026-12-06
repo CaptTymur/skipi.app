@@ -3697,16 +3697,25 @@ var ACADEMY_MODULES={
     learner:{k:'academy-learner',page:'account.html',icon:ACADEMY_ICON,en:'My courses',ru:'Мои курсы',hintEn:'Your courses: the cabinet and the course itself',hintRu:'Ваши курсы: кабинет и прохождение'},
     author:{k:'academy-author',page:'author-login.html',icon:ACADEMY_AUTHOR_ICON,en:'Course author',ru:'Автор курсов',hintEn:'Build and submit your course',hintRu:'Собрать курс и подать на одобрение'}
 };
-function academyLearns(){ return hostPlatform==='web'&&!!_academy.available&&(_academy.courses||[]).length>0; }
-function academyAuthors(){ return hostPlatform==='web'&&!!_academy.available&&_academy.author==='active'; }
+// Where the modules live: Skipi web, and the phone apps (tasks/066, owner 06.12.2026: «когда мы выложим следующий релиз,
+// в их приложениях уже появятся модули»; «самая частая комбинация использования будет — веб и мобильное приложение»).
+// The computer apps: later.
+function academyInApp(){ return hostPlatform==='android'||hostPlatform==='ios'; }
+function academyHere(){ return hostPlatform==='web'||academyInApp(); }
+function academyLearns(){ return academyHere()&&!!_academy.available&&(_academy.courses||[]).length>0; }
+function academyAuthors(){ return academyHere()&&!!_academy.available&&_academy.author==='active'; }
 function academyShown(kind){ return kind==='learner'?academyLearns():kind==='author'?academyAuthors():false; }
 function academyKinds(){ return ['learner','author'].filter(academyShown); }
 function academyLabel(kind){ var m=ACADEMY_MODULES[kind]; return academyT(m.en,m.ru); }
 async function academyRefresh(){
-    if(hostPlatform!=='web'||typeof fetch!=='function')return _academy;   // phone and computer apps: later
+    if(!academyHere())return _academy;   // computer apps: later
     try{
-        var r=await fetch('/api/app/academy/status',{credentials:'same-origin',headers:{'Accept':'application/json'}});
-        var d=r&&r.ok?await r.json():null;
+        var d=null;
+        if(academyInApp()){ d=await invoke('academy_status'); }   // the app asks with its own session
+        else if(typeof fetch==='function'){
+            var r=await fetch('/api/app/academy/status',{credentials:'same-origin',headers:{'Accept':'application/json'}});
+            d=r&&r.ok?await r.json():null;
+        }
         if(d&&d.available)_academy={available:true,author:String(d.author||'none'),courses:Array.isArray(d.courses)?d.courses:[]};
         else _academy={available:false,author:'none',courses:[]};
     }catch(e){ _academy={available:false,author:'none',courses:[]}; }
@@ -3738,6 +3747,43 @@ function academyRailTabs(seafarer){
     });
 }
 function academyUrl(kind){ return ACADEMY_SITE+ACADEMY_MODULES[kind].page+'?lang='+(getUiLang()==='ru'?'ru':'en'); }
+// In the phone app the frame has no Skipi web session and keeps no cookies. The app takes a one-time sign-in code from the
+// accounts server with its own session and hands it to the academy page in the address of the frame (after «#», so it
+// stays out of server logs); the page trades it with the academy for its own session. The account token stays in the app.
+var _academyFrameAt=0;
+async function academyFrameLoad(kind,again){
+    var root=document.getElementById('academy-root'), frame=root?root.querySelector('iframe[data-qa="academy-frame"]'):null,
+        note=root?root.querySelector('[data-qa="academy-note"]'):null;
+    if(!frame||!academyInApp()||root.getAttribute('data-module')!==kind)return;
+    if(again&&Date.now()-_academyFrameAt<10000)return;   // the page asked to sign in again: not in a loop
+    _academyFrameAt=Date.now();
+    if(note){ note.style.display='none'; note.innerHTML=''; }
+    try{
+        var d=await invoke('academy_code');
+        if(!d||!d.code)throw 'failed';
+        var now=document.getElementById('academy-root');
+        if(now!==root||!frame.isConnected)return;   // closed meanwhile
+        frame.style.display='';
+        frame.src=academyUrl(kind)+'&app=1#code='+encodeURIComponent(String(d.code));
+    }catch(e){
+        frame.style.display='none';
+        if(note){
+            var unverified=String(e&&e.message||e)==='email_unverified';
+            note.style.display='flex';
+            note.innerHTML='<p style="margin:0 0 12px;">'+esc(unverified
+                ?academyT('Confirm the email address of your Skipi account, then open the academy again.','Подтвердите адрес почты аккаунта Skipi и откройте академию ещё раз.')
+                :academyT('The academy did not open. Check the connection and try again.','Академия не открылась. Проверьте связь и попробуйте ещё раз.'))+'</p>'
+                +'<button type="button" class="btn btn-accent" data-qa="academy-retry" onclick="academyFrameLoad(\''+kind+'\')" style="min-height:44px;">'+esc(academyT('Try again','Повторить'))+'</button>';
+        }
+    }
+}
+// The academy page says its session ended: take a new code and load the page again.
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('message',function(ev){
+    if(!ev||ev.origin!=='https://academy.skipi.app'||!ev.data||ev.data.type!=='skipi-academy-login-needed')return;
+    var root=document.getElementById('academy-root'), frame=root?root.querySelector('iframe[data-qa="academy-frame"]'):null;
+    if(!frame||ev.source!==frame.contentWindow)return;
+    academyFrameLoad(root.getAttribute('data-module'),true);
+});
 // The module itself: a slim title line and the academy page. `closable` — the phone-width screen, which has no rail to leave by.
 function academyHtml(kind,closable){
     if(!academyShown(kind))return '';
@@ -3747,7 +3793,9 @@ function academyHtml(kind,closable){
         +'<strong data-qa="academy-title" style="font-size:15px;">'+esc(title)+'</strong>'
         +'<span style="flex:1;"></span>'
         +(closable?'<button type="button" class="btn btn-outline" data-qa="academy-close" onclick="academyClose()" style="min-height:36px;">'+esc(academyT('Close','Закрыть'))+'</button>':'')+'</div>'
-        +'<iframe data-qa="academy-frame" src="'+escAttr(academyUrl(kind))+'" title="'+escAttr(title)+'" allow="autoplay; fullscreen" style="flex:1 1 auto;width:100%;min-height:0;border:0;background:#fff;"></iframe></div>';
+        +(academyInApp()?'<div data-qa="academy-note" style="display:none;flex:1 1 auto;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;"></div>':'')
+        // in the app the address comes with a sign-in code (academyFrameLoad); the camera and the microphone are for the author's video
+        +'<iframe data-qa="academy-frame" src="'+escAttr(academyInApp()?'about:blank':academyUrl(kind))+'" title="'+escAttr(title)+'" allow="'+(academyInApp()?'autoplay; fullscreen; camera; microphone':'autoplay; fullscreen')+'" style="flex:1 1 auto;width:100%;min-height:0;border:0;background:#fff;"></iframe></div>';
 }
 // Owner 06.12.2026: «Академия открывается как модуль, так же как открываются остальные модули (документы, опыт,
 // базар и так далее)». On a computer the module takes the work area and the rail stays; on a phone-width screen
@@ -3764,6 +3812,7 @@ function academyOpen(kind){
             document.body.appendChild(ov);
         }
         ov.innerHTML=academyHtml(kind,true);
+        academyFrameLoad(kind);
         return;
     }
     if(roleModules()){ roleShowModule(ACADEMY_MODULES[kind].k); return; }   // crewing, chartering: the role rail does it
@@ -3774,7 +3823,7 @@ function academyShowInPlace(kind,tabId){
     document.querySelectorAll('.modules-bar .mod-tab').forEach(function(el){ el.classList.remove('active'); });
     var lp=document.getElementById('left-panel'); if(lp)lp.style.display='none';
     var host=document.getElementById('scr-content');
-    if(host){ host.innerHTML=academyHtml(kind,false); show('scr-content'); }
+    if(host){ host.innerHTML=academyHtml(kind,false); show('scr-content'); academyFrameLoad(kind); }
     var tab=document.getElementById(tabId); if(tab)tab.classList.add('active');
 }
 function academyClose(){ var ov=document.getElementById('academy-overlay'); if(ov&&ov.parentNode)ov.parentNode.removeChild(ov); }
