@@ -8732,6 +8732,32 @@ async function s1Boot(map, consent, opts) {
     status = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] };
     s._academy = status;
   }
+  // owner 06.12.2026: «модуль преподавательский появляется с задержкой, не сразу» — the last known status is kept on
+  // the phone and the tiles are drawn at once; the server answer only corrects them
+  {
+    const kinds066 = () => Array.from(s.academyKinds()).join();
+    s.hostPlatform = 'ios'; s.localStorage.removeItem('skipi-academy-status');
+    status = { available: true, author: 'active', courses: [] };
+    await s.academyRefresh();
+    s._academy = { available: false, author: 'none', courses: [] };   // the app is started again
+    s.academyRestore();
+    ok(kinds066() === 'author', 'tasks/066: after a restart the module is there at once, from the last known status');
+    status = new Error('offline');
+    await s.academyRefresh();
+    ok(kinds066() === 'author', 'tasks/066: without a connection the module stays');
+    status = { available: true, author: 'none', courses: [] };
+    await s.academyRefresh(); s._academy = { available: false, author: 'none', courses: [] }; s.academyRestore();
+    ok(kinds066() === '', 'tasks/066: when the academy says the licence is gone, the module is not restored any more');
+    status = { available: true, author: 'active', courses: [] }; await s.academyRefresh();
+    s.academyForget(); s._academy = { available: false, author: 'none', courses: [] }; s.academyRestore();
+    ok(kinds066() === '' && /academyForget\(\)/.test(String(s.appLogoutToGate)), 'tasks/066: signing out forgets the status');
+    s.hostPlatform = 'web'; s.localStorage.setItem('skipi-academy-status', JSON.stringify({ available: true, author: 'active', courses: [] }));
+    s.academyRestore();
+    ok(kinds066() === '', 'tasks/066: Skipi web keeps no status in the browser');
+    s.localStorage.removeItem('skipi-academy-status'); s.hostPlatform = 'ios';
+    status = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] };
+    s._academy = status;
+  }
   // Skipi web is as it was: no code, the page signs in by the web session
   s.hostPlatform = 'web';
   ok(/src="https:\/\/academy\.skipi\.app\/author-login\.html\?lang=en"/.test(s.academyHtml('author')) && /allow="autoplay; fullscreen"/.test(s.academyHtml('author')), 'tasks/066: in Skipi web the frame is as before');
