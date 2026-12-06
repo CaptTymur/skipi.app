@@ -8351,7 +8351,7 @@ async function s1Boot(map, consent, opts) {
   ok(/id="mhb-'\+meter\+'-meter"/.test(String(s.mobileMenuIconTile)) && /mobileSetTileMeter\('trust',_trustScoreTilePct\)/.test(String(s.trustScoreRefreshTile)) && /setTimeout\(trustScoreRefreshTile,0\)/.test(String(s.renderMobileMenu)) && /\.fam-tile-meter\.trust \.fam-tile-meter-fill \{ background:var\(--green\); \}/.test(HTML), 'trust 507: the home tile shows the same bar, always green, filled when the home screen is drawn');
   // Case 503 (owner 04.12.2026): crewing and chartering profiles carry the same «Trust rating» with the handshake.
   {
-    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /return own\?own\.concat\(\[ROLE_TRUST_MODULE\],academyHas\(\)\?\[ROLE_ACADEMY_MODULE\]:\[\]\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules');
+    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /return own\?own\.concat\(\[ROLE_TRUST_MODULE\],roleAcademyModules\(\)\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules');
     ok(/m\.k==='trust'\?TRUST_SCORE_ICON/.test(HTML) && /if\(m\.k==='trust'\)return trustScoreCompanyHtml\(\);/.test(HTML), 'trust 503: the item carries the handshake and opens the rating screen');
     const company = s.trustScoreCompanyHtml();
     ok(/Not enough data yet/.test(company) && /data-band="none"/.test(company) && /data-fill="0"/.test(company) && /data-qa="trust-score-icon"/.test(company) && !/\d+\s*(points|баллов|pts|%)/i.test(company.replace(/style="[^"]*"/g, '')), 'trust 503: a company sees «Not enough data yet» with an empty bar - no level, no points');
@@ -8602,44 +8602,54 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
-  section('tasks/065 — the Academy module: drawn for who the academy knows, shows the academy inside Skipi web under the same account');
+  section('tasks/065 — two Academy modules in Skipi web: «My courses» for who bought a course, «Course author» for who bought the author licence');
   const app = bootApp({ invokeOverride: async () => undefined });
   await efSettle(); const s = app.sandbox;
   let asked = 0, answer = { available: true, author: 'none', courses: [{ key: 'b1/captain', title: 'Капитан гражданского судна' }] };
   s.fetch = async (url, opts) => { asked += 1; s.__academyAsk = { url, opts }; if (answer instanceof Error) throw answer; return { ok: true, json: async () => answer }; };
+  const kinds = () => Array.from(s.academyKinds()).join();
   // phone and computer apps: later — nothing is asked, nothing is drawn
   s.hostPlatform = 'android';
   await s.academyRefresh();
-  ok(asked === 0 && s.academyHas() === false, 'tasks/065: outside Skipi web the module is not there yet and the server is not asked');
+  ok(asked === 0 && kinds() === '', 'tasks/065: outside Skipi web the modules are not there yet and the server is not asked');
   s.hostPlatform = 'web';
   await s.academyRefresh();
   ok(asked === 1 && s.__academyAsk.url === '/api/app/academy/status' && s.__academyAsk.opts.credentials === 'same-origin', 'tasks/065: Skipi web asks its own accounts server, with the session of the account');
-  ok(s.academyHas() === true && s.academyLearns() === true && s.academyTeaches() === false, 'tasks/065: who bought a course has the module');
-  let h = s.academyHtml();
-  ok(/data-qa="academy-frame" data-section="learn" src="https:\/\/academy\.skipi\.app\/account\.html"/.test(h) && /allow="autoplay; fullscreen"/.test(h) && /My courses/.test(h) && !/data-qa="academy-section-/.test(h) && /data-qa="academy-close"/.test(h),
-    'tasks/065: a learner sees «My courses» — the academy page inside the module, one section, a way out');
-  // a teacher who also learns: two sections
-  answer = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] };
-  await s.academyRefresh();
-  h = s.academyHtml('teach');
-  ok(/data-qa="academy-section-learn"/.test(h) && /data-qa="academy-section-teach"[^>]*>Teaching</.test(h) && /data-section="teach" src="https:\/\/academy\.skipi\.app\/author-login\.html"/.test(h), 'tasks/065: a teacher has «Teaching» — the author pages of the academy');
-  answer = { available: true, author: 'registered', courses: [] };
-  await s.academyRefresh();
-  ok(s.academyHas() && s.academySections().length === 1 && s.academySections()[0].k === 'teach', 'tasks/065: a registered teacher without courses sees only «Teaching»');
-  // any profile type: the role rail carries the module after «Trust rating», with its own icon
+  // who bought a course: the learner module, and only it
+  ok(kinds() === 'learner', 'tasks/065: who bought a course has the learner module and no author module');
+  let h = s.academyHtml('learner');
+  ok(/data-qa="academy-title"[^>]*>Skipi Academy · My courses</.test(h) && /data-qa="academy-frame" data-module="learner" src="https:\/\/academy\.skipi\.app\/account\.html\?lang=en"/.test(h) && /allow="autoplay; fullscreen"/.test(h) && /data-qa="academy-close"/.test(h) && !/academy-section-/.test(h),
+    'tasks/065: the learner module is the cabinet and the course of the academy inside Skipi — one module, no sections, a way out');
+  ok(s.academyHtml('author') === '', 'tasks/065: without the licence the author module cannot be opened even by name');
+  // the author licence: «купил лицензию — видно модуль, не купил — нет»
+  for (const state of ['none', 'registered', 'suspended']) {
+    answer = { available: true, author: state, courses: [] }; await s.academyRefresh();
+    ok(kinds() === '', 'tasks/065: an author who is «' + state + '» (no bought licence) sees no author module');
+  }
+  answer = { available: true, author: 'active', courses: [] }; await s.academyRefresh();
+  h = s.academyHtml('author');
+  ok(kinds() === 'author' && /Skipi Academy · Course author</.test(h) && /data-module="author" src="https:\/\/academy\.skipi\.app\/author-login\.html\?lang=en"/.test(h), 'tasks/065: the bought licence gives the author module — the workshop of the academy inside Skipi');
+  // both at once are two separate modules
+  answer = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] }; await s.academyRefresh();
+  ok(kinds() === 'learner,author', 'tasks/065: a learner who is also a licensed author has two separate modules');
+  // any profile type: the role rail carries them after «Trust rating», each with its own icon
   s.currentAccountType = 'broker';
-  const mods = s.roleModules();
-  ok(mods[mods.length - 1].k === 'academy' && mods[mods.length - 2].k === 'trust' && s.roleModuleIconPaths(mods[mods.length - 1]) === s.ACADEMY_ICON && s.roleModuleLabel(mods[mods.length - 1]) === 'Academy', 'tasks/065: crewing and chartering profiles get the tile too');
-  let openedWith = null; const realOpen = s.academyOpen; s.academyOpen = (x) => { openedWith = x === undefined ? 'default' : x; };
-  s.roleShowModule('academy');
-  ok(openedWith === 'default', 'tasks/065: the tile opens the module');
+  const mods = s.roleModules(), last = mods.slice(-3).map((m) => m.k).join();
+  ok(last === 'trust,academy-learner,academy-author' && s.roleModuleIconPaths(mods[mods.length - 2]) === s.ACADEMY_ICON && s.roleModuleIconPaths(mods[mods.length - 1]) === s.ACADEMY_AUTHOR_ICON
+    && s.roleModuleLabel(mods[mods.length - 2]) === 'My courses' && s.roleModuleLabel(mods[mods.length - 1]) === 'Course author', 'tasks/065: crewing and chartering profiles get the two tiles too');
+  let openedWith = []; const realOpen = s.academyOpen; s.academyOpen = (x) => { openedWith.push(x); };
+  s.roleShowModule('academy-learner'); s.roleShowModule('academy-author');
+  ok(openedWith.join() === 'learner,author', 'tasks/065: each tile opens its own module');
   s.academyOpen = realOpen;
+  // the seafarer rail: two tabs after «Trust rating», each hidden when its module is not due
+  ok(/\['learner','author'\]\.forEach/.test(String(s.academyRailTabs)) && /academyOpen\(\\''\+kind\+'\\'\)/.test(String(s.academyRailTabs)) && /academyRailTabs\(isSeafarer\);/.test(HTML), 'tasks/065: the seafarer rail carries the same two modules');
+  ok(/academyKinds\(\)\.map\(function\(kind\)\{ var m=ACADEMY_MODULES\[kind\];/.test(String(s.renderMobileMenu)), 'tasks/065: the phone-width home of a seafarer carries them as tiles');
   s.getUiLang = () => 'ru';
-  ok(/Академия Skipi/.test(s.academyHtml()) && /Преподавание/.test(s.academyHtml()) && s.roleModuleLabel(s.ROLE_ACADEMY_MODULE) === 'Академия', 'tasks/065: Russian words');
-  // nobody the academy knows, or the academy does not answer: no tile, no window
+  ok(/Академия Skipi · Мои курсы/.test(s.academyHtml('learner')) && /account\.html\?lang=ru/.test(s.academyHtml('learner')) && /Автор курсов/.test(s.academyHtml('author')), 'tasks/065: Russian words, and the language of Skipi goes to the academy page');
+  // nobody the academy knows, or the academy does not answer: no tiles, no window
   for (const none of [{ available: true, author: 'none', courses: [] }, { available: false }, new Error('offline')]) {
     answer = none; await s.academyRefresh();
-    ok(s.academyHas() === false && s.academyHtml() === '' && !s.roleModules().some((m) => m.k === 'academy'), 'tasks/065: no module for ' + (none instanceof Error ? 'an unreachable server' : JSON.stringify(none)));
+    ok(kinds() === '' && s.academyHtml('learner') === '' && !s.roleModules().some((m) => m.academy), 'tasks/065: no modules for ' + (none instanceof Error ? 'an unreachable server' : JSON.stringify(none)));
   }
   s.currentAccountType = 'seafarer';
 }
