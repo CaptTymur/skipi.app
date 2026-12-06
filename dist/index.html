@@ -3723,8 +3723,18 @@ async function academyRefresh(){
     return _academy;
 }
 // The entries of the modules: the seafarer rail, the role rail (roleModules), the phone home (drawn on its next render).
+var _academyPainted='';
 function academyPaintEntries(){
     try{ academyRailTabs(isSeafarerVault()); }catch(e){}
+    // The phone home is drawn before the status arrives: when the set of modules changes, draw it again so the tiles
+    // appear by themselves (found by the owner on his iPhone, 06.12.2026).
+    try{
+        var now=academyKinds().join();
+        if(now!==_academyPainted){
+            _academyPainted=now;
+            if(mobileView==='home'&&shouldUseMobileShell()&&!document.getElementById('academy-overlay'))renderMobileHome();
+        }
+    }catch(e){}
     try{ if(roleModules()){ roleShellApply(); var tab=document.getElementById('mt-role-'+roleCurrentKey); if(tab)tab.classList.add('active'); } }catch(e){}
 }
 function academyRailTabs(seafarer){

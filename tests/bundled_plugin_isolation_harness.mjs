@@ -8715,6 +8715,23 @@ async function s1Boot(map, consent, opts) {
   code = { code: 'second' };
   await s.academyFrameLoad('author');
   ok(frame.style.display === '' && note.style.display === 'none' && /#code=second$/.test(frame.src), 'tasks/066: trying again opens it');
+  // found by the owner on his iPhone 06.12.2026: the status arrives seconds after the home screen is drawn, and the
+  // tile was not there until the home was drawn again
+  {
+    let drawn = 0; const realHome = s.renderMobileHome; s.renderMobileHome = () => { drawn += 1; };
+    s.hostPlatform = 'ios'; s.mobileView = 'home'; s._academy = { available: false, author: 'none', courses: [] }; s._academyPainted = '';
+    status = { available: true, author: 'active', courses: [] };
+    await s.academyRefresh();
+    ok(drawn === 1, 'tasks/066: when the status brings a module, the phone home is drawn again and the tile appears by itself');
+    await s.academyRefresh();
+    ok(drawn === 1, 'tasks/066: the same status again does not redraw the home');
+    s.mobileView = 'documents'; status = { available: true, author: 'none', courses: [] };
+    await s.academyRefresh();
+    ok(drawn === 1, 'tasks/066: another screen is not touched; its next visit to the home draws the tiles anyway');
+    s.mobileView = 'home'; s.renderMobileHome = realHome;
+    status = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] };
+    s._academy = status;
+  }
   // Skipi web is as it was: no code, the page signs in by the web session
   s.hostPlatform = 'web';
   ok(/src="https:\/\/academy\.skipi\.app\/author-login\.html\?lang=en"/.test(s.academyHtml('author')) && /allow="autoplay; fullscreen"/.test(s.academyHtml('author')), 'tasks/066: in Skipi web the frame is as before');
