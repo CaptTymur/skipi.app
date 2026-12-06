@@ -8758,6 +8758,90 @@ async function s1Boot(map, consent, opts) {
     status = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] };
     s._academy = status;
   }
+  // owner 06.12.2026: the videos of the academy are kept for watching without a connection, and cannot be downloaded.
+  // On the iPhone the storage of a page in a frame does not outlive the app, so the app keeps the parts (contract v1)
+  {
+    s.hostPlatform = 'ios'; s.Blob = globalThis.Blob;
+    const mem = { items: new Map(), parts: new Map() };
+    let failPut = null;
+    Object.assign(s.academyStoreBackend, {
+      get: async (tb, k) => mem[tb].get(k), put: async (tb, k, v) => { if (failPut && tb === 'parts') throw failPut; mem[tb].set(k, v); },
+      del: async (tb, k) => { mem[tb].delete(k); }, keys: async (tb) => Array.from(mem[tb].keys()), clear: async () => { mem.items.clear(); mem.parts.clear(); },
+    });
+    let who = { logged_in: true, email: 'A@x.y' };
+    const prevInvoke = s.invoke; s.invoke = async (cmd, a) => (cmd === 'app_login_status' ? who : prevInvoke(cmd, a));
+    s._academyStoreOwner = null;
+    const H = (m) => s.academyStoreHandle(Object.assign({ type: 'skipi-academy-store', id: 1 }, m));
+    const part = (n, fill) => new Blob([new Uint8Array(n).fill(fill)]);
+    const K = 'video/v0123456789abcdef';
+    let r = await H({ op: 'ping' });
+    ok(r.ok === true && r.v === 1 && r.limit.item === 500 * 1024 * 1024 && r.limit.total === 2 * 1024 * 1024 * 1024, 'tasks/066 store: ping answers with the version and the limits');
+    r = await H({ op: 'stat', key: K });
+    ok(r.ok === true && r.found === false, 'tasks/066 store: a video that was never kept is not found');
+    ok((await H({ op: 'append', key: K, index: 1, blob: part(10, 1) })).error === 'bad_request', 'tasks/066 store: the parts start from zero');
+    ok((await H({ op: 'append', key: K, index: 0, blob: part(1000, 1) })).ok === true && (await H({ op: 'append', key: K, index: 1, blob: part(500, 2) })).ok === true, 'tasks/066 store: the parts are taken in order');
+    ok((await H({ op: 'append', key: K, index: 1, blob: part(500, 2) })).ok === true && (await H({ op: 'append', key: K, index: 3, blob: part(5, 2) })).error === 'bad_request', 'tasks/066 store: the same part again is fine, a skipped one is not');
+    ok((await H({ op: 'stat', key: K })).found === false && (await H({ op: 'read', key: K, index: 0 })).error === 'not_found', 'tasks/066 store: until the commit the video is not seen');
+    r = await H({ op: 'commit', key: K, size: 1500, mime: 'video/mp4' });
+    const st = await H({ op: 'stat', key: K });
+    ok(r.ok === true && st.found === true && st.size === 1500 && st.mime === 'video/mp4' && st.parts === 2 && st.type === undefined, 'tasks/066 store: after the commit stat tells the size, the mime and the parts — and no field «type»');
+    const b0 = await H({ op: 'read', key: K, index: 0 }), b1 = await H({ op: 'read', key: K, index: 1 });
+    const bytes = new Uint8Array(await new Blob([b0.blob, b1.blob]).arrayBuffer());
+    ok(bytes.length === 1500 && bytes[0] === 1 && bytes[999] === 1 && bytes[1000] === 2 && bytes[1499] === 2, 'tasks/066 store: the parts come back as they were given');
+    ok((await H({ op: 'read', key: K, index: 2 })).error === 'not_found', 'tasks/066 store: there is no part beyond the last');
+    r = await H({ op: 'get', key: K });
+    ok(r.ok === true && r.blob.size === 1500 && r.mime === 'video/mp4', 'tasks/066 store: a small record can be taken whole');
+    r = await H({ op: 'keys' });
+    ok(r.ok && r.keys.length === 1 && r.keys[0].key === K && r.keys[0].size === 1500, 'tasks/066 store: keys lists the kept videos');
+    // a wrong size at the commit wipes the record
+    const K2 = 'video/vaaaaaaaaaaaaaaaa';
+    await H({ op: 'append', key: K2, index: 0, blob: part(100, 3) });
+    r = await H({ op: 'commit', key: K2, size: 101, mime: 'video/mp4' });
+    ok(r.error === 'size_mismatch' && !mem.items.has(K2) && !mem.parts.has(K2 + '#0'), 'tasks/066 store: a commit with another size is refused and the record is wiped');
+    // index 0 starts the record again
+    await H({ op: 'append', key: K2, index: 0, blob: part(100, 3) }); await H({ op: 'append', key: K2, index: 1, blob: part(100, 3) });
+    await H({ op: 'append', key: K2, index: 0, blob: part(7, 4) });
+    r = await H({ op: 'commit', key: K2, size: 7, mime: 'video/quicktime' });
+    ok(r.ok === true && !mem.parts.has(K2 + '#1'), 'tasks/066 store: part zero starts the record again');
+    // limits: one video, one part, the storage of the phone
+    const lim = s.ACADEMY_STORE, keep = { item: lim.item, total: lim.total, part: lim.part };
+    ok((await H({ op: 'append', key: 'video/vbig', index: 0, blob: { size: lim.part + 1, arrayBuffer: async () => new ArrayBuffer(0) } })).error === 'bad_request', 'tasks/066 store: a part above the limit is refused');
+    lim.item = 150;
+    await H({ op: 'append', key: 'video/vbig', index: 0, blob: part(100, 5) });
+    ok((await H({ op: 'append', key: 'video/vbig', index: 1, blob: part(100, 5) })).error === 'too_large' && !mem.items.has('video/vbig'), 'tasks/066 store: a video above the limit is refused and wiped');
+    lim.item = keep.item;
+    failPut = Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    ok((await H({ op: 'append', key: 'video/vfull', index: 0, blob: part(10, 5) })).error === 'no_space', 'tasks/066 store: no room on the phone is said as it is');
+    failPut = null;
+    // above the total the videos not watched for the longest time go first
+    mem.items.get(K).readAt = 1; mem.items.get(K2).readAt = 2; lim.total = 1600;
+    await H({ op: 'append', key: 'video/vnew', index: 0, blob: part(1590, 6) });
+    r = await H({ op: 'commit', key: 'video/vnew', size: 1590, mime: 'video/mp4' });
+    ok(r.ok === true && !mem.items.has(K) && mem.items.has(K2) && mem.items.has('video/vnew'), 'tasks/066 store: above the total the video not watched for the longest time is dropped');
+    lim.total = keep.total;
+    ok((await H({ op: 'delete', key: K2 })).ok === true && !mem.items.has(K2) && !mem.parts.has(K2 + '#0'), 'tasks/066 store: delete removes the video and its parts');
+    // bad keys and unknown operations
+    ok((await H({ op: 'stat', key: '../x' })).error === 'bad_request' && (await H({ op: 'stat', key: '#owner' })).error === 'bad_request' && (await H({ op: 'nope', key: K })).error === 'bad_request', 'tasks/066 store: a wrong key or an unknown operation is refused');
+    // an unfinished record older than a day is wiped at the next ping
+    await H({ op: 'append', key: 'video/vstale', index: 0, blob: part(10, 7) });
+    mem.items.get('video/vstale').startedAt = Date.now() - 25 * 3600 * 1000;
+    await H({ op: 'ping' });
+    ok(!mem.items.has('video/vstale') && !mem.parts.has('video/vstale#0') && mem.items.has('video/vnew'), 'tasks/066 store: an unfinished record older than a day is wiped');
+    // another account on the same phone starts with nothing; signing out wipes
+    who = { logged_in: true, email: 'b@x.y' }; s._academyStoreOwner = null;
+    ok((await H({ op: 'stat', key: 'video/vnew' })).found === false && mem.items.get('#owner') === 'b@x.y' && mem.parts.size === 0, 'tasks/066 store: another account does not get the videos of the first');
+    await H({ op: 'append', key: K, index: 0, blob: part(10, 8) }); await H({ op: 'commit', key: K, size: 10, mime: 'video/mp4' });
+    s.academyForget(); await s._academyStoreChain;
+    ok(mem.items.size === 0 && mem.parts.size === 0, 'tasks/066 store: signing out wipes the videos');
+    who = { logged_in: false }; s._academyStoreOwner = null;
+    ok((await H({ op: 'stat', key: K })).error === 'failed' && (await H({ op: 'ping' })).ok === false, 'tasks/066 store: without an account nothing is kept');
+    // who is answered: only the open academy frame, only in the phone app, and the answer goes only to the academy
+    ok(/ev\.origin!=='https:\/\/academy\.skipi\.app'\|\|!ev\.data\|\|ev\.data\.type!=='skipi-academy-store'\)return;\s*if\(!academyInApp\(\)\)return;[\s\S]{0,260}ev\.source!==frame\.contentWindow\)return;[\s\S]{0,400}src\.postMessage\(out,'https:\/\/academy\.skipi\.app'\)/.test(HTML),
+      'tasks/066 store: only the open academy frame is answered, only in the phone app, and the answer goes to the academy origin');
+    s.invoke = prevInvoke; s.hostPlatform = 'ios';
+    status = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] };
+    s._academy = status;
+  }
   // Skipi web is as it was: no code, the page signs in by the web session
   s.hostPlatform = 'web';
   ok(/src="https:\/\/academy\.skipi\.app\/author-login\.html\?lang=en"/.test(s.academyHtml('author')) && /allow="autoplay; fullscreen"/.test(s.academyHtml('author')), 'tasks/066: in Skipi web the frame is as before');
