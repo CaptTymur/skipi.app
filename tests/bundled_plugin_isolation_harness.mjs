@@ -8544,6 +8544,45 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('case 567 — after 96 hours in Bazar the author of a circulation is asked in the bell whether the offer still stands');
+  const Q = [
+    { id: 'circulation:41:2026-12-01T08:00', kind: 'circulation_expired', at: '2026-12-05T08:00:00', record: 'cargo', record_id: 41, title: 'Wheat · Constanta → <Alexandria>' },
+    { id: 'circulation:42:2026-12-01T09:00', kind: 'circulation_expired', at: '2026-12-05T09:00:00', record: 'position', record_id: 42, title: 'Nord Star' },
+  ];
+  const calls = []; let offline = false;
+  const app = bootApp({ invokeOverride: async (cmd, args) => {
+    calls.push([cmd, args]);
+    if (cmd === 'notifications_list') return { seen_at: '2026-12-05T00:00:00', unread: 2, items: Q };
+    if (cmd === 'get_work_history') return [];
+    if (/^chartering_/.test(cmd)) { if (offline) throw new Error('offline'); return {}; }
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  const html = s.notifListHtml({ items: Q, seen_at: '2026-12-05T00:00:00' });
+  ok((html.match(/Your circulation has expired\. Is the offer still valid\?/g) || []).length === 2 && /Wheat · Constanta → &lt;Alexandria&gt;/.test(html) && !/<Alexandria>/.test(html) && /Nord Star/.test(html),
+    'case 567: the question names the record it is about');
+  ok(/data-qa="notif-circ-yes" onclick="notifAct\(this,'circ-yes','cargo','41'\)"[^>]*>Yes, still valid</.test(html) && /data-qa="notif-circ-no" onclick="notifAct\(this,'circ-no','cargo','41'\)"[^>]*>No, withdraw</.test(html)
+    && /notifAct\(this,'circ-yes','position','42'\)/.test(html), 'case 567: two answers — «Yes, still valid» and «No, withdraw» — for a cargo and for a ship');
+  const lang = s.getUiLang; s.getUiLang = () => 'ru';
+  const ru = s.notifListHtml({ items: Q, seen_at: '' });
+  ok(/Срок вашей циркуляции истёк\. Предложение ещё актуально\?/.test(ru) && />Да, актуально</.test(ru) && />Нет, снять</.test(ru), 'case 567: the owner\'s words in Russian');
+  s.getUiLang = lang;
+  const toasts = []; s.showToast = (m, t) => toasts.push([t, m]);
+  let reloads = 0; s.window.SkipiChartering = Object.assign(s.window.SkipiChartering || {}, { reload: () => { reloads += 1; } });
+  calls.length = 0;
+  await s.notifCirculationAnswer('cargo', '41', true);
+  ok(JSON.stringify(calls[0]) === JSON.stringify(['chartering_cargo_save', { body: { id: 41, published: true } }]) && toasts[0][0] === 'success' && /another 96 hours/.test(toasts[0][1]),
+    'case 567: «Yes» publishes the same cargo again — no new record, no retyping');
+  ok(calls.some((c) => c[0] === 'notifications_list') && reloads === 1, 'case 567: after the answer the bell asks for the list again and the open workplace reloads');
+  calls.length = 0;
+  s.notifAct(null, 'circ-no', 'position', '42'); await efSettle();
+  ok(JSON.stringify(calls[0]) === JSON.stringify(['chartering_position_save', { body: { id: 42, published: false } }]) && /withdrawn from Bazar/.test(toasts[1][1]), 'case 567: «No» takes the ship off Bazar');
+  offline = true;
+  await s.notifCirculationAnswer('cargo', '41', false);
+  ok(toasts[2][0] === 'error' && /Could not save the answer/.test(toasts[2][1]), 'case 567: an answer that did not reach the server says so');
+}
+
+{
   section('DEL6 — an account with no password (created through Google / Apple) can delete itself');
   const boot = (options, finishAnswers) => {
     const calls = [], opened = [];

@@ -3607,6 +3607,13 @@ function notifItemHtml(x,seen){
         title=notifT('New review of ','Новый отзыв о судне ')+(x.vessel||('IMO '+x.imo));
         sub=notifT('A vessel you worked on.','Вы работали на этом судне.');
         act=btn('notif-vessel','vessel',x.imo,x.vessel||'',notifT('Open the vessel','Открыть судно'));
+    }else if(x.kind==='circulation_expired'){
+        // case 567 (owner 06.12.2026): after 96 hours in Bazar the author is asked; no answer — the record stays off the feed
+        var rec=x.record==='position'?'position':'cargo', rid=String(parseInt(x.record_id,10)||0);
+        title=notifT('Your circulation has expired. Is the offer still valid?','Срок вашей циркуляции истёк. Предложение ещё актуально?');
+        sub=String(x.title||'');
+        act='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+btn('notif-circ-yes','circ-yes',rec,rid,notifT('Yes, still valid','Да, актуально'))
+            +btn('notif-circ-no','circ-no',rec,rid,notifT('No, withdraw','Нет, снять'))+'</div>';
     }else return '';   // a kind this version does not know is not shown as an empty row
     return '<div data-qa="notif-item" data-kind="'+escAttr(x.kind)+'" data-new="'+(fresh?'1':'0')+'" style="padding:10px 0;border-top:1px solid var(--border,#d8dee4);">'
         +'<div style="display:flex;gap:8px;align-items:baseline;"><strong style="flex:1;min-width:0;">'+(fresh?'<span style="color:var(--orange,#e67e22);">&#9679; </span>':'')+esc(title)+'</strong>'
@@ -3626,7 +3633,21 @@ function notifAct(el,kind,imo,name){
         else checkForUpdate(false);
     }else if(kind==='vessel'){
         if(typeof isMobileMode==='function'&&isMobileMode())mobileOpenVesselFromExperience('',imo,name); else openVesselFromExperience('',imo,name);
+    }else if(kind==='circ-yes'||kind==='circ-no'){
+        notifCirculationAnswer(imo,name,kind==='circ-yes');
     }
+}
+// case 567: «Yes» keeps the same record in Bazar for another 96 hours, «No» takes it off; either way the question is answered.
+async function notifCirculationAnswer(record,id,keep){
+    try{
+        await invoke(record==='position'?'chartering_position_save':'chartering_cargo_save',{body:{id:parseInt(id,10),published:!!keep}});
+        showToast(keep?notifT('The circulation stays in Bazar for another 96 hours.','Циркуляция остаётся на Базаре ещё на 96 часов.')
+            :notifT('The circulation is withdrawn from Bazar.','Циркуляция снята с Базара.'),'success');
+        try{ if(window.SkipiChartering&&typeof window.SkipiChartering.reload==='function')window.SkipiChartering.reload(); }catch(e){}
+    }catch(e){
+        showToast(notifT('Could not save the answer. Check the connection and try again.','Не удалось сохранить ответ. Проверьте связь и повторите.'),'error');
+    }
+    return notifRefresh();
 }
 async function notifOpen(){
     var n=await notifRefresh();
