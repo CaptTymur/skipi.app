@@ -4496,8 +4496,11 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   // audit of 06.09 counted 14 full-screen containers in this file; the drill asserts
   // that number, so a NEW gate nobody thought about reddens here instead of shipping
   // as another invisible-toast bug.
-  ok(fullScreen.length === 14,
-    'exactly the 14 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
+  // tasks/065 (06.12.2026): the 15th is the Academy module window (#academy-overlay) — checked: z-index 9000, far
+  // below the toast layer; safe-area padding on all four sides.
+  ok(/ov\.id='academy-overlay';[\s\S]{0,400}?position:fixed;inset:0;z-index:9000;[^']*env\(safe-area-inset-top,0px\)[^']*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the Academy window is a full-screen layer below the toasts, clear of the notch and the home bar');
+  ok(fullScreen.length === 15,
+    'exactly the 15 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
     + fullScreen.length + ': ' + JSON.stringify(fullScreen.map((f) => f.where)) + ')');
   ok(fullScreen.every((f) => Number.isFinite(f.z)),
     'every one of them declares a z-index (an implicit one cannot be compared): ' + JSON.stringify(fullScreen.filter((f) => !Number.isFinite(f.z)).map((f) => f.where)));
@@ -8348,7 +8351,7 @@ async function s1Boot(map, consent, opts) {
   ok(/id="mhb-'\+meter\+'-meter"/.test(String(s.mobileMenuIconTile)) && /mobileSetTileMeter\('trust',_trustScoreTilePct\)/.test(String(s.trustScoreRefreshTile)) && /setTimeout\(trustScoreRefreshTile,0\)/.test(String(s.renderMobileMenu)) && /\.fam-tile-meter\.trust \.fam-tile-meter-fill \{ background:var\(--green\); \}/.test(HTML), 'trust 507: the home tile shows the same bar, always green, filled when the home screen is drawn');
   // Case 503 (owner 04.12.2026): crewing and chartering profiles carry the same «Trust rating» with the handshake.
   {
-    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /return own\?own\.concat\(\[ROLE_TRUST_MODULE\]\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules');
+    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /return own\?own\.concat\(\[ROLE_TRUST_MODULE\],academyHas\(\)\?\[ROLE_ACADEMY_MODULE\]:\[\]\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules');
     ok(/m\.k==='trust'\?TRUST_SCORE_ICON/.test(HTML) && /if\(m\.k==='trust'\)return trustScoreCompanyHtml\(\);/.test(HTML), 'trust 503: the item carries the handshake and opens the rating screen');
     const company = s.trustScoreCompanyHtml();
     ok(/Not enough data yet/.test(company) && /data-band="none"/.test(company) && /data-fill="0"/.test(company) && /data-qa="trust-score-icon"/.test(company) && !/\d+\s*(points|баллов|pts|%)/i.test(company.replace(/style="[^"]*"/g, '')), 'trust 503: a company sees «Not enough data yet» with an empty bar - no level, no points');
@@ -8596,6 +8599,49 @@ async function s1Boot(map, consent, opts) {
   s.notifAct(null, 'circ-open', 'cargo', '41'); s.notifAct(null, 'circ-open', 'position', '42');
   s.setTimeout = st; timers.forEach((fn) => fn());
   ok(wentTo === 'circ' && opened.includes('cargo:41') && opened.includes('pos:42'), 'case 567: «Open» leads to «My Circulations» with that record open');
+}
+
+{
+  section('tasks/065 — the Academy module: drawn for who the academy knows, shows the academy inside Skipi web under the same account');
+  const app = bootApp({ invokeOverride: async () => undefined });
+  await efSettle(); const s = app.sandbox;
+  let asked = 0, answer = { available: true, author: 'none', courses: [{ key: 'b1/captain', title: 'Капитан гражданского судна' }] };
+  s.fetch = async (url, opts) => { asked += 1; s.__academyAsk = { url, opts }; if (answer instanceof Error) throw answer; return { ok: true, json: async () => answer }; };
+  // phone and computer apps: later — nothing is asked, nothing is drawn
+  s.hostPlatform = 'android';
+  await s.academyRefresh();
+  ok(asked === 0 && s.academyHas() === false, 'tasks/065: outside Skipi web the module is not there yet and the server is not asked');
+  s.hostPlatform = 'web';
+  await s.academyRefresh();
+  ok(asked === 1 && s.__academyAsk.url === '/api/app/academy/status' && s.__academyAsk.opts.credentials === 'same-origin', 'tasks/065: Skipi web asks its own accounts server, with the session of the account');
+  ok(s.academyHas() === true && s.academyLearns() === true && s.academyTeaches() === false, 'tasks/065: who bought a course has the module');
+  let h = s.academyHtml();
+  ok(/data-qa="academy-frame" data-section="learn" src="https:\/\/academy\.skipi\.app\/account\.html"/.test(h) && /allow="autoplay; fullscreen"/.test(h) && /My courses/.test(h) && !/data-qa="academy-section-/.test(h) && /data-qa="academy-close"/.test(h),
+    'tasks/065: a learner sees «My courses» — the academy page inside the module, one section, a way out');
+  // a teacher who also learns: two sections
+  answer = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] };
+  await s.academyRefresh();
+  h = s.academyHtml('teach');
+  ok(/data-qa="academy-section-learn"/.test(h) && /data-qa="academy-section-teach"[^>]*>Teaching</.test(h) && /data-section="teach" src="https:\/\/academy\.skipi\.app\/author-login\.html"/.test(h), 'tasks/065: a teacher has «Teaching» — the author pages of the academy');
+  answer = { available: true, author: 'registered', courses: [] };
+  await s.academyRefresh();
+  ok(s.academyHas() && s.academySections().length === 1 && s.academySections()[0].k === 'teach', 'tasks/065: a registered teacher without courses sees only «Teaching»');
+  // any profile type: the role rail carries the module after «Trust rating», with its own icon
+  s.currentAccountType = 'broker';
+  const mods = s.roleModules();
+  ok(mods[mods.length - 1].k === 'academy' && mods[mods.length - 2].k === 'trust' && s.roleModuleIconPaths(mods[mods.length - 1]) === s.ACADEMY_ICON && s.roleModuleLabel(mods[mods.length - 1]) === 'Academy', 'tasks/065: crewing and chartering profiles get the tile too');
+  let openedWith = null; const realOpen = s.academyOpen; s.academyOpen = (x) => { openedWith = x === undefined ? 'default' : x; };
+  s.roleShowModule('academy');
+  ok(openedWith === 'default', 'tasks/065: the tile opens the module');
+  s.academyOpen = realOpen;
+  s.getUiLang = () => 'ru';
+  ok(/Академия Skipi/.test(s.academyHtml()) && /Преподавание/.test(s.academyHtml()) && s.roleModuleLabel(s.ROLE_ACADEMY_MODULE) === 'Академия', 'tasks/065: Russian words');
+  // nobody the academy knows, or the academy does not answer: no tile, no window
+  for (const none of [{ available: true, author: 'none', courses: [] }, { available: false }, new Error('offline')]) {
+    answer = none; await s.academyRefresh();
+    ok(s.academyHas() === false && s.academyHtml() === '' && !s.roleModules().some((m) => m.k === 'academy'), 'tasks/065: no module for ' + (none instanceof Error ? 'an unreachable server' : JSON.stringify(none)));
+  }
+  s.currentAccountType = 'seafarer';
 }
 
 {
