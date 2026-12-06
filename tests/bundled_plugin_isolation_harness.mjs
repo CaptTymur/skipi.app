@@ -8608,10 +8608,10 @@ async function s1Boot(map, consent, opts) {
   let asked = 0, answer = { available: true, author: 'none', courses: [{ key: 'b1/captain', title: 'Капитан гражданского судна' }] };
   s.fetch = async (url, opts) => { asked += 1; s.__academyAsk = { url, opts }; if (answer instanceof Error) throw answer; return { ok: true, json: async () => answer }; };
   const kinds = () => Array.from(s.academyKinds()).join();
-  // phone and computer apps: later — nothing is asked, nothing is drawn
-  s.hostPlatform = 'android';
+  // computer apps: later — nothing is asked, nothing is drawn
+  s.hostPlatform = 'linux';
   await s.academyRefresh();
-  ok(asked === 0 && kinds() === '', 'tasks/065: outside Skipi web the modules are not there yet and the server is not asked');
+  ok(asked === 0 && kinds() === '', 'tasks/065: in the computer apps the modules are not there yet and the server is not asked');
   s.hostPlatform = 'web';
   await s.academyRefresh();
   ok(asked === 1 && s.__academyAsk.url === '/api/app/academy/status' && s.__academyAsk.opts.credentials === 'same-origin', 'tasks/065: Skipi web asks its own accounts server, with the session of the account');
@@ -8660,6 +8660,67 @@ async function s1Boot(map, consent, opts) {
     ok(kinds() === '' && s.academyHtml('learner') === '' && !s.roleModules().some((m) => m.academy), 'tasks/065: no modules for ' + (none instanceof Error ? 'an unreachable server' : JSON.stringify(none)));
   }
   s.currentAccountType = 'seafarer';
+}
+
+{
+  section('tasks/066 — the Academy modules in the phone app: the app asks with its own session and signs the frame in with a one-time code');
+  const calls = []; let status = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] }, code = { code: 'ONE+TIME/code' };
+  const app = bootApp({ invokeOverride: async (cmd) => {
+    if (cmd !== 'academy_status' && cmd !== 'academy_code') return undefined;
+    calls.push(cmd);
+    const a = cmd === 'academy_status' ? status : code;
+    if (a instanceof Error) throw a.message;
+    return a;
+  } });
+  await efSettle(); const s = app.sandbox;
+  let fetched = 0; s.fetch = async () => { fetched += 1; return { ok: false }; };
+  const lib = fs.readFileSync(path.join(DIST, '..', 'src-tauri', 'src', 'lib.rs'), 'utf8');
+  const rs = fs.readFileSync(path.join(DIST, '..', 'src-tauri', 'src', 'commands', 'academy.rs'), 'utf8');
+  ok(lib.includes('academy::academy_status') && lib.includes('academy::academy_code'), 'tasks/066: both commands are registered natively');
+  ok(/"\/api\/app\/academy"/.test(rs) && /"\{\}\/status"/.test(rs) && /"\{\}\/code"/.test(rs) && (rs.match(/token_or_err\(&state\)\?/g) || []).length === 2,
+    'tasks/066: they ask the accounts server with the session of the account, and only with it');
+  for (const platform of ['android', 'ios']) {
+    s.hostPlatform = platform; calls.length = 0;
+    await s.academyRefresh();
+    ok(calls.join() === 'academy_status' && fetched === 0 && Array.from(s.academyKinds()).join() === 'learner,author', 'tasks/066: on ' + platform + ' the status comes through the native command and both modules are there');
+  }
+  const h = s.academyHtml('author', true);
+  ok(/data-qa="academy-frame" src="about:blank"/.test(h) && !/code=/.test(h) && /allow="autoplay; fullscreen; camera; microphone"/.test(h) && /data-qa="academy-note"/.test(h) && /data-qa="academy-close"/.test(h),
+    'tasks/066: the frame starts empty (its address comes with a code), and may use the camera and the microphone — the author records video from the phone');
+  // the frame gets its address with a one-time code
+  const note = { style: { display: 'none' }, innerHTML: '' };
+  const frame = { style: { display: '' }, src: 'about:blank', isConnected: true, contentWindow: {} };
+  const root = { getAttribute: (n) => (n === 'data-module' ? 'author' : null), querySelector: (q) => (/academy-frame/.test(q) ? frame : /academy-note/.test(q) ? note : null) };
+  const realGet = s.document.getElementById.bind(s.document);
+  s.document.getElementById = (id) => (id === 'academy-root' ? root : realGet(id));
+  calls.length = 0;
+  await s.academyFrameLoad('author');
+  ok(calls.join() === 'academy_code' && frame.src === 'https://academy.skipi.app/author-login.html?lang=en&app=1#code=ONE%2BTIME%2Fcode',
+    'tasks/066: opening the module takes a code and loads the academy page with it after «#»');
+  await s.academyFrameLoad('learner');
+  ok(calls.length === 1, 'tasks/066: a code is never taken for a module that is not the open one');
+  // the page says its session ended: once, not in a loop
+  await s.academyFrameLoad('author', true);
+  ok(calls.length === 1, 'tasks/066: a repeated «sign in again» within ten seconds takes no new code');
+  s._academyFrameAt = 0;
+  await s.academyFrameLoad('author', true);
+  ok(calls.length === 2, 'tasks/066: later the page gets a fresh code');
+  ok(/ev\.origin!=='https:\/\/academy\.skipi\.app'\|\|!ev\.data\|\|ev\.data\.type!=='skipi-academy-login-needed'\)return;[\s\S]{0,260}ev\.source!==frame\.contentWindow\)return;/.test(HTML),
+    'tasks/066: only the academy page in the open frame can ask for a new code');
+  // no code: words and a way to try again, no blank frame
+  code = new Error('offline'); s._academyFrameAt = 0;
+  await s.academyFrameLoad('author');
+  ok(frame.style.display === 'none' && note.style.display === 'flex' && /did not open/.test(note.innerHTML) && /data-qa="academy-retry" onclick="academyFrameLoad\('author'\)"/.test(note.innerHTML),
+    'tasks/066: without a code the module says so and offers to try again');
+  code = { code: 'second' };
+  await s.academyFrameLoad('author');
+  ok(frame.style.display === '' && note.style.display === 'none' && /#code=second$/.test(frame.src), 'tasks/066: trying again opens it');
+  // Skipi web is as it was: no code, the page signs in by the web session
+  s.hostPlatform = 'web';
+  ok(/src="https:\/\/academy\.skipi\.app\/author-login\.html\?lang=en"/.test(s.academyHtml('author')) && /allow="autoplay; fullscreen"/.test(s.academyHtml('author')), 'tasks/066: in Skipi web the frame is as before');
+  calls.length = 0; await s.academyFrameLoad('author');
+  ok(calls.length === 0, 'tasks/066: and Skipi web takes no code');
+  s.document.getElementById = realGet;
 }
 
 {
