@@ -3858,7 +3858,8 @@ async function academyStoreOwn(){
     var b=academyStoreBackend;
     if(!_academyStoreOwner){
         var st=await invoke('app_login_status');
-        var who=st&&st.logged_in&&st.email?String(st.email).toLowerCase():'';
+        // an account without an e-mail address (it may come empty) is told apart by the moment of its sign-in
+        var who=st&&st.logged_in?(st.email?String(st.email).toLowerCase():(st.login_at?'login:'+st.login_at:'')):'';
         if(!who)throw new Error('no account');
         var kept=await b.get('items','#owner');
         if(kept!==who){ await b.clear(); await b.put('items','#owner',who); }

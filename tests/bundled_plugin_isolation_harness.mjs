@@ -8833,6 +8833,8 @@ async function s1Boot(map, consent, opts) {
     await H({ op: 'append', key: K, index: 0, blob: part(10, 8) }); await H({ op: 'commit', key: K, size: 10, mime: 'video/mp4' });
     s.academyForget(); await s._academyStoreChain;
     ok(mem.items.size === 0 && mem.parts.size === 0, 'tasks/066 store: signing out wipes the videos');
+    who = { logged_in: true, email: '', login_at: '2026-12-06T10:00:00Z' }; s._academyStoreOwner = null;
+    ok((await H({ op: 'ping' })).ok === true && mem.items.get('#owner') === 'login:2026-12-06T10:00:00Z', 'tasks/066 store: an account without an e-mail address is told apart by its sign-in');
     who = { logged_in: false }; s._academyStoreOwner = null;
     ok((await H({ op: 'stat', key: K })).error === 'failed' && (await H({ op: 'ping' })).ok === false, 'tasks/066 store: without an account nothing is kept');
     // who is answered: only the open academy frame, only in the phone app, and the answer goes only to the academy
