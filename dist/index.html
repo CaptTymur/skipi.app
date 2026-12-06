@@ -3718,10 +3718,27 @@ async function academyRefresh(){
         }
         if(d&&d.available)_academy={available:true,author:String(d.author||'none'),courses:Array.isArray(d.courses)?d.courses:[]};
         else _academy={available:false,author:'none',courses:[]};
-    }catch(e){ _academy={available:false,author:'none',courses:[]}; }
+        academyRemember();
+    }catch(e){ if(!academyInApp())_academy={available:false,author:'none',courses:[]}; }   // the phone without a connection keeps what it knew
     academyPaintEntries();
     return _academy;
 }
+// Owner 06.12.2026: «модуль преподавательский появляется с задержкой, не сразу». The phone keeps the last answer of
+// the academy and draws the tiles at once on the next start; the answer of the server then only corrects them.
+// Skipi web keeps nothing in the browser. Signing out forgets it.
+var ACADEMY_KEPT='skipi-academy-status';
+function academyRemember(){
+    if(!academyInApp())return;
+    try{ if(academyKinds().length)localStorage.setItem(ACADEMY_KEPT,JSON.stringify(_academy)); else localStorage.removeItem(ACADEMY_KEPT); }catch(e){}
+}
+function academyRestore(){
+    if(!academyInApp())return;
+    try{
+        var d=JSON.parse(localStorage.getItem(ACADEMY_KEPT)||'null');
+        if(d&&d.available)_academy={available:true,author:String(d.author||'none'),courses:Array.isArray(d.courses)?d.courses:[]};
+    }catch(e){}
+}
+function academyForget(){ try{ localStorage.removeItem(ACADEMY_KEPT); }catch(e){} _academy={available:false,author:'none',courses:[]}; }
 // The entries of the modules: the seafarer rail, the role rail (roleModules), the phone home (drawn on its next render).
 var _academyPainted='';
 function academyPaintEntries(){
@@ -12485,6 +12502,7 @@ async function appLogoutToGate(){
     closeSettings();
     if(typeof closeUnifiedSettings==='function')closeUnifiedSettings();
     try{ await invoke('app_logout'); }catch(e){}
+    try{ academyForget(); }catch(e){}
     // Token is cleared. Logout MUST always end at the login gate, even if the
     // re-open below fails: hide the shell and raise the gate unconditionally
     // FIRST, so no app content ever stays on screen. Vault data is untouched.
@@ -21406,13 +21424,15 @@ async function loadVault(info){
     // tasks/018: the seafarer dashboard is not a screen of the crewing / broker roles.
     if(!roleModules())showDashboard();
     updateStatus();
+    try{ academyRestore(); }catch(e){}   // tasks/066: the academy tiles are there at once
     renderMobileShell();
+    try{ academyPaintEntries(); }catch(e){}
     roleOpenDefault();
     // Check for updates silently after vault loads
     setTimeout(function(){checkForUpdate(true);},3000);
     // Case 536: the bell — now, and then every quarter of an hour while the app is open
     setTimeout(notifRefresh,4000);
-    setTimeout(academyRefresh,4500);
+    setTimeout(academyRefresh,300);
     if(!window._notifTimer)window._notifTimer=setInterval(notifRefresh,900000);
 	    if(isSeafarer){
 	        startJobsPolling();
