@@ -3676,6 +3676,87 @@ async function notifOpen(){
     await uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
 }
 
+// ===== Academy module (tasks/065, owner 06.12.2026) ======================================================
+// «Плагин слушателя — это модуль… личный кабинет: какие курсы он купил, и проходить курсы непосредственно в этом
+// плагине. Вся наша академия, ходьба по коридорам, по стендам». «Тот кто зарегистрирован как преподаватель видит в
+// своём скипи плагин для преподавателя». Any profile type. First in Skipi web: the module shows the academy's own
+// pages inside Skipi, under the same account — no second sign-in. The accounts server tells who the academy knows
+// (author or not, bought courses); the tile is drawn only for them.
+var ACADEMY_SITE='https://academy.skipi.app/';
+var ACADEMY_ICON='<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.2 2.7 3 6 3s6-1.8 6-3v-4.5"/><path d="M22 9v6"/>';
+var _academy={available:false,author:'none',courses:[]};
+function academyT(en,ru){ return getUiLang()==='ru'?ru:en; }
+function academyTeaches(){ return _academy.author==='registered'||_academy.author==='active'||_academy.author==='suspended'; }
+function academyLearns(){ return (_academy.courses||[]).length>0; }
+function academyHas(){ return hostPlatform==='web'&&!!_academy.available&&(academyTeaches()||academyLearns()); }
+async function academyRefresh(){
+    if(hostPlatform!=='web'||typeof fetch!=='function')return _academy;   // phone and computer apps: later
+    try{
+        var r=await fetch('/api/app/academy/status',{credentials:'same-origin',headers:{'Accept':'application/json'}});
+        var d=r&&r.ok?await r.json():null;
+        if(d&&d.available)_academy={available:true,author:String(d.author||'none'),courses:Array.isArray(d.courses)?d.courses:[]};
+        else _academy={available:false,author:'none',courses:[]};
+    }catch(e){ _academy={available:false,author:'none',courses:[]}; }
+    academyPaintEntries();
+    return _academy;
+}
+// The entries of the module: the seafarer rail, the role rail (roleModules), the phone home (drawn on its next render).
+function academyPaintEntries(){
+    try{ academyRailTab(isSeafarerVault()&&academyHas()); }catch(e){}
+    try{ if(roleModules()){ roleShellApply(); var tab=document.getElementById('mt-role-'+roleCurrentKey); if(tab)tab.classList.add('active'); } }catch(e){}
+}
+function academyRailTab(show){
+    var tab=document.getElementById('mt-academy'), after=document.getElementById('mt-trust')||document.getElementById('mt-myvessel');
+    if(!tab){
+        if(!show||!after||!after.parentNode||typeof document.createElement!=='function')return;
+        tab=document.createElement('div');
+        tab.className='mod-tab';tab.id='mt-academy';
+        tab.setAttribute('data-qa','academy-tab');
+        tab.setAttribute('onclick','academyOpen()');
+        tab.innerHTML='<i class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24">'+ACADEMY_ICON+'</svg></i><span></span>';
+        after.parentNode.insertBefore(tab,after.nextSibling);
+    }
+    var label=academyT('Academy','Академия'), span=tab.querySelector?tab.querySelector('span'):null;
+    tab.title=label; if(span)span.textContent=label;
+    tab.style.display=show?'flex':'none';
+}
+// What the module can show: «My courses» to who learns, «Teaching» to who teaches.
+function academySections(){
+    var out=[];
+    if(academyLearns())out.push({k:'learn',label:academyT('My courses','Мои курсы'),url:ACADEMY_SITE+'account.html'});
+    if(academyTeaches())out.push({k:'teach',label:academyT('Teaching','Преподавание'),url:ACADEMY_SITE+'author-login.html'});
+    return out;
+}
+function academyHtml(current){
+    var secs=academySections(), cur=null;
+    secs.forEach(function(x){ if(x.k===current)cur=x; });
+    cur=cur||secs[0];
+    if(!cur)return '';
+    var tabs=secs.length>1?secs.map(function(x){
+        return '<button type="button" class="btn '+(x.k===cur.k?'btn-primary':'btn-outline')+'" data-qa="academy-section-'+x.k+'" onclick="academyOpen(\''+x.k+'\')" style="min-height:36px;">'+esc(x.label)+'</button>';
+    }).join(''):'<strong style="font-size:15px;">'+esc(cur.label)+'</strong>';
+    return '<div data-qa="academy-bar" style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border,#d8dee4);flex:0 0 auto;">'
+        +'<strong style="font-size:17px;margin-right:8px;">'+esc(academyT('Skipi Academy','Академия Skipi'))+'</strong>'+tabs
+        +'<span style="flex:1;"></span>'
+        +'<button type="button" class="btn btn-outline" data-qa="academy-close" onclick="academyClose()" style="min-height:36px;">'+esc(academyT('Close','Закрыть'))+'</button></div>'
+        +'<iframe data-qa="academy-frame" data-section="'+escAttr(cur.k)+'" src="'+escAttr(cur.url)+'" title="'+escAttr(academyT('Skipi Academy','Академия Skipi'))+'" allow="autoplay; fullscreen" style="flex:1 1 auto;width:100%;border:0;background:#fff;"></iframe>';
+}
+function academyOpen(section){
+    if(!academyHas())return;
+    var ov=document.getElementById('academy-overlay');
+    if(!ov){
+        ov=document.createElement('div');
+        ov.id='academy-overlay';
+        ov.setAttribute('data-qa','academy-module');
+        // a full-screen layer: below the toast layer, clear of the notch and the home bar
+        ov.style.cssText='position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:var(--bg,#fff);color:var(--text,#111);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);box-sizing:border-box;';
+        document.body.appendChild(ov);
+    }
+    ov.innerHTML=academyHtml(section);
+}
+function academyClose(){ var ov=document.getElementById('academy-overlay'); if(ov&&ov.parentNode)ov.parentNode.removeChild(ov); }
+// ===== Academy module END ================================================================================
+
 var RECOVERY_BIND_FLAG_KEY = 'skipi_seafarer_recovery_bind';
 var RECOVERY_BIND_LIVE_KEY = 'skipi_seafarer_recovery_bind_live';
 var RECOVERY_BIND_STATUS_KEY = 'skipi-seafarer-recovery-bind-status-v1';
@@ -8984,6 +9065,8 @@ function renderMobileMenu(){
       +mobileMenuIconTile('menu-tile-profile',"mobileShow('profile')",ru?'Рейтинг доверия':'Trust rating',
           ru?'Уровень доверия и что поможет дальше':'Your trust level and what helps next',
           TRUST_SCORE_ICON,'','trust')
+      +(typeof academyHas==='function'&&academyHas()?mobileMenuIconTile('menu-tile-academy',"academyOpen()",ru?'Академия':'Academy',
+          ru?'Ваши курсы и преподавание':'Your courses and teaching',ACADEMY_ICON,''):'')
       +'</div>';
     mobileMainHtml(h);
     mobileHomeLocalizeModules();
@@ -12947,12 +13030,13 @@ var ROLE_MODULE_ICONS={
     compliance:'<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
     seafarers:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>'
 };
-function roleModuleIconPaths(m){ return m.k==='trust'?TRUST_SCORE_ICON:(ROLE_MODULE_ICONS[m.k]||ROLE_MODULE_ICON); }
+function roleModuleIconPaths(m){ return m.k==='trust'?TRUST_SCORE_ICON:m.k==='academy'?ACADEMY_ICON:(ROLE_MODULE_ICONS[m.k]||ROLE_MODULE_ICON); }
 var ROLE_MODULE_ICON='<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>';
 var roleStubKey='';
 // Case 503 (owner 04.12.2026): every role profile also carries «Trust rating», after its own modules.
 var ROLE_TRUST_MODULE={k:'trust',ru:'Рейтинг доверия',en:'Trust rating'};
-function roleModules(){ var own=ROLE_MODULES[currentAccountType]; return own?own.concat([ROLE_TRUST_MODULE]):null; }
+var ROLE_ACADEMY_MODULE={k:'academy',ru:'Академия',en:'Academy'};   // tasks/065: only for who the academy knows
+function roleModules(){ var own=ROLE_MODULES[currentAccountType]; return own?own.concat([ROLE_TRUST_MODULE],academyHas()?[ROLE_ACADEMY_MODULE]:[]):null; }
 function roleModule(k){
     var mods=roleModules()||[];
     for(var i=0;i<mods.length;i++){ if(mods[i].k===k)return mods[i]; }
@@ -20295,6 +20379,7 @@ function roleShellApply(){
 function roleShowModule(k){
     var m=roleModule(k);
     if(!m)return;
+    if(k==='academy'){ academyOpen(); return; }   // tasks/065: the module opens over the workplace, the current module stays
     roleCurrentKey=k;
     if(!m.live)crewFlowLeave(false);
     if(shouldUseMobileShell()){
@@ -21226,6 +21311,7 @@ async function loadVault(info){
     var mtVessels=document.getElementById('mt-vessels');if(mtVessels)mtVessels.style.display=isSeafarer?'flex':'none';
     var mtMyVessel=document.getElementById('mt-myvessel');if(mtMyVessel)mtMyVessel.style.display=isSeafarer?'flex':'none';
     trustScoreRailTab(isSeafarer);
+    academyRailTab(isSeafarer&&academyHas());
     var mtInfo=document.getElementById('mt-info');if(mtInfo)mtInfo.style.display=isSeafarer?'flex':'none';
     trustContributionSyncEntryPoints(isSeafarer);
     await loadOptionalCategories();
@@ -21242,6 +21328,7 @@ async function loadVault(info){
     setTimeout(function(){checkForUpdate(true);},3000);
     // Case 536: the bell — now, and then every quarter of an hour while the app is open
     setTimeout(notifRefresh,4000);
+    setTimeout(academyRefresh,4500);
     if(!window._notifTimer)window._notifTimer=setInterval(notifRefresh,900000);
 	    if(isSeafarer){
 	        startJobsPolling();
