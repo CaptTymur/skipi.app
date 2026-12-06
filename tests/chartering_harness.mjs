@@ -31,6 +31,11 @@ const moduleJs = read('dist', 'skipi-chartering.js');
 ok(sha('skipi-chartering.js') === pin.sha256, 'dist/skipi-chartering.js matches the CHARTERING_VERSION pin');
 ok(sha('skipi-chartering.css') === pin['css-sha256'], 'dist/skipi-chartering.css matches the CHARTERING_VERSION pin');
 ok(moduleJs.includes("var VERSION = '" + pinLines[0] + "'"), 'and the pinned version is the one the module reports (' + pinLines[0] + ')');
+// Case 349 (module 1.4.1): «Published» of a market record is shown in the device's time with the zone named.
+ok(/function utcMoment\(v\)/.test(moduleJs) && (moduleJs.match(/line\(t\('Published', 'Опубликовано'\), utcMoment\(/g) || []).length === 2, 'case 349: the market card names the time zone of «Published» (cargo and position)');
+// Case 567 (module 1.5.x): «My Circulations» has one common «Add» → a cargo or a ship → a wizard; a cargo names the limits of its ports.
+ok(/addCirc: function/.test(moduleJs) && /wizKind: function/.test(moduleJs) && /wizPublish: function/.test(moduleJs) && /data-qa="circ-add-open"/.test(moduleJs), 'case 567: the module carries the common «Add» and the wizard of «My Circulations»');
+ok(/'load_draft', 'load_air_draft', 'discharge_draft', 'discharge_air_draft'/.test(moduleJs) && /'load_restrictions', 'discharge_restrictions', 'load_port2', 'discharge_port2'/.test(moduleJs) && /toggleLimit: function/.test(moduleJs), 'case 567: a cargo carries the restrictions of its ports (a checklist) and a second port on each side');
 ok(!/Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module makes no network calls, sends no account credentials and knows nothing of Tauri');
 
 // ---- the home loads and shows it ------------------------------------------
