@@ -381,6 +381,10 @@ body.mobile-mode .desktop-stack-label { display:none; }
 .role-stub h2 { color:var(--text); margin:0 0 10px; font-size:20px; }
 /* tasks/031 — the chartering workplace takes the whole content area, edge to edge. */
 .editor:has(> #scr-content > #chartering-root) { padding:0; }
+/* tasks/065: an Academy module fills the work area like any other module */
+.editor:has(> #scr-content > #academy-root) { padding:0; overflow:hidden; display:flex; flex-direction:column; }
+#scr-content:has(> #academy-root) { flex:1; min-height:0; display:flex; flex-direction:column; max-width:none; margin-left:0; margin-right:0; }
+#academy-root { flex:1; min-height:0; display:flex; flex-direction:column; }
 /* ===== CREWING PILOT MODULES CSS START — the pilot's stylesheet (skipi-crewing 4b82cd8), scoped to .crew-shell; only rules its carried-over screens use ===== */
 .crew-shell { --panel:#1a1f26; --panel2:#232932; --accent2:#004564; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; height:100%; min-height:0; display:flex; flex-direction:column; color:var(--text); }
 [data-theme="light"] .crew-shell { --panel:#ffffff; --panel2:#eef0f4; --accent2:#013a52; }
@@ -3734,27 +3738,44 @@ function academyRailTabs(seafarer){
     });
 }
 function academyUrl(kind){ return ACADEMY_SITE+ACADEMY_MODULES[kind].page+'?lang='+(getUiLang()==='ru'?'ru':'en'); }
-function academyHtml(kind){
+// The module itself: a slim title line and the academy page. `closable` — the phone-width screen, which has no rail to leave by.
+function academyHtml(kind,closable){
     if(!academyShown(kind))return '';
     var title=academyT('Skipi Academy','Академия Skipi')+' · '+academyLabel(kind);
-    return '<div data-qa="academy-bar" style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border,#d8dee4);flex:0 0 auto;">'
-        +'<strong data-qa="academy-title" style="font-size:17px;">'+esc(title)+'</strong>'
+    return '<div id="academy-root" data-qa="academy-module" data-module="'+escAttr(kind)+'">'
+        +'<div data-qa="academy-bar" style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border,#d8dee4);flex:0 0 auto;">'
+        +'<strong data-qa="academy-title" style="font-size:15px;">'+esc(title)+'</strong>'
         +'<span style="flex:1;"></span>'
-        +'<button type="button" class="btn btn-outline" data-qa="academy-close" onclick="academyClose()" style="min-height:36px;">'+esc(academyT('Close','Закрыть'))+'</button></div>'
-        +'<iframe data-qa="academy-frame" data-module="'+escAttr(kind)+'" src="'+escAttr(academyUrl(kind))+'" title="'+escAttr(title)+'" allow="autoplay; fullscreen" style="flex:1 1 auto;width:100%;border:0;background:#fff;"></iframe>';
+        +(closable?'<button type="button" class="btn btn-outline" data-qa="academy-close" onclick="academyClose()" style="min-height:36px;">'+esc(academyT('Close','Закрыть'))+'</button>':'')+'</div>'
+        +'<iframe data-qa="academy-frame" src="'+escAttr(academyUrl(kind))+'" title="'+escAttr(title)+'" allow="autoplay; fullscreen" style="flex:1 1 auto;width:100%;min-height:0;border:0;background:#fff;"></iframe></div>';
 }
+// Owner 06.12.2026: «Академия открывается как модуль, так же как открываются остальные модули (документы, опыт,
+// базар и так далее)». On a computer the module takes the work area and the rail stays; on a phone-width screen
+// it is a full screen with a way back, as every module is there.
 function academyOpen(kind){
     if(!academyShown(kind))return;
-    var ov=document.getElementById('academy-overlay');
-    if(!ov){
-        ov=document.createElement('div');
-        ov.id='academy-overlay';
-        ov.setAttribute('data-qa','academy-module');
-        // a full-screen layer: below the toast layer, clear of the notch and the home bar
-        ov.style.cssText='position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:var(--bg,#fff);color:var(--text,#111);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);box-sizing:border-box;';
-        document.body.appendChild(ov);
+    if(typeof shouldUseMobileShell==='function'&&shouldUseMobileShell()){
+        var ov=document.getElementById('academy-overlay');
+        if(!ov){
+            ov=document.createElement('div');
+            ov.id='academy-overlay';
+            // a full-screen layer: below the toast layer, clear of the notch and the home bar
+            ov.style.cssText='position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:var(--bg,#fff);color:var(--text,#111);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);box-sizing:border-box;';
+            document.body.appendChild(ov);
+        }
+        ov.innerHTML=academyHtml(kind,true);
+        return;
     }
-    ov.innerHTML=academyHtml(kind);
+    if(roleModules()){ roleShowModule(ACADEMY_MODULES[kind].k); return; }   // crewing, chartering: the role rail does it
+    academyShowInPlace(kind,'mt-'+ACADEMY_MODULES[kind].k);
+}
+// The work area of the computer shell: the same host every module draws into.
+function academyShowInPlace(kind,tabId){
+    document.querySelectorAll('.modules-bar .mod-tab').forEach(function(el){ el.classList.remove('active'); });
+    var lp=document.getElementById('left-panel'); if(lp)lp.style.display='none';
+    var host=document.getElementById('scr-content');
+    if(host){ host.innerHTML=academyHtml(kind,false); show('scr-content'); }
+    var tab=document.getElementById(tabId); if(tab)tab.classList.add('active');
 }
 function academyClose(){ var ov=document.getElementById('academy-overlay'); if(ov&&ov.parentNode)ov.parentNode.removeChild(ov); }
 // ===== Academy modules END ===============================================================================
@@ -13062,6 +13083,7 @@ function trustScoreCompanyHtml(){
 }
 function roleStubHtml(m){
     if(m.k==='trust')return trustScoreCompanyHtml();
+    if(m.academy)return academyHtml(m.academy,false);   // tasks/065: an Academy module in the work area
     if(m.k==='counterparties')return charteringCounterpartsHtml(); // case 562: a screen of the home, mounted right after
     var ru=getUiLang()==='ru';
     var text=m.from
@@ -20382,7 +20404,7 @@ function roleShellApply(){
 function roleShowModule(k){
     var m=roleModule(k);
     if(!m)return;
-    if(m.academy){ academyOpen(m.academy); return; }   // tasks/065: the module opens over the workplace, the current module stays
+    if(m.academy&&shouldUseMobileShell()){ academyOpen(m.academy); return; }   // tasks/065: a phone-width screen shows the module full screen
     roleCurrentKey=k;
     if(!m.live)crewFlowLeave(false);
     if(shouldUseMobileShell()){
