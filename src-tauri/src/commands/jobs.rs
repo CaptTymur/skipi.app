@@ -1693,6 +1693,55 @@ pub fn jobs_response_receipts(
     Ok(out)
 }
 
+/// Case 24 (owner 07.12.2026): the seafarer's own responses to published profiles — to whom, to what, when, whether
+/// the profile is still on the board and whether the company has deleted its account. Read-only, under the
+/// seafarer's own session. A vault without a Skipi ID has sent nothing: the list is empty and nothing is asked.
+#[tauri::command]
+pub fn jobs_my_responses(state: tauri::State<crate::AppState>) -> Result<serde_json::Value, String> {
+    let identity = {
+        let vault = {
+            let guard = state.vault_path.lock().unwrap_or_else(|e| e.into_inner());
+            guard.as_ref().cloned().ok_or("No vault open")?
+        };
+        let signing = crate::identity::vault_signing_key(&vault)?;
+        let user_id = crate::identity::user_id_for_pubkey(&signing.verifying_key().to_bytes());
+        let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let conn = lock.as_ref().ok_or("No vault open")?;
+        let endpoint = jobs_response_endpoint();
+        crate::db::get_vault_info_value(conn, &identity_vault_key(&endpoint, KEY_PUBLIC_SEAFARER_ID))
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .map(|public_id| (user_id, public_id))
+    };
+    let Some((vault_user_id, public_seafarer_id)) = identity else {
+        return Ok(serde_json::json!({ "items": [] }));
+    };
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .connect_timeout(std::time::Duration::from_secs(6))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let bearer = mint_self_session(&state, &client, &vault_user_id, &public_seafarer_id)?;
+    let answer = send_on_response_bases(
+        &client,
+        false,
+        "/api/me/profile-responses",
+        None,
+        Some(&bearer),
+    )?;
+    if !(200..300).contains(&answer.status) {
+        return Err(format!("my responses returned {}", answer.status));
+    }
+    let parsed: serde_json::Value =
+        serde_json::from_str(&answer.body).map_err(|e| format!("bad JSON: {e}"))?;
+    let items = parsed
+        .get("items")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .ok_or("my responses carried no list")?;
+    Ok(serde_json::json!({ "items": items }))
+}
+
 /// Challenge → sign → session, all on ONE host, and the token never leaves Rust.
 fn mint_self_session(
     state: &tauri::State<crate::AppState>,
