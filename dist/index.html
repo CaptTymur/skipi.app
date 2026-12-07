@@ -8867,13 +8867,14 @@ async function renderMobileJobs(){
     // Case 437 (owner 02.12.2026): Jobs opens straight on the cards. No profile
     // meter, no matching fields, nothing to fill in first, and no old vacancy
     // feed - only what agencies published as requirement profiles.
-    mobileMainHtml('<div id="jobs-profiles-host">'+jobsFeedLoadingHtml()+'</div>');
+    mobileMainHtml('<div id="jobs-profiles-host">'+jobsFeedLoadingHtml()+'</div><div id="jobs-my-responses-host"></div>');
     try{
         var sp={};
         try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
         if(mobileView!=='jobs')return;
         skipiPublishMessagingPubkey();
         loadJobsProfiles(sp);
+        loadJobsMyResponses();
     }catch(e){
         logError('mobile_jobs_render',e);
     }
@@ -25049,11 +25050,12 @@ async function showJobs(){
     // Case 437 (owner 02.12.2026): one feed, the cards right under the title.
     // The old vacancy feed is not shown (its records stay where they are), and
     // nothing about the seafarer's own profile stands between him and a card.
-    var h='<div class="jobs-shell"><div id="jobs-profiles-host">'+jobsFeedLoadingHtml()+'</div></div>';
+    var h='<div class="jobs-shell"><div id="jobs-profiles-host">'+jobsFeedLoadingHtml()+'</div><div id="jobs-my-responses-host"></div></div>';
     document.getElementById('scr-content').innerHTML=h;show('scr-content');updateTabs('Jobs');
     // Idempotent and never blocks the screen; it used to ride with the old feed.
     skipiPublishMessagingPubkey();
     loadJobsProfiles(sp);
+    loadJobsMyResponses();
 }
 
 async function loadJobsFeed(){
@@ -26627,6 +26629,52 @@ async function loadJobsProfiles(sp){
     jobsCvReturnFocus();
     return visible;
 }
+
+// [jobs-my-responses:begin] Case 24. Owner 07.12.2026: «У моряка сохранить его заявки и переписку только для чтения,
+// с названием компании и пометкой „Компания удалила аккаунт“». A profile that leaves the board takes its card away,
+// so what the seafarer sent is listed on its own: to whom, to what, when, and what became of it. Read-only. The last
+// answer of the server is kept on the device and shown at once (owner 07.12.2026: everything from the kept copy).
+var JOBS_MY_RESPONSES_KEY='skipi-jobs-my-responses';
+function jobsMyResponsesKept(){
+    try{ var v=JSON.parse(localStorage.getItem(JOBS_MY_RESPONSES_KEY)||'null'); return v&&Array.isArray(v.items)?v.items:[]; }catch(e){ return []; }
+}
+function jobsMyResponseDate(value){
+    var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(value||''));
+    return m?m[3]+'.'+m[2]+'.'+m[1]:'';
+}
+function jobsMyResponsesHtml(items){
+    items=(items||[]).filter(function(r){ return r&&r.profile_id; });
+    if(!items.length)return '';
+    var ru=getUiLang()==='ru';
+    var h='<div class="jobs-my-responses" data-qa="jobs-my-responses" style="margin-top:22px;">'
+      +'<div style="font-size:16px;font-weight:700;margin-bottom:8px;">'+esc(ru?'Мои отклики':'My responses')+'</div>';
+    items.forEach(function(r){
+        var what=[String(r.rank||'').trim(),String(r.vessel_type||'').trim()].filter(Boolean).join(' · ');
+        var who=String(r.crewing_name||'').trim();
+        var when=jobsMyResponseDate(r.created_at);
+        h+='<div data-qa="jobs-my-response" style="border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:8px;background:var(--surface);">'
+          +'<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap;">'
+          +'<span style="font-weight:600;font-size:14px;">'+esc(what||(ru?'Отклик':'Response'))+'</span>'
+          +(when?'<span style="font-size:12px;color:var(--text2);">'+esc((ru?'Отправлен ':'Sent ')+when)+'</span>':'')+'</div>'
+          +(who?'<div style="font-size:13px;color:var(--text2);margin-top:2px;">'+esc(who)+'</div>':'');
+        if(r.company_deleted===true)h+=jobsProfileChipHtml('jobs-my-response-deleted', ru?'Компания удалила аккаунт':'Company deleted its account', 'var(--text2)');
+        else if(r.open===false)h+=jobsProfileChipHtml('jobs-my-response-closed', ru?'Снято с публикации':'No longer published', 'var(--text2)');
+        h+='</div>';
+    });
+    return h+'</div>';
+}
+async function loadJobsMyResponses(){
+    var host=document.getElementById('jobs-my-responses-host');
+    if(!host)return;
+    host.innerHTML=jobsMyResponsesHtml(jobsMyResponsesKept());
+    var got=null;
+    try{ got=await invoke('jobs_my_responses'); }catch(e){ got=null; }
+    if(!got||!Array.isArray(got.items))return;   // no answer: the kept list stays as it is
+    try{ localStorage.setItem(JOBS_MY_RESPONSES_KEY, JSON.stringify({items:got.items})); }catch(e){}
+    host=document.getElementById('jobs-my-responses-host');
+    if(host)host.innerHTML=jobsMyResponsesHtml(got.items);
+}
+// [jobs-my-responses:end]
 
 function jobsStarLine(value){
     var n = Number(value);

@@ -629,6 +629,9 @@ function makeInvoke(state) {
       case 'fetch_published_profiles':
         if (state.profilesThrow) throw new Error('published profiles unavailable');
         return JSON.parse(JSON.stringify(state.profiles));
+      case 'jobs_my_responses':
+        if (state.myResponsesThrow) throw new Error('network: API unavailable');
+        return JSON.parse(JSON.stringify(state.myResponses));
       case 'get_documents':
         if (state.documentsThrow) throw new Error('vault locked');
         return JSON.parse(JSON.stringify(state.documents));
@@ -668,6 +671,9 @@ function boot(opts = {}) {
     workThrow: opts.workThrow,
     documentsThrow: !!opts.documentsThrow,
     profilesThrow: !!opts.profilesThrow,
+    // Case 24: what the server answers about the seafarer's own responses. `{}` is what an old stub answered.
+    myResponses: opts.myResponses === undefined ? { items: [] } : opts.myResponses,
+    myResponsesThrow: !!opts.myResponsesThrow,
     submits: [],
     endpoint: opts.endpoint === undefined ? { base: 'https://api.skipi.app', stand: false } : opts.endpoint,
     endpointThrows: !!opts.endpointThrows,
@@ -731,6 +737,7 @@ function boot(opts = {}) {
     ['skipi-ui-language', opts.lang || 'en'],
     ['skipi-theme', 'light'],
     ['skipi-catalog', JSON.stringify({ fetched_at: Date.now(), version: 1, payload: CATALOG })],
+    ...Object.entries(opts.stored || {}),
   ]);
   const invoke = makeInvoke(state);
 
@@ -798,6 +805,8 @@ function boot(opts = {}) {
   profilesHost.setAttribute('id', 'jobs-profiles-host');
   const feedHost = document.createElement('div');
   feedHost.setAttribute('id', 'jobs-feed');
+  const myResponsesHost = document.createElement('div');
+  myResponsesHost.setAttribute('id', 'jobs-my-responses-host');
 
   // Same reason as the two hosts above: the shim keeps innerHTML as a string and
   // does not build children from it, so the nodes the respond flow writes into
@@ -811,7 +820,7 @@ function boot(opts = {}) {
     respondNodes.set(pid, { status, btn });
   }
 
-  return { sandbox, document, store, state, profilesHost, feedHost, respondNodes, scheduled };
+  return { sandbox, document, store, state, profilesHost, feedHost, myResponsesHost, respondNodes, scheduled };
 }
 
 async function settle(turns = 80) {
@@ -834,6 +843,7 @@ async function renderJobsScreen(opts = {}) {
     error,
     screenHtml: screen ? screen.innerHTML : '',
     sectionHtml: booted.profilesHost.innerHTML,
+    mineHtml: booted.myResponsesHost.innerHTML,
   };
 }
 
@@ -4739,6 +4749,54 @@ ok(/pub struct RecentVesselReview \{[\s\S]*?pub sections: std::collections::BTre
 ok(/fn a_recent_vessel_review_carries_each_section_sample_size/.test(jobsRs), 'case 504: RecentVesselReview keeps the sample size of each section');
 // Counselor 04.12.2026: the chosen vessel types are applied by the server before the limit.
 ok(/pub fn fetch_recent_vessel_reviews\(\s*limit: Option<i64>,\s*vessel_types: Option<Vec<String>>,\s*\)/.test(jobsRs) && /let path = recent_vessel_reviews_path\(limit, vessel_types\);/.test(jobsRs) && /fn the_recent_reviews_request_names_the_chosen_vessel_types/.test(jobsRs), 'case 504: the feed request carries the chosen vessel types as tokens');
+
+// Case 24 (owner 07.12.2026): «У моряка сохранить его заявки и переписку только для чтения, с названием компании и
+// пометкой „Компания удалила аккаунт“». A profile that left the board takes its card with it, so what the seafarer
+// sent is listed on its own, from the server's answer, and kept on the device for the next opening.
+section('M. my responses — kept, read-only, with the company and the mark (case 24)');
+{
+  const MINE = { items: [
+    { response_id: 'r-1', profile_id: 'gone-1', crewing_name: 'Gone Crewing', rank: 'Master', vessel_type: 'Bulk Carrier', published_version: 3, created_at: '2026-12-01T10:00:00Z', open: false, company_deleted: true },
+    { response_id: 'r-2', profile_id: 'off-1', crewing_name: 'Quiet Crewing <b>', rank: 'Chief Officer', vessel_type: 'Tanker', created_at: '2026-11-20T08:00:00Z', open: false, company_deleted: false },
+    { response_id: 'r-3', profile_id: 'live-1', crewing_name: 'Alive Crewing', rank: 'Second Officer', vessel_type: 'Bulk Carrier', created_at: '2026-12-05T08:00:00Z', open: true, company_deleted: false },
+  ] };
+  const en = await renderJobsScreen({ profiles: [PROFILE_MATCH], myResponses: MINE, lang: 'en' });
+  ok(!en.error && en.screenHtml.includes('jobs-my-responses-host'), 'M1 the Jobs screen carries the place for the seafarer\'s own responses');
+  ok(en.state.calls.filter((c) => c[0] === 'jobs_my_responses').length === 1, 'M2 the server is asked once per opening');
+  ok(en.mineHtml.includes('My responses') && (en.mineHtml.match(/data-qa="jobs-my-response"/g) || []).length === 3, 'M3 every response is listed under «My responses»');
+  ok(en.mineHtml.includes('Gone Crewing') && en.mineHtml.includes('Master') && en.mineHtml.includes('Bulk Carrier') && en.mineHtml.includes('01.12.2026'),
+    'M4 a row says to whom, to what and when');
+  ok(/data-qa="jobs-my-response-deleted"[^>]*>Company deleted its account</.test(en.mineHtml) && (en.mineHtml.match(/jobs-my-response-deleted/g) || []).length === 1,
+    'M5 the response to a company that deleted its account carries the mark, and only that one');
+  ok(/data-qa="jobs-my-response-closed"[^>]*>No longer published</.test(en.mineHtml) && (en.mineHtml.match(/jobs-my-response-closed/g) || []).length === 1,
+    'M6 a profile merely taken off the board says so, without the mark of a deleted company');
+  ok(!/onclick=|<button|<a /.test(en.mineHtml), 'M7 read-only: the list has nothing to press');
+  ok(en.mineHtml.includes('Quiet Crewing &lt;b&gt;') && !en.mineHtml.includes('Quiet Crewing <b>'), 'M8 a company name is text, never markup');
+  const ru = await renderJobsScreen({ profiles: [PROFILE_MATCH], myResponses: MINE, lang: 'ru' });
+  ok(ru.mineHtml.includes('Мои отклики') && ru.mineHtml.includes('Компания удалила аккаунт') && ru.mineHtml.includes('Снято с публикации'),
+    'M9 the same in Russian');
+  const none = await renderJobsScreen({ profiles: [PROFILE_MATCH], lang: 'en' });
+  ok(none.mineHtml === '', 'M10 no responses — no block at all, not an empty heading');
+  const old = await renderJobsScreen({ profiles: [PROFILE_MATCH], myResponses: {}, lang: 'en' });
+  ok(!old.error && old.mineHtml === '', 'M11 an answer without a list draws nothing and breaks nothing');
+  // kept on the device: the next opening shows the last known list at once, and keeps it when the server is away
+  const kept = en.store.get('skipi-jobs-my-responses');
+  ok(typeof kept === 'string' && JSON.parse(kept).items.length === 3, 'M12 the last answer is kept on the device');
+  const away = await renderJobsScreen({ profiles: [PROFILE_MATCH], myResponsesThrow: true, stored: { 'skipi-jobs-my-responses': kept }, lang: 'en' });
+  ok(!away.error && away.mineHtml.includes('Gone Crewing') && away.mineHtml.includes('Company deleted its account'),
+    'M13 with the server away the kept list stays on screen');
+  const cleared = await renderJobsScreen({ profiles: [PROFILE_MATCH], myResponses: { items: [] }, stored: { 'skipi-jobs-my-responses': kept }, lang: 'en' });
+  ok(cleared.mineHtml === '' && JSON.parse(cleared.store.get('skipi-jobs-my-responses')).items.length === 0,
+    'M14 an empty answer of the server replaces the kept list');
+  const mobile = fnBody(html, 'renderMobileJobs');
+  ok(/id="jobs-my-responses-host"/.test(mobile) && /loadJobsMyResponses\(\)/.test(mobile) && /loadJobsMyResponses\(\)/.test(fnBody(html, 'showJobs')),
+    'M15 the phone screen and the desktop screen both carry the list');
+  const cmd = String(rustFnBody(jobsRs, 'jobs_my_responses') || '');
+  ok(/#\[tauri::command\]\s*pub fn jobs_my_responses\(/.test(jobsRs) && /jobs::jobs_my_responses,/.test(libRs), 'M16 the native command exists and is registered');
+  ok(/mint_self_session\(/.test(cmd) && /"\/api\/me\/profile-responses"/.test(cmd) && /send_on_response_bases\(\s*&client,\s*false,/.test(cmd),
+    'M17 it reads the list under the seafarer\'s own session, with a GET');
+  ok(/"items": \[\]/.test(cmd) || /json!\(\{ ?"items": ?\[\] ?\}\)/.test(cmd), 'M18 a vault without a Skipi ID has sent nothing: an empty list, and the server is not asked');
+}
 
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
