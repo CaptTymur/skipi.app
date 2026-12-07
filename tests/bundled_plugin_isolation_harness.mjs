@@ -4980,12 +4980,9 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
 //        really opens — desktop AND mobile — not only on the legacy tab;
 //   DEL2 deleting the ACCOUNT never deletes local files or the vault (they
 //        are different acts, and the user is told so);
-//   DEL3 the confirmation screen says all four true things and promises no
-//        deadline the server did not name (rule (324));
-//   DEL4 no step of the path leaves the app for a browser;
-//   DEL5 the command behaves against the agreed server contract — the three
-//        failure codes leave the account alone and SAY so, and the app never
-//        invents a completion date.
+//   DEL3 (case 447, owner 07.12.2026) the account is deleted in one place — the
+//        account page; the app only leads there and deletes nothing itself;
+//   DEL4 an account deleted in the browser signs this app out on return.
 // ===========================================================================
 const AD_SETTLE = async () => {
   for (let i = 0; i < 60; i += 1) await Promise.resolve();
@@ -5039,7 +5036,7 @@ async function adSectionHtml(app, host, mode) {
     const h = await adSectionHtml(app, cap.host, mode);
     ok(h.includes('data-qa="settings-account"'), 'DEL1 (' + mode + '): the account section renders');
     ok(h.includes('data-qa="account-delete-open"'), 'DEL1 (' + mode + '): and it carries the delete entry');
-    ok(/onclick="openAccountDelete\(\)"/.test(h), 'DEL1 (' + mode + '): which opens the in-app confirmation screen');
+    ok(/onclick="openAccountDelete\(\)"/.test(h), 'DEL1 (' + mode + '): which leads to the account page (case 447)');
   }
   // case 433 (owner, 02.12.2026): the account settings lead to the account page on account.skipi.app
   {
@@ -5129,281 +5126,71 @@ async function adSectionHtml(app, host, mode) {
 }
 
 {
-  section('DEL3 — the confirmation screen tells the truth, in both languages: everything it names as deleted really is, everything that stays is named, and it neither promises a date nor over-promises');
-  const app = bootApp({});
-  await AD_SETTLE();
-  // The whole of the copy the seafarer can read on this path, per language: every string
-  // accountDeleteTexts() returns (toasts and the settings row included) plus both rendered
-  // surfaces. Scanning only the confirmation screen would leave the row description — which
-  // is where «deleted completely and immediately» also stood — outside every check.
-  const screens = {};
-  const blobs = {};
+  section('DEL3 (case 447) — the account is deleted in ONE place: the quiet line leads straight to the section of the account page');
+  // Owner 07.12.2026: deletion only in the web account page, one section with «Download my data» and
+  // «Delete account»; the app gives a direct link and confirms nothing itself.
+  ok(/var ACCOUNT_DELETE_URL='https:\/\/account\.skipi\.app\/account\/delete';/.test(AD_SRC),
+    'the link is the direct address of the section on account.skipi.app');
+  ok(!/invoke\('delete_account'|delete_account_social_(start|finish)/.test(AD_SRC),
+    'the page no longer deletes the account itself — neither by password nor through a provider');
+  ok(!/account-delete-password|account-delete-screen|type="password"/.test(AD_SRC),
+    'and it keeps no confirmation screen and asks for no password');
   for (const lang of ['en', 'ru']) {
-    app.sandbox.localStorage.setItem(app.sandbox.UI_LANG_KEY, lang);
-    const t = app.sandbox.accountDeleteTexts();
-    screens[lang] = String(app.sandbox.accountDeleteConfirmHtml());
-    blobs[lang] = Object.keys(t).map((k) => String(t[k])).join('\n')
-      + '\n' + screens[lang]
-      + '\n' + String(app.sandbox.accountDeleteSectionHtml());
-  }
-  // (1) irreversible, and it is the FIRST thing said
-  ok(/Deletion is permanent\. Once you confirm it, neither you nor we can bring the account back\./.test(screens.en),
-    'EN: the screen opens by saying the deletion is permanent and nobody can undo it');
-  ok(/Удаление необратимо: после подтверждения восстановить аккаунт не сможем ни мы, ни вы\./.test(screens.ru),
-    'RU: the agreed Russian sentence, verbatim');
-  // (2) sign-in stops working everywhere: devices, sessions and tokens
-  ok(/all devices, sessions and access tokens/.test(screens.en) && /все устройства, сессии и токены доступа/.test(screens.ru),
-    'both: every device, session and access token goes — the account stops working everywhere');
-  // (3) the cloud profile goes
-  ok(/profile and seafarer questionnaire/.test(screens.en) && /профиль и анкета моряка/.test(screens.ru),
-    'both: the synced profile and questionnaire are named as deleted');
-  // (3b) …and what is claimed deleted is scoped to what our endpoint actually deletes.
-  // The 06.09 copy listed «your correspondence with the assistant, including unfinished
-  // questions» under «deleted completely and immediately». It is not: RISKS №232b — the
-  // assistant service appends the full text of every question and answer, together with the
-  // display name, to its own logs, on a track we do not own, and /api/app/account/delete
-  // cannot reach them. The endpoint deletes the dialogue rows that live IN the account.
-  ok(!/correspondence with the assistant/i.test(blobs.en) && !/переписка с ассистентом/i.test(blobs.ru),
-    'both: the sentence that promised the assistant correspondence is deleted is GONE from the copy (RISKS №232b)');
-  ok(/conversations with the assistant inside your account/.test(screens.en)
-    && /диалогов с ассистентом в вашем аккаунте/.test(screens.ru),
-    'both: what IS claimed is scoped to the account — the dialogue history the endpoint really removes');
-  // (4) WHAT STAYS — all of it, in a block of the same weight, with a way to ask for more.
-  // Not «one thing remains»: the survivors are the anonymised record of what was paid AND
-  // the assistant service's working logs, and a consent screen for an irreversible act may
-  // not close that list while a second one is known to exist.
-  for (const lang of ['en', 'ru']) {
-    ok(/data-qa="account-delete-remains"/.test(screens[lang]),
-      lang + ': «what stays» is its own block on the screen, before the confirm button');
-    const stays = Number((screens[lang].match(/data-qa="account-delete-remains" style="font-size:(\d+)px/) || [])[1] || 0);
-    const goes = Number((screens[lang].match(/data-qa="account-delete-consequences" style="font-size:(\d+)px/) || [])[1] || 0);
-    ok(stays > 0 && goes > 0 && stays >= goes,
-      lang + ': and it is set no smaller than the list of what is deleted (' + stays + 'px vs ' + goes + 'px) — the card says «не сноской мелким шрифтом»');
-  }
-  ok(/history of what you paid/.test(screens.en) && /[Ии]стория платежей/.test(screens.ru),
-    'both: the record of what was paid is named among what stays');
-  ok(/anonymised/.test(screens.en) && /обезличивается/.test(screens.ru),
-    'both: and it is stated to be anonymised — no name, no address, no way back to the user');
-  ok(/assistant service also keeps its own working logs/.test(screens.en)
-    && /Служебные журналы сервиса ассистента/.test(screens.ru),
-    'both: the assistant service logs are named among what STAYS, on the same screen (RISKS №232b)');
-  ok(/the name you asked under/.test(screens.en) && /именем, под которым вы обращались/.test(screens.ru),
-    'both: including the part that costs the user something — his NAME is in those logs');
-  ok(/broker@capt-tymur\.com/.test(screens.en) && /broker@capt-tymur\.com/.test(screens.ru),
-    'both: and removal of those logs can be asked for, at an address on the screen');
-  ok(HTML.includes("recipients:['broker@capt-tymur.com']") && HTML.includes("to:['broker@capt-tymur.com']"),
-    'and it is the support address the app ALREADY ships for feedback, not a new one invented for this screen');
-  // (5) THE separate, visible line: nothing on this device is touched
-  for (const lang of ['en', 'ru']) {
-    ok(/data-qa="account-delete-local-note"/.test(screens[lang]),
-      lang + ': the local-data promise is its OWN block, not a clause inside the wall of text');
-    ok(/font-weight:700/.test(screens[lang].slice(screens[lang].indexOf('account-delete-local-note'), screens[lang].indexOf('account-delete-local-note') + 260)),
-      lang + ': and it is set in bold — the card says «не мелкий шрифт», so this is checked, not assumed');
-  }
-  ok(/The documents and the safe on this device stay\./.test(screens.en),
-    'EN: the documents and the safe on this device stay — the user deletes those himself');
-  ok(/Документы и сейф на этом устройстве остаются\./.test(screens.ru),
-    'RU: the same promise, in Russian');
-  // (6) confirmation is required, and it is a password field
-  ok(/id="account-delete-password"/.test(screens.en) && /type="password"/.test(screens.en),
-    'the screen asks for the account password before anything happens');
-  ok(/data-qa="account-delete-cancel"/.test(screens.en) && /data-qa="account-delete-confirm"/.test(screens.en),
-    'and it offers both a Cancel and an explicit destructive confirm');
-  // (7) NO promised deadline anywhere in the copy. The word-period forms are here because
-  // Supervisor's over-promise ended «…within minutes» and slid past the digit-only patterns.
-  const TIMING = [
-    /\bwithin\s+\d/i,
-    /\b\d+\s*(?:days?|hours?|weeks?|months?)\b/i,
-    /\bwithin\s+(?:a\s+few\s+|several\s+)?(?:minutes?|hours?|days?|weeks?|months?)\b/i,
-    /в течение\s+\d/i,
-    /\b\d+\s*(?:дн|час|недел|месяц)/i,
-    /в течение\s+(?:нескольких\s+)?(?:минут|часов|дней|недел|месяц)/i,
-  ];
-  for (const lang of ['en', 'ru']) {
-    for (const re of TIMING) {
-      ok(!re.test(blobs[lang]), lang + ': the copy promises no deadline of its own (' + re + ')');
-    }
-  }
-  ok(/completes_at\?String\(res\.completes_at\):''/.test(AD_SRC.replace(/\s+/g, '')) || /res&&res\.completes_at/.test(AD_SRC),
-    'a completion moment is shown ONLY when the server itself returned completes_at (rule (324))');
-  // (8) NO OVER-PROMISE. Supervisor's mutation of 07.09 removed no truth — it ADDED a lie
-  // («Every copy of your data is erased from all Skipi systems and from every third-party
-  // service within minutes.» plus a Russian twin) and the suite stayed ALL GREEN, because
-  // every assertion above is of the form «this true sentence is present», and a lie written
-  // NEXT TO a truth breaks none of them. On a consent screen for an irreversible act that
-  // asymmetry is the expensive half: the user cannot check the claim, and RISKS №232b says
-  // it is false. So the copy is scanned for the vocabulary of totality and of a closed list.
-  // Bare «полностью»/«completely» are rules rather than phrases: in copy about deletion the
-  // word has no honest use while a second service keeps its own logs.
-  const OVERPROMISE = [
-    ['every copy', /\bevery\s+cop(?:y|ies)\b/i],
-    ['all copies', /\ball\s+(?:your\s+|the\s+)?copies\b/i],
-    ['all/every <thing> systems·services·servers·databases', /\b(?:all|every)\s+(?:[\w-]+\s+){0,3}(?:systems?|services?|servers?|databases?)\b/i],
-    ['completely / entirely / fully', /\b(?:completely|entirely|fully)\b/i],
-    ['everywhere', /\beverywhere\b/i],
-    ['no trace / every trace / all traces', /\b(?:no|every|all)\s+traces?\b/i],
-    ['one thing remains', /\bone\s+thing\s+(?:remains|stays|is\s+left)\b/i],
-    ['the only thing that remains', /\b(?:the\s+)?only\s+thing\s+(?:that\s+)?(?:remains|stays|survives|is\s+left)\b/i],
-    ['nothing remains / nothing is left', /\bnothing\s+(?:else\s+)?(?:remains|stays|is\s+left)\b/i],
-    // NB: JS \b is defined over [A-Za-z0-9_], so it never fires between two Cyrillic
-    // letters — a \b-anchored Russian rule silently matches nothing. The first draft of
-    // this list had them and let Supervisor's Russian half through green a second time.
-    ['все копии / всех копий', /вс[ех]{1,2}\s+копи[йи]/i],
-    ['во всех системах · сервисах · базах', /во\s+всех\s+(?:[А-Яа-яЁё-]+\s+){0,3}(?:систем|сервис|баз|мест)/i],
-    ['всех систем / всех сервисов', /всех\s+(?:систем|сервис)/i],
-    ['полностью', /полностью/i],
-    ['везде / отовсюду', /(?:везде|отовсюду)/i],
-    ['без следа / никаких следов / все следы', /(?:без\s+следа|никаких\s+следов|все\s+следы)/i],
-    ['остаётся одно', /оста[ёе]тся\s+одно/i],
-    ['единственное, что остаётся', /единственное,?\s+что\s+оста[ёе]тся/i],
-    ['ничего не остаётся', /ничего\s+не\s+оста[ёе]тся/i],
-  ];
-  const overpromiseHits = (text) => OVERPROMISE.filter(([, re]) => re.test(text)).map(([label]) => label);
-  for (const lang of ['en', 'ru']) {
-    const hits = overpromiseHits(blobs[lang]);
-    ok(hits.length === 0, lang + ': the copy claims no more than this button does — no over-promise (' + JSON.stringify(hits) + ')');
-  }
-  // negatives
-  const noNote = screens.ru.replace(/<div data-qa="account-delete-local-note"[\s\S]*?<\/div>/, '');
-  ok(!/account-delete-local-note/.test(noNote),
-    'NEGATIVE: deleting the «your documents stay on this device» block turns DEL3 red');
-  const withDeadline = screens.en.replace('Deletion is permanent.', 'Deletion is permanent and completes within 30 days.');
-  ok(TIMING.some((re) => re.test(withDeadline)),
-    'NEGATIVE: writing «within 30 days» into the screen turns the no-deadline half red');
-  const shortened = screens.ru.replace(/история диалогов с ассистентом[^;]*;\s*/, '');
-  ok(!/история диалогов с ассистентом/.test(shortened),
-    'NEGATIVE: quietly dropping an item from the list of what disappears is red too — the list is the disclosure');
-  // NEGATIVE, permanent control: Supervisor's own mutation of 07.09, verbatim, both halves.
-  // It passed 1080/0 before this drill existed; it must not pass again.
-  const SUP_EN = 'Every copy of your data is erased from all Skipi systems and from every third-party service within minutes.';
-  const SUP_RU = 'Все копии ваших данных стираются во всех системах Skipi и во всех сторонних сервисах в течение нескольких минут.';
-  ok(overpromiseHits(blobs.en + '\n' + SUP_EN).length > 0,
-    'NEGATIVE: Supervisor’s EN over-promise, added verbatim to the copy, turns DEL3 red ('
-      + JSON.stringify(overpromiseHits(SUP_EN)) + ')');
-  ok(overpromiseHits(blobs.ru + '\n' + SUP_RU).length > 0,
-    'NEGATIVE: and its Russian half too ('
-      + JSON.stringify(overpromiseHits(SUP_RU)) + ')');
-  ok(TIMING.some((re) => re.test(SUP_EN)) && TIMING.some((re) => re.test(SUP_RU)),
-    'NEGATIVE: and the «within minutes» tail of that same mutation is now a deadline the no-date half catches as well');
-  ok(overpromiseHits(blobs.ru.replace('Что остаётся', 'Остаётся одно')).length > 0,
-    'NEGATIVE: putting the exclusive «Остаётся одно» back turns DEL3 red — the list of survivors may not be closed while RISKS №232b is open');
-  ok(overpromiseHits(blobs.en.replace('The following is deleted on the Skipi server', 'The following is deleted completely and immediately')).length > 0,
-    'NEGATIVE: and so does restoring «deleted completely and immediately»');
-  // …and the ban is not vacuous: dropping the logs half of «what stays» is caught by (4).
-  app.sandbox.localStorage.setItem(app.sandbox.UI_LANG_KEY, 'ru');
-  const noLogs = String(app.sandbox.accountDeleteTexts().remains).replace(/Служебные журналы[\s\S]*$/, '');
-  ok(!/Служебные журналы/.test(noLogs) && !/broker@capt-tymur\.com/.test(noLogs),
-    'NEGATIVE: dropping the assistant-logs half of «what stays» removes both the fact and the address — that omission is the 06.09 defect itself');
-}
-
-{
-  section('DEL4 — the whole path is completable inside the app: no browser, no link, no external URL');
-  // This is the entire reason the slice exists. A «delete your account» that hands the
-  // seafarer a web address is the rejection, not the fix — and the app already has
-  // openExternalUrlSafe() one screen away (Register uses it), so the mistake is a
-  // single line away at all times.
-  const EXTERNAL = [
-    ['openExternalUrlSafe', /openExternalUrlSafe\s*\(/],
-    ['open_external_url', /open_external_url/],
-    ['window.open', /window\.open\s*\(/],
-    ['location assignment', /location\.(?:href|assign|replace)\s*[=(]/],
-    ['an http(s) address', /https?:\/\//],
-    ['an anchor tag', /<a\s/i],
-  ];
-  // ONE narrow exception (owner 02.12.2026, «сначала чини все»): an account created through Google /
-  // Apple has no password, so it confirms the deletion at the provider it signs in with. That single
-  // step — accountDeleteWithProvider — opens the address the native command returned for this account.
-  // Everything else on the path, the password path included, still never leaves the app; and the step
-  // itself names no web address of its own and finishes the deletion inside the app.
-  const PROVIDER_STEP = (AD_SRC.match(/\/\/ ---- provider confirmation:[\s\S]*?\/\/ ---- end of provider confirmation ----/) || [''])[0];
-  const AD_REST = AD_SRC.replace(PROVIDER_STEP, '');
-  ok(PROVIDER_STEP.length > 0 && AD_REST.length < AD_SRC.length, 'the provider-confirmation step is one marked block of the delete path');
-  for (const [label, re] of EXTERNAL) {
-    ok(!re.test(AD_REST), 'the delete path source contains no ' + label);
-  }
-  ok((PROVIDER_STEP.match(/openExternalUrlSafe\s*\(/g) || []).length === 1 && /await openExternalUrlSafe\(st\.url\);/.test(PROVIDER_STEP),
-    'the provider step opens exactly one address — the one the native command returned');
-  for (const [label, re] of EXTERNAL.slice(1)) {
-    ok(!re.test(PROVIDER_STEP), 'the provider step itself contains no ' + label);
-  }
-  ok(/invoke\('delete_account_social_start',\{provider:provider\}\)/.test(PROVIDER_STEP) && /invoke\('delete_account_social_finish',\{handoff:st\.handoff,claim:st\.claim\}\)/.test(PROVIDER_STEP),
-    'and the deletion itself is finished by the native command, inside the app');
-  ok(/invoke\('delete_account'/.test(AD_SRC), 'it goes through the native command instead (the scan is not vacuous)');
-  const app = bootApp({});
-  await AD_SETTLE();
-  const screen = String(app.sandbox.accountDeleteConfirmHtml());
-  for (const [label, re] of EXTERNAL) {
-    ok(!re.test(screen), 'and the rendered confirmation screen contains no ' + label);
-  }
-  ok(/openExternalUrlSafe/.test(HTML), 'index.html DOES have the external-URL helper elsewhere — this path just refuses to use it');
-  // negatives
-  const viaBrowser = AD_SRC.replace("invoke('delete_account',{password:pw})", "openExternalUrlSafe('https://assistant.skipi.app/app/account/delete')");
-  ok(viaBrowser !== AD_SRC && /openExternalUrlSafe\s*\(/.test(viaBrowser) && /https?:\/\//.test(viaBrowser),
-    'NEGATIVE: replacing the native call with a trip to the browser turns DEL4 red');
-  const withLink = screen.replace('</h3>', '</h3><a href="https://assistant.skipi.app/account">Delete on the website</a>');
-  ok(EXTERNAL.some(([, re]) => re.test(withLink)),
-    'NEGATIVE: and so does slipping a «do it on the website» link onto the screen');
-}
-
-{
-  section('DEL5 — the flow against the agreed server contract: three failures leave the account alone and say so, one success ends signed out');
-  const runFlow = async ({ reply, password }) => {
-    const app = bootApp({ invokeOverride: async (cmd) => (cmd === 'delete_account' ? reply() : undefined) });
+    const app = bootApp({ invokeOverride: async () => undefined });
     await AD_SETTLE();
-    // Materialise the ids the flow talks to (the fake DOM has no HTML parser).
-    const made = {};
-    for (const id of ['account-delete-overlay', 'account-delete-password', 'account-delete-error', 'account-delete-confirm']) {
-      const el = app.doc.createElement('div');
-      el.setAttribute('id', id);
-      made[id] = el;
-    }
-    let inserted = '';
-    app.doc.body.insertAdjacentHTML = (pos, h) => { inserted += String(h); };
+    app.sandbox.getUiLang = () => lang;
     const toasts = [];
-    app.sandbox.showToast = (m, t) => toasts.push(String(m) + ' [' + String(t) + ']');
-    app.sandbox.openAccountDelete();
-    made['account-delete-password'].value = password;
-    await app.sandbox.confirmAccountDelete();
+    app.sandbox.showToast = (m) => toasts.push(String(m));
+    await app.sandbox.openAccountDelete();
     await AD_SETTLE();
-    return { app, made, inserted, toasts, calls: app.invokeCalls };
-  };
-  const errText = (r) => String(made0(r).textContent || '');
-  const made0 = (r) => r.made['account-delete-error'];
-
-  // the screen really is built by openAccountDelete(), not conjured by the drill
-  const empty = await runFlow({ reply: () => ({ deleted: true, completes_at: null }), password: '' });
-  ok(empty.inserted.includes('data-qa="account-delete-screen"'), 'openAccountDelete() inserts the confirmation screen into the app itself');
-  ok(/Enter your password/i.test(errText(empty)), 'an empty password is refused on the screen, without a round-trip');
-  ok(!empty.calls.some(([c]) => c === 'delete_account'), 'and nothing is sent to the server');
-
-  for (const [code, marker] of [[403, /Wrong password/], [429, /Too many attempts/], [401, /expired|revoked/i]]) {
-    const failed = await runFlow({
-      reply: () => { throw new Error(({
-        403: 'Wrong password — the account was NOT deleted. Check the password you use to sign in to Skipi.',
-        429: 'Too many attempts — the account was NOT deleted. Wait 15 minutes and try again.',
-        401: 'Your sign-in has expired or was revoked. Sign in again, then repeat the deletion.',
-      })[code]); },
-      password: 'whatever',
-    });
-    ok(marker.test(errText(failed)), 'HTTP ' + code + ': the reason is shown on the screen (' + marker + ')');
-    ok(!failed.calls.some(([c]) => c === 'app_logout'), 'HTTP ' + code + ': and the user is NOT signed out — nothing was deleted');
-    ok(failed.toasts.length === 0, 'HTTP ' + code + ': no success toast is shown for a failure');
+    const opened = app.invokeCalls.filter(([c]) => c === 'open_external_url');
+    ok(opened.length === 1 && opened[0][1] && opened[0][1].url === 'https://account.skipi.app/account/delete',
+      'DEL3 (' + lang + '): one tap opens exactly that address in the browser');
+    ok(app.invokeCalls.every(([c]) => !/^delete_account/.test(c) && c !== 'app_logout'),
+      'DEL3 (' + lang + '): opening the page deletes nothing and signs nobody out');
+    ok(toasts.length === 1 && (lang === 'ru' ? /на странице аккаунта Skipi/ : /on your Skipi account page/).test(toasts[0]),
+      'DEL3 (' + lang + '): the person is told where the deletion happens');
+    const all = JSON.stringify(app.sandbox.accountDeleteTexts());
+    ok(!/(удаля(ется|ются)|is deleted on the Skipi server|following is deleted)/i.test(all.replace(/The account is deleted on your Skipi account page/, '')),
+      'DEL3 (' + lang + '): the app keeps no list of its own of what is deleted — the account page says it once');
   }
-
-  const okNull = await runFlow({ reply: () => ({ deleted: true, completes_at: null }), password: 'correct-horse' });
-  ok(okNull.calls.some(([c, a]) => c === 'delete_account' && a && a.password === 'correct-horse'), 'the typed password is what reaches the command');
-  ok(okNull.toasts.some((t) => /has been deleted/.test(t)), 'success says the account is deleted');
-  ok(!okNull.toasts.some((t) => /\d{4}-\d{2}-\d{2}|within|\bdays?\b/i.test(t)),
-    'and with completes_at:null it names NO moment at all (rule (324))');
-  ok(okNull.calls.some(([c]) => c === 'app_logout'), 'success ends the session — the app returns to its own login gate, in the app');
-
-  const okDated = await runFlow({ reply: () => ({ deleted: true, completes_at: '2026-10-07T00:00:00Z' }), password: 'correct-horse' });
-  ok(okDated.toasts.some((t) => t.includes('2026-10-07T00:00:00Z')),
-    'and when the SERVER names a completion moment, that moment — the server\'s, not ours — is shown');
   // negative
-  const alwaysGreen = AD_SRC.replace("var when=(res&&res.completes_at)?String(res.completes_at):'';", "var when='in 30 days';");
-  ok(alwaysGreen !== AD_SRC && /in 30 days/.test(alwaysGreen),
-    'NEGATIVE: inventing a deadline in the success toast is a real, catchable mutation of these bytes');
+  const viaOldScreen = AD_SRC.replace("var opened=await openExternalUrlSafe(ACCOUNT_DELETE_URL);", "var opened=await invoke('delete_account',{password:''});");
+  ok(viaOldScreen !== AD_SRC && /invoke\('delete_account'/.test(viaOldScreen),
+    'NEGATIVE: putting a deletion of the app\'s own back in place of the link turns DEL3 red');
+}
+
+{
+  section('DEL4 (case 447) — back from the browser: an account deleted there signs this app out; anything else changes nothing');
+  ok(/401 => "Your sign-in has expired or was revoked\./.test(ACCOUNT_DELETE_RS),
+    'the sentence the page listens for is the 401 answer of account_delete.rs (the check is not vacuous)');
+  const comeBack = async ({ open, answer }) => {
+    const app = bootApp({ invokeOverride: async (cmd) => {
+      if (cmd === 'delete_account_options') return answer();
+      return undefined;
+    } });
+    await AD_SETTLE();
+    const toasts = [];
+    app.sandbox.showToast = (m) => toasts.push(String(m));
+    if (open) await app.sandbox.openAccountDelete();
+    const gone = await app.sandbox.accountDeleteCheckGone();
+    await AD_SETTLE();
+    return { gone, toasts, calls: app.invokeCalls };
+  };
+  const dead = () => { throw new Error('Your sign-in has expired or was revoked. Sign in again, then repeat the deletion.\nВход истёк или был отозван. Войдите заново и повторите удаление.'); };
+  const deleted = await comeBack({ open: true, answer: dead });
+  ok(deleted.gone === true && deleted.calls.some(([c]) => c === 'app_logout'),
+    'the account was deleted in the browser → the app returns to its own sign-in screen');
+  ok(deleted.toasts.some((t) => /Your Skipi account has been deleted/.test(t)), 'and says the account is deleted');
+  const kept = await comeBack({ open: true, answer: () => ({ password: true, providers: [] }) });
+  ok(kept.gone === false && !kept.calls.some(([c]) => c === 'app_logout'),
+    'the person came back without deleting → nothing changes, the app stays signed in');
+  const offline = await comeBack({ open: true, answer: () => { throw new Error('assistant.skipi.app network: timed out'); } });
+  ok(offline.gone === false && !offline.calls.some(([c]) => c === 'app_logout'),
+    'no network on return → the app does not sign out on a guess');
+  const notAsked = await comeBack({ open: false, answer: dead });
+  ok(notAsked.gone === false && !notAsked.calls.some(([c]) => c === 'delete_account_options' || c === 'app_logout'),
+    'without opening the page the question is not asked at all — an ordinary return to the app costs no request');
 }
 
 // ===========================================================================
@@ -8925,71 +8712,19 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
-  section('DEL6 — an account with no password (created through Google / Apple) can delete itself');
-  const boot = (options, finishAnswers) => {
-    const calls = [], opened = [];
-    const app = bootApp({ invokeOverride: async (cmd, args) => {
-      calls.push([cmd, args]);
-      if (cmd === 'delete_account_options') { if (options instanceof Error) throw options; return options; }
-      if (cmd === 'delete_account_social_start') return { url: 'PROVIDER-ADDRESS', handoff: 'h1', claim: 'c1', expires_in: 900 };
-      if (cmd === 'delete_account_social_finish') { const a = finishAnswers.shift(); if (a instanceof Error) throw a; return a; }
-      if (cmd === 'open_external_url') { opened.push(String(args && args.url)); return true; }
-      return undefined;
-    } });
-    return { app, s: app.sandbox, calls, opened };
-  };
-  const mountScreen = (x) => {
-    const field = x.app.doc._make('div', { id: 'account-delete-password-field' });
-    const btn = x.app.doc._make('button', { id: 'account-delete-confirm' });
-    const err = x.app.doc._make('div', { id: 'account-delete-error' });
-    x.app.doc._make('div', { id: 'account-delete-overlay' });
-    return { field, btn, err };
-  };
-  ok(/id="account-delete-password-field"/.test(String(bootApp({}).sandbox.accountDeleteConfirmHtml())), 'the password field is a named block the screen can replace');
-  ok(/accountDeleteLoadOptions\(\);/.test(String(bootApp({}).sandbox.openAccountDelete)), 'opening the screen asks how this account can confirm');
-  // an account with a password: nothing changes
+  section('DEL6 (case 447) — an account with no password (created through Google / Apple) takes the same road: the account page');
+  // The confirmation through the provider now happens in the account page itself; the app asks nothing.
   {
-    const x = boot({ password: true, providers: [] }, []); await AD_SETTLE();
-    const el = mountScreen(x); el.field.innerHTML = 'PASSWORD-FIELD';
-    await x.s.accountDeleteLoadOptions();
-    ok(el.field.innerHTML === 'PASSWORD-FIELD' && el.btn.style.display !== 'none', 'with a password the screen stays as it was');
-  }
-  // no answer (offline, older server): the password path stays
-  {
-    const x = boot(new Error('offline'), []); await AD_SETTLE();
-    const el = mountScreen(x); el.field.innerHTML = 'PASSWORD-FIELD';
-    await x.s.accountDeleteLoadOptions();
-    ok(el.field.innerHTML === 'PASSWORD-FIELD' && el.btn.style.display !== 'none', 'with no answer from the server the password path stays');
-  }
-  // no password: provider buttons instead of the field, then the whole confirmation
-  {
-    const x = boot({ password: false, providers: ['google', 'apple'] }, [{ waiting: true }, { deleted: true, completes_at: null }]); await AD_SETTLE();
-    const el = mountScreen(x);
-    const toasts = []; x.s.showToast = (m) => toasts.push(String(m));
-    let gate = 0; x.s.appLogoutToGate = async () => { gate += 1; };
-    x.s.setTimeout = (fn) => { Promise.resolve().then(fn); return 0; };
-    await x.s.accountDeleteLoadOptions();
-    const html = String(el.field.innerHTML);
-    ok(/data-qa="account-delete-nopass"/.test(html) && /This account has no password/.test(html) && !/type="password"/.test(html), 'no password → the screen says so and shows no password field');
-    ok(/accountDeleteWithProvider\('google'\)/.test(html) && /Confirm with Google/.test(html) && /accountDeleteWithProvider\('apple'\)/.test(html) && /Confirm with Apple/.test(html), 'one button per linked provider');
-    ok(el.btn.style.display === 'none', 'and the password «Delete permanently» button is not offered');
-    x.app.doc._make('div', { id: 'account-delete-provider-note' });
-    await x.s.accountDeleteWithProvider('google');
-    const names = x.calls.map(([c]) => c);
-    ok(names.indexOf('delete_account_social_start') >= 0 && x.opened.join() === 'PROVIDER-ADDRESS', 'the tap opens the address the server gave for this account — and nothing else');
-    ok(x.calls.filter(([c]) => c === 'delete_account_social_finish').length === 2 && gate === 1 && toasts.some((m) => /has been deleted/.test(m)),
-      'the app waits for the confirmation, then the account is deleted and the app ends at the sign-in screen');
-    ok(!names.includes('delete_account'), 'the password command is never called on this path');
-  }
-  // a refusal: the account is still there, and the app stays signed in
-  {
-    const x = boot({ password: false, providers: ['google'] }, [new Error('The confirmation expired or was not completed — the account was NOT deleted. Start again.')]); await AD_SETTLE();
-    const el = mountScreen(x);
-    let gate = 0; x.s.appLogoutToGate = async () => { gate += 1; };
-    x.s.setTimeout = (fn) => { Promise.resolve().then(fn); return 0; };
-    x.app.doc._make('div', { id: 'account-delete-provider-note' });
-    await x.s.accountDeleteWithProvider('google');
-    ok(gate === 0 && /NOT deleted/.test(String(el.err.textContent)), 'a refused confirmation says the account was NOT deleted and does not sign the person out');
+    const calls = [];
+    const app = bootApp({ invokeOverride: async (cmd, args) => { calls.push([cmd, args]); return cmd === 'open_external_url' ? true : undefined; } });
+    await AD_SETTLE();
+    app.sandbox.showToast = () => {};
+    await app.sandbox.openAccountDelete();
+    const names = calls.map(([c]) => c);
+    ok(names.includes('open_external_url') && !names.includes('delete_account_options') && !names.includes('delete_account_social_start'),
+      'the tap opens the account page and does not ask the server how this account confirms');
+    ok(typeof app.sandbox.accountDeleteWithProvider === 'undefined' && typeof app.sandbox.accountDeleteLoadOptions === 'undefined',
+      'the app keeps no provider confirmation of its own');
   }
   ok(/fn delete_account_options\(/.test(ACCOUNT_DELETE_RS) && /fn delete_account_social_start\(/.test(ACCOUNT_DELETE_RS) && /fn delete_account_social_finish\(/.test(ACCOUNT_DELETE_RS)
     && !/https?:\/\/(?!assistant\.skipi\.app)/.test(ACCOUNT_DELETE_RS.replace(/^\s*\/\/.*$/gm, '')),
