@@ -377,6 +377,7 @@ pub fn run() {
             jobs::jobs_my_responses,
             jobs::sign_self_session_challenge,
             jobs::seafarer_identity_entry_state,
+            jobs::seafarer_identity_of_account,
             jobs::ensure_seafarer_identity,
             jobs::submit_profile_response,
             jobs::fetch_mailing_requests,
