@@ -8814,10 +8814,16 @@ async function s1Boot(map, consent, opts) {
     ok((await H({ op: 'append', key: 'video/vfull', index: 0, blob: part(10, 5) })).error === 'no_space', 'tasks/066 store: no room on the phone is said as it is');
     failPut = null;
     // above the total the videos not watched for the longest time go first
+    await H({ op: 'append', key: 'progress/s1', index: 0, blob: part(3, 9) }); await H({ op: 'commit', key: 'progress/s1', size: 3, mime: 'application/json' });
+    mem.items.get('progress/s1').readAt = 0;
     mem.items.get(K).readAt = 1; mem.items.get(K2).readAt = 2; lim.total = 1600;
     await H({ op: 'append', key: 'video/vnew', index: 0, blob: part(1590, 6) });
     r = await H({ op: 'commit', key: 'video/vnew', size: 1590, mime: 'video/mp4' });
     ok(r.ok === true && !mem.items.has(K) && mem.items.has(K2) && mem.items.has('video/vnew'), 'tasks/066 store: above the total the video not watched for the longest time is dropped');
+    ok(mem.items.has('progress/s1'), 'tasks/066 store: only videos give way for room — the progress and the course copy of a learner stay');
+    r = await H({ op: 'keys', prefix: 'progress/' });
+    ok(r.ok && r.keys.length === 1 && r.keys[0].key === 'progress/s1' && (await H({ op: 'keys', prefix: 'video/' })).keys.every((k) => k.key.indexOf('video/') === 0) && (await H({ op: 'keys' })).keys.length === 3, 'tasks/066 store: keys can be asked by a prefix');
+    await H({ op: 'delete', key: 'progress/s1' });
     lim.total = keep.total;
     ok((await H({ op: 'delete', key: K2 })).ok === true && !mem.items.has(K2) && !mem.parts.has(K2 + '#0'), 'tasks/066 store: delete removes the video and its parts');
     // bad keys and unknown operations
