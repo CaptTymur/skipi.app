@@ -29,3 +29,19 @@ pub async fn notifications_seen(state: State<'_, AppState>) -> Result<Value, Str
     )
     .await
 }
+
+/// Case 579: the mark of a vessel review this account sent. The accounts server keeps it so that the
+/// bell on every device of the account leaves that one review out - and nobody else's.
+#[tauri::command]
+pub async fn notifications_own_review(
+    state: State<'_, AppState>,
+    mark: String,
+) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(
+        "/api/app/notifications/own-review".to_string(),
+        Call::Post(json!({ "mark": mark })),
+        Some(token),
+    )
+    .await
+}

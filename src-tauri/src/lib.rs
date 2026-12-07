@@ -175,6 +175,7 @@ pub fn run() {
             // Notifications of the account (case 536)
             notifications::notifications_list,
             notifications::notifications_seen,
+            notifications::notifications_own_review,
             vessel_space::vessel_space_me,
             vessel_space::vessel_space_lookup,
             vessel_space::vessel_space_checkin,
