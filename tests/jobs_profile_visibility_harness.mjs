@@ -4798,6 +4798,54 @@ section('M. my responses — kept, read-only, with the company and the mark (cas
   ok(/"items": \[\]/.test(cmd) || /json!\(\{ ?"items": ?\[\] ?\}\)/.test(cmd), 'M18 a vault without a Skipi ID has sent nothing: an empty list, and the server is not asked');
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// CASE 40 (owner 07.12.2026): ONE SKIPI ID PER SKIPI ACCOUNT. A second device of
+// the account gets the same id, the settings show it, and the two old places no
+// longer print another number under the words «Skipi ID».
+// ════════════════════════════════════════════════════════════════════════════
+{
+  const asAccount = String(rustFnBody(jobsRs, 'as_skipi_account') || '');
+  ok(/stored_user_token/.test(asAccount) && /SKIPI_ACCOUNT_HEADER/.test(asAccount) && /default_headers/.test(asAccount),
+    'A1 the registry client carries the sign-in of the Skipi account as a header');
+  ok(/const SKIPI_ACCOUNT_HEADER: &str = "x-skipi-account-token";/.test(jobsRs), 'A2 the header is the one the registry reads');
+  ['ensure_seafarer_identity', 'jobs_my_responses', 'submit_profile_response', 'seafarer_identity_of_account'].forEach((fn) => {
+    ok(/as_skipi_account\(&state, reqwest::blocking::Client::builder\(\)\)/.test(String(rustFnBody(jobsRs, fn) || '')),
+      `A3 ${fn} speaks to the registry as the signed-in account`);
+  });
+  const ofAccount = withoutLineComments(String(rustFnBody(jobsRs, 'seafarer_identity_of_account') || ''));
+  ok(/"\/api\/seafarer-identity\/account"/.test(ofAccount) && /send_on_response_bases\(&client, false,/.test(ofAccount)
+    && !/set_vault_info|\/claim/.test(ofAccount), 'A4 reading the account\'s id is a GET that claims and writes nothing');
+  ok(/jobs::seafarer_identity_of_account,/.test(libRs), 'A5 the command is registered');
+
+  const at = html.indexOf('async function accountSkipiIdFill(){');
+  const end = html.indexOf('\n}\n', at);
+  ok(at > 0 && end > at, 'A6 the settings line has its filler');
+  const src = html.slice(at, end + 2);
+  const run = async (answers) => {
+    const row = { hidden: true }, val = { textContent: '' }, calls = [];
+    const document = { getElementById: (id) => (id === 'account-skipi-id' ? row : id === 'account-skipi-id-value' ? val : null) };
+    const invoke = async (cmd) => { calls.push(cmd); const a = answers[cmd]; if (a instanceof Error) throw a; return a; };
+    await new Function('document', 'invoke', src + '\nreturn accountSkipiIdFill();')(document, invoke);
+    return { row, val, calls };
+  };
+  const own = await run({ seafarer_identity_entry_state: { public_seafarer_id: 'SKP-SF-OWN1' } });
+  ok(own.row.hidden === false && own.val.textContent === 'SKP-SF-OWN1' && !own.calls.includes('seafarer_identity_of_account'),
+    'A7 a device that holds the id shows it and asks nobody');
+  const second = await run({ seafarer_identity_entry_state: { public_seafarer_id: '' }, seafarer_identity_of_account: 'SKP-SF-OWN1' });
+  ok(second.row.hidden === false && second.val.textContent === 'SKP-SF-OWN1',
+    'A8 a second device of the account shows the SAME id before it has obtained it');
+  const none = await run({ seafarer_identity_entry_state: { public_seafarer_id: '' }, seafarer_identity_of_account: '' });
+  const broken = await run({ seafarer_identity_entry_state: new Error('no vault'), seafarer_identity_of_account: new Error('offline') });
+  ok(none.row.hidden === true && broken.row.hidden === true, 'A9 no id — no line, and a failure draws nothing');
+  ok(!own.calls.concat(second.calls, none.calls).includes('ensure_seafarer_identity'), 'A10 opening the settings claims nothing');
+  const section = fnBody(html, 'accountDeleteSectionHtml');
+  ok(/data-qa="account-skipi-id"/.test(section) && /accountSkipiIdFill\(\)/.test(fnBody(html, 'accountDeleteScheduleWho')),
+    'A11 the line lives in the one «Skipi account» block both settings shells draw');
+  ok(!/Skipi ID: '\+esc\(status\.subject_id\|\|/.test(html), 'A12 the recovery panel never prints the storage\'s own number as «Skipi ID»');
+  ok(!/<strong>Skipi ID<\/strong><span>'\+mobileEsc\(server\.public_seafarer_id\)/.test(html),
+    'A13 the legacy card does not show another registry\'s number as «Skipi ID»');
+}
+
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));

@@ -1467,7 +1467,7 @@ pub fn submit_profile_response(
     }
     let cv_base64 = base64::engine::general_purpose::STANDARD.encode(&cv_bytes);
 
-    let client = reqwest::blocking::Client::builder()
+    let client = as_skipi_account(&state, reqwest::blocking::Client::builder())
         .timeout(std::time::Duration::from_secs(45))
         .connect_timeout(std::time::Duration::from_secs(6))
         .build()
@@ -1716,7 +1716,7 @@ pub fn jobs_my_responses(state: tauri::State<crate::AppState>) -> Result<serde_j
     let Some((vault_user_id, public_seafarer_id)) = identity else {
         return Ok(serde_json::json!({ "items": [] }));
     };
-    let client = reqwest::blocking::Client::builder()
+    let client = as_skipi_account(&state, reqwest::blocking::Client::builder())
         .timeout(std::time::Duration::from_secs(20))
         .connect_timeout(std::time::Duration::from_secs(6))
         .build()
@@ -1740,6 +1740,55 @@ pub fn jobs_my_responses(state: tauri::State<crate::AppState>) -> Result<serde_j
         .cloned()
         .ok_or("my responses carried no list")?;
     Ok(serde_json::json!({ "items": items }))
+}
+
+/// Case 40 (owner 07.12.2026): ONE SKIPI ID PER SKIPI ACCOUNT. The registry is told which Skipi account this
+/// device is signed in to, so that a second device of the account is given the same id (`/claim`) and an id
+/// issued before this binding is bound when its own device opens its usual signed session (`/api/me/session`).
+/// The account's sign-in travels as a header of the client that speaks to the registry and to nothing else;
+/// the registry asks the accounts server whose it is and keeps none of it. Not signed in: no header, and the
+/// registry answers exactly as it did before.
+const SKIPI_ACCOUNT_HEADER: &str = "x-skipi-account-token";
+
+fn as_skipi_account(
+    state: &tauri::State<crate::AppState>,
+    builder: reqwest::blocking::ClientBuilder,
+) -> reqwest::blocking::ClientBuilder {
+    let token = {
+        let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
+        lock.as_ref()
+            .and_then(crate::commands::app_login::stored_user_token)
+    };
+    let Some(value) = token.and_then(|t| reqwest::header::HeaderValue::from_str(&t).ok()) else {
+        return builder;
+    };
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert(SKIPI_ACCOUNT_HEADER, value);
+    builder.default_headers(headers)
+}
+
+/// The Skipi ID of the signed-in account as the registry knows it — for the settings of a device that has not
+/// obtained it yet (case 40). Read-only: nothing is claimed and nothing is written. Empty when the account has
+/// none, when nobody is signed in, and when the registry could not be asked.
+#[tauri::command]
+pub fn seafarer_identity_of_account(state: tauri::State<crate::AppState>) -> Result<String, String> {
+    let client = as_skipi_account(&state, reqwest::blocking::Client::builder())
+        .timeout(std::time::Duration::from_secs(20))
+        .connect_timeout(std::time::Duration::from_secs(6))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let answer = send_on_response_bases(&client, false, "/api/seafarer-identity/account", None, None)?;
+    if !(200..300).contains(&answer.status) {
+        return Ok(String::new());
+    }
+    Ok(serde_json::from_str::<serde_json::Value>(&answer.body)
+        .ok()
+        .and_then(|v| {
+            v.get("public_seafarer_id")
+                .and_then(serde_json::Value::as_str)
+                .map(|s| s.trim().to_string())
+        })
+        .unwrap_or_default())
 }
 
 /// Challenge → sign → session, all on ONE host, and the token never leaves Rust.
@@ -2161,7 +2210,7 @@ pub fn ensure_seafarer_identity(
     };
     let pub_bytes = signing.verifying_key().to_bytes();
 
-    let client = reqwest::blocking::Client::builder()
+    let client = as_skipi_account(&state, reqwest::blocking::Client::builder())
         .timeout(std::time::Duration::from_secs(20))
         .connect_timeout(std::time::Duration::from_secs(5))
         .build()
