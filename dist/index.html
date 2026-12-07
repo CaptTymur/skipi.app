@@ -3738,7 +3738,7 @@ function academyRestore(){
         if(d&&d.available)_academy={available:true,author:String(d.author||'none'),courses:Array.isArray(d.courses)?d.courses:[]};
     }catch(e){}
 }
-function academyForget(){ try{ localStorage.removeItem(ACADEMY_KEPT); }catch(e){} _academy={available:false,author:'none',courses:[]}; }
+function academyForget(){ try{ localStorage.removeItem(ACADEMY_KEPT); }catch(e){} _academy={available:false,author:'none',courses:[]}; try{ if(academyInApp())academyStoreWipe(); }catch(e){} }
 // The entries of the modules: the seafarer rail, the role rail (roleModules), the phone home (drawn on its next render).
 var _academyPainted='';
 function academyPaintEntries(){
@@ -3810,6 +3810,149 @@ if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener(
     var root=document.getElementById('academy-root'), frame=root?root.querySelector('iframe[data-qa="academy-frame"]'):null;
     if(!frame||ev.source!==frame.contentWindow)return;
     academyFrameLoad(root.getAttribute('data-module'),true);
+});
+// The academy page keeps its videos with the app (tasks/066). Owner, 06.12.2026: «видео загруженные из интернета должны
+// кэшироваться и слушатель должен быть способен их просматривать. Естественно никакой возможности скачивать эти видео
+// быть не должно». On the iPhone the storage of a page in a frame lives only until the app is closed (measured on the
+// simulator), so the page hands the parts to the app and the app keeps them in its own storage. The contract (v1) is in
+// tasks/066.md: only the open academy frame of https://academy.skipi.app is answered; the content is not read, is not
+// given anywhere else, belongs to the signed-in account and is wiped on sign-out.
+var ACADEMY_STORE={item:500*1024*1024,total:2*1024*1024*1024,part:8*1024*1024,whole:8*1024*1024,stale:24*3600*1000};
+var _academyStoreDb=null,_academyStoreChain=Promise.resolve(),_academyStoreOwner=null;
+function academyStoreReq(r){ return new Promise(function(res,rej){ r.onsuccess=function(){res(r.result);}; r.onerror=function(){rej(r.error);}; }); }
+// The storage itself: two tables in the app's own IndexedDB. The tests put a table in memory in its place.
+var academyStoreBackend={
+    db:function(){
+        if(_academyStoreDb)return _academyStoreDb;
+        _academyStoreDb=new Promise(function(res,rej){
+            var r=indexedDB.open('skipi-academy-store',1);
+            r.onupgradeneeded=function(){ r.result.createObjectStore('items'); r.result.createObjectStore('parts'); };
+            r.onsuccess=function(){res(r.result);}; r.onerror=function(){ _academyStoreDb=null; rej(r.error); };
+        });
+        return _academyStoreDb;
+    },
+    run:async function(table,mode,fn){
+        var db=await this.db(), tx=db.transaction(table,mode), out=fn(tx.objectStore(table));
+        var done=new Promise(function(res,rej){ tx.oncomplete=res; tx.onerror=function(){rej(tx.error);}; tx.onabort=function(){rej(tx.error||new Error('abort'));}; });
+        var v=out?await academyStoreReq(out):undefined; await done; return v;
+    },
+    get:function(table,k){ return this.run(table,'readonly',function(s){return s.get(k);}); },
+    put:function(table,k,v){ return this.run(table,'readwrite',function(s){return s.put(v,k);}); },
+    del:function(table,k){ return this.run(table,'readwrite',function(s){return s.delete(k);}); },
+    keys:function(table){ return this.run(table,'readonly',function(s){return s.getAllKeys();}); },
+    clear:async function(){ var me=this; await me.run('items','readwrite',function(s){return s.clear();}); await me.run('parts','readwrite',function(s){return s.clear();}); }
+};
+function academyStoreKeyOk(k){ return typeof k==='string'&&/^[a-z0-9][a-z0-9\/_.-]{0,79}$/.test(k); }
+async function academyStoreDrop(key,item){
+    var b=academyStoreBackend, n=item?(item.parts||0):0;
+    for(var i=0;i<n;i++)await b.del('parts',key+'#'+i);
+    await b.del('items',key);
+}
+async function academyStoreItems(){
+    var b=academyStoreBackend, keys=await b.keys('items'), out=[];
+    for(var i=0;i<keys.length;i++){ if(keys[i]==='#owner')continue; var it=await b.get('items',keys[i]); if(it)out.push({key:keys[i],item:it}); }
+    return out;
+}
+// The videos belong to the account that is signed in: another account on the same phone starts with nothing.
+async function academyStoreOwn(){
+    var b=academyStoreBackend;
+    if(!_academyStoreOwner){
+        var st=await invoke('app_login_status');
+        // an account without an e-mail address (it may come empty) is told apart by the moment of its sign-in
+        var who=st&&st.logged_in?(st.email?String(st.email).toLowerCase():(st.login_at?'login:'+st.login_at:'')):'';
+        if(!who)throw new Error('no account');
+        var kept=await b.get('items','#owner');
+        if(kept!==who){ await b.clear(); await b.put('items','#owner',who); }
+        _academyStoreOwner=who;
+    }
+}
+// Room for a finished video: the ones not watched for the longest time go first.
+async function academyStoreRoom(key){
+    var all=(await academyStoreItems()).filter(function(x){return x.item.done;}), sum=0;
+    all.forEach(function(x){ sum+=x.item.size; });
+    var old=all.filter(function(x){return x.key!==key;}).sort(function(a,b){return (a.item.readAt||0)-(b.item.readAt||0);});
+    while(sum>ACADEMY_STORE.total&&old.length){ var x=old.shift(); await academyStoreDrop(x.key,x.item); sum-=x.item.size; }
+    return sum<=ACADEMY_STORE.total;
+}
+async function academyStoreOp(m){
+    var b=academyStoreBackend, op=m.op, key=m.key, now=Date.now();
+    if(op==='ping'){
+        try{ await academyStoreOwn(); var all=await academyStoreItems();
+            for(var i=0;i<all.length;i++)if(!all[i].item.done&&now-(all[i].item.startedAt||0)>ACADEMY_STORE.stale)await academyStoreDrop(all[i].key,all[i].item);
+        }catch(e){ return {ok:false,error:'failed'}; }
+        return {ok:true,v:1,limit:{item:ACADEMY_STORE.item,total:ACADEMY_STORE.total}};
+    }
+    await academyStoreOwn();
+    if(op==='keys'){
+        return {ok:true,keys:(await academyStoreItems()).filter(function(x){return x.item.done;}).map(function(x){return {key:x.key,size:x.item.size,savedAt:x.item.savedAt,readAt:x.item.readAt};})};
+    }
+    if(!academyStoreKeyOk(key))return {ok:false,error:'bad_request'};
+    var item=await b.get('items',key);
+    if(op==='append'){
+        var idx=m.index, blob=m.blob;
+        if(!(idx>=0)||idx!==Math.floor(idx)||!blob||typeof blob.size!=='number'||typeof blob.arrayBuffer!=='function'||!blob.size||blob.size>ACADEMY_STORE.part)return {ok:false,error:'bad_request'};
+        if(idx===0){ if(item)await academyStoreDrop(key,item); item={done:false,parts:0,size:0,sizes:[],startedAt:now}; }
+        if(!item||item.done)return {ok:false,error:'bad_request'};
+        if(idx<item.parts)return item.sizes[idx]===blob.size?{ok:true}:{ok:false,error:'bad_request'};   // the same part again, after a break
+        if(idx>item.parts)return {ok:false,error:'bad_request'};
+        if(item.size+blob.size>ACADEMY_STORE.item){ await academyStoreDrop(key,item); return {ok:false,error:'too_large'}; }
+        try{ await b.put('parts',key+'#'+idx,await blob.arrayBuffer()); }
+        catch(e){ await academyStoreDrop(key,item).catch(function(){}); return {ok:false,error:/quota/i.test(String(e&&e.name||e))?'no_space':'failed'}; }
+        item.parts+=1; item.size+=blob.size; item.sizes.push(blob.size);
+        await b.put('items',key,item);
+        return {ok:true};
+    }
+    if(op==='commit'){
+        if(!item||item.done)return {ok:false,error:'not_found'};
+        if(m.size!==item.size){ await academyStoreDrop(key,item); return {ok:false,error:'size_mismatch'}; }
+        item.done=true; item.mime=String(m.mime||'').slice(0,100); item.savedAt=now; item.readAt=now;
+        await b.put('items',key,item);
+        if(!(await academyStoreRoom(key))){ await academyStoreDrop(key,item); return {ok:false,error:'no_space'}; }
+        return {ok:true};
+    }
+    if(op==='delete'){ if(item)await academyStoreDrop(key,item); return {ok:true}; }
+    var found=!!(item&&item.done);
+    if(op==='stat'){
+        if(!found)return {ok:true,found:false};
+        item.readAt=now; await b.put('items',key,item);
+        return {ok:true,found:true,size:item.size,mime:item.mime,parts:item.parts,savedAt:item.savedAt};
+    }
+    if(op==='read'){
+        if(!found||!(m.index>=0)||m.index>=item.parts)return {ok:false,error:'not_found'};
+        var buf=await b.get('parts',key+'#'+m.index);
+        if(!buf)return {ok:false,error:'not_found'};
+        return {ok:true,blob:new Blob([buf])};
+    }
+    if(op==='get'){
+        if(!found)return {ok:true,blob:null};
+        if(item.size>ACADEMY_STORE.whole)return {ok:false,error:'too_large'};
+        var bufs=[]; for(var j=0;j<item.parts;j++)bufs.push(await b.get('parts',key+'#'+j));
+        item.readAt=now; await b.put('items',key,item);
+        return {ok:true,blob:new Blob(bufs,{type:item.mime||''}),mime:item.mime};
+    }
+    return {ok:false,error:'bad_request'};
+}
+// One request after another, so that the parts of one video never overtake each other.
+function academyStoreHandle(m){
+    var run=_academyStoreChain.then(function(){ return academyStoreOp(m); }).catch(function(){ return {ok:false,error:'failed'}; });
+    _academyStoreChain=run.then(function(){},function(){});
+    return run;
+}
+function academyStoreWipe(){
+    _academyStoreOwner=null;
+    _academyStoreChain=_academyStoreChain.then(function(){ return academyStoreBackend.clear(); }).catch(function(){});
+    return _academyStoreChain;
+}
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('message',function(ev){
+    if(!ev||ev.origin!=='https://academy.skipi.app'||!ev.data||ev.data.type!=='skipi-academy-store')return;
+    if(!academyInApp())return;   // Skipi web: the page keeps its own storage
+    var root=document.getElementById('academy-root'), frame=root?root.querySelector('iframe[data-qa="academy-frame"]'):null;
+    if(!frame||ev.source!==frame.contentWindow)return;
+    var id=ev.data.id, src=ev.source;
+    academyStoreHandle(ev.data).then(function(r){
+        var out={type:'skipi-academy-store-result',id:id}; for(var k in r)if(k!=='type'&&k!=='id')out[k]=r[k];
+        try{ src.postMessage(out,'https://academy.skipi.app'); }catch(e){}
+    });
 });
 // The module itself: a slim title line and the academy page. `closable` — the phone-width screen, which has no rail to leave by.
 function academyHtml(kind,closable){
