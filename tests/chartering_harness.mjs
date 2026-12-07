@@ -36,6 +36,10 @@ ok(/function utcMoment\(v\)/.test(moduleJs) && (moduleJs.match(/line\(t\('Publis
 // Case 567 (module 1.5.x): «My Circulations» has one common «Add» → a cargo or a ship → a wizard; a cargo names the limits of its ports.
 ok(/addCirc: function/.test(moduleJs) && /wizKind: function/.test(moduleJs) && /wizPublish: function/.test(moduleJs) && /data-qa="circ-add-open"/.test(moduleJs), 'case 567: the module carries the common «Add» and the wizard of «My Circulations»');
 ok(/'load_draft', 'load_air_draft', 'discharge_draft', 'discharge_air_draft'/.test(moduleJs) && /'load_restrictions', 'discharge_restrictions', 'load_port2', 'discharge_port2'/.test(moduleJs) && /toggleLimit: function/.test(moduleJs), 'case 567: a cargo carries the restrictions of its ports (a checklist) and a second port on each side');
+// Case 349 (module 1.6.0, owner 07.12.2026): Bazar is one feed in the order of time; a signal on the market carries the ring of age.
+ok(/function signalAt\(x\)/.test(moduleJs) && (moduleJs.match(/byNewest\(/g) || []).length >= 8 && /function ageRing\(x\)/.test(moduleJs)
+  && /ring: ageRing\(c\)/.test(moduleJs) && /ring: ageRing\(p\)/.test(moduleJs) && /\.scm-age-fresh\{/.test(read('dist', 'skipi-chartering.css')),
+  'case 349: the module orders Bazar by time and draws the ring of age (green, yellow, red)');
 ok(!/Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module makes no network calls, sends no account credentials and knows nothing of Tauri');
 
 // ---- the home loads and shows it ------------------------------------------
