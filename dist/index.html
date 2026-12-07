@@ -385,6 +385,7 @@ body.mobile-mode .desktop-stack-label { display:none; }
 .editor:has(> #scr-content > #academy-root) { padding:0; overflow:hidden; display:flex; flex-direction:column; }
 #scr-content:has(> #academy-root) { flex:1; min-height:0; display:flex; flex-direction:column; max-width:none; margin-left:0; margin-right:0; }
 #academy-root { flex:1; min-height:0; display:flex; flex-direction:column; }
+.editor:has(> #scr-content > #chmap-root) { padding:0; }
 /* ===== CREWING PILOT MODULES CSS START — the pilot's stylesheet (skipi-crewing 4b82cd8), scoped to .crew-shell; only rules its carried-over screens use ===== */
 .crew-shell { --panel:#1a1f26; --panel2:#232932; --accent2:#004564; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; height:100%; min-height:0; display:flex; flex-direction:column; color:var(--text); }
 [data-theme="light"] .crew-shell { --panel:#ffffff; --panel2:#eef0f4; --accent2:#013a52; }
@@ -13264,6 +13265,8 @@ var ROLE_MODULES={
         {k:'chartering',ru:'Фрахтование',en:'Chartering'},
         // case 562: «Counterparties» stands where the module's «Contacts» tile stood (charteringRailSections), so it is not drawn here
         {k:'counterparties',among:'chartering',ru:'Контрагенты',en:'Counterparties'},
+        // case 565: «Map» of the old Skipi Broker (dist/chartering-map.js)
+        {k:'map',ru:'Карта',en:'Map'},
         {k:'vessels',view:'vessels',ru:'База судов',en:'Vessel DB'},
         {k:'ports',view:'ports',ru:'База портов',en:'Port DB'},
         {k:'apps',view:'apps',ru:'Приложения',en:'Apps'}
@@ -13273,6 +13276,7 @@ var ROLE_MODULES={
 var ROLE_MODULE_ICONS={
     crewflow:'<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="15" r="3"/><path d="M20.2 17.2 22 19"/>',
     compliance:'<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+    map:'<path d="M9 4.500l-6 2v13l6-2 6 2 6-2v-13l-6 2z"/><path d="M9 4.500v13M15 6.500v13"/>',
     seafarers:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>'
 };
 function roleModuleIconPaths(m){ return m.k==='trust'?TRUST_SCORE_ICON:m.academy?ACADEMY_MODULES[m.academy].icon:(ROLE_MODULE_ICONS[m.k]||ROLE_MODULE_ICON); }
@@ -13307,6 +13311,7 @@ function roleStubHtml(m){
     if(m.k==='trust')return trustScoreCompanyHtml();
     if(m.academy)return academyHtml(m.academy,false);   // tasks/065: an Academy module in the work area
     if(m.k==='counterparties')return charteringCounterpartsHtml(); // case 562: a screen of the home, mounted right after
+    if(m.k==='map')return charteringMapHtml(); // case 565
     var ru=getUiLang()==='ru';
     var text=m.from
         ?(ru?'Модуль переносится в единое приложение Skipi. Пока он работает в отдельном приложении '+m.from+'.'
@@ -20642,6 +20647,7 @@ function roleShowModule(k){
         if(host){ host.innerHTML=k==='chartering'?'<div id="chartering-root"></div>':roleModuleHtml(m); show('scr-content'); }
         if(k==='chartering')charteringMount();
         if(k==='counterparties')charteringCounterpartsMount();
+        if(k==='map')charteringMapMount();
     }
     var tab=document.getElementById('mt-role-'+k);
     if(tab)tab.classList.add('active');
@@ -20678,6 +20684,7 @@ function renderMobileRoleStub(){
     mobileMainHtml(roleModuleHtml(m));
     if(m.live)crewMobileMount(m.k);
     if(m.k==='counterparties')charteringCounterpartsMount();
+    if(m.k==='map')charteringMapMount();
 }
 // «Фрахтование» (owner 27.11.2026, case 280, tasks/031): the workplace of a chartering account is
 // the module @skipi/chartering (dist/skipi-chartering.js + css, pin dist/CHARTERING_VERSION). The
@@ -21414,6 +21421,64 @@ function charteringCounterpartsMount(){
     },function(){ if(chCp.items===null)chCp.failed=true; chCpScreen(); });
 }
 // [chartering-counterparts:end]
+// [chartering-map:begin] Case 565. Owner 05.12.2026: «Найди существующий модуль „Карта“ в старом Skipi Broker и перенеси
+// его в профиль „Фрахтование“. Добавь плитку „Карта“ на главный экран профиля». The module is dist/chartering-map.js
+// (carried over from skipi-broker dist/map.js) with Leaflet and the outline of the world from the same place. They are
+// loaded when the tile is first opened, so the other profiles do not pay for them. The map shows the records of the
+// Skipi market — the same the module's Bazar reads (command chartering_market); a record opens on Bazar.
+var chMapLoading=null;
+function chMapLoad(){
+    if(window.SkipiCharteringMap&&window.L)return Promise.resolve();
+    if(chMapLoading)return chMapLoading;
+    var css=function(href){ var l=document.createElement('link'); l.rel='stylesheet'; l.href=href; document.head.appendChild(l); };
+    var js=function(src){ return new Promise(function(ok,fail){ var s=document.createElement('script'); s.src=src; s.onload=function(){ ok(); }; s.onerror=function(){ fail(new Error(src)); }; document.head.appendChild(s); }); };
+    css('leaflet/leaflet.css'); css('chartering-map.css');
+    // the port list of @skipi/ports (the one Port DB loads): without it the map still works on its own table of ports
+    var ports=window.SKIPI_PORTS_DATA?Promise.resolve():js('skipi-ports.data.js').catch(function(){});
+    chMapLoading=Promise.all([js('leaflet/leaflet.js'),ports]).then(function(){ return js('chartering-map.js'); }).catch(function(e){ chMapLoading=null; throw e; });
+    return chMapLoading;
+}
+function charteringMapHtml(){ return '<div id="chmap-root" class="chmap-host'+(shouldUseMobileShell()?' chmap-phone':'')+'" data-qa="chartering-map"></div>'; }
+function charteringMapMount(){
+    chMapLoad().then(function(){
+        var host=document.getElementById('chmap-root');
+        if(host)window.SkipiCharteringMap.mount(host,{ lang:getUiLang, market:function(){ return invoke('chartering_market'); }, open:charteringMapOpen, portCoords:charteringMapPortCoords });
+    },function(e){
+        logError('chartering_map_load',e);
+        var host=document.getElementById('chmap-root');
+        if(host)host.innerHTML='<div class="role-stub" data-qa="chartering-map-failed"><div>'+esc(chT('Карта не загрузилась. Откройте её ещё раз.','The map did not load. Open it again.'))+'</div></div>';
+    });
+}
+// A port the map's own table does not know: Skipi's base of ports (@skipi/ports, UN/LOCODE). With the country the signal
+// names: a sea port of exactly that name there, or the only one whose name starts with it. Without a country (the usual
+// case today): only when exactly one sea port in the world carries exactly that name. Otherwise the map does not guess -
+// the signal stays off the map and is counted there.
+function charteringMapPortCoords(name,country){
+    var fold=function(v){ return String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); };
+    var key=fold(name);
+    if(key.length<3||!window.SKIPI_PORTS_DATA||!window.SkipiPorts||typeof window.SkipiPorts.search!=='function')return null;
+    var inCountry=/^[A-Za-z]{2}$/.test(String(country||''));
+    var ports=window.SkipiPorts.search(key,inCountry?{country:country,limit:50}:{limit:200}).filter(function(p){ return p.coords&&p.functions.indexOf('1')>=0; });
+    var exact=ports.filter(function(p){ return fold(p.nameAscii)===key; });
+    var starts=ports.filter(function(p){ return fold(p.nameAscii).indexOf(key)===0; });
+    var hit=inCountry?(exact.length?exact[0]:(starts.length===1?starts[0]:null)):(exact.length===1?exact[0]:null);
+    return hit?[hit.coords.lat,hit.coords.lon]:null;
+}
+// A record of the map opens on Bazar: the workplace is shown, and once it has read the market the record is opened.
+function charteringMapOpen(kind,id){
+    id=String(id||'').replace(/[^m0-9]/g,'');
+    if(!id)return;
+    charteringGo('bazar');
+    var tries=0;
+    var attempt=function(){
+        var C=window.SkipiChartering, state=C&&C._state, list=state&&state.market?(kind==='cargo'?state.market.cargoes:state.market.positions):null;
+        var ready=state&&state.view==='ready'&&list&&list.some(function(x){ return String(x.id)===id; });
+        if(ready){ if(kind==='cargo')C.open(id); else C.openPos(id); return; }
+        if(++tries<40)setTimeout(attempt,250);
+    };
+    setTimeout(attempt,0);
+}
+// [chartering-map:end]
 // tasks/032: the workplace is open while the account's access lasts. When it is paused the
 // server keeps the records and answers nothing else, so the page says so instead of mounting
 // the module. Any other answer — or none (no connection) — opens the module, which speaks for itself.

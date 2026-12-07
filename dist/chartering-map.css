@@ -1,0 +1,46 @@
+/* Skipi «Map» of the chartering profile (case 565) — carried over from skipi-broker dist/map.css, in Skipi's colours. */
+.chmap-host { height:100vh; min-height:480px; }
+.chmap-host.chmap-phone { height:auto; min-height:0; }
+.chmap-shell { display:flex; height:100%; min-height:0; position:relative; }
+.chmap-side { display:flex; flex-direction:column; gap:10px; width:280px; min-width:240px; padding:12px 14px; background:var(--surface); border-right:1px solid var(--border); overflow-y:auto; flex-shrink:0; box-sizing:border-box; }
+.chmap-tabs { display:flex; gap:4px; flex-wrap:wrap; }
+.chmap-tab { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:999px; padding:5px 12px; font:inherit; font-size:12px; cursor:pointer; }
+.chmap-tab.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.chmap-checks { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; }
+.chmap-check { display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:var(--text); }
+.chmap-input { width:100%; box-sizing:border-box; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:13px; }
+.chmap-count { font-size:12px; color:var(--text2); }
+.chmap-list { display:flex; flex-direction:column; gap:4px; overflow-y:auto; min-height:0; }
+.chmap-row { border:1px solid var(--border); border-radius:6px; padding:6px 9px; cursor:pointer; background:var(--surface); }
+.chmap-row:hover { border-color:var(--accent); background:var(--hover); }
+.chmap-row-title { font-size:13px; font-weight:600; color:var(--text); overflow-wrap:anywhere; }
+.chmap-row-sub { font-size:11px; color:var(--text2); overflow-wrap:anywhere; }
+.chmap-wrap { flex:1; position:relative; min-width:0; }
+.chmap-canvas { position:absolute; inset:0; background:#e6edf5; }
+[data-theme="dark"] .chmap-canvas { background:#0a1320; }
+.leaflet-container.chmap-bg { background:#e6edf5 !important; font:inherit; }
+[data-theme="dark"] .leaflet-container.chmap-bg { background:#0a1320 !important; }
+.chmap-hint { position:absolute; top:12px; right:12px; z-index:500; max-width:260px; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:12px; color:var(--text2); }
+.chmap-note { padding:24px; font-size:13px; color:var(--text2); }
+.chmap-filter-btn { display:none; }
+.chmap-pulse { position:relative; width:14px; height:14px; }
+.chmap-pulse .core { position:absolute; top:50%; left:50%; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; }
+.chmap-pulse .ring { position:absolute; top:50%; left:50%; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; border:2px solid; opacity:.7; animation:chmapPulse 2s ease-out infinite; }
+@keyframes chmapPulse { 0% { transform:scale(1); opacity:.7; } 100% { transform:scale(3.2); opacity:0; } }
+.leaflet-tooltip.chmap-label { background:rgba(255,255,255,.96); color:#1e1e1e; border:1px solid rgba(0,69,100,.4); border-radius:4px; font-size:11px; padding:3px 7px; box-shadow:none; }
+[data-theme="dark"] .leaflet-tooltip.chmap-label { background:rgba(20,28,40,.95); color:#dcddde; }
+.leaflet-tooltip.chmap-label::before { display:none; }
+.chmap-pop { font-size:12px; line-height:1.4; }
+.chmap-pop a { color:#004564; font-weight:600; }
+.chmap-pop-age { color:#6b7780; }
+.chmap-tl { position:absolute; left:12px; right:12px; bottom:12px; z-index:600; display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 12px; box-shadow:0 4px 14px rgba(0,0,0,.18); }
+.chmap-tl-btn { background:transparent; border:1px solid var(--border); color:var(--text); padding:4px 10px; border-radius:4px; cursor:pointer; font-size:13px; font-weight:600; min-width:34px; }
+.chmap-tl-slider { flex:1; min-width:80px; }
+.chmap-tl-date { font-size:12px; color:var(--text2); white-space:nowrap; }
+/* phone: the map takes the screen, the filters slide in from the left */
+body.mobile-mode .chmap-shell, .chmap-phone .chmap-shell { height:calc(100vh - 150px); min-height:420px; }
+body.mobile-mode .chmap-side, .chmap-phone .chmap-side { position:absolute; top:0; left:0; bottom:0; width:84%; max-width:320px; z-index:700; transform:translateX(-104%); transition:transform .22s ease; }
+body.mobile-mode .chmap-side.open, .chmap-phone .chmap-side.open { transform:translateX(0); box-shadow:2px 0 18px rgba(0,0,0,.3); }
+body.mobile-mode .chmap-filter-btn, .chmap-phone .chmap-filter-btn { display:inline-flex; position:absolute; top:10px; right:10px; z-index:650; background:var(--accent); color:#fff; border:none; border-radius:20px; padding:9px 15px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+body.mobile-mode .chmap-tl, .chmap-phone .chmap-tl { flex-wrap:wrap; left:8px; right:8px; bottom:8px; }
+body.mobile-mode .chmap-tl-slider, .chmap-phone .chmap-tl-slider { flex-basis:100%; order:5; }
