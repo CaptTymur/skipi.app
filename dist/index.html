@@ -3567,15 +3567,58 @@ function notifVersionNewer(a,b){
     for(var i=0;i<Math.max(x.length,y.length);i++){ var p=parseInt(x[i],10)||0,q=parseInt(y[i],10)||0; if(p!==q)return p>q; }
     return false;
 }
-// A review the seafarer wrote on this device is not news to him: the server knows only reviews sent from the web.
-function notifDropOwn(items,work){
-    var own={};
-    (work||[]).forEach(function(e){ var imo=e&&normalizeImo(e.imo),at=e&&e.local_review&&e.local_review.submitted_at; if(imo&&at){ var t=Date.parse(at); if(!isNaN(t)&&(!own[imo]||t>own[imo]))own[imo]=t; } });
-    return (items||[]).filter(function(x){
-        if(!x||x.kind!=='vessel_review'||!own[x.imo])return !!x;
-        var at=Date.parse(String(x.at||'')+'Z');
-        return isNaN(at)||own[x.imo]<at-600000;
-    });
+// Case 579 (owner 06-07.12.2026): the seafarer's own review is not news to him - and nobody else's review is hidden.
+// Every review in the feed is an event with a mark that names no author; the main server hands the author the mark
+// of his own review when he sends it. The device keeps its marks ({marks:{mark:told?}, work:{entry id:mark}}), leaves
+// those events out of the bell and tells the accounts server, so the other devices of the account leave them out too.
+// Nothing is hidden by vessel and time any more.
+var NOTIF_OWN_KEY='skipi-own-review-marks-v1';
+var _notifOwnBusy=false;
+function notifOwnRead(){
+    try{ var v=JSON.parse(localStorage.getItem(NOTIF_OWN_KEY)||'null'); if(v&&typeof v==='object')return {marks:(v.marks&&typeof v.marks==='object')?v.marks:{},work:(v.work&&typeof v.work==='object')?v.work:{}}; }catch(e){}
+    return {marks:{},work:{}};
+}
+function notifOwnWrite(o){ try{ localStorage.setItem(NOTIF_OWN_KEY,JSON.stringify(o)); }catch(e){} }
+function notifOwnKeep(mark,workId){
+    if(!/^[0-9a-f]{32}$/.test(String(mark||'')))return false;
+    var o=notifOwnRead();
+    if(!Object.prototype.hasOwnProperty.call(o.marks,mark))o.marks[mark]=0;
+    if(workId)o.work[String(workId)]=mark;
+    notifOwnWrite(o);
+    return true;
+}
+// The answer to a review just sent carries its mark.
+async function notifOwnSent(response,workId){
+    try{ var j=await response.json(); if(notifOwnKeep(j&&j.feed_mark,workId))notifOwnSync([]); }catch(e){}
+}
+// (1) A review sent before marks were handed out: its mark is asked from the main server with what only this device
+// holds. (2) Marks the accounts server has not heard of yet are told to it; a failure is retried on the next refresh.
+async function notifOwnSync(work){
+    if(_notifOwnBusy)return;
+    _notifOwnBusy=true;
+    try{
+        var o=notifOwnRead(), rated=(hostPlatform==='web')?[]:(work||[]).filter(function(e){ return e&&e.id&&e.local_review&&!Object.prototype.hasOwnProperty.call(o.work,String(e.id)); });
+        for(var i=0;i<rated.length;i++){
+            try{
+                var pubkey=await invoke('get_or_create_review_pubkey'), leh=await invoke('compute_local_experience_hash',{workHistoryId:rated[i].id});
+                var r=await apiFetch('/api/reviews/feed-mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({review_pubkey:pubkey,local_experience_hash:leh})},15000);
+                if(r.ok){ var j=await r.json(); notifOwnKeep(j&&j.feed_mark,rated[i].id); }
+                else if(r.status===404){
+                    var d=null; try{ d=await r.json(); }catch(e){}
+                    if(d&&d.detail&&d.detail.code==='review_not_found'){ o=notifOwnRead(); o.work[String(rated[i].id)]=''; notifOwnWrite(o); }   // kept on the device only: never published
+                }
+            }catch(e){}
+        }
+        o=notifOwnRead();
+        var untold=Object.keys(o.marks).filter(function(m){ return !o.marks[m]; });
+        for(var k=0;k<untold.length;k++){
+            try{ await invoke('notifications_own_review',{mark:untold[k]}); o=notifOwnRead(); o.marks[untold[k]]=1; notifOwnWrite(o); }catch(e){}
+        }
+    }finally{ _notifOwnBusy=false; }
+}
+function notifDropOwn(items){
+    var own=notifOwnRead().marks;
+    return (items||[]).filter(function(x){ return !!x&&!(x.kind==='vessel_review'&&x.mark&&Object.prototype.hasOwnProperty.call(own,x.mark)); });
 }
 function notifPaint(){
     if(typeof document==='undefined'||!document.querySelectorAll)return;
@@ -3586,10 +3629,11 @@ function notifPaint(){
 }
 async function notifRefresh(){
     try{
-        var r=await invoke('notifications_list');
         var work=[]; try{ work=(await invoke('get_work_history'))||[]; }catch(e){}
+        try{ await notifOwnSync(work); }catch(e){}
+        var r=await invoke('notifications_list');
         var seen=String((r&&r.seen_at)||'');
-        var items=notifDropOwn((r&&r.items)||[],work);
+        var items=notifDropOwn((r&&r.items)||[]);
         _notif={items:items,unread:items.filter(function(x){ return String(x.at||'')>seen; }).length,seen_at:seen};
         notifCacheWrite();
     }catch(e){
@@ -8830,6 +8874,7 @@ async function mobileTryPublishAssessment(schema,state,summary){
     Object.assign(payload,await reviewIdentityContext());
     var r=await apiFetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},15000);
     if(!r.ok)throw new Error('HTTP '+r.status+': '+(await r.text()).slice(0,180));
+    await notifOwnSent(r,e.id);   // case 579: the mark of this review - the bell leaves it out
     return {ok:true};
 }
 async function mobileSubmitAssessment(){
@@ -24200,6 +24245,7 @@ async function submitReviewForm(){
             var body=await r.text();
             throw new Error('HTTP '+r.status+': '+body.slice(0,300));
         }
+        await notifOwnSent(r,s.work.id);   // case 579: the mark of this review - the bell leaves it out
         var localSummary=buildLocalReviewSummary(s);
         if(localSummary.overall_rating==null){
             throw new Error('Could not calculate local overall rating');

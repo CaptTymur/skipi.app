@@ -8512,9 +8512,6 @@ async function s1Boot(map, consent, opts) {
   ok(/setTimeout\(notifRefresh,4000\);/.test(HTML) && /setInterval\(notifRefresh,900000\)/.test(HTML), 'case 536: the list is asked for after the app opens and then every quarter of an hour');
   // small rules
   ok(s.notifVersionNewer('0.4.212', '0.4.211') && s.notifVersionNewer('0.4.10', '0.4.9') && !s.notifVersionNewer('0.4.211', '0.4.211') && !s.notifVersionNewer('0.4.9', '0.4.10'), 'case 536: versions are compared as numbers');
-  const own = s.notifDropOwn(LIST.items, [{ id: 'w1', imo: '9811000', local_review: { submitted_at: '2026-12-05T10:58:00Z' } }]);
-  ok(own.length === 3 && !own.some((x) => x.kind === 'vessel_review'), 'case 536: a review the seafarer himself sent minutes before is not news to him');
-  ok(s.notifDropOwn(LIST.items, [{ id: 'w1', imo: '9811000', local_review: { submitted_at: '2026-11-01T10:00:00Z' } }]).length === 4, 'case 536: a later review by someone else of a vessel he once rated is news');
   // the list arrives: unread is counted against «read up to», the bubble shows it, the list is kept
   const badge = app.doc._make('span', { className: 'notif-badge' });
   s.document.querySelectorAll = (q) => (q === '.notif-badge' ? [badge] : []);
@@ -8554,6 +8551,65 @@ async function s1Boot(map, consent, opts) {
   s.localStorage.removeItem('skipi-notifications-v1'); s._notif = { items: [], unread: 0, seen_at: '' };
   n = await s.notifRefresh();
   ok(n.items.length === 0 && badge.style.display === 'none', 'case 536: with no network and nothing kept the bell is simply quiet — no error');
+}
+
+{
+  section('case 579 — the bell leaves out the seafarer\'s own review by the mark of that very review, and nobody else\'s');
+  const MINE = 'a'.repeat(32), THEIRS = 'b'.repeat(32), OLD = 'c'.repeat(32);
+  const item = (mark, at) => ({ id: 'vessel-review:9811000:' + mark, kind: 'vessel_review', at, imo: '9811000', vessel: 'ALENTEJO', mark });
+  let list = { seen_at: '2026-12-05T09:00:00', unread: 2, items: [item(THEIRS, '2026-12-05T10:08:00'), item(MINE, '2026-12-05T10:00:00')] };
+  let work = [], told = [], tellFails = false, asked = [], lookup = () => ({ ok: false, status: 404, json: async () => ({ detail: 'Not Found' }) });
+  const app = bootApp({ invokeOverride: async (cmd, args) => {
+    if (cmd === 'notifications_list') return list;
+    if (cmd === 'get_work_history') return work;
+    if (cmd === 'get_or_create_review_pubkey') return 'pubkey-of-this-device';
+    if (cmd === 'compute_local_experience_hash') return 'leh-' + args.workHistoryId;
+    if (cmd === 'notifications_own_review') { if (tellFails) throw new Error('offline'); told.push(args.mark); return { ok: true }; }
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  s.hostPlatform = 'linux'; s.document.querySelectorAll = () => [];
+  s.apiFetch = async (path, o) => { asked.push([path, JSON.parse(o.body)]); return lookup(JSON.parse(o.body)); };
+  const marks = () => JSON.parse(s.localStorage.getItem('skipi-own-review-marks-v1') || '{"marks":{},"work":{}}');
+  // nothing is known to be his: both reviews are news - a receipt of the same vessel minutes away hides nothing
+  work = [{ id: 'w0', imo: '9811000' }];
+  let n = await s.notifRefresh();
+  ok(n.items.length === 2 && n.unread === 2 && asked.length === 0, 'case 579: with no mark both reviews of the vessel are news, each its own event; an entry never rated asks nothing');
+  ok(!/600000|submitted_at/.test(String(s.notifDropOwn)), 'case 579: nothing is hidden by vessel and a window of time any more');
+  // he sends a review: the answer carries the mark; his event leaves the bell, the one 8 minutes later stays
+  await s.notifOwnSent({ json: async () => ({ id: 'r1', feed_mark: MINE }) }, 'w1'); await efSettle();
+  ok(marks().marks[MINE] === 1 && marks().work.w1 === MINE && told.join() === MINE, 'case 579: the mark of a review just sent is kept on the device and told to the accounts server');
+  n = await s.notifRefresh();
+  ok(n.items.length === 1 && n.items[0].mark === THEIRS && n.unread === 1 && told.length === 1, 'case 579: his own review is left out, the other seafarer\'s review 8 minutes later is news, the counter says 1; a mark is told once');
+  // the accounts server could not be told: the device still leaves the event out and tells it on the next refresh
+  tellFails = true;
+  await s.notifOwnSent({ json: async () => ({ feed_mark: OLD }) }, 'w2'); await efSettle();
+  list = { seen_at: list.seen_at, unread: 3, items: [item(OLD, '2026-12-05T11:00:00')].concat(list.items) };
+  n = await s.notifRefresh();
+  ok(marks().marks[OLD] === 0 && n.items.length === 1 && n.items[0].mark === THEIRS, 'case 579: a mark the server has not heard of yet already hides the event on this device');
+  tellFails = false; n = await s.notifRefresh();
+  ok(marks().marks[OLD] === 1 && told.join() === [MINE, OLD].join(), 'case 579: the mark is told on the next refresh');
+  // an answer without a mark (the browser, an older main server) keeps nothing
+  await s.notifOwnSent({ json: async () => ({ ok: true }) }, 'w3'); await s.notifOwnSent({ json: async () => ({ feed_mark: 'not-a-mark' }) }, 'w3');
+  ok(!('w3' in marks().work) && Object.keys(marks().marks).length === 2, 'case 579: an answer without a mark keeps nothing');
+  // a review sent before marks were handed out: the device asks for its mark with what only it holds - once
+  const BEFORE = 'd'.repeat(32);
+  work = [{ id: 'w1', imo: '9811000', local_review: { overall_rating: 4 } }, { id: 'w9', imo: '9626118', local_review: { overall_rating: 5 } }, { id: 'w8', imo: '9074729', local_review: { overall_rating: 3 } }, { id: 'w7', imo: '9074730', local_review: { overall_rating: 3 } }];
+  lookup = (b) => b.local_experience_hash === 'leh-w9' ? { ok: true, status: 200, json: async () => ({ feed_mark: BEFORE }) }
+    : b.local_experience_hash === 'leh-w8' ? { ok: false, status: 404, json: async () => ({ detail: { code: 'review_not_found' } }) }
+    : { ok: false, status: 404, json: async () => ({ detail: 'Not Found' }) };
+  asked = []; n = await s.notifRefresh();
+  ok(asked.length === 3 && asked.every((a) => a[0] === '/api/reviews/feed-mark' && a[1].review_pubkey === 'pubkey-of-this-device') && asked.map((a) => a[1].local_experience_hash).join() === 'leh-w9,leh-w8,leh-w7', 'case 579: only rated entries without a known mark are asked about');
+  ok(marks().work.w9 === BEFORE && told.includes(BEFORE) && marks().work.w8 === '' && !('w7' in marks().work), 'case 579: the mark of an earlier review is kept and told; a review never published is not asked about again; a server that does not answer the question yet is asked later');
+  asked = []; n = await s.notifRefresh();
+  ok(asked.length === 1 && asked[0][1].local_experience_hash === 'leh-w7', 'case 579: what is settled is not asked twice');
+  // the browser: the accounts server sends the review itself and keeps the mark - the page asks nothing
+  s.hostPlatform = 'web'; asked = []; await s.notifRefresh();
+  ok(asked.length === 0, 'case 579: in the browser the page asks the main server nothing');
+  // both places a review is sent from hand the answer over; the command exists natively
+  ok((HTML.match(/await notifOwnSent\(r,(e\.id|s\.work\.id)\);/g) || []).length === 2, 'case 579: both review forms keep the mark of the review they sent');
+  const RS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/notifications.rs'), 'utf8'), LIB = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/lib.rs'), 'utf8');
+  ok(/pub async fn notifications_own_review\(/.test(RS) && /"\/api\/app\/notifications\/own-review"/.test(RS) && /notifications::notifications_own_review,/.test(LIB), 'case 579: the mark goes to the accounts server through a native command');
 }
 
 {
