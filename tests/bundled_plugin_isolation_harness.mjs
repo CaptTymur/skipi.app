@@ -1148,7 +1148,14 @@ function bootMobile(opts) {
   // 2026-12-05 (case 536, owner: «рядом с значком настроек колокольчик с уведомлениями»): the rail gained ONE
   // control, the bell #mb-bell, right before the gear. The pin is re-based and kept honest the same way: take
   // ONLY the bell out and the previous pin d799c64f must come back byte for byte.
-  const liveNow536 = lines.slice(start, end + 1).join('\n') + '\n';
+  // 2026-12-07 (case 554, owner: «у нас уже не united seafarers а online maritime workspace»): the welcome line under
+  // the name changed its words. The pin is re-based and kept honest the same way: put ONLY the old words back and
+  // the previous pin c2bf098f must come back byte for byte.
+  const liveNow554 = lines.slice(start, end + 1).join('\n') + '\n';
+  const TAGLINE_554 = 'id="welcome-subtitle">Skipi - Online Maritime Workspace<';
+  ok(sha256Text(liveNow554) === '2b58b916a8e140bd9e9319afbebbaa4c5e9d823ed8ad60693d4fff9afff3b7b5', 'desktop static markup region sha256 == the re-based pin (case 554: the welcome line says «Online Maritime Workspace»)');
+  ok(liveNow554.split(TAGLINE_554).length === 2, 'case 554: the welcome line is in the desktop markup exactly once');
+  const liveNow536 = liveNow554.replace(TAGLINE_554, 'id="welcome-subtitle">Skipi - United' + ' Seafarers<');
   const BELL_536 = "<div class=\"mb-gear mb-bell\" id=\"mb-bell\" data-qa=\"rail-notifications\" onclick=\"notifOpen()\" title=\"Notifications\" role=\"button\" tabindex=\"0\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\"/><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\"/></svg><span class=\"notif-badge\" data-qa=\"notif-badge\" style=\"display:none;\"></span></div>\n    ";
   ok(sha256Text(liveNow536) === 'c2bf098fa56bd1e5277b66360a0c2226bf0ff1d4f92a882e843d85564e3cf8b1', 'desktop static markup region sha256 == the re-based pin (case 536: the bell next to Settings)');
   ok(liveNow536.split(BELL_536).length === 2 && /id="mb-bell"[^>]*onclick="notifOpen\(\)"/.test(BELL_536), 'case 536: the bell is in the rail exactly once, right before the gear, and opens the notifications');
@@ -9219,6 +9226,12 @@ async function s1Boot(map, consent, opts) {
       'recognition pause: repeat recognition in the desktop card sends nothing while paused');
   } catch (e) { ok(false, 'recognition pause (case 404) crashed before it could assert: ' + e.message); }
 }
+
+// Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
+ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
+ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
+  && (HTML.match(/'welcome\.subtitle':'Skipi - Online Maritime Workspace'/g) || []).length === 5,
+  'tagline: title, welcome line and all five languages say «Skipi - Online Maritime Workspace»');
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
