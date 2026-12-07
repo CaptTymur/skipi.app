@@ -9227,6 +9227,24 @@ async function s1Boot(map, consent, opts) {
   } catch (e) { ok(false, 'recognition pause (case 404) crashed before it could assert: ' + e.message); }
 }
 
+// Case 578 (owner 06.12.2026): «Передвинуть колокольчик непосредственно влево от шестерёнки и выровнять обе кнопки одной
+// группой по правому краю. Использовать две иконки из одного набора с одинаковым цветом, толщиной линий и сопоставимым
+// визуальным размером.» On the phone the name of the app and the feedback button are hidden, and the bar spread its
+// three remaining children apart — the bell landed in the middle; and the gear was a glyph the phone draws as an emoji.
+{
+  const bell = (/<button\b[^>]*data-qa="app-header-notifications"[^>]*>[\s\S]*?<\/button>/.exec(HTML) || [''])[0];
+  const gear = (/<button\b[^>]*data-qa="app-header-settings"[^>]*>[\s\S]*?<\/button>/.exec(HTML) || [''])[0];
+  const svgHead = (b) => (/<svg\b[^>]*>/.exec(b) || [''])[0];
+  ok(HTML.indexOf(gear) === HTML.indexOf(bell) + bell.length + HTML.slice(HTML.indexOf(bell) + bell.length).search(/\S/) && bell && gear,
+    'case 578: in the phone header the gear follows the bell with nothing between them');
+  ok(svgHead(gear) !== '' && svgHead(gear) === svgHead(bell) && /stroke="currentColor"/.test(svgHead(gear)) && /stroke-width="1\.8"/.test(svgHead(gear)),
+    'case 578: both are line icons of one set — same size, same line, same colour');
+  ok(!/&#9881;|⚙/.test(gear) && /class="fam-icon-btn"/.test(gear) && /class="fam-icon-btn notif-bell"/.test(bell) && /onclick="openSettings\(\)"/.test(gear) && /onclick="notifOpen\(\)"/.test(bell),
+    'case 578: the gear is no longer a glyph a phone draws as an emoji; each button still opens its own section');
+  ok(/\.mobile-top \.notif-bell \{ margin-left:auto; \}/.test(HTML),
+    'case 578: the bell takes the free space on its left, so the two stand as one group at the right edge');
+}
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
