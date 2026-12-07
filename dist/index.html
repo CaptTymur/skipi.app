@@ -3870,7 +3870,8 @@ async function academyStoreOwn(){
 async function academyStoreRoom(key){
     var all=(await academyStoreItems()).filter(function(x){return x.item.done;}), sum=0;
     all.forEach(function(x){ sum+=x.item.size; });
-    var old=all.filter(function(x){return x.key!==key;}).sort(function(a,b){return (a.item.readAt||0)-(b.item.readAt||0);});
+    // only videos give way: the course copy and the progress of a learner are small and cannot be had again without a connection
+    var old=all.filter(function(x){return x.key!==key&&x.key.indexOf('video/')===0;}).sort(function(a,b){return (a.item.readAt||0)-(b.item.readAt||0);});
     while(sum>ACADEMY_STORE.total&&old.length){ var x=old.shift(); await academyStoreDrop(x.key,x.item); sum-=x.item.size; }
     return sum<=ACADEMY_STORE.total;
 }
@@ -3884,7 +3885,8 @@ async function academyStoreOp(m){
     }
     await academyStoreOwn();
     if(op==='keys'){
-        return {ok:true,keys:(await academyStoreItems()).filter(function(x){return x.item.done;}).map(function(x){return {key:x.key,size:x.item.size,savedAt:x.item.savedAt,readAt:x.item.readAt};})};
+        var pre=typeof m.prefix==='string'?m.prefix:'';
+        return {ok:true,keys:(await academyStoreItems()).filter(function(x){return x.item.done&&x.key.indexOf(pre)===0;}).map(function(x){return {key:x.key,size:x.item.size,savedAt:x.item.savedAt,readAt:x.item.readAt};})};
     }
     if(!academyStoreKeyOk(key))return {ok:false,error:'bad_request'};
     var item=await b.get('items',key);
