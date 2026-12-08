@@ -4688,100 +4688,45 @@ async function showContribution(){
 }
 // ── Claude / ChatGPT (owner 24.11.2026; two tiles — case 577, owner 08.12.2026): the seafarer uses Skipi inside
 // the AI assistant they already have. The connector lives on its own server (canon п.14). A tile opens the
-// service itself — its app when the system hands the https link to one, the web chat otherwise. Neither service
-// lets another app start a chat with a connector the person has not added to their own account, so the tile asks
-// the ACCOUNT whether this service is connected (owner's review 08.12: «слишком сложно», «как понять, что Скипи
-// подключено?»): connected → the chat at once, opened on a first question that makes the assistant read Skipi and
-// greet the seafarer; not connected → one sentence and one button.
+// service itself — its app when the system hands the https link to one, the web chat otherwise.
+// Owner's second review (08.12, iPhone): any step of ours before the chat is one step too many, and we cannot
+// know what the service knows — he was offered a connection that Claude then refused («a connector with this URL
+// already exists») because Claude was connected to another Skipi account of his. So the tile does ONE thing:
+// it opens the chat on a first question. The question makes the assistant read Skipi and greet the seafarer;
+// where Skipi is not connected yet, the same question tells the assistant to say so and hand over the way to
+// connect. The assistant, not a screen of ours, is the guide.
 var SKIPI_AI_CONNECTOR_URL='https://mcp.skipi.app/mcp';
-var SKIPI_AI_CONNECTED_KEY='skipi-ai-connected-v1-';
-var SKIPI_AI_ASK_MS=2500;
 var SKIPI_AI_ASSISTANTS=[
-    // Claude: the documented install link opens «Add custom connector» with the name and the address filled in.
+    // Claude: its documented install link opens «Add custom connector» with the name and the address filled in.
     {id:'claude',name:'Claude',chat:'https://claude.ai/new?q=',
-     connect:'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl='+encodeURIComponent(SKIPI_AI_CONNECTOR_URL),
-     en:'Connect Skipi once: Claude opens with Skipi already filled in — confirm there and sign in to Skipi.',
-     ru:'Подключите Skipi один раз: Claude откроется с уже вписанным Skipi — подтвердите там и войдите в Skipi.'},
-    // ChatGPT has no link that fills the address in; its own page for adding a server is /plugins (web only).
-    {id:'chatgpt',name:'ChatGPT',chat:'https://chatgpt.com/?q=',connect:'https://chatgpt.com/plugins',copy:true,
-     en:'Connect Skipi once: the Skipi address is copied — on the ChatGPT page press “+”, “Add custom MCP server” and paste it. ChatGPT allows this on its website, in Pro, Business and Enterprise accounts.',
-     ru:'Подключите Skipi один раз: адрес Skipi скопирован — на странице ChatGPT нажмите «+», «Add custom MCP server» и вставьте его. ChatGPT разрешает это на сайте, в аккаунтах Pro, Business и Enterprise.'}
+     en:'If Skipi is not connected here yet, do not guess: give me this link to connect it and ask me to come back: ',
+     ru:'Если Skipi здесь ещё не подключён, не выдумывай: дай мне эту ссылку для подключения и попроси вернуться: ',
+     how:'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl='+encodeURIComponent(SKIPI_AI_CONNECTOR_URL)},
+    // ChatGPT has no link that fills the address in; its own way is the Plugins page of the website.
+    {id:'chatgpt',name:'ChatGPT',chat:'https://chatgpt.com/?q=',
+     en:'If Skipi is not connected here yet, do not guess: tell me how to connect it — on chatgpt.com open Plugins, press “+”, “Add custom MCP server” and enter the address '+SKIPI_AI_CONNECTOR_URL+' (ChatGPT allows this in Pro, Business and Enterprise accounts).',
+     ru:'Если Skipi здесь ещё не подключён, не выдумывай: объясни, как его подключить — на сайте chatgpt.com открыть Plugins, нажать «+», «Add custom MCP server» и ввести адрес '+SKIPI_AI_CONNECTOR_URL+' (ChatGPT разрешает это в аккаунтах Pro, Business и Enterprise).',
+     how:''}
 ];
 function aiAssistant(id){ return SKIPI_AI_ASSISTANTS.filter(function(x){return x.id===id;})[0]||null; }
-function aiTileConnected(id){ try{ return localStorage.getItem(SKIPI_AI_CONNECTED_KEY+id)==='1'; }catch(e){ return false; } }
-function aiTileSetConnected(id,on){ try{ if(on)localStorage.setItem(SKIPI_AI_CONNECTED_KEY+id,'1'); else localStorage.removeItem(SKIPI_AI_CONNECTED_KEY+id); }catch(e){} }
-// The first question of the chat: it makes the assistant read Skipi, so the seafarer SEES that Skipi is connected —
+// The first question of the chat. It makes the assistant read Skipi, so the seafarer SEES that Skipi is connected:
 // the connector answers with a greeting (what can be done, why it helps, why a fuller profile helps more).
-function aiFirstQuestion(){
-    return getUiLang()==='ru'
-        ?'Открой мой Skipi: прочитай мой профиль и расскажи, чем ты теперь можешь мне помочь.'
-        :'Open my Skipi: read my profile and tell me what you can help me with now.';
+function aiFirstQuestion(id){
+    var a=aiAssistant(id),ru=getUiLang()==='ru';
+    if(!a)return '';
+    return (ru?'Открой мой Skipi: прочитай мой профиль и расскажи, чем ты теперь можешь мне помочь. '
+              :'Open my Skipi: read my profile and tell me what you can help me with now. ')+(ru?a.ru:a.en)+a.how;
 }
 function aiChatUrl(id){
     var a=aiAssistant(id);
-    return a?a.chat+encodeURIComponent(aiFirstQuestion()):'';
+    return a?a.chat+encodeURIComponent(aiFirstQuestion(id)):'';
 }
-// What the account says: true / false, or null when it cannot be asked (no account, no network, slow answer).
-async function aiAccountConnected(id){
-    try{
-        var r=await Promise.race([invoke('notifications_list'),new Promise(function(res){setTimeout(function(){res(null);},SKIPI_AI_ASK_MS);})]);
-        if(r&&r.ai&&typeof r.ai[id]==='boolean')return r.ai[id];
-    }catch(e){}
-    return null;
-}
-// The tile. The account's answer wins; the mark kept on the device only stands in when the account cannot be asked.
+// The tile: one tap, the chat. The question also goes to the clipboard — where the service's app opens the chat
+// but leaves the field empty, it is one paste away.
 async function aiTileOpen(id){
-    var a=aiAssistant(id);
-    if(!a)return;
-    var known=await aiAccountConnected(id);
-    if(known===true)aiTileSetConnected(id,true);
-    if(known===true||(known===null&&aiTileConnected(id)))return openExternalUrlSafe(aiChatUrl(id));
-    aiConnectSheet(id);
-}
-function aiConnectSheetClose(){
-    var ov=document.getElementById('ai-connect-sheet');
-    if(ov&&ov.parentNode)ov.parentNode.removeChild(ov);
-}
-async function aiConnectStart(id){
-    var a=aiAssistant(id);
-    if(!a)return;
-    // Where the address is not filled in by the link, it goes to the clipboard first: the next thing done there is paste.
-    if(a.copy){ try{ await writeClipboardText(SKIPI_AI_CONNECTOR_URL); }catch(_e){} }
-    aiConnectSheetClose();
-    await openExternalUrlSafe(a.connect);
-}
-async function aiConnectOpenChat(id){
-    var a=aiAssistant(id);
-    if(!a)return;
-    aiTileSetConnected(id,true);
-    aiConnectSheetClose();
-    await openExternalUrlSafe(aiChatUrl(id));
-}
-function aiConnectSheetHtml(id){
-    var a=aiAssistant(id),ru=getUiLang()==='ru';
-    if(!a)return '';
-    var h='<div data-qa="ai-connect-screen" data-ai="'+a.id+'">';
-    h+='<div style="font-size:17px;font-weight:700;margin:0 0 8px;">'+esc(ru?'Skipi в '+a.name:'Skipi in '+a.name)+'</div>';
-    h+='<div style="font-size:14px;line-height:1.5;margin:0 0 16px;">'+esc(ru?a.ru:a.en)+'</div>';
-    h+='<button class="btn btn-accent" type="button" style="min-height:46px;width:100%;" data-qa="ai-connect-start-'+a.id+'" onclick="aiConnectStart(\''+a.id+'\')">'+esc(ru?'Подключить Skipi':'Connect Skipi')+'</button>';
-    h+='<div style="display:flex;justify-content:space-between;gap:12px;margin-top:14px;font-size:13px;">'
-        +'<a href="#" data-qa="ai-connect-chat-'+a.id+'" onclick="aiConnectOpenChat(\''+a.id+'\');return false;">'+esc(ru?'Уже подключено — открыть чат':'Already connected — open the chat')+'</a>'
-        +'<a href="#" data-qa="ai-connect-close" onclick="aiConnectSheetClose();return false;">'+esc(ru?'Закрыть':'Close')+'</a></div>';
-    return h+'</div>';
-}
-function aiConnectSheet(id){
     if(!aiAssistant(id))return;
-    aiConnectSheetClose();
-    var ov=document.createElement('div');
-    ov.id='ai-connect-sheet';
-    ov.className='skipi-fs-overlay';
-    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px));';
-    var box=document.createElement('div');
-    box.style.cssText='background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:18px 18px 16px;width:100%;max-width:440px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,0.4);';
-    box.innerHTML=aiConnectSheetHtml(id);
-    ov.appendChild(box);
-    ov.onclick=function(e){ if(e.target===ov)aiConnectSheetClose(); };
-    document.body.appendChild(ov);
+    try{ await writeClipboardText(aiFirstQuestion(id)); }catch(_e){}
+    return openExternalUrlSafe(aiChatUrl(id));
 }
 
 function renderMobileContribution(){
