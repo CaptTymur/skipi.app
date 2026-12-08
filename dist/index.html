@@ -869,6 +869,8 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-ship.filler { cursor:default; pointer-events:none; }
 .exp-ship-name { display:block; margin-top:3px; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .exp-ship-years { display:block; margin-top:1px; font-size:10px; color:var(--text2); min-height:12px; }
+.exp-ship-stars { display:block; margin-top:1px; font-size:11px; line-height:1.15; color:var(--yellow); letter-spacing:1px; white-space:nowrap; }
+.exp-ship-stars:empty { display:none; }
 /* Case 536: the bell next to Settings and its unread bubble. */
 .mb-bell, .notif-bell { position:relative; display:flex; align-items:center; justify-content:center; }
 /* case 578: on the phone the bar holds Home/Back on the left and these two on the right, as one group */
@@ -8538,8 +8540,19 @@ function expShipTile(g,o){
     if(n>1)h+='<span class="exp-ship-badge">×'+n+'</span>';
     h+=expShipArt('ship');
     h+='<span class="exp-ship-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>';
+    if(g.imo)h+='<span class="exp-ship-stars" data-exp-ship-stars data-qa="exp-ship-stars"></span>';
     h+='<span class="exp-ship-years">'+esc(expShipYears(g))+'</span>';
     return h+'</button>';
+}
+// Issue 6 (agents-cases, owner 08.12.2026): a tile shows the vessel's rating in Vessel DB as stars, from its
+// first review, so the seafarer sees how his ships are rated without opening the card. No rating - no stars.
+function expShipPaintStars(host,rating){
+    var el=host&&host.querySelector?host.querySelector('[data-exp-ship-stars]'):null;
+    if(!el)return;
+    var n=rating?Number(rating.value):NaN;
+    var on=isFinite(n)&&n>0;
+    el.textContent=on?jobsStarLine(n):'';
+    if(el.setAttribute)el.setAttribute('title',on?n.toFixed(1)+' / 5':'');
 }
 // The whole Experience screen body. `o` carries the platform's calls: {add, open}.
 function expFleetHtml(entries,o){
@@ -8572,6 +8585,9 @@ function expFleetHydrate(){
         var imo=el.getAttribute('data-exp-ship-imo');
         if(!imo||seen[imo])return;
         seen[imo]=true;
+        // cache first (owner 07.12.2026): the stars of the answer kept on the device at once, the base's answer replaces them
+        var kept=expVesselCachedRating(imo);
+        if(kept)Array.prototype.forEach.call(document.querySelectorAll('[data-exp-ship-imo="'+imo+'"]'),function(host){expShipPaintStars(host,kept);});
         expVesselLookup(imo).then(function(lk){
             Array.prototype.forEach.call(document.querySelectorAll('[data-exp-ship-imo="'+imo+'"]'),function(host){expShipApplyLookup(host,lk);});
             Array.prototype.forEach.call(document.querySelectorAll('[data-exp-contract-imo="'+imo+'"]'),function(el){expContractApplyLookup(el,lk);});
@@ -8595,6 +8611,7 @@ function expShipApplyLookup(host,lk){
         }
         var typeEl=host.querySelector('[data-exp-ship-type]');
         if(typeEl&&lk.type&&!typeEl.textContent)typeEl.textContent=lk.type;
+        expShipPaintStars(host,lk.rating);
     }else if(lk.status==='not_found'){
         host.classList.add('pending');
         var use=host.querySelector('.exp-ship-art use');
@@ -8873,6 +8890,7 @@ async function mobileTryPublishAssessment(schema,state,summary){
     Object.assign(payload,await reviewIdentityContext());
     var r=await apiFetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},15000);
     if(!r.ok)throw new Error('HTTP '+r.status+': '+(await r.text()).slice(0,180));
+    expVesselForget(e.imo);   // issue 6: the ship's stars are read again after this review
     await notifOwnSent(r,e.id);   // case 579: the mark of this review - the bell leaves it out
     return {ok:true};
 }
@@ -23444,7 +23462,35 @@ function expVesselFromPayload(imo,p){
     if(!name)return {status:'not_found',imo:imo};
     var type=String(p.vessel_type||'').trim();
     var dwt=(p.dwt!=null&&Number(p.dwt)>0)?String(Math.round(Number(p.dwt))):'';
-    return {status:'found',imo:imo,name:name,type:type?(typeof vdbLabel==='function'?vdbLabel(type):type):'',dwt:dwt};
+    return {status:'found',imo:imo,name:name,type:type?(typeof vdbLabel==='function'?vdbLabel(type):type):'',dwt:dwt,rating:expVesselRatingOf(p)};
+}
+// Issue 6: the vessel's overall rating as Vessel DB shows it (the same projection), or null when nobody rated it.
+function expVesselRatingOf(p){
+    var r=(p&&typeof vesselProjectionRatingSummary==='function')?vesselProjectionRatingSummary(p):null;
+    var n=r?Number(r.value):NaN;
+    return isFinite(n)&&n>0?{value:n,count:Number(r.count)||0}:null;
+}
+// The answer kept on the device by Vessel DB (`readVesselReviewCache`) - drawn before the base answers again.
+function expVesselCachedRating(imo){
+    if(typeof readVesselReviewCache!=='function')return null;
+    var c=readVesselReviewCache()[imo];
+    return c&&c.status==='ok'&&c.payload?expVesselRatingOf(c.payload):null;
+}
+// A fresh answer is kept there too, so the tile, the vessel card and Vessel DB show one rating.
+function expVesselKeep(imo,r){
+    if(typeof readVesselReviewCache!=='function'||typeof writeVesselReviewCache!=='function')return;
+    var c=readVesselReviewCache();
+    c[imo]={status:'ok',imo:imo,payload:r.payload,fetched_at:Date.now()};
+    writeVesselReviewCache(c);
+}
+// A review just published changes the rating: the next look at this vessel asks the base again.
+function expVesselForget(imo){
+    var n=normalizeImo(imo);
+    if(!n)return;
+    delete expVesselLookupCache[n];
+    if(typeof readVesselReviewCache!=='function'||typeof writeVesselReviewCache!=='function')return;
+    var c=readVesselReviewCache();
+    if(c&&c[n]){delete c[n];writeVesselReviewCache(c);}
 }
 async function expVesselLookup(imo){
     var n=normalizeImo(imo);
@@ -23453,7 +23499,7 @@ async function expVesselLookup(imo){
     var out;
     try{
         var r=await requestVesselProjection(n);
-        if(r&&r.status==='ok')out=expVesselFromPayload(n,r.payload);
+        if(r&&r.status==='ok'){out=expVesselFromPayload(n,r.payload);if(out.status==='found')expVesselKeep(n,r);}
         else if(r&&r.status==='not_found')out={status:'not_found',imo:n};
         else out={status:'error',imo:n};
     }catch(e){out={status:'error',imo:n};}
@@ -24090,6 +24136,7 @@ async function submitReviewForm(){
             var body=await r.text();
             throw new Error('HTTP '+r.status+': '+body.slice(0,300));
         }
+        expVesselForget(s.imo);   // issue 6: the ship's stars are read again after this review
         await notifOwnSent(r,s.work.id);   // case 579: the mark of this review - the bell leaves it out
         var localSummary=buildLocalReviewSummary(s);
         if(localSummary.overall_rating==null){
