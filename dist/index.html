@@ -4693,29 +4693,22 @@ async function showContribution(){
 // know what the service knows — he was offered a connection that Claude then refused («a connector with this URL
 // already exists») because Claude was connected to another Skipi account of his. So the tile does ONE thing:
 // it opens the chat on a first question. The question makes the assistant read Skipi and greet the seafarer;
-// where Skipi is not connected yet, the same question tells the assistant to say so and hand over the way to
-// connect. The assistant, not a screen of ours, is the guide.
+// where Skipi is not connected yet, the question names the page that tells how to connect it.
 var SKIPI_AI_CONNECTOR_URL='https://mcp.skipi.app/mcp';
+var SKIPI_AI_HELP='skipi.app/ai';
 var SKIPI_AI_ASSISTANTS=[
-    // Claude: its documented install link opens «Add custom connector» with the name and the address filled in.
-    {id:'claude',name:'Claude',chat:'https://claude.ai/new?q=',
-     en:'If Skipi is not connected here yet, do not guess: give me this link to connect it and ask me to come back: ',
-     ru:'Если Skipi здесь ещё не подключён, не выдумывай: дай мне эту ссылку для подключения и попроси вернуться: ',
-     how:'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl='+encodeURIComponent(SKIPI_AI_CONNECTOR_URL)},
-    // ChatGPT has no link that fills the address in; its own way is the Plugins page of the website.
-    {id:'chatgpt',name:'ChatGPT',chat:'https://chatgpt.com/?q=',
-     en:'If Skipi is not connected here yet, do not guess: tell me how to connect it — on chatgpt.com open Plugins, press “+”, “Add custom MCP server” and enter the address '+SKIPI_AI_CONNECTOR_URL+' (ChatGPT allows this in Pro, Business and Enterprise accounts).',
-     ru:'Если Skipi здесь ещё не подключён, не выдумывай: объясни, как его подключить — на сайте chatgpt.com открыть Plugins, нажать «+», «Add custom MCP server» и ввести адрес '+SKIPI_AI_CONNECTOR_URL+' (ChatGPT разрешает это в аккаунтах Pro, Business и Enterprise).',
-     how:''}
+    {id:'claude',name:'Claude',chat:'https://claude.ai/new?q='},
+    {id:'chatgpt',name:'ChatGPT',chat:'https://chatgpt.com/?q='}
 ];
 function aiAssistant(id){ return SKIPI_AI_ASSISTANTS.filter(function(x){return x.id===id;})[0]||null; }
-// The first question of the chat. It makes the assistant read Skipi, so the seafarer SEES that Skipi is connected:
-// the connector answers with a greeting (what can be done, why it helps, why a fuller profile helps more).
+// The first question of the chat — short and human (owner's third review, 08.12: «я ждал приветствия… но я вижу промт»).
+// It makes the assistant read Skipi, and the connector answers with the greeting; the seafarer only presses Send.
+// Where Skipi is not connected yet, the few words in brackets lead to the page that tells how to connect it.
 function aiFirstQuestion(id){
-    var a=aiAssistant(id),ru=getUiLang()==='ru';
-    if(!a)return '';
-    return (ru?'Открой мой Skipi: прочитай мой профиль и расскажи, чем ты теперь можешь мне помочь. '
-              :'Open my Skipi: read my profile and tell me what you can help me with now. ')+(ru?a.ru:a.en)+a.how;
+    if(!aiAssistant(id))return '';
+    return getUiLang()==='ru'
+        ?'Skipi, я здесь. Что ты знаешь обо мне и чем можешь помочь? (Если Skipi не подключён — '+SKIPI_AI_HELP+')'
+        :'Skipi, I am here. What do you know about me and how can you help? (If Skipi is not connected — '+SKIPI_AI_HELP+')';
 }
 function aiChatUrl(id){
     var a=aiAssistant(id);
