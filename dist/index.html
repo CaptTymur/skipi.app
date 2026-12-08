@@ -201,7 +201,7 @@ function uiLanguageSelectHtml(){
 }
 // Case 262: the desktop / web module tabs are a left rail of icon tiles. The icons are the phone tiles' own
 // (#mobile-home-modules-tpl), copied into the tabs once; the bar's markup itself is not changed.
-var DESKTOP_RAIL_ICONS={'mt-files':'docs','mt-exp':'experience','mt-cv':'cv','mt-pkg':'packages','mt-disp':'dispatch','mt-jobs':'jobs','mt-info':'information','mt-vessels':'vessels','mt-ports':'ports','mt-myvessel':'myvessel','mt-apps':'apps','mt-assistant':'assistant'};
+var DESKTOP_RAIL_ICONS={'mt-files':'docs','mt-exp':'experience','mt-cv':'cv','mt-pkg':'packages','mt-disp':'dispatch','mt-jobs':'jobs','mt-info':'information','mt-vessels':'vessels','mt-ports':'ports','mt-myvessel':'myvessel','mt-apps':'apps','mt-claude':'claude','mt-chatgpt':'chatgpt','mt-assistant':'assistant'};
 function desktopRailIcons(){
     var tpl=document.getElementById('mobile-home-modules-tpl'),src=tpl&&(tpl.content||tpl);
     if(!src||typeof src.querySelector!=='function'||typeof document.createElement!=='function')return;
@@ -2013,7 +2013,8 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
             <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-ports" data-mview="ports" onclick="mobileShow('ports')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Find a port, read and leave reviews" title="Find a port, read and leave reviews" aria-label="Port DB"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="8.6" cy="5" rx="5.6" ry="2.3"/><path d="M3 5v8.6c0 1.2 2.2 2.2 5 2.3"/><path d="M14.2 5v3.6"/><path d="M3 9.3c0 1.3 2.5 2.3 5.6 2.3.9 0 1.7-.1 2.5-.2"/><path d="M16.9 21.4s-3.5-3.2-3.5-5.8a3.5 3.5 0 017 0c0 2.6-3.5 5.8-3.5 5.8z"/><circle cx="16.9" cy="15.6" r="1"/></svg></span><span class="fam-app-label" id="mhn-ports">Port DB</span></button>
             <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-myvessel" data-mview="myvessel" onclick="mobileShow('myvessel')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="On Board workspace" title="On Board workspace" aria-label="My Vessel"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.6v3"/><path d="M10.6 3.5h2.8"/><path d="M9.3 6.7V5.6h5.4v1.1h5.8v1.4l-4.1 1.7v1.5h4.4l-.1 7.2q0 2.7-3.1 2.7H6.4q-3.1 0-3.1-2.7l-.1-7.2h4.4V9.8L3.5 8.1V6.7z"/><path d="M3.3 16.4h17.4"/></svg></span><span class="fam-app-label" id="mhn-myvessel">My Vessel</span></button>
             <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-apps" data-mview="apps" onclick="mobileShow('apps')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Installed tools" title="Installed tools" aria-label="Apps"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></span><span class="fam-app-label" id="mhn-apps">Apps</span></button>
-            <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-aiconnect" data-mview="aiconnect" onclick="mobileShow('aiconnect')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Use Skipi inside Claude or ChatGPT" title="Use Skipi inside Claude or ChatGPT" aria-label="Claude / ChatGPT"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.2l1.9 5 5 1.9-5 1.9-1.9 5-1.9-5-5-1.9 5-1.9z"/><path d="M18.6 15.4l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span><span class="fam-app-label" id="mhn-aiconnect">Claude / ChatGPT</span></button>
+            <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-claude" data-mview="claude" onclick="aiTileOpen('claude')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Open Claude with Skipi connected" title="Open Claude with Skipi connected" aria-label="Claude"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></span><span class="fam-app-label" id="mhn-claude">Claude</span></button>
+            <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-chatgpt" data-mview="chatgpt" onclick="aiTileOpen('chatgpt')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Open ChatGPT with Skipi connected" title="Open ChatGPT with Skipi connected" aria-label="ChatGPT"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg></span><span class="fam-app-label" id="mhn-chatgpt">ChatGPT</span></button>
             <button class="fam-app-tile mobile-nav-btn" type="button" id="mhb-assistant" style="display:none;" data-mview="assistant" onclick="mobileShow('assistant')" onpointerdown="mobileHintPress(this)" onpointerup="mobileHintRelease()" onpointercancel="mobileHintRelease()" onpointerleave="mobileHintRelease()" data-hint="Drafts and help" title="Drafts and help" aria-label="Assistant"><span class="fam-app-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 15a3 3 0 01-3 3H8l-4 3V7a3 3 0 013-3h10a3 3 0 013 3z"/><path d="M9 11h6"/><path d="M9 8h4"/></svg></span><span class="fam-app-label" id="mhn-assistant">Assistant</span></button>
         </div>
     </template>
@@ -2043,6 +2044,9 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
     <div class="mod-tab" onclick="showView('contribution')" id="mt-contribution" title="My contribution" style="display:none;"><span>Мой вклад</span></div>
 
     <div class="mod-tab" onclick="showView('apps')" id="mt-apps" title="Apps — plugins and tools"><span>Apps</span></div>
+
+    <div class="mod-tab" onclick="aiTileOpen('claude')" id="mt-claude" title="Claude — open Claude with Skipi connected"><span>Claude</span></div>
+    <div class="mod-tab" onclick="aiTileOpen('chatgpt')" id="mt-chatgpt" title="ChatGPT — open ChatGPT with Skipi connected"><span>ChatGPT</span></div>
 
     <div class="mod-tab" onclick="openAssistant()" id="mt-assistant" title="Assistant — maritime helper"><span>Assistant</span></div>
 
@@ -4676,54 +4680,97 @@ async function showContribution(){
         host.innerHTML='<div class="trust-contribution-wrap"><div class="trust-contribution-card"><strong>'+esc(ru?'Не удалось открыть':'Could not open')+'</strong><div class="trust-contribution-meta">'+esc(String(e||''))+'</div></div></div>';
     }
 }
-// ── Claude / ChatGPT (owner 24.11.2026): the seafarer connects Skipi to the AI assistant they already use.
-// The connector lives on its own server (canon п.14); this screen only gives the address, opens the
-// assistant in the system browser/app and says where to paste it. Sign-in to Skipi happens there, once.
+// ── Claude / ChatGPT (owner 24.11.2026; two tiles — case 577, owner 08.12.2026): the seafarer uses Skipi inside
+// the AI assistant they already have. The connector lives on its own server (canon п.14). A tile opens the
+// service itself — its app when the system hands the https link to one, the web chat otherwise. Neither service
+// lets another app start a chat with a connector the person has not added to their own account, so until the
+// seafarer says «already connected» the tile first offers the one-time connection; after that one tap = the chat.
 var SKIPI_AI_CONNECTOR_URL='https://mcp.skipi.app/mcp';
+var SKIPI_AI_CONNECTED_KEY='skipi-ai-connected-v1-';
 var SKIPI_AI_ASSISTANTS=[
-    {id:'claude',name:'Claude',url:'https://claude.ai/settings/connectors',
-     en:['In Claude open Settings → Connectors and choose “Add custom connector”.','Paste the address and press Add, then Connect.','Sign in to Skipi and press Allow.'],
-     ru:['В Claude откройте Настройки → Connectors и выберите «Add custom connector».','Вставьте адрес, нажмите Add, затем Connect.','Войдите в Skipi и нажмите «Разрешить».']},
-    {id:'chatgpt',name:'ChatGPT',url:'https://chatgpt.com/',
-     en:['In ChatGPT open the apps / plugins section and choose “Add custom MCP server”.','Paste the address, authentication: OAuth.','Sign in to Skipi and press Allow.'],
-     ru:['В ChatGPT откройте раздел приложений (Plugins) и выберите «Add custom MCP server».','Вставьте адрес, способ входа — OAuth.','Войдите в Skipi и нажмите «Разрешить».'],
-     noteEn:'Adding your own server is not available in every ChatGPT account.',noteRu:'Свой сервер можно добавить не в каждом аккаунте ChatGPT.'}
+    // Claude: the documented install link opens «Add custom connector» with the name and the address filled in.
+    {id:'claude',name:'Claude',chat:'https://claude.ai/new',
+     connect:'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl='+encodeURIComponent(SKIPI_AI_CONNECTOR_URL),
+     en:['Press “Connect Skipi”: Claude opens with the Skipi address already filled in.','Confirm with Add, then Connect.','Sign in to Skipi and press Allow.'],
+     ru:['Нажмите «Подключить Skipi»: Claude откроется с уже вписанным адресом Skipi.','Подтвердите: Add, затем Connect.','Войдите в Skipi и нажмите «Разрешить».'],
+     noteEn:'In a chat Skipi is switched on in the “+” menu → Connectors.',noteRu:'В чате Skipi включается в меню «+» → Connectors.'},
+    // ChatGPT has no link that fills the address in; its own page for adding a server is /plugins (web only).
+    {id:'chatgpt',name:'ChatGPT',chat:'https://chatgpt.com/#native',connect:'https://chatgpt.com/plugins',copy:true,
+     en:['Press “Connect Skipi”: the Skipi address is copied and the ChatGPT plugins page opens.','Press “+”, choose “Add custom MCP server” and paste the address; authentication: OAuth.','Sign in to Skipi and press Allow.'],
+     ru:['Нажмите «Подключить Skipi»: адрес Skipi скопируется, откроется страница плагинов ChatGPT.','Нажмите «+», выберите «Add custom MCP server» и вставьте адрес; способ входа — OAuth.','Войдите в Skipi и нажмите «Разрешить».'],
+     noteEn:'ChatGPT lets you add your own server only on its website and not in every ChatGPT account (Pro, Business, Enterprise).',
+     noteRu:'ChatGPT даёт добавить свой сервер только на сайте и не в каждом аккаунте ChatGPT (Pro, Business, Enterprise).'}
 ];
+function aiAssistant(id){ return SKIPI_AI_ASSISTANTS.filter(function(x){return x.id===id;})[0]||null; }
+function aiTileConnected(id){ try{ return localStorage.getItem(SKIPI_AI_CONNECTED_KEY+id)==='1'; }catch(e){ return false; } }
+function aiTileSetConnected(id,on){ try{ if(on)localStorage.setItem(SKIPI_AI_CONNECTED_KEY+id,'1'); else localStorage.removeItem(SKIPI_AI_CONNECTED_KEY+id); }catch(e){} }
+// The tile: one tap opens the chat once the seafarer has said the connector is in place; before that — the sheet.
+async function aiTileOpen(id){
+    var a=aiAssistant(id);
+    if(!a)return;
+    if(aiTileConnected(id))return openExternalUrlSafe(a.chat);
+    aiConnectSheet(id);
+}
+function aiConnectSheetClose(){
+    var ov=document.getElementById('ai-connect-sheet');
+    if(ov&&ov.parentNode)ov.parentNode.removeChild(ov);
+}
+async function aiConnectStart(id){
+    var a=aiAssistant(id);
+    if(!a)return;
+    // Where the address is not filled in by the link, it goes to the clipboard first: the next thing done there is paste.
+    if(a.copy){ try{ await writeClipboardText(SKIPI_AI_CONNECTOR_URL); }catch(_e){} }
+    await openExternalUrlSafe(a.connect);
+}
+async function aiConnectOpenChat(id){
+    var a=aiAssistant(id);
+    if(!a)return;
+    aiTileSetConnected(id,true);
+    aiConnectSheetClose();
+    await openExternalUrlSafe(a.chat);
+}
 async function aiConnectCopyAddress(){
     var ru=getUiLang()==='ru';
     try{ await writeClipboardText(SKIPI_AI_CONNECTOR_URL); showToast(ru?'Адрес скопирован':'Address copied','ok'); }
     catch(e){ showToast(ru?'Не удалось скопировать — выделите адрес вручную':'Could not copy — select the address manually','warn'); }
 }
-async function aiConnectOpen(id){
-    var a=SKIPI_AI_ASSISTANTS.filter(function(x){return x.id===id;})[0];
-    if(!a)return;
-    // The address goes to the clipboard first: the next thing the seafarer does there is paste it.
-    try{ await writeClipboardText(SKIPI_AI_CONNECTOR_URL); }catch(_e){}
-    await openExternalUrlSafe(a.url);
+function aiConnectSheetHtml(id){
+    var a=aiAssistant(id),ru=getUiLang()==='ru';
+    if(!a)return '';
+    var muted='font-size:12px;line-height:1.5;color:var(--text2,#5b6770);';
+    var h='<div data-qa="ai-connect-screen" data-ai="'+a.id+'">';
+    h+='<div style="font-size:17px;font-weight:700;margin:0 0 6px;">'+esc(ru?'Skipi в '+a.name:'Skipi in '+a.name)+'</div>';
+    h+='<div style="'+muted+'font-size:13px;margin:0 0 12px;">'
+        +esc(ru?'Подключите Skipi один раз — и '+a.name+' сможет искать вакансии Skipi и читать ваш профиль, сроки документов и морской стаж. Только чтение; отключить можно в кабинете Skipi.'
+               :'Connect Skipi once, and '+a.name+' can search Skipi vacancies and read your profile, document expiry dates and sea service. Read-only; disconnect any time in your Skipi account.')+'</div>';
+    h+='<ol style="margin:0 0 10px;padding-left:20px;font-size:13px;line-height:1.5;">';
+    (ru?a.ru:a.en).forEach(function(s){ h+='<li>'+esc(s)+'</li>'; });
+    h+='</ol>';
+    h+='<div style="'+muted+'margin:0 0 10px;">'+esc(ru?a.noteRu:a.noteEn)+'</div>';
+    h+='<div style="'+muted+'margin:0 0 4px;">'+esc(ru?'Адрес коннектора':'Connector address')+'</div>'
+        +'<div style="display:flex;gap:8px;align-items:center;margin:0 0 14px;"><div data-qa="ai-connect-address" style="flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;word-break:break-all;user-select:all;-webkit-user-select:all;">'+esc(SKIPI_AI_CONNECTOR_URL)+'</div>'
+        +'<button class="btn btn-outline btn-sm" type="button" data-qa="ai-connect-copy" onclick="aiConnectCopyAddress()">'+esc(ru?'Скопировать':'Copy')+'</button></div>';
+    h+='<div style="display:flex;flex-direction:column;gap:8px;">'
+        +'<button class="btn btn-accent" type="button" style="min-height:44px;" data-qa="ai-connect-start-'+a.id+'" onclick="aiConnectStart(\''+a.id+'\')">'+esc(ru?'Подключить Skipi':'Connect Skipi')+'</button>'
+        +'<button class="btn btn-outline" type="button" style="min-height:44px;" data-qa="ai-connect-chat-'+a.id+'" onclick="aiConnectOpenChat(\''+a.id+'\')">'+esc(ru?'Уже подключено — открыть '+a.name:'Already connected — open '+a.name)+'</button>'
+        +'<button class="btn btn-outline btn-sm" type="button" data-qa="ai-connect-close" onclick="aiConnectSheetClose()">'+esc(ru?'Закрыть':'Close')+'</button>'
+        +'</div>';
+    h+='<div style="'+muted+'margin-top:10px;">'+esc(ru?'После «Уже подключено» плитка будет сразу открывать чат.':'After “Already connected” the tile opens the chat at once.')+'</div>';
+    return h+'</div>';
 }
-function renderMobileAiConnect(){
-    var ru=getUiLang()==='ru';
-    var box='border:1px solid var(--border,#d8dee4);border-radius:14px;padding:14px;margin:0 0 12px;background:var(--card,#fff);';
-    var h='<div data-qa="ai-connect-screen" style="padding:14px 14px 28px;">';
-    h+='<div style="font-size:18px;font-weight:700;margin:2px 0 6px;">'+mobileEsc(ru?'Skipi в Claude и ChatGPT':'Skipi in Claude and ChatGPT')+'</div>';
-    h+='<div style="font-size:13px;line-height:1.45;color:var(--text2,#5b6770);margin:0 0 14px;">'
-        +mobileEsc(ru?'Подключите Skipi к ассистенту, которым уже пользуетесь. Он сможет искать вакансии Skipi и читать ваш профиль, сроки документов и морской стаж. Только чтение; отключить можно в кабинете Skipi.'
-                     :'Connect Skipi to the assistant you already use. It can search Skipi vacancies and read your profile, document expiry dates and sea service. Read-only; disconnect any time in your Skipi account.')+'</div>';
-    h+='<div style="'+box+'"><div style="font-size:12px;color:var(--text2,#5b6770);margin-bottom:6px;">'+mobileEsc(ru?'Адрес коннектора':'Connector address')+'</div>'
-        +'<div data-qa="ai-connect-address" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;word-break:break-all;user-select:all;-webkit-user-select:all;margin-bottom:10px;">'+mobileEsc(SKIPI_AI_CONNECTOR_URL)+'</div>'
-        +'<div class="mobile-actions"><button class="btn btn-outline mobile-grow" type="button" data-qa="ai-connect-copy" onclick="aiConnectCopyAddress()">'+mobileEsc(ru?'Скопировать адрес':'Copy address')+'</button></div></div>';
-    SKIPI_AI_ASSISTANTS.forEach(function(a){
-        h+='<div style="'+box+'"><div style="font-size:15px;font-weight:700;margin-bottom:8px;">'+mobileEsc(a.name)+'</div><ol style="margin:0 0 10px;padding-left:20px;font-size:13px;line-height:1.5;">';
-        (ru?a.ru:a.en).forEach(function(s){ h+='<li>'+mobileEsc(s)+'</li>'; });
-        h+='</ol>';
-        var note=ru?a.noteRu:a.noteEn;
-        if(note)h+='<div style="font-size:12px;color:var(--text2,#5b6770);margin:0 0 10px;">'+mobileEsc(note)+'</div>';
-        h+='<div class="mobile-actions"><button class="btn btn-primary mobile-grow" type="button" data-qa="ai-connect-open-'+a.id+'" onclick="aiConnectOpen(\''+a.id+'\')">'+mobileEsc((ru?'Открыть ':'Open ')+a.name)+'</button></div></div>';
-    });
-    h+='<div style="font-size:12px;line-height:1.5;color:var(--text2,#5b6770);">'+mobileEsc(ru?'После подключения спросите, например: «Какие мои документы скоро истекают?» или «Найди вакансии под мой профиль».'
-                     :'Once connected, ask for example: “Which of my documents expire soon?” or “Find vacancies that match my profile”.')+'</div>';
-    h+='</div>';
-    mobileMainHtml(h);
+function aiConnectSheet(id){
+    if(!aiAssistant(id))return;
+    aiConnectSheetClose();
+    var ov=document.createElement('div');
+    ov.id='ai-connect-sheet';
+    ov.className='skipi-fs-overlay';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px));';
+    var box=document.createElement('div');
+    box.style.cssText='background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:18px 18px 16px;width:100%;max-width:440px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,0.4);';
+    box.innerHTML=aiConnectSheetHtml(id);
+    ov.appendChild(box);
+    ov.onclick=function(e){ if(e.target===ov)aiConnectSheetClose(); };
+    document.body.appendChild(ov);
 }
 
 function renderMobileContribution(){
@@ -9282,7 +9329,6 @@ function renderMobileShell(){
     if(mobileView==='myvessel')return renderMobileVesselSpace();
 
     if(mobileView==='apps')return renderMobileApps();
-    if(mobileView==='aiconnect')return renderMobileAiConnect();
 
     if(mobileView==='contribution')return renderMobileContribution();
 
@@ -9376,7 +9422,7 @@ function renderMobileMenu(){
 // tile up, a drop on another tile puts it before/after that tile, a drop on a row's empty space adds it to
 // the row, a drop below the rows starts a new row.
 var MOBILE_HOME_LAYOUT_KEY='skipi-mobile-home-layout-v1';
-var MOBILE_HOME_DEFAULT_ROWS=[['docs','experience','cv','packages'],['jobs','dispatch','information'],['vessels','ports','myvessel'],['apps','profile','aiconnect','assistant']];
+var MOBILE_HOME_DEFAULT_ROWS=[['docs','experience','cv','packages'],['jobs','dispatch','information'],['vessels','ports','myvessel'],['apps','profile','claude','chatgpt','assistant']];
 function mobileHomeLayoutNormalize(rows){
     var known=[].concat.apply([],MOBILE_HOME_DEFAULT_ROWS),seen={},out=[];
     (Array.isArray(rows)?rows:[]).forEach(function(row){
@@ -9519,7 +9565,8 @@ var MOBILE_HOME_MODULE_L10N={
     ports:['База портов','Найти порт, оценки и отзывы'],
     myvessel:['Моё судно','Рабочее пространство On Board'],
     apps:['Приложения','Установленные инструменты'],
-    aiconnect:['Claude / ChatGPT','Skipi в вашем ИИ-ассистенте'],
+    claude:['Claude','Открыть Claude с подключённым Skipi'],
+    chatgpt:['ChatGPT','Открыть ChatGPT с подключённым Skipi'],
     assistant:['Ассистент','Черновики и помощь']
 };
 function mobileModuleIconBtn(key){

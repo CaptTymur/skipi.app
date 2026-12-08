@@ -928,7 +928,7 @@ function bootMobile(opts) {
   const mm = mobileHtml(doc);
   ok(mm.includes('data-qa="mobile-menu-screen"') && !mm.includes('data-qa="mobile-menu-btn"'), 'home (no consent) IS the menu screen — the grid, and no ☰ (nothing left for it to open)');
   ok(!mm.includes('id="mobile-assistant-input"'), 'home (no consent) shows no composer — consent is asked in the Assistant section, not on home');
-  ok((mm.match(/fam-app-tile/g) || []).length === 14 && !mm.includes('data-qa="home-hero"'), 'home injects the 14-icon grid (13 modules + Profile) and no family hero');
+  ok((mm.match(/fam-app-tile/g) || []).length === 15 && !mm.includes('data-qa="home-hero"'), 'home injects the 15-icon grid (14 modules + Profile) and no family hero');
   ok(doc.getElementById('mobile-bottom-nav').style.display === 'none', 'bottom rail hidden on the native home');
   const consented = bootMobile({ seed: { 'skipi-assistant-consent': '1' } });
   await settleVm();
@@ -1030,7 +1030,7 @@ function bootMobile(opts) {
     ok(mm.includes(`data-mview="${v}"`) && mm.includes(`mobileShow('${v}')`), `menu grid routes '${v}' through mobileShow`);
   }
   ok(mm.includes('id="mobile-home-packages"'), 'Packages keeps its tile id (the presence drills mount on it) and now opens the real module — see PKG1');
-  ok((mm.match(/fam-app-tile/g) || []).length === 14, 'exactly 14 icons: 13 module icons + Profile (Feedback and Language moved behind the header gear, owner 24.11 — see LANG1)');
+  ok((mm.match(/fam-app-tile/g) || []).length === 15, 'exactly 15 icons: 14 module icons + Profile (Feedback and Language moved behind the header gear, owner 24.11 — see LANG1)');
   ok(mm.includes('data-qa="menu-tile-profile"') && mm.includes("mobileShow('profile')"), 'Profile tile routes to the profile screen (its only other entry, the rail meter, is hidden natively)');
   ok(!mm.includes('data-qa="menu-tile-feedback"') && !mm.includes('data-qa="mobile-menu-language"'), 'no Feedback and no Language tile on the menu (owner 24.11: both are behind the header gear)');
   const idx = (v) => mm.indexOf(`data-mview="${v}"`);
@@ -1084,7 +1084,7 @@ function bootMobile(opts) {
   sandbox.mobileShow('home');
   const mm = mobileHtml(doc);
   ok(mm.includes('data-qa="assistant-demo-banner"') && mm.includes('mobileCreateProfile()'), 'demo banner with «create my profile» renders on home (through step 0 since 06.09 — see ONB1)');
-  ok(mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 14, 'demo home keeps the full 14-icon grid under the banner (no dead end)');
+  ok(mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 15, 'demo home keeps the full 15-icon grid under the banner (no dead end)');
   sandbox.mobileIsDemo = false;
   sandbox.mobileShow('home');
   ok(!mobileHtml(doc).includes('data-qa="assistant-demo-banner"'), 'no demo banner on a real vault');
@@ -1111,7 +1111,7 @@ function bootMobile(opts) {
   const ma = mobileHtml(off.doc);
   ok(ma.includes('data-qa="assistant-offline"') && ma.includes('data-qa="mobile-menu-btn"') && ma.includes('id="mobile-assistant-input"'), 'the Assistant section offline: honest offline banner, ☰ and composer still there');
   off.sandbox.mobileShow('menu');
-  ok((mobileHtml(off.doc).match(/fam-app-tile/g) || []).length === 14, 'menu renders all icons offline');
+  ok((mobileHtml(off.doc).match(/fam-app-tile/g) || []).length === 15, 'menu renders all icons offline');
   const on = bootMobile({ seed: consent, onLine: true });
   await settleVm();
   on.sandbox.mobileShow('home');
@@ -1151,9 +1151,16 @@ function bootMobile(opts) {
   // 2026-12-07 (case 554, owner: «у нас уже не united seafarers а online maritime workspace»): the welcome line under
   // the name changed its words. The pin is re-based and kept honest the same way: put ONLY the old words back and
   // the previous pin c2bf098f must come back byte for byte.
-  const liveNow554 = lines.slice(start, end + 1).join('\n') + '\n';
+  // 2026-12-08 (case 577, owner: «кнопочка чат GPT и Клод в плитках»): the rail gained TWO tabs, «Claude» and «ChatGPT»,
+  // right before Assistant. The pin is re-based and kept honest the same way: take ONLY the two tabs out and the
+  // previous pin 2b58b916 must come back byte for byte.
+  const liveNow577 = lines.slice(start, end + 1).join('\n') + '\n';
+  const TABS_577 = "    <div class=\"mod-tab\" onclick=\"aiTileOpen('claude')\" id=\"mt-claude\" title=\"Claude — open Claude with Skipi connected\"><span>Claude</span></div>\n    <div class=\"mod-tab\" onclick=\"aiTileOpen('chatgpt')\" id=\"mt-chatgpt\" title=\"ChatGPT — open ChatGPT with Skipi connected\"><span>ChatGPT</span></div>\n\n";
+  ok(sha256Text(liveNow577) === '969a9dff8684988c3cb894939d6993222aeb2bfd7a883093c69c42a2a2ffc01d', 'desktop static markup region sha256 == the re-based pin (case 577: the Claude and ChatGPT tabs on the rail)');
+  ok(liveNow577.split(TABS_577).length === 2, 'case 577: the two tabs are in the rail exactly once, before Assistant, and open the service through aiTileOpen');
+  const liveNow554 = liveNow577.replace(TABS_577, '');
   const TAGLINE_554 = 'id="welcome-subtitle">Skipi - Online Maritime Workspace<';
-  ok(sha256Text(liveNow554) === '2b58b916a8e140bd9e9319afbebbaa4c5e9d823ed8ad60693d4fff9afff3b7b5', 'desktop static markup region sha256 == the re-based pin (case 554: the welcome line says «Online Maritime Workspace»)');
+  ok(sha256Text(liveNow554) === '2b58b916a8e140bd9e9319afbebbaa4c5e9d823ed8ad60693d4fff9afff3b7b5', 'undoing ONLY the two case 577 tabs restores the previous pin 2b58b916 byte for byte (case 554: the welcome line says «Online Maritime Workspace»)');
   ok(liveNow554.split(TAGLINE_554).length === 2, 'case 554: the welcome line is in the desktop markup exactly once');
   const liveNow536 = liveNow554.replace(TAGLINE_554, 'id="welcome-subtitle">Skipi - United' + ' Seafarers<');
   const BELL_536 = "<div class=\"mb-gear mb-bell\" id=\"mb-bell\" data-qa=\"rail-notifications\" onclick=\"notifOpen()\" title=\"Notifications\" role=\"button\" tabindex=\"0\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\"/><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\"/></svg><span class=\"notif-badge\" data-qa=\"notif-badge\" style=\"display:none;\"></span></div>\n    ";
@@ -1235,7 +1242,7 @@ function bootMobile(opts) {
   ok(doc.body.classList.contains('mobile-mode') && !doc.body.classList.contains('mobile-native'), 'mobile-mode without mobile-native on linux');
   sandbox.mobileShow('home');
   const mm = mobileHtml(doc);
-  ok(mm.includes('data-qa="home-hero"') && (mm.match(/fam-app-tile/g) || []).length === 13, 'old home: hero + the same 13-icon grid');
+  ok(mm.includes('data-qa="home-hero"') && (mm.match(/fam-app-tile/g) || []).length === 14, 'old home: hero + the same 14-icon grid');
   ok(!mm.includes('data-qa="mobile-menu-btn"'), 'no ☰ on the old shell');
   ok(doc.getElementById('mobile-bottom-nav').style.display === 'flex', 'old shell keeps the 5-slot rail visible');
   sandbox.mobileShow('assistant');
@@ -1700,7 +1707,9 @@ const MODULE_TPL = (() => {
   const j = HTML.indexOf('</template>', i);
   return i >= 0 && j > i ? HTML.slice(i, j) : '';
 })();
-const MODULE_KEYS = ['docs', 'experience', 'cv', 'packages', 'dispatch', 'jobs', 'information', 'vessels', 'myvessel', 'apps', 'aiconnect', 'assistant'];
+// Case 577: «Claude» and «ChatGPT» are tiles that open the service, not a module screen — they are not mobileShow routes.
+const MODULE_KEYS = ['docs', 'experience', 'cv', 'packages', 'dispatch', 'jobs', 'information', 'vessels', 'myvessel', 'apps', 'assistant'];
+const AI_TILE_KEYS = ['claude', 'chatgpt'];
 const tplButtons = () => (MODULE_TPL.match(/<button[\s\S]*?<\/button>/g) || []);
 const tplButtonOf = (k) => tplButtons().find((b) => b.includes(k === 'packages' ? 'id="mobile-home-packages"' : `data-mview="${k}"`)) || '';
 const cssRule = (sel) => {
@@ -1744,15 +1753,19 @@ function installNavHistory(app) {
   section('module icon grid (IG1) — 11 icons, order and navigation unchanged (owner 06.09, DECISIONS 302)');
   ok(MODULE_TPL.length > 200, '#mobile-home-modules-tpl extracted from dist/index.html');
   const btns = tplButtons();
-  ok(btns.length === 13, 'template holds exactly 13 module buttons (got ' + btns.length + ')');
+  ok(btns.length === 14, 'template holds exactly 14 module buttons (got ' + btns.length + ')');
   ok(/class="fam-app-grid"/.test(MODULE_TPL), 'grid container uses fam-app-grid');
-  ok((MODULE_TPL.match(/fam-app-tile/g) || []).length === 13, 'each of the 13 buttons is a fam-app-tile');
+  ok((MODULE_TPL.match(/fam-app-tile/g) || []).length === 14, 'each of the 14 buttons is a fam-app-tile');
   ok(MODULE_TPL.includes('id="mobile-module-rail"'), 'container keeps the mobile-module-rail id the presence contract mounts on');
   for (const v of MODULE_KEYS.filter((k) => k !== 'packages')) {
     ok(MODULE_TPL.includes(`data-mview="${v}"`) && MODULE_TPL.includes(`mobileShow('${v}')`), `'${v}' keeps data-mview + the same mobileShow route`);
   }
   ok(MODULE_TPL.includes('id="mobile-home-packages"') && MODULE_TPL.includes("mobileShow('packages')"), 'Packages stays in the grid and now OPENS the module (owner 06.09: «пекеджес должен быть в мобильной версии») — see PKG1');
   const at = (k) => MODULE_TPL.indexOf(k === 'packages' ? 'id="mobile-home-packages"' : `data-mview="${k}"`);
+  for (const v of AI_TILE_KEYS) {
+    ok(MODULE_TPL.includes(`data-mview="${v}"`) && MODULE_TPL.includes(`onclick="aiTileOpen('${v}')"`) && !MODULE_TPL.includes(`mobileShow('${v}')`), `case 577: '${v}' is its own tile and opens the service through aiTileOpen`);
+  }
+  ok(!MODULE_TPL.includes('aiconnect') && at('apps') < at('claude') && at('claude') < at('chatgpt') && at('chatgpt') < at('assistant'), 'case 577: the single «Claude / ChatGPT» tile is gone; Claude and ChatGPT stand between Apps and Assistant');
   const order = MODULE_KEYS.map(at);
   ok(order.every((p) => p >= 0) && order.every((p, i) => i === 0 || p > order[i - 1]), 'order unchanged: Documents · Experience · CV · Packages · Mailings · Jobs · Information · Vessel DB · My Vessel · Apps · Assistant');
 }
@@ -1760,8 +1773,8 @@ function installNavHistory(app) {
 {
   section('module icon grid (IG2) — short label stays, description moves to data-hint, status chips gone');
   const btns = tplButtons();
-  ok(btns.length === 13 && btns.every((b) => /data-hint="[^"]{3,}"/.test(b)), 'every icon carries a non-empty data-hint (the old description)');
-  ok(btns.length === 13 && btns.every((b) => /class="fam-app-label"[^>]*>[^<]{1,18}</.test(b)), 'every icon carries a visible short fam-app-label');
+  ok(btns.length === 14 && btns.every((b) => /data-hint="[^"]{3,}"/.test(b)), 'every icon carries a non-empty data-hint (the old description)');
+  ok(btns.length === 14 && btns.every((b) => /class="fam-app-label"[^>]*>[^<]{1,18}</.test(b)), 'every icon carries a visible short fam-app-label');
   ok(!/fam-module-desc/.test(MODULE_TPL), 'no fam-module-desc left in the template');
   ok(!/fam-chip/.test(MODULE_TPL), 'no fam-chip left in the template');
   ok(!/ready/.test(MODULE_TPL), "no 'ready' readiness marker left in the template (owner: «указатель готовности спрятать»)");
@@ -1773,8 +1786,8 @@ function installNavHistory(app) {
 {
   section('module icon grid (IG3) — one outline icon style, no letter/emoji placeholders');
   const btns = tplButtons();
-  ok(btns.length === 13 && btns.every((b) => /<svg viewBox="0 0 24 24"/.test(b)), 'every icon is an inline 24×24 SVG');
-  ok((MODULE_TPL.match(/<svg /g) || []).length === 13, 'exactly 13 icon SVGs, one per module');
+  ok(btns.length === 14 && btns.every((b) => /<svg viewBox="0 0 24 24"/.test(b)), 'every icon is an inline 24×24 SVG');
+  ok((MODULE_TPL.match(/<svg /g) || []).length === 14, 'exactly 14 icon SVGs, one per module');
   ok(!/&#9633;|&#9873;|&#9993;|&#9872;|&#9875;|&#9638;|&#128172;/.test(MODULE_TPL), 'the old symbol placeholders (▢ ⚑ ✉ ⚓ ▨ 💬) are gone');
   ok(!/fam-module-icon/.test(MODULE_TPL), 'the old letter placeholders (CV / P / J / i) in fam-module-icon boxes are gone');
   const icon = cssRule('.fam-app-tile .fam-app-icon-box svg');
@@ -1794,8 +1807,8 @@ function installNavHistory(app) {
     const hint = doc.getElementById('mobile-module-hint');
     ok(!!btn && !!hint, 'icon button + the single hint node exist in the shell');
     ok((HTML.match(/id="mobile-module-hint"/g) || []).length === 1, 'exactly ONE hint node on the screen (not one per icon)');
-    ok((MODULE_TPL.match(/onpointerdown="mobileHintPress\(this\)"/g) || []).length === 13, 'every icon arms the long-press on pointerdown');
-    ok((MODULE_TPL.match(/onpointerup="mobileHintRelease\(\)"/g) || []).length === 13 && (MODULE_TPL.match(/onpointercancel="mobileHintRelease\(\)"/g) || []).length === 13, 'every icon releases the hint on pointerup/pointercancel');
+    ok((MODULE_TPL.match(/onpointerdown="mobileHintPress\(this\)"/g) || []).length === 14, 'every icon arms the long-press on pointerdown');
+    ok((MODULE_TPL.match(/onpointerup="mobileHintRelease\(\)"/g) || []).length === 14 && (MODULE_TPL.match(/onpointercancel="mobileHintRelease\(\)"/g) || []).length === 14, 'every icon releases the hint on pointerup/pointercancel');
     app.timers.length = 0;
     sandbox.mobileHintPress(btn);
     ok(hint.style.display !== 'block', 'hint stays hidden while the press is still short');
@@ -1837,7 +1850,7 @@ function installNavHistory(app) {
   const btns = tplButtons();
   const labelOf = (b) => { const m = /class="fam-app-label"[^>]*>([^<]+)</.exec(b); return m ? m[1] : ''; };
   const ariaOf = (b) => { const m = /aria-label="([^"]+)"/.exec(b); return m ? m[1] : ''; };
-  ok(btns.length === 13 && btns.every((b) => ariaOf(b) && ariaOf(b) === labelOf(b)), 'aria-label equals the visible label on every icon');
+  ok(btns.length === 14 && btns.every((b) => ariaOf(b) && ariaOf(b) === labelOf(b)), 'aria-label equals the visible label on every icon');
   ok(btns.every((b) => !/aria-describedby/.test(b)), 'no icon carries a permanent aria-describedby to an empty node (Supervisor Н5)');
   ok(cssNum('.fam-app-tile', 'min-height') >= 48, 'icon tap target is at least 48 px tall (got ' + cssNum('.fam-app-tile', 'min-height') + ')');
   ok(cssNum('.fam-app-tile .fam-app-icon-box', 'width') >= 48 && cssNum('.fam-app-tile .fam-app-icon-box', 'height') >= 48, 'icon box itself is at least 48×48 px');
@@ -1855,7 +1868,7 @@ function installNavHistory(app) {
     app.runTimers(0);
     const mm = mobileHtml(doc);
     ok(mm.includes('data-qa="mobile-menu-screen"'), 'menu screen renders');
-    ok((mm.match(/fam-app-tile/g) || []).length === 14, 'exactly 14 icons on the menu: 13 modules + Profile');
+    ok((mm.match(/fam-app-tile/g) || []).length === 15, 'exactly 15 icons on the menu: 14 modules + Profile');
     ok(!mm.includes('fam-module-desc') && !mm.includes('fam-chip'), 'the rendered menu carries no descriptions and no status chips at all');
     const docsBtn = doc.getElementById('mhb-docs');
     const label = doc.getElementById('mhn-docs');
@@ -1955,7 +1968,7 @@ function installNavHistory(app) {
     sandbox.mobileShow('home'); app.runTimers(0);
     const home = mobileHtml(doc);
     ok(sandbox.mobileView === 'home' && home.includes('data-qa="mobile-menu-screen"'), 'HG1a: the native home renders the menu screen — the module grid');
-    ok((home.match(/fam-app-tile/g) || []).length === 14 && home.includes('data-qa="menu-tile-profile"') && !home.includes('data-qa="menu-tile-feedback"') && !home.includes('data-qa="mobile-menu-language"'), 'HG1a: 14 icons on the home: 13 modules + Profile');
+    ok((home.match(/fam-app-tile/g) || []).length === 15 && home.includes('data-qa="menu-tile-profile"') && !home.includes('data-qa="menu-tile-feedback"') && !home.includes('data-qa="mobile-menu-language"'), 'HG1a: 15 icons on the home: 14 modules + Profile');
     ok(!home.includes('id="mobile-assistant-input"') && !home.includes('data-qa="mobile-menu-btn"') && !home.includes('data-qa="home-hero"'), 'HG1a: no chat composer, no ☰ and no family hero on the native home');
     ok(doc.getElementById('mobile-bottom-nav').style.display === 'none' && doc.getElementById('mobile-top-back').style.display === 'none', 'HG1a: no bottom rail and no ‹ at the root');
     ok(/function renderMobileHome\(\)\{[\s\S]{0,1200}?if\(isNativeMobile\(\)\)\{[\s\S]{0,200}?renderMobileMenu\(\);/.test(HTML), 'HG1a: one markup source — renderMobileHome delegates to renderMobileMenu on native (no second copy of the grid)');
@@ -1989,7 +2002,7 @@ function installNavHistory(app) {
     web.sandbox.applyMobileMode();
     web.sandbox.mobileShow('home');
     const wh = mobileHtml(web.doc);
-    ok(web.sandbox.isNativeMobile() === false && wh.includes('data-qa="home-hero"') && (wh.match(/fam-app-tile/g) || []).length === 13 && !wh.includes('data-qa="mobile-menu-screen"'), 'HG1d: web ≤720px (isNativeMobile=false) keeps the family home: hero + 13 icons, no menu wrapper');
+    ok(web.sandbox.isNativeMobile() === false && wh.includes('data-qa="home-hero"') && (wh.match(/fam-app-tile/g) || []).length === 14 && !wh.includes('data-qa="mobile-menu-screen"'), 'HG1d: web ≤720px (isNativeMobile=false) keeps the family home: hero + 14 icons, no menu wrapper');
   } catch (e) { ok(false, 'mobile home grid (HG1) crashed before it could assert: ' + e.message); }
 }
 
@@ -2361,8 +2374,8 @@ const appsTileTag = (h, id) => {
     const { sandbox, doc } = app;
     sandbox.mobileShow('menu'); app.runTimers(0);
     const mm = mobileHtml(doc);
-    ok((mm.match(/fam-app-tile/g) || []).length === 14, 'menu still shows 14 icons: 13 modules + Profile (got ' + (mm.match(/fam-app-tile/g) || []).length + ')');
-    ok(tplButtons().length === 13 && !/apps-icon-tile/.test(MODULE_TPL), 'the module template itself is not touched by the Apps restyle');
+    ok((mm.match(/fam-app-tile/g) || []).length === 15, 'menu still shows 15 icons: 14 modules + Profile (got ' + (mm.match(/fam-app-tile/g) || []).length + ')');
+    ok(tplButtons().length === 14 && !/apps-icon-tile/.test(MODULE_TPL), 'the module template itself is not touched by the Apps restyle');
     ok(mm.includes('data-qa="menu-tile-profile"'), 'Profile tile still there');
   } catch (e) { ok(false, 'AG5 crashed before it could assert: ' + e.message); }
 }
@@ -4509,8 +4522,11 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   // tasks/065 (06.12.2026): the 15th is the Academy module window (#academy-overlay) — checked: z-index 9000, far
   // below the toast layer; safe-area padding on all four sides.
   ok(/ov\.id='academy-overlay';[\s\S]{0,400}?position:fixed;inset:0;z-index:9000;[^']*env\(safe-area-inset-top,0px\)[^']*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the Academy window is a full-screen layer below the toasts, clear of the notch and the home bar');
-  ok(fullScreen.length === 15,
-    'exactly the 15 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
+  // Case 577 (08.12.2026): the 16th is the one-time «Connect Skipi» sheet of the Claude / ChatGPT tiles (#ai-connect-sheet) —
+  // checked: z-index 10000 like uiConfirm, below the toast layer; safe-area padding top and bottom.
+  ok(/ov\.id='ai-connect-sheet';[\s\S]{0,300}?position:fixed;inset:0;background:rgba\(0,0,0,0\.55\);z-index:10000;[^']*env\(safe-area-inset-top,0px\)[^']*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the «Connect Skipi» sheet is a full-screen layer below the toasts, clear of the notch and the home bar');
+  ok(fullScreen.length === 16,
+    'exactly the 16 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
     + fullScreen.length + ': ' + JSON.stringify(fullScreen.map((f) => f.where)) + ')');
   ok(fullScreen.every((f) => Number.isFinite(f.z)),
     'every one of them declares a z-index (an implicit one cannot be compared): ' + JSON.stringify(fullScreen.filter((f) => !Number.isFinite(f.z)).map((f) => f.where)));
@@ -6394,6 +6410,7 @@ async function bootA5II(lang='en', override=null) {
   app.sandbox.applyMobileMode();
   return app;
 }
+const J577=x=>JSON.stringify(x);
 for (const lang of ['en','ru']) {
   section('A5-II/280 actual RU/EN callers: '+lang);
   try {
@@ -6660,13 +6677,13 @@ for (const lang of ['en','ru']) {
   }catch(e){ok(false,'228 confirmation everywhere '+e.message);}
   // Owner 27.11.2026: «возможность сгруппировать значки плиток. чтобы можно было зацепить пальцем и двигать»;
   // ряды моряка по умолчанию: документы, опыт, CV, пакеты / работа, рассылки, информация / база судов,
-  // база портов, моё судно / приложения, профиль, Claude-ChatGPT.
+  // база портов, моё судно / приложения, профиль, Claude, ChatGPT (две плитки — дело 577).
   try {
     const app=await bootA5II(lang);
     const sb=app.sandbox;
     const store={};sb.localStorage={getItem:k=>(k in store?store[k]:null),setItem:(k,v)=>{store[k]=String(v);},removeItem:k=>{delete store[k];}};
     const J=x=>JSON.stringify(x);
-    const DEF=[['docs','experience','cv','packages'],['jobs','dispatch','information'],['vessels','ports','myvessel'],['apps','profile','aiconnect','assistant']];
+    const DEF=[['docs','experience','cv','packages'],['jobs','dispatch','information'],['vessels','ports','myvessel'],['apps','profile','claude','chatgpt','assistant']];
     ok(J(sb.mobileHomeLayoutLoad())===J(DEF),'tiles: the seafarer default rows are the owner\'s '+lang);
     let rows=sb.mobileHomeLayoutMove(DEF,'jobs','docs',0);
     ok(J(rows[0])===J(['jobs','docs','experience','cv','packages'])&&J(rows[1])===J(['dispatch','information']),'tiles: a tile dropped on another one stands before it '+lang);
@@ -6682,10 +6699,42 @@ for (const lang of ['en','ru']) {
     store['skipi-mobile-home-layout-v1']=J([['cv','docs','cv','ghost'],[],['apps']]);
     rows=sb.mobileHomeLayoutLoad();
     const flat=[].concat(...rows);
-    ok(J(rows[0])===J(['cv','docs'])&&J(rows[1].slice(0,1))===J(['apps'])&&flat.length===14&&new Set(flat).size===14&&!flat.includes('ghost'),'tiles: a stored order is repaired — no duplicates, no unknown tiles, every module still on the screen '+lang);
+    ok(J(rows[0])===J(['cv','docs'])&&J(rows[1].slice(0,1))===J(['apps'])&&flat.length===15&&new Set(flat).size===15&&!flat.includes('ghost'),'tiles: a stored order is repaired — no duplicates, no unknown tiles, every module still on the screen '+lang);
     store['skipi-mobile-home-layout-v1']='{broken';
     ok(J(sb.mobileHomeLayoutLoad())===J(DEF),'tiles: a broken stored order falls back to the default '+lang);
   }catch(e){ok(false,'tiles layout '+e.message);}
+  // Case 577 (owner 06.12 and 08.12.2026): two tiles, «Claude» and «ChatGPT». One tap opens the service itself — an https
+  // link the system hands to the installed app, the web chat otherwise. Until the seafarer says the connector is in
+  // place, the tile first offers the one-time connection; after that the tap goes straight to the ordinary chat.
+  try {
+    const opened=[],copied=[],sheets=[];
+    const app=await bootA5II(lang,async(cmd,a)=>{if(cmd==='open_external_url'){opened.push(a&&a.url);return null;}return undefined;});
+    const sb=app.sandbox;
+    const store={};sb.localStorage={getItem:k=>(k in store?store[k]:null),setItem:(k,v)=>{store[k]=String(v);},removeItem:k=>{delete store[k];}};
+    sb.writeClipboardText=async s=>{copied.push(s);};
+    const realSheet=sb.aiConnectSheet;sb.aiConnectSheet=id=>{sheets.push(id);};
+    const CLAUDE_CONNECT='https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl=https%3A%2F%2Fmcp.skipi.app%2Fmcp';
+    await sb.aiTileOpen('claude');await sb.aiTileOpen('chatgpt');
+    ok(J577(sheets)===J577(['claude','chatgpt'])&&opened.length===0,'577 first tap: the tile offers the one-time connection of its own service and opens nothing yet '+lang);
+    const hc=sb.aiConnectSheetHtml('claude'),hg=sb.aiConnectSheetHtml('chatgpt');
+    ok(hc.includes('data-ai="claude"')&&hc.includes('data-qa="ai-connect-start-claude"')&&hc.includes('data-qa="ai-connect-chat-claude"')&&!hc.includes('ChatGPT')
+      &&hg.includes('data-qa="ai-connect-start-chatgpt"')&&hg.includes('data-qa="ai-connect-chat-chatgpt"')&&!hg.includes('Claude'),'577 sheet: each tile speaks of its own service only — no second choice of a service '+lang);
+    ok(hc.includes('https://mcp.skipi.app/mcp')&&hg.includes('https://mcp.skipi.app/mcp')&&hc.includes(lang==='ru'?'Подключить Skipi':'Connect Skipi')&&hg.includes(lang==='ru'?'Уже подключено — открыть ChatGPT':'Already connected — open ChatGPT'),'577 sheet: the address, «Connect Skipi» and «Already connected» are there '+lang);
+    await sb.aiConnectStart('claude');
+    ok(opened.length===1&&opened[0]===CLAUDE_CONNECT&&copied.length===0&&!sb.aiTileConnected('claude'),'577 Claude: «Connect Skipi» opens Claude\'s own install link with the Skipi name and address filled in '+lang);
+    await sb.aiConnectStart('chatgpt');
+    ok(opened[1]==='https://chatgpt.com/plugins'&&J577(copied)===J577(['https://mcp.skipi.app/mcp'])&&!sb.aiTileConnected('chatgpt'),'577 ChatGPT: «Connect Skipi» copies the address and opens the ChatGPT plugins page '+lang);
+    await sb.aiTileOpen('claude');
+    ok(sheets.length===3&&opened.length===2,'577 the connection is offered again until the seafarer says it is in place '+lang);
+    await sb.aiConnectOpenChat('claude');
+    ok(opened[2]==='https://claude.ai/new'&&sb.aiTileConnected('claude')&&!sb.aiTileConnected('chatgpt'),'577 «Already connected» opens the ordinary Claude chat (not Code) and is remembered for Claude only '+lang);
+    await sb.aiTileOpen('claude');await sb.aiTileOpen('chatgpt');
+    ok(opened.length===4&&opened[3]==='https://claude.ai/new'&&sheets.length===4&&sheets[3]==='chatgpt','577 next tap: Claude opens the chat at once; ChatGPT still goes its own way '+lang);
+    await sb.aiConnectOpenChat('chatgpt');await sb.aiTileOpen('chatgpt');
+    ok(opened[4]==='https://chatgpt.com/#native'&&opened[5]==='https://chatgpt.com/#native','577 ChatGPT: the tile opens a new ordinary ChatGPT chat '+lang);
+    ok(opened.every(u=>/^https:\/\/(claude\.ai|chatgpt\.com)\//.test(u))&&!opened.some(u=>/\/code/.test(u)),'577 every link is an https link of the tile\'s own service; none leads to Code '+lang);
+    ok(typeof realSheet==='function'&&typeof sb.renderMobileAiConnect==='undefined'&&typeof sb.aiConnectOpen==='undefined','577 the old shared «Claude / ChatGPT» screen is gone '+lang);
+  }catch(e){ok(false,'577 tiles '+e.message);}
   try {
     const app=await bootA5Experience({lang,work:A5_WORK});
     const labels=lang==='ru'?['Опыт','Добавить судно','5 судов']:['Experience','Add vessel','5 vessels'];
@@ -7460,8 +7509,8 @@ async function s1Boot(map, consent, opts) {
     'HA7: and the assistant view still manages the bottom rail exactly as before');
   nat.sandbox.mobileNavBack(); nat.runTimers(0);
   ok(nat.sandbox.mobileView === 'home', 'HA7: ‹ from the assistant still returns to the home grid');
-  ok((natHome.match(/fam-app-tile/g) || []).length === 14,
-    'HA8: hiding changed no count — the menu grid still renders 14 tiles (13 modules + Profile)');
+  ok((natHome.match(/fam-app-tile/g) || []).length === 15,
+    'HA8: hiding changed no count — the menu grid still renders 15 tiles (14 modules + Profile)');
   ok(/https:\/\/assistant\.skipi\.app\/register/.test(HTML),
     'HA8: the SaaS side is untouched — the register route still points at assistant.skipi.app');
   } catch (e) { ok(false, 'hide-assistant proof crashed before it could assert: ' + e.message); }
