@@ -1,5 +1,6 @@
 package app.skipi.seafarer
 
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -15,11 +16,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -271,6 +275,85 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     if (motionPeriodUs > 0) try { registerMotion() } catch (e: Exception) {}
+  }
+
+  // ---- Case 606: a launch the system refuses must not end the process ----
+  //
+  // Google Play, 28 days to 08.12.2026: «Add document → Take a photo» killed the app on
+  // Samsung phones with Android 17 — the camera launch inside the generated
+  // RustWebChromeClient threw SecurityException and nothing caught it. That file is written
+  // at build time, so the catch sits here: every launch-for-result of the activity passes
+  // through this method. The waiting caller is answered «cancelled», otherwise the WebView
+  // file chooser would stay busy and no later «Add document» would open.
+  @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    try {
+      super.startActivityForResult(intent, requestCode, options)
+    } catch (e: SecurityException) {
+      skipiLaunchRefused(intent, requestCode)
+    } catch (e: ActivityNotFoundException) {
+      skipiLaunchRefused(intent, requestCode)
+    }
+  }
+
+  private fun skipiLaunchRefused(intent: Intent, requestCode: Int) {
+    val camera = intent.action == MediaStore.ACTION_IMAGE_CAPTURE || intent.action == MediaStore.ACTION_VIDEO_CAPTURE
+    Handler(Looper.getMainLooper()).post {
+      try { activityResultRegistry.dispatchResult(requestCode, RESULT_CANCELED, null) } catch (e: Exception) {}
+      if (camera) try {
+        Toast.makeText(this, "The camera could not be opened. Add the photo from the gallery or choose a file.", Toast.LENGTH_LONG).show()
+      } catch (e: Exception) {}
+    }
+  }
+
+  // ---- Case 606: why the previous run ended, as Android itself recorded it ----
+  //
+  // The app only knew «the last session did not close cleanly», and a reopen within two
+  // minutes was counted as a crash — a swipe from recents and a phone that reclaimed memory
+  // looked the same as a real one. From API 30 the system keeps the reason of each exit of
+  // the process; it is read here, at the next start, and travels with the existing
+  // `unclean_shutdown` report (feedback.rs). The reason only: no trace, no process state.
+  // Lines of `key=value`; `os` and `device` are always there, the `exit_*` lines when known.
+  fun skipiPreviousExit(): String {
+    val out = StringBuilder()
+    fun put(key: String, value: String?) {
+      val clean = (value ?: "").replace('\n', ' ').replace('\r', ' ').trim().take(160)
+      if (clean.isNotEmpty()) out.append(key).append('=').append(clean).append('\n')
+    }
+    put("os", "Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")")
+    put("device", Build.MANUFACTURER + " " + Build.MODEL)
+    if (Build.VERSION.SDK_INT >= 30) try {
+      val manager = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+      val last = manager?.getHistoricalProcessExitReasons(packageName, 0, 5)?.firstOrNull { it.processName == packageName }
+      if (last != null) {
+        put("exit_reason", when (last.reason) {
+          1 -> "exit_self"
+          2 -> "signaled"
+          3 -> "low_memory"
+          4 -> "crash"
+          5 -> "crash_native"
+          6 -> "anr"
+          7 -> "initialization_failure"
+          8 -> "permission_change"
+          9 -> "excessive_resource_usage"
+          10 -> "user_requested"
+          11 -> "user_stopped"
+          12 -> "dependency_died"
+          13 -> "other"
+          14 -> "freezer"
+          15 -> "package_state_change"
+          16 -> "package_updated"
+          else -> "reason_" + last.reason
+        })
+        put("exit_status", last.status.toString())
+        put("exit_importance", last.importance.toString())
+        put("exit_at_ms", last.timestamp.toString())
+        put("exit_description", last.description)
+      }
+    } catch (e: Exception) {
+      // Not knowing the reason must never stop the app from starting.
+    }
+    return out.toString()
   }
 
   fun openSkipiFile(path: String, mime: String): String? {

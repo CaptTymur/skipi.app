@@ -9036,6 +9036,31 @@ async function s1Boot(map, consent, opts) {
     'case 578: the bell takes the free space on its left, so the two stand as one group at the right edge');
 }
 
+// Case 606 (owner 08.12.2026: «606 — вариант 1, делай»). Google Play reported the app dying when a document is added from
+// the camera: `RustWebChromeClient.showImageCapturePicker` → `activityLauncher.launch` → SecurityException (Samsung,
+// Android 17). That launcher lives in a file generated at build time, so the refusal is caught where every such launch
+// passes — the activity. And the app could not say why its previous run ended, so «Пульс» counted every quick reopen as
+// a crash: the activity now reads the reason the system itself recorded.
+{
+  section('case 606: a refused camera launch and the reason of the previous exit');
+  const launch = (/override fun startActivityForResult\(intent: Intent, requestCode: Int, options: Bundle\?\) \{[\s\S]*?\n  \}/.exec(MAIN_ACTIVITY) || [''])[0];
+  ok(/super\.startActivityForResult\(intent, requestCode, options\)/.test(launch)
+    && /catch \(e: SecurityException\)/.test(launch) && /catch \(e: ActivityNotFoundException\)/.test(launch),
+    'case 606: a launch the system refuses is caught in the activity instead of ending the process');
+  const refused = (/private fun skipiLaunchRefused\([\s\S]*?\n  \}/.exec(MAIN_ACTIVITY) || [''])[0];
+  ok(/activityResultRegistry\.dispatchResult\(requestCode, RESULT_CANCELED, null\)/.test(refused),
+    'case 606: the waiting file chooser gets a cancelled result, so the next «Add document» still opens');
+  ok(/MediaStore\.ACTION_IMAGE_CAPTURE/.test(refused) && /Toast\.makeText/.test(refused),
+    'case 606: the person is told the camera did not open and what to use instead');
+  const exit = (/fun skipiPreviousExit\(\): String \{[\s\S]*?\n  \}/.exec(MAIN_ACTIVITY) || [''])[0];
+  ok(/Build\.VERSION\.SDK_INT >= 30/.test(exit) && /getHistoricalProcessExitReasons\(packageName, 0, \d+\)/.test(exit),
+    'case 606: the reason of the previous exit is the one Android recorded (API 30+), asked for this package only');
+  ok(/it\.processName == packageName/.test(exit), 'case 606: only the main process counts, not a helper process');
+  ok(/Build\.VERSION\.RELEASE/.test(exit) && /Build\.MODEL/.test(exit), 'case 606: the answer also carries the system version and the phone model');
+  ok(!/getTraceInputStream|processStateSummary/.test(MAIN_ACTIVITY), 'case 606: no crash trace and no process state leave the phone — the reason only');
+  ok(!/READ_LOGS|DUMP|PACKAGE_USAGE_STATS/.test(MANIFEST), 'case 606: reading the exit reason asked for no new permission');
+}
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
