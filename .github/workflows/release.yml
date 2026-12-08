@@ -254,22 +254,45 @@ jobs:
           prerelease: false
 
   # ----------------------------------------------------------------------
-  # macOS build — paused from 2026-05-12 to save GitHub Actions minutes.
-  # Keep the job definition in place so it can be re-enabled quickly later.
+  # macOS build — universal (Intel + Apple Silicon), signed with
+  # "Developer ID Application: SKIPI LTD" and notarized by Apple, so the DMG
+  # from skipi.app opens without the "could not verify" warning
+  # (case 613, owner 08.12.2026). No unsigned macOS build is published:
+  # missing secrets fail this job; Linux/Windows still publish.
+  # Secrets: APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD,
+  # APPLE_API_KEY (key id), APPLE_API_ISSUER, APPLE_API_KEY_P8 (base64 .p8).
   # ----------------------------------------------------------------------
   build-macos:
-    name: Build (macOS unsigned)
+    name: Build (macOS universal, signed + notarized)
     if: ${{ true }}
     needs: [syntax-check, version-check, guarded-main-check]
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Require Apple signing and notarization secrets
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -eu
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8; do
+            if [ -z "${!v}" ]; then
+              echo "::error::secret $v is missing — refusing to publish an unsigned macOS build"
+              exit 1
+            fi
+          done
+          echo "$APPLE_API_KEY_P8" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-apple-darwin
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Cache Cargo
         uses: actions/cache@v4
@@ -281,22 +304,53 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-registry-
 
-      - name: Build Skipi (macOS — signed + notarized when Apple secrets present)
+      - name: Build Skipi (macOS universal — signed + notarized)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # NOTE: Apple signing/notarization env is intentionally NOT passed here.
-          # An empty APPLE_CERTIFICATE makes tauri attempt `security import` of an
-          # empty cert and the macOS build fails at codesign. Re-add these ONLY behind
-          # a guard step (run signing only when secrets.APPLE_CERTIFICATE != '').
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: "Developer ID Application: SKIPI LTD (LTPV7XZ5M3)"
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Skipi ${{ github.ref_name }}"
-          args: --target x86_64-apple-darwin
+          args: --target universal-apple-darwin
           releaseDraft: false
           prerelease: false
+
+      # tauri notarizes the .app but not the .dmg; an unnotarized DMG from the
+      # internet can be stopped by Gatekeeper before it is even opened.
+      - name: Notarize and staple the DMG, replace it in the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          DMG="$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -n1)"
+          xcrun notarytool submit "$DMG" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait | tee notary.log
+          grep -q 'status: Accepted' notary.log
+          xcrun stapler staple "$DMG"
+          gh release upload "$TAG" "$DMG" --repo "${{ github.repository }}" --clobber
+
+      - name: Verify signature and notarization of the built app and DMG
+        run: |
+          set -eu
+          B=src-tauri/target/universal-apple-darwin/release/bundle
+          APP="$(ls -d "$B"/macos/*.app | head -n1)"
+          DMG="$(ls "$B"/dmg/*.dmg | head -n1)"
+          xcrun stapler validate "$DMG"
+          lipo -archs "$APP/Contents/MacOS/"* | tee /dev/stderr | grep -q 'x86_64 arm64'
+          codesign --verify --deep --strict "$APP"
+          codesign -dv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application: SKIPI LTD (LTPV7XZ5M3)'
+          spctl -a -vv -t exec "$APP" 2>&1 | tee /dev/stderr | grep -q 'source=Notarized Developer ID'
+          xcrun stapler validate "$APP"
+          spctl -a -vv -t open --context context:primary-signature "$DMG" 2>&1 | tee /dev/stderr | grep -q 'accepted'
 
   # ----------------------------------------------------------------------
   # Windows build — unsigned test installer. This intentionally does not use
@@ -345,8 +399,8 @@ jobs:
           prerelease: false
 
   # ----------------------------------------------------------------------
-  # Manifest publication — Linux and Windows test builds are mandatory.
-  # macOS is intentionally omitted while macOS builds are paused.
+  # Manifest publication — Linux and Windows builds are mandatory.
+  # macOS (universal, signed + notarized) is added when its job succeeded.
   # ----------------------------------------------------------------------
   publish-latest-json:
     name: Publish latest.json
@@ -429,7 +483,8 @@ jobs:
           fi
 
           # macOS: updater artifact is *.app.tar.gz (filename may omit the version),
-          # so match by suffix only. Included only when the macOS job succeeded;
+          # so match by suffix only. The build is universal (case 613): the same
+          # archive serves darwin-x86_64 and darwin-aarch64. Included only when the macOS job succeeded;
           # if absent, the darwin entry is dropped and win/linux still publish.
           MAC_SIG=""
           MAC_URL=""
@@ -467,7 +522,8 @@ jobs:
                 {
                   "windows-x86_64": plat($win_sig; $win_url),
                   "linux-x86_64":   plat($linux_sig; $linux_url),
-                  "darwin-x86_64":  plat($mac_sig; $mac_url)
+                  "darwin-x86_64":  plat($mac_sig; $mac_url),
+                  "darwin-aarch64": plat($mac_sig; $mac_url)
                 }
                 | with_entries(select(.value != null))
               )
