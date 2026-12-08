@@ -4522,11 +4522,10 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   // tasks/065 (06.12.2026): the 15th is the Academy module window (#academy-overlay) — checked: z-index 9000, far
   // below the toast layer; safe-area padding on all four sides.
   ok(/ov\.id='academy-overlay';[\s\S]{0,400}?position:fixed;inset:0;z-index:9000;[^']*env\(safe-area-inset-top,0px\)[^']*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the Academy window is a full-screen layer below the toasts, clear of the notch and the home bar');
-  // Case 577 (08.12.2026): the 16th is the one-time «Connect Skipi» sheet of the Claude / ChatGPT tiles (#ai-connect-sheet) —
-  // checked: z-index 10000 like uiConfirm, below the toast layer; safe-area padding top and bottom.
-  ok(/ov\.id='ai-connect-sheet';[\s\S]{0,300}?position:fixed;inset:0;background:rgba\(0,0,0,0\.55\);z-index:10000;[^']*env\(safe-area-inset-top,0px\)[^']*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the «Connect Skipi» sheet is a full-screen layer below the toasts, clear of the notch and the home bar');
-  ok(fullScreen.length === 16,
-    'exactly the 16 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
+  // Case 577: the «Connect Skipi» sheet of the Claude / ChatGPT tiles was the 16th for one build; the owner's second review
+  // of 08.12 took it away (the tile opens the chat at once), so the count is 15 again.
+  ok(fullScreen.length === 15,
+    'exactly the 15 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
     + fullScreen.length + ': ' + JSON.stringify(fullScreen.map((f) => f.where)) + ')');
   ok(fullScreen.every((f) => Number.isFinite(f.z)),
     'every one of them declares a z-index (an implicit one cannot be compared): ' + JSON.stringify(fullScreen.filter((f) => !Number.isFinite(f.z)).map((f) => f.where)));
@@ -6704,52 +6703,28 @@ for (const lang of ['en','ru']) {
     ok(J(sb.mobileHomeLayoutLoad())===J(DEF),'tiles: a broken stored order falls back to the default '+lang);
   }catch(e){ok(false,'tiles layout '+e.message);}
   // Case 577 (owner 06.12 and 08.12.2026): two tiles, «Claude» and «ChatGPT». One tap opens the service itself — an https
-  // link the system hands to the installed app, the web chat otherwise. Owner's review of 08.12 (iPhone): the tile asks
-  // the ACCOUNT whether the service is connected — connected → the chat at once, on a first question that makes the
-  // assistant read Skipi; not connected → one sentence and one button; the device's own mark stands in only when the
-  // account cannot be asked.
+  // link the system hands to the installed app, the web chat otherwise. Owner's second review of 08.12 (iPhone): no step of
+  // ours before the chat. The tile opens the chat on a first question that makes the assistant read Skipi; where Skipi is
+  // not connected yet, the same question has the assistant say so and hand over the way to connect.
   try {
-    const opened=[],copied=[],sheets=[];
-    let ai={claude:false,chatgpt:false},asked=0;
+    const opened=[],copied=[];let asked=0;
     const app=await bootA5II(lang,async(cmd,a)=>{
       if(cmd==='open_external_url'){opened.push(a&&a.url);return null;}
-      if(cmd==='notifications_list'){asked++;if(ai==='down')throw 'network';if(ai===null)return {error:'sign_in'};return {items:[],unread:0,seen_at:'',ai};}
+      if(cmd==='notifications_list'){asked++;return {items:[],unread:0,seen_at:''};}
       return undefined;});
     const sb=app.sandbox;
-    const store={};sb.localStorage={getItem:k=>(k in store?store[k]:null),setItem:(k,v)=>{store[k]=String(v);},removeItem:k=>{delete store[k];}};
     sb.writeClipboardText=async s=>{copied.push(s);};
-    const realSheet=sb.aiConnectSheet;sb.aiConnectSheet=id=>{sheets.push(id);};
-    const Q=encodeURIComponent(lang==='ru'?'Открой мой Skipi: прочитай мой профиль и расскажи, чем ты теперь можешь мне помочь.':'Open my Skipi: read my profile and tell me what you can help me with now.');
-    const CLAUDE_CHAT='https://claude.ai/new?q='+Q,GPT_CHAT='https://chatgpt.com/?q='+Q;
-    const CLAUDE_CONNECT='https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl=https%3A%2F%2Fmcp.skipi.app%2Fmcp';
+    const before=asked;
     await sb.aiTileOpen('claude');await sb.aiTileOpen('chatgpt');
-    ok(J577(sheets)===J577(['claude','chatgpt'])&&opened.length===0&&asked>=2,'577 not connected in the account: the tile asks the account and offers the connection of its own service, opens nothing '+lang);
-    const hc=sb.aiConnectSheetHtml('claude'),hg=sb.aiConnectSheetHtml('chatgpt');
-    ok(hc.includes('data-ai="claude"')&&hc.includes('data-qa="ai-connect-start-claude"')&&hc.includes('data-qa="ai-connect-chat-claude"')&&!hc.includes('ChatGPT')
-      &&hg.includes('data-qa="ai-connect-start-chatgpt"')&&hg.includes('data-qa="ai-connect-chat-chatgpt"')&&!hg.includes('Claude'),'577 sheet: each tile speaks of its own service only — no second choice of a service '+lang);
-    ok((hc.match(/<button /g)||[]).length===1&&(hg.match(/<button /g)||[]).length===1&&!/<ol|<li/.test(hc+hg)&&!hc.includes('mcp.skipi.app')&&hc.includes(lang==='ru'?'Подключить Skipi':'Connect Skipi')
-      &&hg.includes('Pro, Business')&&hg.includes(lang==='ru'?'Уже подключено — открыть чат':'Already connected — open the chat'),'577 sheet is short (owner: «слишком сложно»): one sentence, ONE button, no list of steps; ChatGPT says who may add a server '+lang);
-    await sb.aiConnectStart('claude');
-    ok(opened.length===1&&opened[0]===CLAUDE_CONNECT&&copied.length===0&&!sb.aiTileConnected('claude'),'577 Claude: «Connect Skipi» opens Claude\'s own install link with the Skipi name and address filled in '+lang);
-    await sb.aiConnectStart('chatgpt');
-    ok(opened[1]==='https://chatgpt.com/plugins'&&J577(copied)===J577(['https://mcp.skipi.app/mcp'])&&!sb.aiTileConnected('chatgpt'),'577 ChatGPT: «Connect Skipi» copies the address and opens the ChatGPT plugins page '+lang);
-    ai={claude:true,chatgpt:false};
-    await sb.aiTileOpen('claude');await sb.aiTileOpen('chatgpt');
-    ok(opened.length===3&&opened[2]===CLAUDE_CHAT&&sheets.length===3&&sheets[2]==='chatgpt','577 connected in the account: Claude opens the chat at once, no sheet (no «already exists» error); ChatGPT still goes its own way '+lang);
-    ok(decodeURIComponent(opened[2].split('?q=')[1]).includes('Skipi')&&sb.aiTileConnected('claude'),'577 the chat opens on a first question about Skipi — the assistant reads Skipi and greets, so the connection is visible '+lang);
-    ai='down';
-    await sb.aiTileOpen('claude');await sb.aiTileOpen('chatgpt');
-    ok(opened.length===4&&opened[3]===CLAUDE_CHAT&&sheets.length===4,'577 the account cannot be asked: the device remembers Claude was connected; ChatGPT, never connected, gets the sheet '+lang);
-    await sb.aiConnectOpenChat('chatgpt');await sb.aiTileOpen('chatgpt');
-    ok(opened[4]===GPT_CHAT&&opened[5]===GPT_CHAT,'577 «Already connected» is the seafarer\'s own word: it opens the ChatGPT chat and stands while the account cannot be asked '+lang);
-    ai={claude:false,chatgpt:false};
-    await sb.aiTileOpen('chatgpt');
-    ok(opened.length===6&&sheets.length===5&&sheets[4]==='chatgpt','577 the account\'s answer wins over the mark on the device: «not connected» brings the sheet back '+lang);
-    ai=null;
-    await sb.aiTileOpen('claude');
-    ok(opened.length===7&&opened[6]===CLAUDE_CHAT,'577 no signed-in account (demo): the device\'s mark is used '+lang);
+    ok(opened.length===2&&opened[0].startsWith('https://claude.ai/new?q=')&&opened[1].startsWith('https://chatgpt.com/?q='),'577 one tap = the chat of the tile\'s own service, at once; no sheet, no second choice '+lang);
+    ok(asked===before&&typeof sb.aiConnectSheet==='undefined'&&typeof sb.aiAccountConnected==='undefined'&&typeof sb.aiTileConnected==='undefined'&&!HTML.includes('ai-connect-sheet'),'577 nothing of ours stands before the chat: no sheet, no question to the account, no mark on the device '+lang);
+    const qc=decodeURIComponent(opened[0].split('?q=')[1]),qg=decodeURIComponent(opened[1].split('?q=')[1]);
+    ok(qc.startsWith(lang==='ru'?'Открой мой Skipi: прочитай мой профиль':'Open my Skipi: read my profile')&&qg.startsWith(lang==='ru'?'Открой мой Skipi':'Open my Skipi'),'577 the chat opens on a first question about Skipi — the assistant reads Skipi and greets, so the connection is visible '+lang);
+    ok(qc.endsWith('https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl=https%3A%2F%2Fmcp.skipi.app%2Fmcp')&&!qc.includes('ChatGPT'),'577 Claude, not connected yet: the question hands the assistant Claude\'s own install link with the Skipi name and address '+lang);
+    ok(qg.includes('https://mcp.skipi.app/mcp')&&qg.includes('Add custom MCP server')&&qg.includes('Pro, Business')&&!qg.includes('Claude'),'577 ChatGPT, not connected yet: the question has the assistant explain ChatGPT\'s own way and who may use it '+lang);
+    ok(J577(copied)===J577([qc,qg]),'577 the question is also in the clipboard — one paste away where the app opens an empty field '+lang);
     ok(opened.every(u=>/^https:\/\/(claude\.ai|chatgpt\.com)\//.test(u))&&!opened.some(u=>/\/code/.test(u)),'577 every link is an https link of the tile\'s own service; none leads to Code '+lang);
-    ok(typeof realSheet==='function'&&typeof sb.renderMobileAiConnect==='undefined'&&typeof sb.aiConnectOpen==='undefined'&&typeof sb.aiConnectCopyAddress==='undefined','577 the old shared «Claude / ChatGPT» screen is gone '+lang);
+    ok(typeof sb.renderMobileAiConnect==='undefined'&&typeof sb.aiConnectOpen==='undefined'&&typeof sb.aiConnectCopyAddress==='undefined','577 the old shared «Claude / ChatGPT» screen is gone '+lang);
   }catch(e){ok(false,'577 tiles '+e.message);}
   try {
     const app=await bootA5Experience({lang,work:A5_WORK});
