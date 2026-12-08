@@ -640,6 +640,12 @@ body:not(.mobile-mode) .modules-bar .mod-tab .mod-ico svg { width:21px; height:2
 body:not(.mobile-mode) .modules-bar .mod-tab:hover .mod-ico { filter:brightness(.94); }
 body:not(.mobile-mode) .modules-bar .mod-tab.active .mod-ico { background:var(--accent); color:#fff; }
 body:not(.mobile-mode) .modules-bar .mb-spacer { flex:1 1 auto; min-height:6px; }
+/* Case 577: with the Claude and ChatGPT tabs the rail of a window of the default height (750) no longer held the
+   bell and the gear without scrolling; in a low window the tiles stand a little tighter. */
+@media (max-height:860px){
+body:not(.mobile-mode) .modules-bar { gap:3px; padding-top:6px; padding-bottom:6px; }
+body:not(.mobile-mode) .modules-bar .mod-tab .mod-ico { width:34px; height:34px; border-radius:11px; }
+}
 body:not(.mobile-mode) .modules-bar .profile-completion-chip,
 body:not(.mobile-mode) .modules-bar .salary-index-chip,
 body:not(.mobile-mode) .modules-bar .mb-vault,
