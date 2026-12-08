@@ -7775,8 +7775,12 @@ async function s1Boot(map, consent, opts) {
       ok(teuField.style.display === 'none', 'desktop: TEU is not asked for a bulk carrier');
 
       imo.value = '9811001'; sandbox.workImoInput(imo); await settleVm();
+      const badDigit = String(status.innerHTML);
+      ok(badDigit.includes('The IMO check digit does not match') && badDigit.includes('id="wh-vessel-name"') && !badDigit.includes('we will check'), 'case 339: a number with a wrong check digit is called a wrong number, not a vessel to check');
+      imo.value = '9811012'; sandbox.workImoInput(imo); await settleVm();
       const miss = String(status.innerHTML);
       ok(miss.includes('Vessel not found') && miss.includes('id="wh-vessel-name"') && !miss.includes('Retry'), 'desktop: a vessel the base does not have → «Vessel not found» + a name field');
+      ok(miss.includes('data-qa="exp-vessel-checking"') && miss.includes('Save it — we will check the vessel and add it to the base'), 'case 339: no dead end — the form says the record is saved and the vessel will be checked and added to the base');
       ok(sandbox.workVesselValue() === '', 'desktop: the previous vessel\'s name is not kept for an unknown IMO');
       const nameEl = doc._make('input', { id: 'wh-vessel-name' }); nameEl.value = 'MV NEWBUILD';
       ok(sandbox.workVesselValue() === 'MV NEWBUILD', 'desktop: the typed name is what gets saved — not a dead end');
@@ -7855,8 +7859,9 @@ async function s1Boot(map, consent, opts) {
 
       // unknown vessel: told so, name typed, goes on
       st.step = 1; sandbox.mobileRenderExperienceWizard();
-      imo.value = '9811001'; sandbox.mobileExperienceImoInput(imo); await settleVm();
+      imo.value = '9811012'; sandbox.mobileExperienceImoInput(imo); await settleVm();
       ok(String(status.innerHTML).includes('Vessel not found') && String(status.innerHTML).includes('id="mwh-vessel"') && st.vessel_name === '' && st.dwt === '', 'phone: an unknown IMO → «Vessel not found», a name field, nothing left from the previous vessel');
+      ok(String(status.innerHTML).includes('Save it — we will check the vessel and add it to the base'), 'case 339: the phone form says the same — saved, checked, added to the base');
       toasts.length = 0; sandbox.mobileExperienceNext();
       ok(st.step === 1 && toasts.some((t) => /Vessel name is required/.test(t)), 'phone: an unknown vessel needs a name before Next');
       const nameEl = doc._make('input', { id: 'mwh-vessel' }); nameEl.value = 'MV NEWBUILD';
@@ -8308,6 +8313,16 @@ async function s1Boot(map, consent, opts) {
       const rows = g.entries.map((e) => { const html = s.expContractRow(e, o, g.name); const r = el(html, 'exp-card-sub" data-qa="exp-contract-name'); s.expContractApplyLookup(r, base); return r; });
       ok(rows.length === 2 && rows.every((r) => r && r.style.display === '') && rows.map((r) => r.textContent).sort().join('|') === 'During the contract: BALTIC SKOU|During the contract: BERDYANSK', 'case 514: after the base has answered each contract shows the name it was served under');
       ok(/querySelectorAll\('\[data-exp-contract-imo="'\+imo\+'"\]'\)/.test(String(s.expFleetHydrate)), 'case 514: the answer of the base reaches the contract rows');
+      // case 339 (owner 04.12/09.12.2026): a vessel the base does not know is «Checking» (a weekly service checks it in open
+      // sources and adds it); a number with a wrong check digit asks to look at the number
+      const ghost = (imo) => { const years = { textContent: '2019' }, use = { href: '#exp-ship', setAttribute(k, v) { this.href = v; } }, cls = [];
+        return { years, use, cls, imo, classList: { add: (c) => cls.push(c) }, querySelector: (q) => (q === '.exp-ship-art use' ? use : (q === '.exp-ship-years,[data-exp-ship-note]' ? years : null)) }; };
+      const g1 = ghost('7533135'), g2 = ghost('9811001');
+      s.expShipApplyLookup(g1, { status: 'not_found', imo: '7533135' });
+      s.expShipApplyLookup(g2, { status: 'not_found', imo: '9811001' });
+      ok(g1.years.textContent === 'Checking' && g1.use.href === '#exp-ship-ghost' && g1.cls.includes('pending'), 'case 339: a vessel not in the base is drawn as an outline marked «Checking» (got ' + g1.years.textContent + ')');
+      ok(g2.years.textContent === 'Check IMO', 'case 339: a wrong check digit is marked «Check IMO»');
+      ok(s.expImoCheckOk('7533135') && s.expImoCheckOk('9811000') && s.expImoCheckOk('1234567') && !s.expImoCheckOk('9811001') && !s.expImoCheckOk('981100') && !s.expImoCheckOk(''), 'case 339: the check digit rule is the one of the queue (d1*7 + … + d6*2) mod 10');
     }
     ok(/expVesselContractRead\(s,'mwh-vessel'\);/.test(String(s.mobileExperienceSyncStep)) && /expVesselContractRead\(st,'wh-vessel-name'\);/.test(String(s.workVesselValue)), 'case 514: both forms read the contract name before saving');
   }

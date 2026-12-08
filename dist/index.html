@@ -8617,7 +8617,10 @@ function expShipApplyLookup(host,lk){
         var use=host.querySelector('.exp-ship-art use');
         if(use)use.setAttribute('href','#exp-ship-ghost');
         var years=host.querySelector('.exp-ship-years,[data-exp-ship-note]');
-        if(years)years.textContent=expT('Not in database','Нет в базе');
+        // Case 339 (owner 04.12/09.12.2026): a vessel the base does not know is checked by a weekly service in open
+        // sources and added to the base; until then the seafarer sees «Checking». A number with a wrong check digit
+        // never becomes a vessel - he is asked to look at the number.
+        if(years)years.textContent=expImoCheckOk(lk.imo)?expT('Checking','На проверке'):expT('Check IMO','Проверьте ИМО');
     }
 }
 // A contract whose name is not the vessel's current name in the base says so, whatever the card is headed with.
@@ -23456,6 +23459,13 @@ function normalizeImo(imo){
 // «Not in the base» and «no connection» are different answers, and neither is a dead end:
 // both open a plain vessel-name field so the record can still be saved against the IMO.
 var expVesselLookupCache={};
+// IMO check digit: (d1*7 + d2*6 + … + d6*2) mod 10 = d7 — the same rule as the queue of vessels to check (case 339).
+function expImoCheckOk(imo){
+    var d=String(imo||'');
+    if(!/^\d{7}$/.test(d))return false;
+    var s=0;for(var i=0;i<6;i++)s+=Number(d[i])*(7-i);
+    return s%10===Number(d[6]);
+}
 function expVesselFromPayload(imo,p){
     p=p||{};
     var name=String(p.name_current||'').trim();
@@ -23563,9 +23573,12 @@ function expVesselStatusHtml(lk,state,inputId,retryCall,ru,contract){
                 :'<button type="button" class="exp-vessel-renamed" data-qa="exp-vessel-renamed" onclick="expVesselContractOpen(this,\''+inputId+'-contract\')">'+esc(ru?'Во время контракта судно называлось иначе':'The vessel had a different name during the contract')+'</button>');
     }
     if(lk.status==='not_found'||lk.status==='error'){
-        var h='<div class="exp-vessel-status miss">'+esc(lk.status==='error'?(ru?'Нет связи с базой судов':'No connection to Vessel DB'):(ru?'Судна нет в базе':'Vessel not found'));
+        var bad=lk.status==='not_found'&&!expImoCheckOk(lk.imo);
+        var h='<div class="exp-vessel-status miss">'+esc(lk.status==='error'?(ru?'Нет связи с базой судов':'No connection to Vessel DB'):bad?(ru?'Контрольная цифра ИМО не сходится — проверьте номер':'The IMO check digit does not match — check the number'):(ru?'Судна нет в базе':'Vessel not found'));
         if(lk.status==='error')h+=' <button type="button" class="exp-vessel-retry" onclick="'+retryCall+'">'+esc(ru?'Повторить':'Retry')+'</button>';
         h+='</div><input id="'+inputId+'" class="exp-vessel-name" autocomplete="off" placeholder="'+escAttr(ru?'Название судна':'Vessel name')+'" value="'+escAttr(name)+'">';
+        // case 339: no dead end - the record is saved, the vessel is checked in open sources and added to the base
+        if(lk.status==='not_found'&&!bad)h+='<div class="exp-vessel-current" data-qa="exp-vessel-checking">'+esc(ru?'Сохраните — мы проверим судно и добавим его в базу':'Save it — we will check the vessel and add it to the base')+'</div>';
         return h;
     }
     return '';
