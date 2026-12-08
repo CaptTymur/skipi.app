@@ -9059,6 +9059,18 @@ async function s1Boot(map, consent, opts) {
   ok(/Build\.VERSION\.RELEASE/.test(exit) && /Build\.MODEL/.test(exit), 'case 606: the answer also carries the system version and the phone model');
   ok(!/getTraceInputStream|processStateSummary/.test(MAIN_ACTIVITY), 'case 606: no crash trace and no process state leave the phone — the reason only');
   ok(!/READ_LOGS|DUMP|PACKAGE_USAGE_STATS/.test(MANIFEST), 'case 606: reading the exit reason asked for no new permission');
+  const FEEDBACK_606 = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'feedback.rs'), 'utf8').split('#[cfg(test)]')[0];
+  const init606 = (/pub fn init_app_diagnostics\([\s\S]*?\n\}/.exec(FEEDBACK_606) || [''])[0];
+  ok(/"skipiPreviousExit", "\(\)Ljava\/lang\/String;"/.test(FEEDBACK_606) && /parse_previous_exit\(&previous_exit_lines\(&window\)\)/.test(init606),
+    'case 606: at start the app asks the activity why the previous run ended');
+  ok(/map\.extend\(previous_exit\)/.test(init606) && init606.indexOf('map.extend(previous_exit)') < init606.indexOf('"unclean_shutdown"'),
+    'case 606: the reason travels inside the existing unclean_shutdown report — no new report and no new sender');
+  ok(/set_state\(&conn, "os_version", os_version\)/.test(init606) && /os_version: get_state\(conn, "os_version"\)\.ok\(\)\.flatten\(\)/.test(FEEDBACK_606),
+    'case 606: every report now carries the system version of the phone');
+  const screen606 = (/function diagnosticsScreen\(\)\{[\s\S]*?\n\}/.exec(HTML) || [''])[0];
+  ok(/shouldUseMobileShell\(\) && typeof mobileView!=='undefined' && mobileView\)return 'm:'\+String\(mobileView\)/.test(screen606)
+    && screen606.indexOf('mobileView') < screen606.indexOf('String(currentView)'),
+    'case 606: on the phone the reported screen is the one in front, not the initial «files»');
 }
 
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».

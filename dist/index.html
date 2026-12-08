@@ -5063,6 +5063,9 @@ async function doUpdate(){
 
 function diagnosticsScreen(){
     try{
+        // Case 606: on the phone the screen in front is `mobileView`; `currentView` stays at its
+        // initial 'files' there, and every report from a phone named that one screen.
+        if(typeof shouldUseMobileShell==='function' && shouldUseMobileShell() && typeof mobileView!=='undefined' && mobileView)return 'm:'+String(mobileView);
         if(typeof currentView!=='undefined' && currentView)return String(currentView);
         var active=document.querySelector('.tab.active,[data-view].active,.nav-item.active');
         if(active)return active.getAttribute('data-view')||active.id||active.textContent||'unknown';
