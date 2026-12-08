@@ -6719,10 +6719,9 @@ for (const lang of ['en','ru']) {
     ok(opened.length===2&&opened[0].startsWith('https://claude.ai/new?q=')&&opened[1].startsWith('https://chatgpt.com/?q='),'577 one tap = the chat of the tile\'s own service, at once; no sheet, no second choice '+lang);
     ok(asked===before&&typeof sb.aiConnectSheet==='undefined'&&typeof sb.aiAccountConnected==='undefined'&&typeof sb.aiTileConnected==='undefined'&&!HTML.includes('ai-connect-sheet'),'577 nothing of ours stands before the chat: no sheet, no question to the account, no mark on the device '+lang);
     const qc=decodeURIComponent(opened[0].split('?q=')[1]),qg=decodeURIComponent(opened[1].split('?q=')[1]);
-    const Q577=lang==='ru'?'Skipi, я здесь. Что ты знаешь обо мне и чем можешь помочь? (Если Skipi не подключён — skipi.app/ai)':'Skipi, I am here. What do you know about me and how can you help? (If Skipi is not connected — skipi.app/ai)';
-    ok(qc===Q577&&qg===Q577,'577 the chat opens on a first question about Skipi — the assistant reads Skipi and greets, so the connection is visible '+lang);
-    ok(Q577.length<=110&&!/https?:|%2F|MCP|connector/i.test(Q577),'577 the question is short and human (owner: «я ждал приветствия… но я вижу промт»): no link with parameters, no technical words '+lang);
-    ok(Q577.includes('skipi.app/ai'),'577 not connected yet: the question names the Skipi page that tells how to connect '+lang);
+    const Q577=lang==='ru'?'Skipi, ты на связи?':'Skipi, are you on the line?';
+    ok(qc===Q577&&qg===Q577,'577 the chat opens on the owner\'s own short question — «Skipi, ты на связи?»; the connector answers the way it is written there '+lang);
+    ok(Q577.length<=30&&!/https?:|skipi\.app|MCP|connector/i.test(Q577),'577 the question is a few words: no link, no instructions, no technical words '+lang);
     ok(J577(copied)===J577([qc,qg]),'577 the question is also in the clipboard — one paste away where the app opens an empty field '+lang);
     ok(opened.every(u=>/^https:\/\/(claude\.ai|chatgpt\.com)\//.test(u))&&!opened.some(u=>/\/code/.test(u)),'577 every link is an https link of the tile\'s own service; none leads to Code '+lang);
     ok(typeof sb.renderMobileAiConnect==='undefined'&&typeof sb.aiConnectOpen==='undefined'&&typeof sb.aiConnectCopyAddress==='undefined','577 the old shared «Claude / ChatGPT» screen is gone '+lang);
