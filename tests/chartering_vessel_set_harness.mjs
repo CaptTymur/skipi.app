@@ -17,6 +17,21 @@ let pass = 0, fail = 0;
 function ok(cond, msg) { if (cond) { pass += 1; console.log('  ✓ ' + msg); } else { fail += 1; console.error('  ✗ ' + msg); } }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// the source of one top-level function, by name (quoted strings and line comments are skipped while counting braces)
+function fnSource(src, name) {
+  const m = new RegExp('(^|\\n)((?:async )?function ' + name + '\\()').exec(src);
+  if (!m) throw new Error('function ' + name + ' not found');
+  const from = m.index + m[1].length;
+  let depth = 0;
+  for (let j = src.indexOf('{', from); j < src.length; j += 1) {
+    const c = src[j];
+    if (c === '"' || c === "'" || c === '`') { j += 1; while (j < src.length && src[j] !== c) { if (src[j] === '\\') j += 1; j += 1; } continue; }
+    if (c === '/' && src[j + 1] === '/') { j = src.indexOf('\n', j); if (j < 0) break; continue; }
+    if (c === '{') depth += 1;
+    else if (c === '}') { depth -= 1; if (depth === 0) return src.slice(from, j + 1); }
+  }
+  throw new Error('function ' + name + ' has no end');
+}
 
 const html = read('dist', 'index.html');
 const vdb = read('dist', 'vessel-db.js');
@@ -176,6 +191,7 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   const feed = { console, JSON, String, Array, Number, isFinite, Promise,
     esc: (v) => String(v == null ? '' : v), escAttr: (v) => String(v == null ? '' : v), getUiLang: () => 'en', logError() {},
     normalizeImo: (v) => (/^\d{7}$/.test(String(v)) ? String(v) : ''), vdbDate: (v) => String(v).slice(0, 10), vesselRatingSampleText: () => '',
+    vdbStarLine: vm.runInNewContext('(' + fnSource(vdb, 'vdbStarLine') + ')', { Number, Math, isFinite }), // issue 6: rows draw stars
     vdbLabel: (v) => String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
     jobsVesselTypeLabel: (v) => forms[String(v).toLowerCase().replace(/[^a-z0-9]+/g, '_')] || String(v),
     localStorage: { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } },
@@ -264,6 +280,90 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
       'case 504: without the server\'s answer for his type the page speaks only of the 25 latest, not of «no reviews»');
   }
   ok(/id="vdb-recent-reviews" data-qa="mobile-vdb-recent"/.test(vdb) && /mobileMainHtml\(h\);\s*loadRecentVesselReviews\(\);/.test(vdb) && /getElementById\('mobile-vdb-imo'\)&&typeof mobileLookupSpecificVessel==='function'\)\{ mobileLookupSpecificVessel\(norm\); return; \}/.test(vdb), 'case 504: the phone screen carries the same feed, and a row opens the vessel through the phone lookup');
+
+  // ---- issue 6 (agents-cases, owner 08.12.2026): the feed draws each vessel's rating as stars from its first review ----
+  feed.invoke = async (cmd) => { if (cmd === 'get_seafarer_personal') return {}; if (cmd === 'fetch_recent_vessel_reviews') return STARRED; throw new Error(cmd); };
+  const STARRED = [
+    { imo: 9133757, name_current: 'PROPUS', vessel_type: 'general_cargo', review_count: 1, average_overall: 3 },
+    { imo: 9626118, name_current: 'ALENTEJO', vessel_type: 'bulker', review_count: 2, average_overall: 4.5 },
+    { imo: 9100009, name_current: 'NOBODY RATED', vessel_type: 'bulker', review_count: 1, average_overall: null },
+  ];
+  delete kept['skipi-vdb-recent-types-v1'];
+  await feed.loadRecentVesselReviews();
+  const rowOf = (name) => (host.innerHTML.split('data-qa="vdb-recent-row"').find((r) => r.includes(name)) || '');
+  ok(/data-qa="vdb-recent-stars"[^>]*>★★★☆☆</.test(rowOf('PROPUS')) && !/\/5/.test(rowOf('PROPUS')) && /1 review</.test(rowOf('PROPUS')),
+    'issue 6: a vessel with one review shows its rating as stars (★★★☆☆), not as «3.0/5»; the number of reviews stays');
+  ok(/data-qa="vdb-recent-stars" title="4\.5 \/ 5"[^>]*>★★★★★</.test(rowOf('ALENTEJO')), 'issue 6: an average is rounded to whole stars, the exact figure is kept in the hint');
+  ok(rowOf('NOBODY RATED') && !/vdb-recent-stars/.test(rowOf('NOBODY RATED')), 'issue 6: a vessel without an average shows no stars');
+}
+
+// ---- issue 6: the Vessel DB card says «1 review», and Experience tiles show the vessel's stars ----
+{
+  const cardBox = vm.createContext({ Number, Math, isFinite, String, esc: (v) => String(v == null ? '' : v) });
+  vm.runInContext(['vdbStarLine', 'vesselRatingLowSample', 'vesselRatingSampleHtml', 'renderVesselDbStars'].map((n) => fnSource(vdb, n)).join('\n'), cardBox);
+  const one = cardBox.renderVesselDbStars({ average_overall: 3, review_count: 1, rating_access: { low_sample: true } });
+  const two = cardBox.renderVesselDbStars({ average_overall: 4, review_count: 2, rating_access: {} });
+  ok(/★★★☆☆/.test(one) && /3\.0\/5 · 1 review(?!s)/.test(one) && /· 2 reviews/.test(two), 'issue 6: the vessel card in Vessel DB says «1 review» (was «1 reviews»)');
+
+  const kept = {};
+  const answers = [];
+  const box = vm.createContext({
+    console, JSON, String, Number, Math, isFinite, Array, Object, Promise, Date,
+    esc: (v) => String(v == null ? '' : v), escAttr: (v) => String(v == null ? '' : v), jsString: (v) => String(v == null ? '' : v), getUiLang: () => 'en',
+    normalizeImo: (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length === 7 ? d : ''; },
+    expShipArt: () => '<svg></svg>', expShipYears: () => '2024', expT: (en) => en, vdbLabel: (v) => String(v || ''), expContractApplyLookup() {},
+    localStorage: { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = String(v); } },
+    VESSEL_REVIEW_CACHE_KEY: 'skipi-vessel-reviews-cache-v2', vesselReviewCache: null,
+    requestVesselProjection: (imo) => new Promise((resolve) => answers.push({ imo, resolve })),
+  });
+  vm.runInContext(['vesselRatingLowSample', 'vesselProjectionRatingSummary', 'readVesselReviewCache', 'writeVesselReviewCache'].map((n) => fnSource(vdb, n)).join('\n'), box);
+  vm.runInContext('var expVesselLookupCache={};\n' + ['jobsStarLine', 'expShipTile', 'expShipPaintStars', 'expFleetHydrate', 'expShipApplyLookup', 'expVesselFromPayload',
+    'expVesselRatingOf', 'expVesselCachedRating', 'expVesselKeep', 'expVesselForget', 'expVesselLookup'].map((n) => fnSource(html, n)).join('\n'), box);
+
+  const o = { open: 'o' };
+  ok(/data-exp-ship-stars data-qa="exp-ship-stars"><\/span>/.test(box.expShipTile({ key: 'imo9133757', imo: '9133757', name: 'PROPUS', entries: [{}] }, o))
+    && !/exp-ship-stars/.test(box.expShipTile({ key: 'idx', imo: '', name: 'NO IMO', entries: [{}] }, o)), 'issue 6: a tile of a vessel with an IMO has a place for its stars; a record without an IMO has none');
+  ok(/\.exp-ship-stars:empty \{ display:none; \}/.test(html), 'issue 6: an empty stars line takes no room on the tile');
+
+  const found = box.expVesselFromPayload('9133757', { name_current: 'PROPUS', vessel_type: 'general_cargo', review_count: 1, average_overall: 3, rating_access: { low_sample: true } });
+  const unrated = box.expVesselFromPayload('9133758', { name_current: 'QUIET', vessel_type: 'bulker', review_count: 0, average_overall: null });
+  ok(found.rating && found.rating.value === 3 && found.rating.count === 1 && unrated.status === 'found' && unrated.rating === null, 'issue 6: the lookup keeps the vessel\'s overall rating from its first review, and none when nobody rated it');
+
+  // a stand-in tile: its stars line, its name, nothing else
+  const tile = (imo) => { const stars = { textContent: '', title: '', setAttribute(k, v) { this[k] = v; } }, name = { textContent: 'PROPUS', getAttribute: () => '1' };
+    return { stars, imo, getAttribute: (k) => (k === 'data-exp-ship-imo' ? imo : null), classList: { add() {} },
+      querySelector: (q) => (q === '[data-exp-ship-stars]' ? stars : (/exp-ship-name/.test(q) ? name : null)) }; };
+  const t1 = tile('9133757');
+  box.expShipApplyLookup(t1, found);
+  const t2 = tile('9133758');
+  box.expShipApplyLookup(t2, unrated);
+  ok(t1.stars.textContent === '★★★☆☆' && t1.stars.title === '3.0 / 5' && t2.stars.textContent === '', 'issue 6: the tile shows ★★★☆☆ for a vessel with one review of 3, and nothing for an unrated vessel');
+
+  // cache first: the stars kept on the device are drawn at once, the base's answer replaces them and is kept
+  kept['skipi-vessel-reviews-cache-v2'] = JSON.stringify({ 9133757: { status: 'ok', imo: '9133757', payload: { name_current: 'PROPUS', review_count: 1, average_overall: 4 }, fetched_at: 1 } });
+  box.vesselReviewCache = null;
+  const t3 = tile('9133757');
+  box.document = { querySelectorAll: (q) => (q === '[data-exp-ship-imo]' || q === '[data-exp-ship-imo="9133757"]' ? [t3] : []) };
+  box.expFleetHydrate();
+  const before = t3.stars.textContent;
+  ok(answers.length === 1 && answers[0].imo === '9133757', 'issue 6: the tile still asks the base');
+  answers[0].resolve({ status: 'ok', imo: '9133757', payload: { name_current: 'PROPUS', review_count: 2, average_overall: 5 } });
+  await tick(); await tick();
+  const keptNow = JSON.parse(kept['skipi-vessel-reviews-cache-v2'])['9133757'];
+  ok(before === '★★★★☆' && t3.stars.textContent === '★★★★★', 'issue 6: the stars kept on the device are on the tile before the base answers, and the answer replaces them (' + before + ' → ' + t3.stars.textContent + ')');
+  ok(keptNow && keptNow.payload.average_overall === 5, 'issue 6: the fresh answer is kept where Vessel DB and the vessel card read it - one rating everywhere');
+
+  // a review just published: the next look asks the base again instead of the remembered answer
+  box.expFleetHydrate();
+  await tick();
+  ok(answers.length === 1, 'issue 6: within a session the remembered answer is used');
+  box.expVesselForget('9133757');
+  ok(!('9133757' in JSON.parse(kept['skipi-vessel-reviews-cache-v2'])), 'issue 6: a published review drops the kept answer for that vessel');
+  box.expFleetHydrate();
+  ok(answers.length === 2, 'issue 6: after the review the tile asks the base again');
+  ok(/if\(!r\.ok\)throw new Error\([^\n]*\n\s*expVesselForget\(e\.imo\);/.test(fnSource(html, 'mobileTryPublishAssessment'))
+    && /throw new Error\('HTTP '\+r\.status\+': '\+body\.slice\(0,300\)\);\s*\}\s*expVesselForget\(s\.imo\);/.test(fnSource(html, 'submitReviewForm')),
+    'issue 6: both ways to publish a review (phone and desktop/web) forget the vessel\'s remembered rating once the server accepted it');
 }
 
 console.log('chartering_vessel_set_harness: ' + pass + ' passed, ' + fail + ' failed');

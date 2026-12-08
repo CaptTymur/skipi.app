@@ -608,15 +608,20 @@ function renderRecentVesselReviews(items){
         if(item.flag_current)meta.push(item.flag_current);
         if(item.latest_review_at)meta.push('latest '+vdbDate(item.latest_review_at));
         meta.push((item.review_count||0)+' review'+(Number(item.review_count)===1?'':'s'));
-        var rating='';
+        var rating='', stars='';
         if(item.average_overall!==undefined&&item.average_overall!==null){
             var n=Number(item.average_overall);
-            if(isFinite(n))rating=' · '+n.toFixed(1)+'/5'+vesselRatingSampleText(item.review_count,item.low_sample);
+            // Issue 6 (agents-cases, owner 08.12.2026): the vessel's rating is drawn as stars from its first
+            // review, as the Port DB feed does; the number of reviews stays in the line below.
+            if(isFinite(n)&&n>0){
+                stars='<span data-qa="vdb-recent-stars" title="'+escAttr(n.toFixed(1)+' / 5')+'" style="color:var(--yellow);letter-spacing:1px;font-weight:400;white-space:nowrap;">'+vdbStarLine(n)+'</span>';
+                rating=vesselRatingSampleText(item.review_count,item.low_sample);
+            }
         }else if(item.signals_available){
             rating=' · rating locked';
         }
         h+='<div class="vdb-row" data-qa="vdb-recent-row" role="button" tabindex="0" style="cursor:pointer;" onclick="openVesselFromRecentReview(\''+escAttr(imo)+'\')" onkeydown="if(event.key===\'Enter\')openVesselFromRecentReview(\''+escAttr(imo)+'\')">';
-        h+='<div class="vdb-row-title">'+esc(name)+' <span style="color:var(--text2);font-weight:500;">IMO '+esc(imo)+'</span></div>';
+        h+='<div class="vdb-row-title" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="min-width:0;">'+esc(name)+' <span style="color:var(--text2);font-weight:500;">IMO '+esc(imo)+'</span></span>'+stars+'</div>';
         h+='<div class="vdb-row-meta">'+esc(meta.join(' · '))+rating+'</div>';
         h+=vdbRecentBestWorstHtml(item.sections,item.section_counts);
         h+='</div>';
@@ -799,7 +804,7 @@ function renderVesselDbStars(data){
     var n=Number(data.average_overall);
     if(isFinite(n)){
         var low=vesselRatingLowSample(data.review_count,access.low_sample);
-        return '<div class="vdb-stars '+(low?'low-sample':'')+'"><div class="vdb-starline">'+vdbStarLine(n)+'</div><div class="vdb-star-meta">'+n.toFixed(1)+'/5'+(data.review_count?' · '+esc(data.review_count)+' reviews':'')+vesselRatingSampleHtml(data.review_count,low)+'</div></div>';
+        return '<div class="vdb-stars '+(low?'low-sample':'')+'"><div class="vdb-starline">'+vdbStarLine(n)+'</div><div class="vdb-star-meta">'+n.toFixed(1)+'/5'+(data.review_count?' · '+esc(data.review_count)+' review'+(Number(data.review_count)===1?'':'s'):'')+vesselRatingSampleHtml(data.review_count,low)+'</div></div>';
     }
     if(access.signals_available){
         return '<div class="vdb-stars locked"><div class="vdb-starline">☆☆☆☆☆</div><div class="vdb-star-meta">Rating signals exist · detailed view improves as verified seafarers contribute reviews</div></div>';
