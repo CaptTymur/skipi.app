@@ -314,7 +314,7 @@ fn store_diagnostic(
         locale: clean_optional(locale, 16),
         context: clean_optional(context, 80),
         platform: Some(std::env::consts::OS.to_string()),
-        os_version: None,
+        os_version: get_state(conn, "os_version").ok().flatten(),
         arch: Some(std::env::consts::ARCH.to_string()),
         session_id,
         install_id,
@@ -422,25 +422,92 @@ pub fn get_feedback_prompt_state(
     })
 }
 
+/// Case 606 (owner 08.12.2026): the app knew only that the previous session «did not close
+/// cleanly», so a reopen within two minutes was read as a crash — a swipe from recents and a
+/// phone that reclaimed memory looked the same as a real one. Android records why each run of
+/// the process ended; `MainActivity.skipiPreviousExit` reads it and this is its answer, lines of
+/// `key=value`. Empty where the platform has no such record (desktop, iOS, Android below 11).
+#[cfg(target_os = "android")]
+fn previous_exit_lines(window: &tauri::WebviewWindow) -> String {
+    use crate::commands::motion::android::{string_result, with_activity};
+    with_activity(window, |env, activity| {
+        let value = env
+            .call_method(activity, "skipiPreviousExit", "()Ljava/lang/String;", &[])
+            .map_err(|e| format!("Previous exit: {}", e))?
+            .l()
+            .map_err(|e| format!("Previous exit: {}", e))?;
+        string_result(env, value)
+    })
+    .unwrap_or_default()
+}
+
+#[cfg(not(target_os = "android"))]
+fn previous_exit_lines(_window: &tauri::WebviewWindow) -> String {
+    String::new()
+}
+
+/// What `skipiPreviousExit` said, split into the system version (its own column of the report)
+/// and the fields that join the details of `unclean_shutdown`. Only the keys named here pass,
+/// each cut to a short text; `exit_at_ms` becomes `exit_at`, a time comparable with
+/// `last_heartbeat_at`, so a reader can tell that the record belongs to the session reported.
+fn parse_previous_exit(text: &str) -> (Option<String>, serde_json::Map<String, serde_json::Value>) {
+    let mut os_version = None;
+    let mut fields = serde_json::Map::new();
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let value = clean_text(value, 160);
+        if value.is_empty() {
+            continue;
+        }
+        match key.trim() {
+            "os" => os_version = Some(value),
+            "device" | "exit_reason" | "exit_status" | "exit_importance" | "exit_description" => {
+                fields.insert(key.trim().to_string(), json!(value));
+            }
+            "exit_at_ms" => {
+                if let Some(at) = value
+                    .parse::<i64>()
+                    .ok()
+                    .and_then(chrono::DateTime::<Utc>::from_timestamp_millis)
+                {
+                    fields.insert("exit_at".to_string(), json!(at.to_rfc3339()));
+                }
+            }
+            _ => {}
+        }
+    }
+    (os_version, fields)
+}
+
 #[tauri::command]
 pub fn init_app_diagnostics(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     app_version: String,
     locale: Option<String>,
     context: Option<String>,
 ) -> Result<(), String> {
     let conn = open_feedback_db(&app)?;
     let install_id = ensure_install_id(&conn)?;
+    let (os_version, previous_exit) = parse_previous_exit(&previous_exit_lines(&window));
+    if let Some(os_version) = os_version.as_deref() {
+        set_state(&conn, "os_version", os_version)?;
+    }
     if get_state(&conn, "session_active")?.as_deref() == Some("1") {
         let previous_session = get_state(&conn, "session_id")?;
         let last_heartbeat_at = get_state(&conn, "last_heartbeat_at")?;
         let last_screen = get_state(&conn, "last_screen")?;
-        let details = json!({
+        let mut details = json!({
             "previous_session_id": previous_session,
             "last_heartbeat_at": last_heartbeat_at,
             "last_screen": last_screen
-        })
-        .to_string();
+        });
+        if let Some(map) = details.as_object_mut() {
+            map.extend(previous_exit);
+        }
+        let details = details.to_string();
         let _ = store_diagnostic(
             &app,
             &conn,
@@ -641,6 +708,25 @@ pub fn list_app_feedback(app: tauri::AppHandle) -> Result<Vec<AppFeedback>, Stri
 
 #[cfg(test)]
 mod tests {
+    /// Case 606: what the activity says about the previous exit becomes the system version
+    /// and the extra fields of `unclean_shutdown`; anything not named is dropped.
+    #[test]
+    fn previous_exit_answer_becomes_os_version_and_report_fields() {
+        let (os, fields) = super::parse_previous_exit(
+            "os=Android 14 (SDK 34)\ndevice=samsung SM-S918B\nexit_reason=low_memory\nexit_status=0\n\
+             exit_importance=400\nexit_at_ms=1796716800000\nexit_description=remove task\nsecret=1\nnoise\n",
+        );
+        assert_eq!(os.as_deref(), Some("Android 14 (SDK 34)"));
+        assert_eq!(fields["exit_reason"], "low_memory");
+        assert_eq!(fields["device"], "samsung SM-S918B");
+        assert_eq!(fields["exit_description"], "remove task");
+        assert_eq!(fields["exit_at"], "2026-12-08T08:00:00+00:00");
+        assert!(!fields.contains_key("secret") && !fields.contains_key("exit_at_ms"));
+
+        let (os, fields) = super::parse_previous_exit("");
+        assert!(os.is_none() && fields.is_empty());
+    }
+
     /// RISKS №220b: the feedback / diagnostics DB path came from
     /// `dirs::data_dir()`, which is `None` on Android — the fallback turned it
     /// into the RELATIVE `./skipi/feedback.sqlite`, SQLite answered «unable to
