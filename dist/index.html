@@ -8850,6 +8850,23 @@ function mobileSectionRatingsForSchema(schema,rating,comment){
         return {section_id:sec.id,rating_mode:'rough',section_rating:Number(rating),comment:(comment||'').trim()||null};
     });
 }
+// Case 315 (owner 09.12.2026: «один аккаунт может иметь только один активный отзыв о судне»), case 505: on a device the
+// review goes through the account, as from the web - the accounts server gives it the account's key (one author on every
+// phone and on the web) and keeps its receipt (the rating counts in the trust level). Not signed in, the record not synced
+// yet, no connection or an older accounts server - the old way, straight to the base; a refusal of the review itself stays.
+// The answer looks like a fetch Response, so the callers read it as before.
+async function reviewPost(payload,entry){
+    var answer=function(ok,status,data){ return {ok:ok,status:status,json:async function(){return data;},text:async function(){return JSON.stringify(data);}}; };
+    if(hostPlatform!=='web'){
+        try{
+            var j=await invoke('vessel_review_via_account',{review:payload,entry:entry||{}});
+            if(j&&j.ok)return answer(true,201,j);
+        }catch(e){
+            if(String(e)==='review_rejected')return answer(false,400,{error:'review_rejected'});
+        }
+    }
+    return apiFetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},15000);
+}
 async function reviewIdentityContext(){
     try{
         var profile=await invoke('get_matchable_profile');
@@ -8891,7 +8908,7 @@ async function mobileTryPublishAssessment(schema,state,summary){
         item_ratings:[]
     };
     Object.assign(payload,await reviewIdentityContext());
-    var r=await apiFetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},15000);
+    var r=await reviewPost(payload,{id:e.id,overall_rating:rating,vessel_name:e.vessel_name||null,summary:summary||{}});
     if(!r.ok)throw new Error('HTTP '+r.status+': '+(await r.text()).slice(0,180));
     expVesselForget(e.imo);   // issue 6: the ship's stars are read again after this review
     await notifOwnSent(r,e.id);   // case 579: the mark of this review - the bell leaves it out
@@ -24140,11 +24157,8 @@ async function submitReviewForm(){
             item_ratings:itemRatings
         };
         Object.assign(payload,await reviewIdentityContext());
-        var r=await apiFetch('/api/reviews',{
-            method:'POST',
-            headers:{'Content-Type':'application/json'},
-            body:JSON.stringify(payload)
-        },15000);
+        var sentSummary=buildLocalReviewSummary(s);
+        var r=await reviewPost(payload,{id:s.work.id,overall_rating:sentSummary.overall_rating,vessel_name:s.work.vessel_name||null,summary:sentSummary});
         if(!r.ok){
             var body=await r.text();
             throw new Error('HTTP '+r.status+': '+body.slice(0,300));

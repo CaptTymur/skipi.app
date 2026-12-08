@@ -45,3 +45,22 @@ pub async fn notifications_own_review(
     )
     .await
 }
+
+/// Case 315 (owner 09.12.2026: «один аккаунт может иметь только один активный отзыв о судне»), case 505: a vessel review
+/// goes through the account, as from the web - the accounts server gives it the account's review key (one author on every
+/// phone and on the web), keeps its receipt (the rating counts in the trust level) and forwards it. `{ok, feed_mark}`;
+/// `not_synced` when the record has not reached the server yet - the page then sends it straight to the base as before.
+#[tauri::command]
+pub async fn vessel_review_via_account(
+    state: State<'_, AppState>,
+    review: Value,
+    entry: Value,
+) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(
+        "/api/app/reviews".to_string(),
+        Call::Post(json!({ "review": review, "entry": entry })),
+        Some(token),
+    )
+    .await
+}

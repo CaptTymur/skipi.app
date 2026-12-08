@@ -8323,6 +8323,40 @@ async function s1Boot(map, consent, opts) {
       ok(g1.years.textContent === 'Checking' && g1.use.href === '#exp-ship-ghost' && g1.cls.includes('pending'), 'case 339: a vessel not in the base is drawn as an outline marked «Checking» (got ' + g1.years.textContent + ')');
       ok(g2.years.textContent === 'Check IMO', 'case 339: a wrong check digit is marked «Check IMO»');
       ok(s.expImoCheckOk('7533135') && s.expImoCheckOk('9811000') && s.expImoCheckOk('1234567') && !s.expImoCheckOk('9811001') && !s.expImoCheckOk('981100') && !s.expImoCheckOk(''), 'case 339: the check digit rule is the one of the queue (d1*7 + … + d6*2) mod 10');
+      // case 315 (owner 09.12.2026: «один аккаунт может иметь только один активный отзыв о судне»), case 505: on a device the
+      // review goes through the account; the old way stays for «not synced yet», no connection and an older accounts server
+      {
+        const saved = { invoke: s.invoke, apiFetch: s.apiFetch, host: s.hostPlatform };
+        const calls = [];
+        let accountAnswer = null;
+        s.invoke = async (cmd, args) => { calls.push(['invoke', cmd, args]); if (accountAnswer instanceof Error) throw accountAnswer.message; return accountAnswer; };
+        s.apiFetch = async (url, opts) => { calls.push(['fetch', url, JSON.parse(opts.body)]); return { ok: true, status: 201, json: async () => ({ feed_mark: 'direct' }) }; };
+        const payload = { vessel_imo: 9811000, review_pubkey: 'phone-key', local_experience_hash: 'ab'.repeat(16) };
+        const entry = { id: 'w1', overall_rating: 4 };
+        s.hostPlatform = 'android';
+        accountAnswer = { ok: true, feed_mark: 'via-account' };
+        let r = await s.reviewPost(payload, entry);
+        ok(r.ok && (await r.json()).feed_mark === 'via-account' && calls.length === 1 && calls[0][1] === 'vessel_review_via_account' && calls[0][2].review === payload && calls[0][2].entry === entry,
+          'case 315: on a device the review goes through the account (one author on every phone and the web)');
+        calls.length = 0; accountAnswer = new Error('not_synced');
+        r = await s.reviewPost(payload, entry);
+        ok(r.ok && calls.map((c) => c[0]).join() === 'invoke,fetch' && calls[1][1] === '/api/reviews', 'case 315: a record not synced yet is sent the old way — nothing is lost');
+        calls.length = 0; accountAnswer = new Error('not_found');
+        r = await s.reviewPost(payload, entry);
+        ok(r.ok && calls[1] && calls[1][1] === '/api/reviews', 'case 315: an accounts server without the new address (404) — the old way');
+        calls.length = 0; accountAnswer = new Error('review_rejected');
+        r = await s.reviewPost(payload, entry);
+        ok(!r.ok && r.status === 400 && calls.length === 1, 'case 315: a review the base refused is not sent a second time the other way');
+        calls.length = 0; s.hostPlatform = 'web';
+        r = await s.reviewPost(payload, entry);
+        ok(r.ok && calls.length === 1 && calls[0][0] === 'fetch', 'case 315: in the browser the review goes as before (the web already sends it through the account)');
+        Object.assign(s, { invoke: saved.invoke, apiFetch: saved.apiFetch, hostPlatform: saved.host });
+        ok((HTML.match(/apiFetch\('\/api\/reviews'/g) || []).length === 1 && /reviewPost\(payload,\{id:e\.id,overall_rating:rating/.test(HTML) && /reviewPost\(payload,\{id:s\.work\.id,overall_rating:sentSummary\.overall_rating/.test(HTML),
+          'case 315: both ways to publish a review (phone and desktop) use reviewPost');
+        const libRs = fs.readFileSync(path.join(DIST, '..', 'src-tauri', 'src', 'lib.rs'), 'utf8'), notifRs = fs.readFileSync(path.join(DIST, '..', 'src-tauri', 'src', 'commands', 'notifications.rs'), 'utf8');
+        ok(/notifications::vessel_review_via_account,/.test(libRs) && /"\/api\/app\/reviews"/.test(notifRs) && /json!\(\{ "review": review, "entry": entry \}\)/.test(notifRs),
+          'case 315: the app command posts {review, entry} to /api/app/reviews of the accounts server');
+      }
     }
     ok(/expVesselContractRead\(s,'mwh-vessel'\);/.test(String(s.mobileExperienceSyncStep)) && /expVesselContractRead\(st,'wh-vessel-name'\);/.test(String(s.workVesselValue)), 'case 514: both forms read the contract name before saving');
   }
