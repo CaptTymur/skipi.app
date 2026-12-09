@@ -112,7 +112,7 @@ pub(crate) fn base64_encode(data: &[u8]) -> String {
 pub fn run() {
     use commands::{
         academy, account_sync, agency_mailing, ai, app_login, assistant, chartering, crewing, cv_commands, documents, email,
-        jobs, mail_intent, messaging, motion, notifications, packages, plugin_device, plugin_reviews, port_reviews, profile, review, salary_survey, store, vault, vessel_space,
+        folder_documents, jobs, mail_intent, messaging, motion, notifications, packages, plugin_device, plugin_reviews, port_reviews, profile, review, salary_survey, store, vault, vessel_space,
         work_history,
     };
 
@@ -227,6 +227,7 @@ pub fn run() {
             documents::update_expiry,
             documents::update_doc_field,
             documents::attach_file,
+            folder_documents::list_folder_documents,
             documents::attach_file_bytes,
             documents::attach_pdf_pages,
             documents::read_file_base64,
