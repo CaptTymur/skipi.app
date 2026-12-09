@@ -9499,6 +9499,8 @@ async function s1Boot(map, consent, opts) {
   ok((HTML.match(/docBatchFolderButtonHtml\(\)\+/g) || []).length === 2 && /open\(\{multiple:true,/.test(HTML) && /input\.setAttribute\('webkitdirectory',''\)/.test(HTML)
     && /if\(mode==='photo'\)input\.removeAttribute\('multiple'\);else input\.setAttribute\('multiple','multiple'\);/.test(HTML),
     'case 213: «Add folder» stands next to «+» on a computer; the file choice takes several files — on a computer, in the browser and on the phone');
+  ok(/PDF or other files on the phone — one or several\./.test(HTML) && /Photos already in your image gallery — one or several\./.test(HTML) && /PDF или другие файлы в телефоне — один или несколько\./.test(HTML),
+    'case 213: the phone says that several files or photos may be marked');
 }
 
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
