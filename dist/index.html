@@ -5914,7 +5914,7 @@ function docIntakeMountButton(){
     if(plus)return plus;
     var legacy=document.getElementById('btn-add-custom');
     if(!legacy||!legacy.parentNode)return null;
-    legacy.insertAdjacentHTML('beforebegin','<button id="btn-add-document" class="btn btn-sm doc-intake-plus" data-qa="doc-intake-plus" title="'+docIntakeT('Add a document: it is recognised and takes its place','Добавить документ: он распознаётся и встаёт на своё место')+'" onclick="docIntakePick()">+ '+docIntakeT('Add document','Добавить документ')+'</button> ');
+    legacy.insertAdjacentHTML('beforebegin','<button id="btn-add-document" class="btn btn-sm doc-intake-plus" data-qa="doc-intake-plus" title="'+docIntakeT('Add a document: it is recognised and takes its place','Добавить документ: он распознаётся и встаёт на своё место')+'" onclick="docIntakePick()">+ '+docIntakeT('Add document','Добавить документ')+'</button> '+docBatchFolderButtonHtml()+' ');
     legacy.style.display='none';
     return document.getElementById('btn-add-document');
 }
@@ -5923,8 +5923,11 @@ async function docIntakePick(){
     // the web shell use the file input below.
     if(!isMobileMode()&&!window.__SKIPI_WEBDESKTOP__&&typeof open==='function'){
         var path=null;
-        try{path=await open({multiple:false,title:docIntakeT('Select document','Выберите документ'),filters:[{name:'Documents',extensions:['pdf','jpg','jpeg','png','webp']}]});}catch(e){path=null;}
-        if(path)docIntakeBegin({fileName:String(path).split(/[\\/]/).pop()||'document',sourcePath:String(path)});
+        // Case 213: one file goes the usual way, several files — to one list (docBatchStart).
+        try{path=await open({multiple:true,title:docIntakeT('Select one or several documents','Выберите один или несколько документов'),filters:[{name:'Documents',extensions:['pdf','jpg','jpeg','png','webp']}]});}catch(e){path=null;}
+        var paths=(Array.isArray(path)?path:(path?[path]:[])).map(String);
+        if(paths.length===1)docIntakeBegin({fileName:paths[0].split(/[\\/]/).pop()||'document',sourcePath:paths[0]});
+        else if(paths.length>1)docBatchStart(paths.map(docBatchPathSource));
         return;
     }
     var input=document.getElementById('doc-intake-input');
@@ -5932,6 +5935,7 @@ async function docIntakePick(){
         input=document.createElement('input');
         input.type='file';input.id='doc-intake-input';input.style.display='none';
         input.setAttribute('accept','image/*,application/pdf,.pdf,.jpg,.jpeg,.png');
+        input.setAttribute('multiple','multiple');
         input.onchange=function(){docIntakePicked(input.files);};
         document.body.appendChild(input);
     }
@@ -5947,6 +5951,7 @@ function docIntakeReadBase64(file){
     });
 }
 async function docIntakePicked(files){
+    if(files&&files.length>1)return docBatchStart(Array.prototype.map.call(files,function(f){return {fileName:f.name||'document.jpg',file:f};}));
     var file=files&&files[0];
     if(!file)return;
     if(file.size>25*1024*1024){showToast(docIntakeT('File is too large (25 MB max).','Файл слишком большой (до 25 МБ).'),'error');return;}
@@ -6179,6 +6184,44 @@ async function docIntakeWrite(command,args,docId){
         catch(e){if(attempt>=3||String(e).indexOf('changed since you opened')<0)throw e;}
     }
 }
+// One confirmed document takes its slot: the file, the confirmed fields, what was corrected.
+// Used by the «+» confirmation and by the list of several documents (case 213).
+async function docIntakeFile(intake,tpl,title,values){
+    var target=tpl?docIntakeEmptySlot(tpl.id):null;
+    if(!target){
+        // No empty slot of this type: the row is created. A catalogue title makes
+        // add_custom_doc create the catalogue row when the profile has none; when a
+        // filed one exists the new document gets its own name and stays beside it.
+        var newTitle=title;
+        if(tpl&&docIntakeHasFiledSlot(tpl.id))newTitle=title+' — '+(values.doc_number||new Date().toISOString().slice(0,10));
+        target=await invoke('add_custom_doc',{title:newTitle,category:tpl?tpl.category:'Custom',hasExpiry:tpl?!!tpl.has_expiry:!!values.valid_to,isPermanent:false});
+    }
+    if(intake.pages&&intake.pages.length)await docIntakeWrite('attach_pdf_pages',{docId:target.id,fileName:(title||'Document')+'.pdf',pages:intake.pages.map(function(p){return {fileName:p.fileName,dataBase64:p.dataBase64};})},target.id);
+    else if(intake.sourcePath)await docIntakeWrite('attach_file',{docId:target.id,sourcePath:intake.sourcePath},target.id);
+    else await docIntakeWrite('attach_file_bytes',{docId:target.id,fileName:intake.fileName,dataBase64:intake.dataBase64},target.id);
+    var statuses={};try{statuses=JSON.parse(target.field_statuses||'{}')||{};}catch(e0){statuses={};}
+    delete statuses.not_applicable;
+    for(var f in values){
+        if(!values[f])continue;
+        await docIntakeWrite('update_doc_field',{id:target.id,field:f,value:values[f]},target.id);
+        statuses[f]='verified';
+    }
+    await docIntakeWrite('update_field_statuses',{id:target.id,statuses:JSON.stringify(statuses)},target.id);
+    // Дело № 242: what the seafarer corrected here (the slot, the issuing
+    // authority) is remembered as a KIND of document — no number, no dates —
+    // and the next recognition is told about it (ai.rs, KNOWN DOCUMENTS).
+    try{
+        var read=intake.result||{},readIssuer=String(read.issued_by||'').trim(),readType=read.template_id||null,readTitle=String(read.title_suggestion||'').trim();
+        var rightType=tpl?tpl.id:null,issuerFixed=!!values.issued_by&&values.issued_by!==readIssuer;
+        if((readTitle||readIssuer||readType)&&((rightType&&rightType!==readType)||issuerFixed)){
+            var right={};
+            if(rightType)right.template_id=rightType;
+            if(values.issued_by)right.issued_by=values.issued_by;
+            await invoke('save_ai_correction',{docType:'doc_intake',fieldName:'pattern',aiValue:JSON.stringify({title:readTitle||null,issued_by:readIssuer||null,template_id:readType}),correctValue:JSON.stringify(right)});
+        }
+    }catch(e2){}
+    return target;
+}
 var docIntakeBusy=false;
 async function docIntakeConfirm(){
     if(!docIntake||docIntake.status!=='confirm'||docIntakeBusy)return;
@@ -6188,39 +6231,7 @@ async function docIntakeConfirm(){
     var intake=docIntake;
     docIntakeBusy=true;
     try{
-        var target=tpl?docIntakeEmptySlot(tpl.id):null;
-        if(!target){
-            // No empty slot of this type: the row is created. A catalogue title makes
-            // add_custom_doc create the catalogue row when the profile has none; when a
-            // filed one exists the new document gets its own name and stays beside it.
-            var newTitle=title;
-            if(tpl&&docIntakeHasFiledSlot(tpl.id))newTitle=title+' — '+(values.doc_number||new Date().toISOString().slice(0,10));
-            target=await invoke('add_custom_doc',{title:newTitle,category:tpl?tpl.category:'Custom',hasExpiry:tpl?!!tpl.has_expiry:!!values.valid_to,isPermanent:false});
-        }
-        if(intake.pages&&intake.pages.length)await docIntakeWrite('attach_pdf_pages',{docId:target.id,fileName:(title||'Document')+'.pdf',pages:intake.pages.map(function(p){return {fileName:p.fileName,dataBase64:p.dataBase64};})},target.id);
-        else if(intake.sourcePath)await docIntakeWrite('attach_file',{docId:target.id,sourcePath:intake.sourcePath},target.id);
-        else await docIntakeWrite('attach_file_bytes',{docId:target.id,fileName:intake.fileName,dataBase64:intake.dataBase64},target.id);
-        var statuses={};try{statuses=JSON.parse(target.field_statuses||'{}')||{};}catch(e0){statuses={};}
-        delete statuses.not_applicable;
-        for(var f in values){
-            if(!values[f])continue;
-            await docIntakeWrite('update_doc_field',{id:target.id,field:f,value:values[f]},target.id);
-            statuses[f]='verified';
-        }
-        await docIntakeWrite('update_field_statuses',{id:target.id,statuses:JSON.stringify(statuses)},target.id);
-        // Дело № 242: what the seafarer corrected here (the slot, the issuing
-        // authority) is remembered as a KIND of document — no number, no dates —
-        // and the next recognition is told about it (ai.rs, KNOWN DOCUMENTS).
-        try{
-            var read=intake.result||{},readIssuer=String(read.issued_by||'').trim(),readType=read.template_id||null,readTitle=String(read.title_suggestion||'').trim();
-            var rightType=tpl?tpl.id:null,issuerFixed=!!values.issued_by&&values.issued_by!==readIssuer;
-            if((readTitle||readIssuer||readType)&&((rightType&&rightType!==readType)||issuerFixed)){
-                var right={};
-                if(rightType)right.template_id=rightType;
-                if(values.issued_by)right.issued_by=values.issued_by;
-                await invoke('save_ai_correction',{docType:'doc_intake',fieldName:'pattern',aiValue:JSON.stringify({title:readTitle||null,issued_by:readIssuer||null,template_id:readType}),correctValue:JSON.stringify(right)});
-            }
-        }catch(e2){}
+        var target=await docIntakeFile(intake,tpl,title,values);
         docIntake=null;docIntakeRender();
         allDocs=await invoke('get_documents');
         selectedDocId=target.id;
@@ -6232,6 +6243,194 @@ async function docIntakeConfirm(){
         showToast(docIntakeT('Could not add the document: ','Не удалось добавить документ: ')+e,'error');
         try{logError('docIntakeConfirm',e);}catch(_e){}
     }finally{docIntakeBusy=false;}
+}
+
+// ── Case 213 (owner 09.12.2026, «добавил папку — оно раскидало по слотам»): several documents at once ──
+// A folder (computer) or several marked files (computer, phone, browser) are recognised one by one —
+// one recognition per file, as with «+» — and come back as ONE list: a row per file with the proposed
+// slot and fields. The seafarer corrects a row or unticks it; «File all» puts the ticked rows into
+// their slots. What was not recognised stays in the list, marked, never guessed. Nothing is saved
+// before «File all». At most DOC_BATCH_MAX files a time: one folder must not become hundreds of
+// recognitions.
+var DOC_BATCH_MAX=20;
+var docBatch=null;
+var DOC_BATCH_FIELDS=['doc_number','issued_by','valid_from','valid_to'];
+function docBatchIsDocument(name){return /\.(pdf|jpe?g|png|webp)$/i.test(String(name||''));}
+function docBatchPathSource(path){path=String(path);return {fileName:path.split(/[\\/]/).pop()||'document',sourcePath:path};}
+function docBatchFolderButtonHtml(){
+    return '<button id="btn-add-folder" class="btn btn-outline btn-sm" data-qa="doc-batch-folder" title="'+docIntakeT('Add a folder: every document in it is recognised and you confirm the whole list','Добавить папку: каждый документ в ней распознаётся, вы подтверждаете весь список')+'" onclick="docBatchPickFolder()">'+docIntakeT('Add folder','Добавить папку')+'</button>';
+}
+async function docBatchPickFolder(){
+    if(!window.__SKIPI_WEBDESKTOP__&&typeof open==='function'){
+        var dir=null;
+        try{dir=await open({directory:true,multiple:false,title:docIntakeT('Select a folder with documents','Выберите папку с документами')});}catch(e){dir=null;}
+        if(!dir)return;
+        try{
+            var found=await invoke('list_folder_documents',{path:String(dir),limit:DOC_BATCH_MAX});
+            await docBatchStart((found.files||[]).map(docBatchPathSource),found.total);
+        }catch(e){showToast(docIntakeT('Could not read the folder: ','Не удалось прочитать папку: ')+e,'error');try{logError('docBatchPickFolder',e);}catch(_e){}}
+        return;
+    }
+    // The browser: its own folder choice gives the files of the folder.
+    var input=document.getElementById('doc-batch-folder-input');
+    if(!input){
+        input=document.createElement('input');
+        input.type='file';input.id='doc-batch-folder-input';input.style.display='none';
+        input.setAttribute('webkitdirectory','');input.setAttribute('multiple','multiple');
+        input.onchange=function(){docBatchStart(Array.prototype.map.call(input.files||[],function(f){return {fileName:f.name||'',file:f};}));};
+        document.body.appendChild(input);
+    }
+    input.value='';
+    input.click();
+}
+// sources: [{fileName, sourcePath}] (the computer's dialog) or [{fileName, file}] (a File of the picker).
+// total: how many documents the folder holds when the list was already cut to the limit.
+async function docBatchStart(sources,total){
+    var all=(sources||[]).filter(function(x){return x&&docBatchIsDocument(x.fileName);});
+    if(!all.length){showToast(docIntakeT('No documents here: PDF files or photos are expected.','Документов нет: ожидаются файлы PDF или фото.'),'warn');return;}
+    all.sort(function(a,b){return String(a.fileName).localeCompare(String(b.fileName));});
+    if(all.length===1){
+        if(all[0].file)return docIntakePicked([all[0].file]);
+        return docIntakeBegin({fileName:all[0].fileName,sourcePath:all[0].sourcePath});
+    }
+    var count=Math.max(Number(total)||0,all.length);
+    var batch=docBatch={phase:'working',done:0,busy:false,left:count-Math.min(count,DOC_BATCH_MAX),note:'',
+        items:all.slice(0,DOC_BATCH_MAX).map(function(x){return {fileName:x.fileName,sourcePath:x.sourcePath||'',file:x.file||null,status:'wait',result:{},error:'',checked:false,type:'',title:'',filed:false,values:{doc_number:'',issued_by:'',valid_from:'',valid_to:''}};})};
+    docBatchRender();
+    try{
+        if(!docIntakeCatalog){try{docIntakeCatalog=await invoke('get_document_catalog');}catch(e0){docIntakeCatalog=[];}}
+        var key='';
+        try{key=await invoke('get_effective_api_key')||'';}catch(e1){key='';}
+        var paused=!key&&await recognitionPaused();
+        for(var i=0;i<batch.items.length;i++){
+            if(docBatch!==batch)return;
+            var item=batch.items[i];
+            item.status='working';docBatchRender();
+            var result={};
+            try{
+                if(item.file&&item.file.size>25*1024*1024)throw new Error('too_large');
+                if(!paused){
+                    var bytes=item.file?await docIntakeReadBase64(item.file):'';
+                    result=await invoke('ai_classify_file',{fileName:item.fileName,dataBase64:bytes||null,sourcePath:item.sourcePath||null,apiKey:key||''})||{};
+                }
+            }catch(e){
+                result={};
+                if(String(e&&e.message||e)==='too_large'){item.status='failed';item.error=docIntakeT('The file is too large (25 MB max).','Файл слишком большой (до 25 МБ).');}
+                else if(recognitionPausedError(e)){paused=true;_recognitionPause={at:Date.now(),paused:true};}
+                else{item.error=String(e||'');try{logError('docBatchClassify',e);}catch(_e){}}
+            }
+            if(docBatch!==batch)return;
+            var known=docIntakeTemplate(result.template_id);
+            item.result=result;
+            item.type=known?known.id:'';
+            item.title=String(result.title_suggestion||'');
+            DOC_BATCH_FIELDS.forEach(function(f){item.values[f]=String(result[f]||'');});
+            if(item.status!=='failed'){item.status='done';item.checked=!!known;}
+            batch.done=i+1;
+        }
+        batch.paused=paused;
+        batch.phase='review';
+        docBatchRender();
+    }catch(e){
+        if(docBatch===batch){docBatch=null;docBatchRender();}
+        showToast(docIntakeT('Could not start recognition: ','Не удалось начать распознавание: ')+e,'error');
+    }
+}
+function docBatchCancel(){
+    if(docBatch&&docBatch.busy)return;
+    var filed=docBatch&&docBatch.items.some(function(x){return x.filed;});
+    docBatch=null;docBatchRender();
+    if(filed&&isMobileMode()){try{renderMobileShell();}catch(e){}}
+}
+function docBatchSet(i,field,value){
+    var item=docBatch&&docBatch.items[i];
+    if(!item||item.filed||item.status!=='done'||docBatch.busy)return;
+    if(field==='checked'){item.checked=!!value;docBatchRender();}
+    else if(field==='type'){item.type=String(value||'');if(item.type)item.checked=true;docBatchRender();}
+    else if(field==='title')item.title=String(value||'');
+    else if(DOC_BATCH_FIELDS.indexOf(field)>=0)item.values[field]=String(value||'').trim();
+}
+function docBatchReady(item){return item.status==='done'&&!item.filed&&item.checked;}
+function docBatchRowHtml(item,i){
+    var input='width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);';
+    var off=docBatch.busy?' disabled':'';
+    var h='<div data-qa="doc-batch-row" data-state="'+(item.filed?'filed':item.status)+'" style="padding:10px 12px;margin-top:8px;border:1px solid var(--border);border-radius:10px;">';
+    h+='<label style="display:flex;gap:8px;align-items:flex-start;font-weight:700;overflow-wrap:anywhere;">';
+    if(item.status==='done'&&!item.filed)h+='<input type="checkbox" data-qa="doc-batch-check"'+(item.checked?' checked':'')+off+' onchange="docBatchSet('+i+',\'checked\',this.checked)" style="margin-top:3px;">';
+    h+='<span>'+esc(item.fileName)+'</span></label>';
+    if(item.filed)return h+'<div data-qa="doc-batch-filed" style="font-size:13px;color:var(--green,#1f9d55);margin-top:4px;">'+docIntakeT('Filed: ','Добавлен: ')+esc(item.filedAs||'')+'</div></div>';
+    if(item.status==='failed')return h+'<div data-qa="doc-batch-error" style="font-size:13px;color:var(--red);margin-top:4px;">'+esc(item.error)+'</div></div>';
+    if(item.error)h+='<div data-qa="doc-batch-error" style="font-size:12px;color:var(--red);margin-top:4px;">'+esc(String(item.error).slice(0,200))+'</div>';
+    if(!item.type&&!item.error&&!docBatch.paused)h+='<div data-qa="doc-batch-unknown" style="font-size:12px;color:var(--orange,#e67e22);margin-top:4px;">'+docIntakeT('Skipi could not tell what this document is. Choose it yourself.','Skipi не смог определить, что это за документ. Укажите сами.')+'</div>';
+    h+='<select data-qa="doc-batch-type" style="'+input+'margin-top:6px;"'+off+' onchange="docBatchSet('+i+',\'type\',this.value)"><option value=""'+(item.type?'':' selected')+'>'+docIntakeT('— choose —','— выберите —')+'</option>';
+    (docIntakeCatalog||[]).slice().sort(function(a,b){return String(a.title).localeCompare(String(b.title));}).forEach(function(t){
+        h+='<option value="'+esc(t.id)+'"'+(item.type===t.id?' selected':'')+'>'+esc(t.title)+'</option>';
+    });
+    h+='<option value="'+DOC_INTAKE_OTHER+'"'+(item.type===DOC_INTAKE_OTHER?' selected':'')+'>'+docIntakeT('Other document (my own name)','Другой документ (своё название)')+'</option></select>';
+    if(item.type===DOC_INTAKE_OTHER)h+='<input data-qa="doc-batch-title" style="'+input+'margin-top:6px;" maxlength="160" placeholder="'+docIntakeT('Name','Название')+'" value="'+esc(item.title)+'"'+off+' onchange="docBatchSet('+i+',\'title\',this.value)">';
+    h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-top:6px;">';
+    [['doc_number',docIntakeT('Document No.','Номер документа'),'text'],['issued_by',docIntakeT('Issued by','Кем выдан'),'text'],['valid_from',docIntakeT('Issue date','Дата выдачи'),'date'],['valid_to',docIntakeT('Expiry date','Действует до'),'date']].forEach(function(f){
+        h+='<label style="font-size:11px;color:var(--text2);">'+f[1]+'<input data-qa="doc-batch-'+f[0]+'" type="'+f[2]+'" style="'+input+'" value="'+esc(item.values[f[0]]||'')+'"'+off+' onchange="docBatchSet('+i+',\''+f[0]+'\',this.value)"></label>';
+    });
+    return h+'</div></div>';
+}
+function docBatchRender(){
+    var old=document.getElementById('doc-batch-overlay');
+    if(old)old.remove();
+    if(!docBatch)return;
+    var n=docBatch.items.length;
+    var h='<div id="doc-batch-overlay" data-qa="doc-batch-overlay" class="modal-overlay open" style="z-index:9999;"><div class="modal-panel" style="width:min(760px,94vw);max-width:760px;color:var(--text);">';
+    if(docBatch.phase==='working'){
+        h+='<div data-qa="doc-batch-working" style="font-size:16px;font-weight:700;margin-bottom:6px;">'+docIntakeT('Recognising documents: ','Распознаём документы: ')+Math.min(docBatch.done+1,n)+docIntakeT(' of ',' из ')+n+'</div>'
+          +'<div style="height:8px;border-radius:999px;background:var(--border);overflow:hidden;margin:10px 0 6px;"><div data-qa="doc-batch-bar" style="height:100%;width:'+Math.round(docBatch.done*100/n)+'%;background:#1f9d55;"></div></div>'
+          +'<div style="font-size:13px;color:var(--text2);margin-bottom:14px;overflow-wrap:anywhere;">'+esc((docBatch.items[Math.min(docBatch.done,n-1)]||{}).fileName||'')+'</div>'
+          +'<button class="btn btn-outline btn-sm" onclick="docBatchCancel()">'+docIntakeT('Cancel','Отмена')+'</button>';
+    }else{
+        var ready=docBatch.items.filter(docBatchReady).length;
+        h+='<div style="font-size:16px;font-weight:700;margin-bottom:4px;">'+docIntakeT('Check the documents','Проверьте документы')+'</div>';
+        h+='<div data-qa="doc-batch-note" style="font-size:13px;color:var(--text2);">'+(docBatch.paused?recognitionPausedText()+' ':'')+docIntakeT('Correct anything that is wrong and untick what you do not want to add. Nothing is saved until you press «File all».','Исправьте, если что-то не так, и снимите галочку с того, что добавлять не нужно. Ничего не сохраняется, пока вы не нажмёте «Добавить все».')+'</div>';
+        if(docBatch.left>0)h+='<div data-qa="doc-batch-left" style="font-size:13px;color:var(--orange,#e67e22);margin-top:6px;">'+docIntakeT('Only the first ','Взяты только первые ')+n+docIntakeT(' documents are taken at a time; ',' документов за раз; ещё ')+docBatch.left+docIntakeT(' more are left — add them next.',' осталось — добавьте их следом.')+'</div>';
+        if(docBatch.note)h+='<div data-qa="doc-batch-result" style="font-size:13px;margin-top:6px;">'+esc(docBatch.note)+'</div>';
+        h+='<div data-qa="doc-batch-list" style="max-height:56vh;overflow:auto;margin-top:6px;padding-right:2px;">'+docBatch.items.map(docBatchRowHtml).join('')+'</div>';
+        h+='<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;"><button class="btn btn-sm doc-intake-plus" data-qa="doc-batch-file-all"'+(ready&&!docBatch.busy?'':' disabled')+' onclick="docBatchFileAll()">'+(docBatch.busy?docIntakeT('Adding…','Добавляем…'):docIntakeT('File all','Добавить все')+' ('+ready+')')+'</button>'
+          +'<button class="btn btn-outline btn-sm" data-qa="doc-batch-close"'+(docBatch.busy?' disabled':'')+' onclick="docBatchCancel()">'+(docBatch.items.some(function(x){return x.filed;})?docIntakeT('Close','Закрыть'):docIntakeT('Cancel','Отмена'))+'</button></div>';
+    }
+    h+='</div></div>';
+    document.body.insertAdjacentHTML('beforeend',h);
+}
+async function docBatchFileAll(){
+    if(!docBatch||docBatch.phase!=='review'||docBatch.busy)return;
+    var batch=docBatch,rows=batch.items.filter(docBatchReady);
+    if(!rows.length)return;
+    if(rows.some(function(x){return !x.type||(x.type===DOC_INTAKE_OTHER&&!String(x.title||'').trim());})){
+        showToast(docIntakeT('Choose what each ticked document is.','Укажите, что за документ в каждой отмеченной строке.'),'warn');return;
+    }
+    batch.busy=true;batch.note='';docBatchRender();
+    var added=0,last=null;
+    for(var i=0;i<rows.length;i++){
+        var item=rows[i],tpl=docIntakeTemplate(item.type),title=tpl?tpl.title:String(item.title).trim();
+        try{
+            var bytes=item.file?await docIntakeReadBase64(item.file):'';
+            var target=await docIntakeFile({fileName:item.fileName,sourcePath:item.sourcePath,dataBase64:bytes,pages:null,result:item.result},tpl,title,item.values);
+            item.filed=true;item.checked=false;item.error='';item.filedAs=title;last=target;added++;
+            allDocs=await invoke('get_documents');
+        }catch(e){
+            item.error=docIntakeT('Could not add: ','Не удалось добавить: ')+e;
+            try{logError('docBatchFile',e);}catch(_e){}
+        }
+    }
+    batch.busy=false;
+    try{renderTree();updateStatus();}catch(e1){}
+    if(batch.items.every(function(x){return x.filed;})){
+        docBatch=null;docBatchRender();
+        if(isMobileMode()){mobileView='docs';try{renderMobileShell();}catch(e2){}}
+        else if(last){selectedDocId=last.id;var d=(allDocs||[]).find(function(x){return x.id===last.id;});if(d){try{renderDoc(d);}catch(e3){}}}
+        showToast(docIntakeT('Documents added: ','Добавлено документов: ')+added,'success');
+        return;
+    }
+    batch.note=docIntakeT('Added ','Добавлено ')+added+docIntakeT(' of ',' из ')+rows.length+docIntakeT('. The rest stay in the list.','. Остальные остались в списке.');
+    docBatchRender();
+    showToast(batch.note,added===rows.length?'success':'warn');
 }
 
 // tasks/016: «Not applicable to me» — offered on any structure slot without a
@@ -10261,7 +10460,8 @@ function mobileBeginAdd(mode){
             input.setAttribute('accept','image/*,application/pdf,.pdf,.jpg,.jpeg,.png');
             input.removeAttribute('capture');
         }
-        input.removeAttribute('multiple');
+        // Case 213: several files or photos may be marked at once; the camera gives one.
+        if(mode==='photo')input.removeAttribute('multiple');else input.setAttribute('multiple','multiple');
         input.click();
     }
 }
@@ -10337,8 +10537,8 @@ function renderMobileAdd(){
     }
     var h='<div class="mobile-card"><div class="mobile-card-title">'+mobileSetupText('Add document','Добавить документ')+'</div><div class="mobile-card-sub">'+mobileSetupText('Add a photo or a file. Skipi recognises the document, you confirm it, and it takes its place in your documents.','Добавьте фото или файл. Skipi распознает документ, вы подтвердите — и он встанет на своё место.')+'</div></div>';
     h+='<button class="mobile-primary-action doc-intake-plus" data-qa="doc-intake-photo" type="button" onclick="mobileBeginAdd(\'photo\')"><span class="mobile-action-icon">&#9635;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileSetupText('Take a photo','Сфотографировать')+'</span><span class="mobile-action-sub">'+mobileSetupText('Use the camera for the document.','Снять документ камерой.')+'</span></span></button>';
-    h+='<button class="mobile-primary-action doc-intake-plus" data-qa="doc-intake-gallery" type="button" onclick="mobileBeginAdd(\'gallery\')"><span class="mobile-action-icon">&#9638;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileSetupText('Add from gallery','Добавить из галереи')+'</span><span class="mobile-action-sub">'+mobileSetupText('A photo already in your image gallery.','Снимок, который уже есть в галерее изображений.')+'</span></span></button>';
-    h+='<button class="mobile-primary-action doc-intake-plus" data-qa="doc-intake-file" type="button" onclick="mobileBeginAdd(\'file\')"><span class="mobile-action-icon">&#8682;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileSetupText('Choose a file','Выбрать файл')+'</span><span class="mobile-action-sub">'+mobileSetupText('A PDF or another file on the phone.','PDF или другой файл в телефоне.')+'</span></span></button>';
+    h+='<button class="mobile-primary-action doc-intake-plus" data-qa="doc-intake-gallery" type="button" onclick="mobileBeginAdd(\'gallery\')"><span class="mobile-action-icon">&#9638;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileSetupText('Add from gallery','Добавить из галереи')+'</span><span class="mobile-action-sub">'+mobileSetupText('Photos already in your image gallery — one or several.','Снимки, которые уже есть в галерее, — один или несколько.')+'</span></span></button>';
+    h+='<button class="mobile-primary-action doc-intake-plus" data-qa="doc-intake-file" type="button" onclick="mobileBeginAdd(\'file\')"><span class="mobile-action-icon">&#8682;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileSetupText('Choose a file','Выбрать файл')+'</span><span class="mobile-action-sub">'+mobileSetupText('PDF or other files on the phone — one or several.','PDF или другие файлы в телефоне — один или несколько.')+'</span></span></button>';
     h+='<button class="btn btn-outline" style="width:100%;margin-top:4px;" onclick="mobileBeginAdd(\'pdf\')">'+mobileSetupText('Scan several pages into one PDF','Сканировать несколько страниц в один PDF')+'</button>';
     h+='<button class="btn btn-outline" style="width:100%;margin-top:4px;" onclick="showAddCustomDoc()">Add custom certificate</button>';
     var missing=mobileFilteredDocs('missing').slice(0,3);
@@ -11096,7 +11296,7 @@ async function mobileHandleFilePicked(files){
         // tasks/016: no slot hunting — the file is recognised and the seafarer confirms.
         mobilePendingPickedFile=null;
         mobileAddMode='choose';
-        docIntakePicked([file]);
+        docIntakePicked(files.length>1?files:[file]);
         return;
     }
     if(!docId)return;
@@ -23614,7 +23814,7 @@ async function showDashboard(){
     var requiredMissing=requiredSummary.loaded?requiredSummary.missing:null;
     var c={expired:0,critical:0,warning:0,warning_soft:0,valid:0,none:0};
     uploadedDocs.forEach(function(d){c[classify(d)]++;});
-    var h='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap;"><h2 style="font-size:18px;margin:0;">Dashboard</h2><span><button class="btn btn-sm doc-intake-plus" data-qa="doc-intake-plus" onclick="docIntakePick()">+ '+docIntakeT('Add document','Добавить документ')+'</button> <button class="btn btn-outline btn-sm" onclick="showAddCustomDoc()">+ Add custom certificate</button></span></div>';
+    var h='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap;"><h2 style="font-size:18px;margin:0;">Dashboard</h2><span><button class="btn btn-sm doc-intake-plus" data-qa="doc-intake-plus" onclick="docIntakePick()">+ '+docIntakeT('Add document','Добавить документ')+'</button> '+docBatchFolderButtonHtml()+' <button class="btn btn-outline btn-sm" onclick="showAddCustomDoc()">+ Add custom certificate</button></span></div>';
 
     // Profile completeness header (if seafarer profile is set)
     var profile=null;

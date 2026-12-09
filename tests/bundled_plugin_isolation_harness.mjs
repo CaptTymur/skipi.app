@@ -9423,6 +9423,130 @@ async function s1Boot(map, consent, opts) {
     'case 631: the contract form of a computer and the recognised fields on the phone go through the same check');
 }
 
+{
+  section('case 213 — several documents at once: a folder or marked files are recognised one by one and confirmed as one list');
+  // Owner 09.12.2026 («добавил папку — оно раскидало по слотам»): «1 — делай так».
+  const CATALOG = [{ id: 'passport', title: 'Passport (Travel)', category: 'Passport', has_expiry: true }, { id: 'sso', title: 'Ship Security Officer', category: 'Safety', has_expiry: false }];
+  const WRITES = ['add_custom_doc', 'attach_file', 'attach_file_bytes', 'update_doc_field', 'update_field_statuses'];
+  const boot = async ({ classify, docs = [], paused = false } = {}) => {
+    const app = bootApp({ platform: 'linux' });
+    await efSettle(); const b = app.sandbox;
+    const sent = [], toasts = []; let modal = '';
+    app.doc.body.insertAdjacentHTML = (_p, h) => { modal = String(h); };
+    b.allDocs = docs;
+    b.invoke = async (cmd, args) => { sent.push([cmd, args]);
+      if (cmd === 'get_document_catalog') return CATALOG;
+      if (cmd === 'get_effective_api_key') return '';
+      if (cmd === 'ai_classify_file') return classify(args);
+      if (cmd === 'add_custom_doc') { const row = { id: 'new-' + sent.length, title: args.title, category: args.category, file_name: null, field_statuses: '{}' }; b.allDocs = b.allDocs.concat([row]); return row; }
+      if (cmd === 'attach_file' || cmd === 'attach_file_bytes') { const row = b.allDocs.find((d) => d.id === args.docId); if (row) row.file_name = 'filed'; return {}; }
+      if (cmd === 'get_documents') return b.allDocs; return {}; };
+    b.recognitionPaused = async () => paused;
+    b.showToast = (m, k) => toasts.push([m, k]);
+    b.renderTree = () => {}; b.updateStatus = () => {}; b.renderDoc = () => {}; b.logError = () => {};
+    b.docIntakeReadBase64 = async (f) => 'B64:' + f.name;
+    vm.runInContext('docIntakeCatalog=null;docBatch=null;docIntake=null;', b);
+    const state = () => vm.runInContext('docBatch', b);
+    const writes = () => sent.filter((x) => WRITES.includes(x[0]));
+    return { b, sent, toasts, modal: () => modal, state, writes };
+  };
+  const byName = (args) => {
+    if (args.fileName === 'a.pdf') return { template_id: 'passport', doc_number: 'AB123', issued_by: 'UA', valid_from: '2021-01-02', valid_to: '2031-01-02', title_suggestion: 'Passport' };
+    if (args.fileName === 'c.png') throw new Error('HTTP 500');
+    return {};
+  };
+  const src = (n) => ({ fileName: n, sourcePath: '/docs/' + n });
+  {
+    const slot = { id: 'slot-passport', template_id: 'passport', title: 'Passport (Travel)', category: 'Passport', file_name: null, field_statuses: '{}' };
+    const c = await boot({ classify: byName, docs: [slot] });
+    await c.b.docBatchStart([src('c.png'), src('notes.txt'), src('b.jpg'), src('a.pdf')]);
+    const st = c.state();
+    ok(st && st.phase === 'review' && st.items.map((x) => x.fileName).join() === 'a.pdf,b.jpg,c.png',
+      'case 213: only documents are taken (PDF, photos), in the order of their names, and the list opens when all are read');
+    ok(c.sent.filter((x) => x[0] === 'ai_classify_file').length === 3 && c.sent.find((x) => x[0] === 'ai_classify_file')[1].sourcePath === '/docs/a.pdf',
+      'case 213: one recognition per file, the file named by its path');
+    ok(st.items[0].type === 'passport' && st.items[0].checked && st.items[0].values.doc_number === 'AB123' && st.items[0].values.valid_to === '2031-01-02',
+      'case 213: a recognised file is proposed with its slot and fields, ticked');
+    ok(st.items[1].type === '' && !st.items[1].checked && !st.items[1].error && st.items[2].error && !st.items[2].checked,
+      'case 213: what was not recognised is not guessed and not ticked; a failed recognition says so');
+    ok(c.writes().length === 0, 'case 213: nothing is saved before «File all»');
+    const html = c.modal();
+    ok((html.match(/data-qa="doc-batch-row"/g) || []).length === 3 && /data-qa="doc-batch-file-all"[^>]*>File all \(1\)</.test(html)
+      && /data-qa="doc-batch-unknown"/.test(html) && /<option value="passport" selected>/.test(html) && /value="AB123"/.test(html),
+      'case 213: the list shows a row per file, the proposed slot and number, the mark of the unrecognised one and how many will be filed');
+    await c.b.docBatchFileAll();
+    const attach = c.sent.find((x) => x[0] === 'attach_file');
+    ok(attach && attach[1].docId === 'slot-passport' && attach[1].sourcePath === '/docs/a.pdf' && !c.sent.some((x) => x[0] === 'add_custom_doc'),
+      'case 213: «File all» puts the ticked file into the empty slot of its type');
+    ok(c.sent.filter((x) => x[0] === 'update_doc_field').map((x) => x[1].field).sort().join() === 'doc_number,issued_by,valid_from,valid_to',
+      'case 213: with the confirmed fields');
+    ok(c.state() && c.state().items[0].filed && !c.state().items[1].filed && /data-qa="doc-batch-filed"/.test(c.modal()) && /Added 1 of 1/.test(c.modal()),
+      'case 213: the rest stay in the list, the filed row is marked');
+    // the seafarer names the unrecognised one himself
+    c.b.docBatchSet(1, 'type', 'sso'); c.b.docBatchSet(1, 'doc_number', ' S-7 ');
+    ok(c.state().items[1].checked && c.state().items[1].values.doc_number === 'S-7', 'case 213: choosing the document ticks the row; a corrected field is kept');
+    c.sent.length = 0;
+    await c.b.docBatchFileAll();
+    const added = c.sent.find((x) => x[0] === 'add_custom_doc');
+    ok(added && added[1].title === 'Ship Security Officer' && c.sent.some((x) => x[0] === 'attach_file' && x[1].sourcePath === '/docs/b.jpg'),
+      'case 213: a document with no slot in the profile gets its row and its file');
+    // a ticked row without a document is refused
+    c.b.docBatchSet(2, 'checked', true); c.sent.length = 0;
+    await c.b.docBatchFileAll();
+    ok(c.writes().length === 0 && c.toasts.some((t) => t[1] === 'warn' && /each ticked document/.test(t[0])), 'case 213: a ticked row with no document chosen is not filed — the seafarer is asked');
+    c.b.docBatchCancel();
+    ok(c.state() === null, 'case 213: «Close» leaves the list');
+  }
+  {
+    const c = await boot({ classify: () => ({ template_id: 'passport' }) });
+    const many = Array.from({ length: 25 }, (_x, i) => src('f' + String(i).padStart(2, '0') + '.pdf'));
+    await c.b.docBatchStart(many);
+    ok(c.state().items.length === 20 && c.state().left === 5 && c.sent.filter((x) => x[0] === 'ai_classify_file').length === 20 && /data-qa="doc-batch-left"/.test(c.modal()),
+      'case 213: at most 20 files a time — the rest are counted and named, not recognised');
+    await c.b.docBatchFileAll();
+    ok(c.state() === null && c.sent.filter((x) => x[0] === 'attach_file').length === 20 && c.sent.filter((x) => x[0] === 'add_custom_doc').length === 20
+      && c.toasts.some((t) => t[1] === 'success' && /Documents added: 20/.test(t[0])), 'case 213: when every row is filed the list closes and says how many were added');
+    const d = await boot({ classify: () => ({}) });
+    await d.b.docBatchStart(many.slice(0, 20), 61);
+    ok(d.state().left === 41, 'case 213: a folder cut by the app itself still says how many documents were left');
+  }
+  {
+    const c = await boot({ classify: byName });
+    await c.b.docBatchStart([src('a.pdf'), src('readme.md')]);
+    ok(c.state() === null && vm.runInContext('docIntake', c.b) && vm.runInContext('docIntake', c.b).sourcePath === '/docs/a.pdf', 'case 213: one document goes the usual «+» way, with its own confirmation');
+    c.b.docBatchStart([src('readme.md')]);
+    ok(c.toasts.some((t) => t[1] === 'warn' && /No documents here/.test(t[0])), 'case 213: a folder with no documents says so');
+  }
+  {
+    // files marked in a picker (phone, browser): bytes are read for recognition and again for filing
+    const c = await boot({ classify: byName });
+    await c.b.docIntakePicked([{ name: 'a.pdf', size: 10 }, { name: 'huge.jpg', size: 26 * 1024 * 1024 }]);
+    const st = c.state();
+    ok(st && st.items.length === 2 && c.sent.find((x) => x[0] === 'ai_classify_file')[1].dataBase64 === 'B64:a.pdf'
+      && st.items[1].status === 'failed' && c.sent.filter((x) => x[0] === 'ai_classify_file').length === 1 && /data-qa="doc-batch-error"/.test(c.modal()),
+      'case 213: several marked files open the same list; a file over 25 MB is refused in its row and not sent');
+    await c.b.docBatchFileAll();
+    const bytes = c.sent.find((x) => x[0] === 'attach_file_bytes');
+    ok(bytes && bytes[1].dataBase64 === 'B64:a.pdf' && bytes[1].fileName === 'a.pdf', 'case 213: a marked file is filed by its bytes');
+  }
+  {
+    const c = await boot({ classify: byName, paused: true });
+    await c.b.docBatchStart([src('a.pdf'), src('b.jpg')]);
+    ok(!c.sent.some((x) => x[0] === 'ai_classify_file') && c.state().phase === 'review' && c.state().items.every((x) => !x.checked && !x.type)
+      && /Recognition is temporarily unavailable/.test(c.modal()), 'case 213: while recognition is paused nothing is sent — the seafarer names each document himself');
+    c.b.getUiLang = () => 'ru'; c.b.docBatchRender();
+    ok(/Проверьте документы/.test(c.modal()) && /Добавить все/.test(c.modal()), 'case 213: the same in Russian');
+  }
+  const lib213 = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  ok(/folder_documents::list_folder_documents,/.test(lib213) && /invoke\('list_folder_documents',\{path:String\(dir\),limit:DOC_BATCH_MAX\}\)/.test(HTML),
+    'case 213: the folder of the computer is read by the app itself, cut to the limit');
+  ok((HTML.match(/docBatchFolderButtonHtml\(\)\+/g) || []).length === 2 && /open\(\{multiple:true,/.test(HTML) && /input\.setAttribute\('webkitdirectory',''\)/.test(HTML)
+    && /if\(mode==='photo'\)input\.removeAttribute\('multiple'\);else input\.setAttribute\('multiple','multiple'\);/.test(HTML),
+    'case 213: «Add folder» stands next to «+» on a computer; the file choice takes several files — on a computer, in the browser and on the phone');
+  ok(/PDF or other files on the phone — one or several\./.test(HTML) && /Photos already in your image gallery — one or several\./.test(HTML) && /PDF или другие файлы в телефоне — один или несколько\./.test(HTML),
+    'case 213: the phone says that several files or photos may be marked');
+}
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
