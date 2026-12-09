@@ -3654,6 +3654,147 @@ async function notifRefresh(){
     notifPaint();
     return _notif;
 }
+// ── «Information»: the yearly survey of salaries on board by vessel type (agents-cases #7, owner 09.12.2026) ──
+// The seafarer names the vessel type and the salary for one month on board and sees the summary of the answers of seafarers
+// on vessels of the same type. The access lasts 12 months from the last answer; then the values are hidden again.
+// The values come from the accounts server only with a valid answer; the page keeps the last answer of the server.
+var SALARY_SURVEY_CACHE_KEY='skipi-salary-survey-v1';
+var SALARY_SURVEY_TYPES=[['bulk_carrier','Bulk Carrier'],['general_cargo','General Cargo'],['container','Container'],['tanker_crude','Crude Oil Tanker'],['tanker_product','Product Tanker'],['tanker_chemical','Chemical Tanker'],['lng_carrier','LNG Carrier'],['lpg_carrier','LPG Carrier'],['ro_ro','Ro-Ro'],['reefer','Reefer'],['offshore','Offshore'],['cruise','Cruise'],['ferry','Ferry'],['tug','Tug'],['yacht','Yacht'],['other','Other']];
+var SALARY_SURVEY_CURRENCIES=['USD','EUR','GBP','CHF','JPY','AUD','NOK','SEK','DKK'];
+var SALARY_SURVEY_MAIN_CURRENCIES=3, SALARY_SURVEY_MAX=1000000, SALARY_SURVEY_ASK_EVERY=300000;
+var _salarySurvey={state:null,form:null,busy:false,error:'',asked:0};
+function salarySurveyCacheRead(){
+    try{ var s=JSON.parse(localStorage.getItem(SALARY_SURVEY_CACHE_KEY)||'null'); return s&&typeof s==='object'?s:null; }catch(e){ return null; }
+}
+function salarySurveyKeep(state){
+    if(!state||typeof state!=='object'||state.error)return;
+    _salarySurvey.state=state;
+    try{ localStorage.setItem(SALARY_SURVEY_CACHE_KEY,JSON.stringify(state)); }catch(e){}
+}
+function salarySurveyState(){ if(!_salarySurvey.state)_salarySurvey.state=salarySurveyCacheRead(); return _salarySurvey.state||{}; }
+// The kept answer opens the summary only while its 12 months last — also without a network.
+function salarySurveyIsOpen(st,now){
+    var until=String((st&&st.answer&&st.answer.valid_until)||'');
+    return !!(st&&st.open&&st.summary&&until&&until>(now||new Date()).toISOString().slice(0,19));
+}
+function salarySurveyTypes(st){
+    var list=(st&&Array.isArray(st.vessel_types)&&st.vessel_types.length)?st.vessel_types.map(function(x){ return [String(x.id||''),String(x.label||x.id||'')]; }):SALARY_SURVEY_TYPES;
+    return list.filter(function(x){ return !!x[0]; });
+}
+function salarySurveyCurrencies(st){ return (st&&Array.isArray(st.currencies)&&st.currencies.length)?st.currencies.map(String):SALARY_SURVEY_CURRENCIES; }
+function salarySurveyTypeLabel(st,id){
+    var hit=salarySurveyTypes(st).filter(function(x){ return x[0]===id; })[0];
+    return hit?hit[1]:String(id||'');
+}
+function salarySurveyMoney(n,cur){ return String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' '+String(cur||''); }
+function salarySurveyAnswers(n){
+    n=parseInt(n,10)||0;
+    if(getUiLang()!=='ru')return n+(n===1?' answer':' answers');
+    var d=n%10, h=n%100;
+    return n+(d===1&&h!==11?' ответ':(d>=2&&d<=4&&(h<12||h>14)?' ответа':' ответов'));
+}
+function salarySurveyBand(x){
+    var one=x.min===x.max;
+    return (one?'':notifT('median ','медиана '))+salarySurveyMoney(x.median,x.currency)+(one?'':' ('+salarySurveyMoney(x.min,'').trim()+'–'+salarySurveyMoney(x.max,'').trim()+')');
+}
+function salarySurveyPill(qa,act,value,label,on){
+    return '<button type="button" class="btn btn-outline" data-qa="'+qa+'" data-on="'+(on?'1':'0')+'" onclick="salarySurveyPick(\''+act+'\',\''+escAttr(jsString(value))+'\')" style="border-radius:999px;min-height:34px;padding:6px 12px;'+(on?'background:var(--accent);border-color:var(--accent);color:#fff;':'')+'">'+esc(label)+'</button>';
+}
+function salarySurveyRowHtml(left,count,right,mine){
+    return '<div data-qa="salary-survey-row" data-mine="'+(mine?'1':'0')+'" style="display:flex;gap:8px;align-items:baseline;padding:7px 0;border-top:1px solid var(--border,#d8dee4);">'
+        +'<div style="flex:1;min-width:0;'+(mine?'font-weight:700;':'')+'">'+esc(left)+'<span style="display:block;font-size:11px;color:var(--text2,#5b6770);font-weight:400;">'+esc(count)+'</span></div>'
+        +'<div style="white-space:nowrap;'+(mine?'font-weight:700;':'')+'">'+esc(right)+'</div></div>';
+}
+function salarySurveyInnerHtml(){
+    var st=salarySurveyState(), f=_salarySurvey.form, open=salarySurveyIsOpen(st), a=st.answer||null;
+    var sub=function(t){ return '<div style="font-size:13px;color:var(--text2,#5b6770);line-height:1.4;margin-top:4px;">'+esc(t)+'</div>'; };
+    var h='<div style="font-size:15px;font-weight:800;line-height:1.25;">'+esc(notifT('Onboard salaries','Зарплаты на борту'))+'</div>';
+    if(f){
+        // the survey: the first question alone, the second appears after the answer; no step counter
+        h+='<div data-qa="salary-survey-form">';
+        h+='<div style="font-weight:700;margin-top:12px;">'+esc(notifT('What type of vessel do you work on?','На каком типе судна ты работаешь?'))+'</div>';
+        h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">'+salarySurveyTypes(st).map(function(x){ return salarySurveyPill('salary-survey-type','type',x[0],x[1],f.type===x[0]); }).join('')+'</div>';
+        if(f.type){
+            var all=salarySurveyCurrencies(st), shown=(f.more||all.indexOf(f.currency)>=SALARY_SURVEY_MAIN_CURRENCIES)?all:all.slice(0,SALARY_SURVEY_MAIN_CURRENCIES);
+            h+='<div style="font-weight:700;margin-top:14px;">'+esc(notifT('How much do you get for one month of work on board?','Сколько ты получаешь за месяц работы на борту?'))+'</div>';
+            h+='<input type="text" inputmode="numeric" autocomplete="off" data-qa="salary-survey-amount" value="'+escAttr(f.amount||'')+'" oninput="salarySurveyAmount(this)" placeholder="'+escAttr(notifT('Amount for one month','Сумма за месяц'))+'" style="margin-top:8px;width:100%;max-width:220px;min-height:38px;padding:6px 10px;border:1px solid var(--border,#d8dee4);border-radius:6px;background:var(--bg);color:var(--text);font-size:16px;box-sizing:border-box;">';
+            h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">'+shown.map(function(c){ return salarySurveyPill('salary-survey-currency','currency',c,c,f.currency===c); }).join('')
+                +(shown.length<all.length?salarySurveyPill('salary-survey-currency-other','more','1',notifT('Other','Другая'),false):'')+'</div>';
+        }
+        if(_salarySurvey.error)h+='<div data-qa="salary-survey-error" style="color:var(--red,#c0392b);font-size:13px;margin-top:10px;">'+esc(_salarySurvey.error)+'</div>';
+        h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">';
+        if(f.type)h+='<button type="button" class="btn btn-accent" data-qa="salary-survey-send" onclick="salarySurveySend()"'+(_salarySurvey.busy?' disabled':'')+' style="min-height:38px;padding:6px 16px;">'+esc(_salarySurvey.busy?notifT('Sending…','Отправляю…'):notifT('Send','Отправить'))+'</button>';
+        h+='<button type="button" class="btn btn-outline" data-qa="salary-survey-cancel" onclick="salarySurveyCancel()" style="min-height:38px;padding:6px 16px;">'+esc(notifT('Cancel','Отмена'))+'</button></div></div>';
+        return h;
+    }
+    if(open){
+        var s=st.summary;
+        h+=sub(salarySurveyTypeLabel(st,s.vessel_type)+' · '+notifT('for one month on board','за месяц на борту')+' · '+salarySurveyAnswers(s.count));
+        h+='<div data-qa="salary-survey-summary" style="margin-top:10px;">'+(s.ranks||[]).map(function(x){
+            return salarySurveyRowHtml(x.rank||notifT('Rank not stated','Должность не указана'),salarySurveyAnswers(x.count),salarySurveyBand(x),!!x.mine);
+        }).join('')+'</div>';
+        if(a)h+=sub(notifT('Your answer: ','Ваш ответ: ')+salarySurveyMoney(a.amount,a.currency)+notifT(' · the summary is open until ',' · сводка открыта до ')+notifDate(a.valid_until));
+        h+='<button type="button" class="btn btn-outline" data-qa="salary-survey-update" onclick="salarySurveyStart()" style="margin-top:10px;min-height:36px;">'+esc(notifT('Update my data','Обновить данные'))+'</button>';
+        return h;
+    }
+    // no valid answer: the values are hidden — these rows are a drawing, the server sends no numbers here
+    h+='<div data-qa="salary-survey-hidden" aria-hidden="true" style="margin-top:10px;filter:blur(5px);user-select:none;pointer-events:none;">'
+        +['Master','Chief Officer','Chief Engineer'].map(function(x){ return salarySurveyRowHtml(x,'\u2022\u2022','\u2022\u2022\u2022\u2022\u2022\u2022',false); }).join('')+'</div>';
+    h+=sub(a?notifT('Your answer is more than 12 months old. Update your vessel type and your salary for one month on board to see again what other seafarers on vessels of your type earn.','Вашему ответу больше 12 месяцев. Обновите тип судна и свою зарплату за месяц на борту, чтобы снова увидеть, сколько получают другие моряки на судах вашего типа.')
+        :notifT('Enter your vessel type and your salary for one month on board to see what other seafarers on vessels of your type earn.','Укажите тип судна и свою зарплату за месяц на борту, чтобы увидеть, сколько получают другие моряки на судах вашего типа.'));
+    h+='<button type="button" class="btn btn-accent" data-qa="salary-survey-start" onclick="salarySurveyStart()" style="margin-top:10px;min-height:38px;padding:6px 16px;">'+esc(a?notifT('Update my data','Обновить данные'):notifT('Add my data','Внести свои данные'))+'</button>';
+    return h;
+}
+// The card of the Information screen (phone, desktop, web). It is drawn from what the device keeps, then asks the server.
+function salarySurveyCardHtml(){
+    setTimeout(function(){ salarySurveyRefresh(false); },0);
+    return '<div data-salary-survey="1" data-qa="salary-survey" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:13px;margin-bottom:10px;text-align:left;overflow-wrap:anywhere;">'+salarySurveyInnerHtml()+'</div>';
+}
+function salarySurveyPaint(){
+    var html=salarySurveyInnerHtml();
+    try{ Array.prototype.forEach.call(document.querySelectorAll('[data-salary-survey]'),function(el){ el.innerHTML=html; }); }catch(e){}
+}
+async function salarySurveyRefresh(force){
+    var now=Date.now();
+    if(!force&&now-_salarySurvey.asked<SALARY_SURVEY_ASK_EVERY)return salarySurveyState();
+    _salarySurvey.asked=now;
+    try{ salarySurveyKeep(await invoke('salary_survey_state')); if(!_salarySurvey.form)salarySurveyPaint(); }catch(e){}   // offline or signed out: what the device keeps
+    return salarySurveyState();
+}
+function salarySurveyStart(){
+    var a=salarySurveyState().answer||{};
+    _salarySurvey.form={type:String(a.vessel_type||''),amount:a.amount?String(a.amount):'',currency:String(a.currency||'USD'),more:false};
+    _salarySurvey.error=''; salarySurveyPaint();
+}
+function salarySurveyCancel(){ _salarySurvey.form=null; _salarySurvey.error=''; salarySurveyPaint(); }
+function salarySurveyPick(what,value){
+    var f=_salarySurvey.form; if(!f)return;
+    if(what==='type')f.type=String(value); else if(what==='currency')f.currency=String(value); else if(what==='more')f.more=true;
+    _salarySurvey.error=''; salarySurveyPaint();
+}
+function salarySurveyAmount(el){
+    var f=_salarySurvey.form; if(!f)return;
+    f.amount=String(el.value||'').replace(/[^\d]/g,'').slice(0,7);
+    if(el.value!==f.amount)el.value=f.amount;
+}
+async function salarySurveySend(){
+    var f=_salarySurvey.form; if(!f||_salarySurvey.busy)return;
+    var amount=parseInt(f.amount,10);
+    if(!f.type||!(amount>0)||amount>SALARY_SURVEY_MAX){
+        _salarySurvey.error=notifT('Enter the amount you get for one month on board.','Укажите сумму, которую получаете за месяц на борту.'); salarySurveyPaint(); return;
+    }
+    _salarySurvey.busy=true; _salarySurvey.error=''; salarySurveyPaint();
+    try{
+        var st=await invoke('salary_survey_answer',{vesselType:f.type,amount:amount,currency:f.currency||'USD'});
+        if(!st||st.error)throw (st&&st.error)||'failed';
+        salarySurveyKeep(st); _salarySurvey.form=null; _salarySurvey.asked=Date.now();
+    }catch(e){
+        var code=String((e&&e.message)||e||'');
+        _salarySurvey.error=/sign_in|unauthorized/.test(code)?notifT('Sign in to your Skipi account to send the answer.','Войдите в аккаунт Skipi, чтобы отправить ответ.')
+            :notifT('The answer was not sent. Check the connection and try again.','Ответ не отправлен. Проверьте соединение и попробуйте ещё раз.');
+    }
+    _salarySurvey.busy=false; salarySurveyPaint();
+}
 function notifDate(at){
     var d=new Date(String(at||'')+'Z'); if(isNaN(d.getTime()))return '';
     try{ return d.toLocaleDateString(getUiLang()==='ru'?'ru':'en',{day:'numeric',month:'short',year:'numeric'}); }catch(e){ return String(at).slice(0,10); }
