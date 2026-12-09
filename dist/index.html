@@ -5104,6 +5104,29 @@ async function checkForUpdate(silent){
     }
 }
 
+// Case 555: «Check for updates» in the window of settings. A phone is updated by its store: the last release is
+// the one the accounts server names in the bell's list (it is written there when the stores really have it).
+async function settingsCheckUpdate(btn){
+    var ru=getUiLang()==='ru', out=document.getElementById('settings-update-result');
+    var say=function(html){ if(out)out.innerHTML=html; };
+    if(!(hostPlatform==='android'||hostPlatform==='ios')){ say(''); return checkForUpdate(false); }
+    if(btn)btn.disabled=true;
+    say(esc(ru?'Проверяю…':'Checking…'));
+    try{
+        var r=await invoke('notifications_list'), last='';
+        ((r&&r.items)||[]).forEach(function(x){ if(x&&x.kind==='release'&&x.version&&(!last||notifVersionNewer(x.version,last)))last=String(x.version); });
+        if(last&&notifVersionNewer(last,APP_VERSION)){
+            say(esc((ru?'Вышла версия Skipi ':'Skipi ')+last+(ru?'. У вас ':' is out. You have ')+APP_VERSION+'.')
+                +'<br><button class="btn btn-outline" type="button" data-qa="settings-open-store" style="margin-top:10px;" onclick="openExternalUrlSafe(NOTIF_STORE[hostPlatform])">'
+                +esc(hostPlatform==='ios'?(ru?'Открыть App Store':'Open the App Store'):(ru?'Открыть Google Play':'Open Google Play'))+'</button>');
+        }else say(esc(ru?'У вас последняя версия.':'You are on the latest version.'));
+    }catch(e){
+        logError('settings_check_update',e);
+        say(esc(ru?'Не удалось проверить: нет связи с сервером. Попробуйте позже.':'Could not check: no connection to the server. Try again later.'));
+    }
+    if(btn)btn.disabled=false;
+}
+
 async function showUpdateBanner(msg){
     var b=document.getElementById('update-banner');
     if(!b)return;
@@ -31421,6 +31444,19 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
     }
     // «Feedback» — rate the app / report a problem. On the native build the header «!»
     // is hidden and the Menu tile is gone (owner 24.11), so this section is the entry.
+    // Case 555 (owner 05.12.2026: «в меню настроек там где мы видим версию программы — нужно установить кнопку
+    // которая проверяет наличие обновлений. и если они есть помочь их сделать»). The window of settings had the
+    // version and no way to check. On a computer the button runs the updater the app already has; on a phone it
+    // asks the accounts server for the last release and, when it is newer, opens the store. The browser is always
+    // the latest version and has no such section.
+    function updatesSection(){
+        var ru=getUiLang()==='ru';
+        return {id:'updates',order:890,label:ru?'Обновления':'Updates',icon:'↑',renderHtml:function(ctx){
+            return '<div class="section-desc" data-qa="settings-updates-version" style="margin-bottom:12px;">'+ctx.escapeHtml((ru?'Версия ':'Version ')+APP_VERSION)+'</div>'
+                +'<button class="btn btn-outline" type="button" data-qa="settings-check-update" onclick="settingsCheckUpdate(this)">'+ctx.escapeHtml(ru?'Проверить обновления':'Check for updates')+'</button>'
+                +'<div id="settings-update-result" data-qa="settings-update-result" class="section-desc" style="margin-top:12px;"></div>';
+        }};
+    }
     function feedbackSection(){
         return {id:'feedback',order:900,label:getUiLang()==='ru'?'Отзыв':'Feedback',icon:'★',renderHtml:function(ctx){
             return '<div class="section-desc" style="margin-bottom:12px;">'+ctx.escapeHtml(tr('feedback.menu_desc'))+'</div>'+mobileFeedbackActionsHtml();
@@ -31512,6 +31548,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
 
             onError: function(err, context){ try{ logError('settings:'+context,err); }catch(e){} }
         };
+        if(typeof hostPlatform==='undefined'||hostPlatform!=='web')host.appSpecificSections.push(updatesSection());   // case 555: every profile, not the browser
         // tasks/018: the seafarer profile editor and the seafarer profile sync are not
         // sections of a crewing / broker account.
         if(typeof roleModules==='function' && roleModules()){

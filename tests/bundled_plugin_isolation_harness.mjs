@@ -8370,6 +8370,60 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('case 555 — «Check for updates» in the window of settings: the updater on a computer, the store on a phone');
+  // Owner 05.12.2026: «в меню настроек там где мы видим версию программы — нужно установить кнопку которая проверяет
+  // наличие обновлений. и если они есть помочь их сделать».
+  const sec = HTML.slice(HTML.indexOf('function updatesSection(){'), HTML.indexOf('function feedbackSection(){'));
+  ok(/id:'updates'/.test(sec) && /data-qa="settings-updates-version"/.test(sec) && /APP_VERSION/.test(sec) && /data-qa="settings-check-update" onclick="settingsCheckUpdate\(this\)"/.test(sec),
+    'case 555: the section shows the version and a button that checks');
+  ok(/if\(typeof hostPlatform==='undefined'\|\|hostPlatform!=='web'\)host\.appSpecificSections\.push\(updatesSection\(\)\);/.test(HTML),
+    'case 555: the section is handed to the settings window for every profile — and not in the browser, which is always the latest');
+  const run = async (platform, answer) => {
+    const calls = [], opened = [];
+    const app = bootApp({ platform, invokeOverride: async (cmd) => {
+      calls.push(cmd);
+      if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
+      return undefined;
+    } });
+    await efSettle(); const s = app.sandbox;
+    s.hostPlatform = platform;
+    const out = { innerHTML: '' }, btn = { disabled: false };
+    const byId = s.document.getElementById.bind(s.document);
+    s.document.getElementById = (id) => (id === 'settings-update-result' ? out : byId(id));
+    s.openExternalUrlSafe = (u) => { opened.push(u); };
+    let desktopChecks = 0; s.checkForUpdate = (silent) => { desktopChecks += silent === false ? 1 : 0; };
+    calls.length = 0;
+    await s.settingsCheckUpdate(btn);
+    return { s, out, btn, calls, opened, desktopChecks: () => desktopChecks };
+  };
+  const rel = (v) => ({ id: 'release:' + v, kind: 'release', at: '2026-12-05T10:30:00', version: v });
+  {
+    const r = await run('android', { seen_at: '', unread: 0, items: [rel('0.0.1'), rel('9.9.9'), { id: 'x', kind: 'vessel_review', at: '2026-12-05T11:00:00' }] });
+    ok(r.calls.includes('notifications_list') && /Skipi 9\.9\.9 is out\. You have /.test(r.out.innerHTML) && /data-qa="settings-open-store"/.test(r.out.innerHTML) && /Open Google Play/.test(r.out.innerHTML) && r.btn.disabled === false,
+      'case 555 (Android): a newer release is named with the version on the device, and a button opens Google Play');
+    ok(/onclick="openExternalUrlSafe\(NOTIF_STORE\[hostPlatform\]\)"/.test(r.out.innerHTML) && /play\.google\.com\/store\/apps\/details\?id=app\.skipi\.seafarer/.test(r.s.NOTIF_STORE.android) && r.desktopChecks() === 0,
+      'case 555 (Android): the button leads to the store page of Skipi; the desktop updater is not called on a phone');
+  }
+  {
+    const r = await run('ios', { seen_at: '', unread: 0, items: [rel('9.9.9')] });
+    ok(/Open the App Store/.test(r.out.innerHTML) && /apps\.apple\.com/.test(r.s.NOTIF_STORE.ios), 'case 555 (iPhone): the button names the App Store');
+  }
+  {
+    const r = await run('android', { seen_at: '', unread: 0, items: [rel('0.0.0')] });   // the harness build is 0.0.0-apps-harness
+    ok(/You are on the latest version\./.test(r.out.innerHTML) && !/settings-open-store/.test(r.out.innerHTML), 'case 555: no newer release — «You are on the latest version», no store button');
+  }
+  {
+    const r = await run('android', new Error('offline'));
+    ok(/Could not check: no connection to the server/.test(r.out.innerHTML) && !/latest version/.test(r.out.innerHTML) && r.btn.disabled === false,
+      'case 555: no connection is said as it is — the app does not claim to be the latest version');
+  }
+  {
+    const r = await run('linux', { seen_at: '', unread: 0, items: [rel('9.9.9')] });
+    ok(r.desktopChecks() === 1 && !r.calls.includes('notifications_list') && r.out.innerHTML === '', 'case 555 (computer): the button runs the updater the app already has (checkForUpdate(false))');
+  }
+}
+
+{
   section('case 536 — notifications: a bell next to Settings, the list from the accounts server, the last list kept on the device');
   const LIST = { seen_at: '2026-12-05T10:00:00', unread: 2, items: [
     { id: 'vessel-review:9811000:2026-12-05T11:00:00', kind: 'vessel_review', at: '2026-12-05T11:00:00', imo: '9811000', vessel: 'EVER <GIVEN>' },
