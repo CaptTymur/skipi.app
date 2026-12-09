@@ -8577,8 +8577,8 @@ async function s1Boot(map, consent, opts) {
   await s.salarySurveyRefresh(true);
   let h = s.salarySurveyInnerHtml();
   ok(/Onboard salaries/.test(h) && /data-qa="salary-survey-hidden"[^>]*filter:blur/.test(h) && !/\d{3,}/.test(h.replace(/style="[^"]*"/g, ''))
-    && /Enter your vessel type and your salary for one month on board to see what other seafarers on vessels of your type earn\./.test(h)
-    && /data-qa="salary-survey-start"[^>]*>Add my data</.test(h), 'without an answer the card hides the values, explains why and offers «Add my data»');
+    && !/Enter your vessel type/.test(h) && !/Add my data/.test(h)
+    && /data-qa="salary-survey-start"[^>]*>Contribute to see</.test(h), 'without an answer the card hides the values and offers «Contribute to see», with no explanation text (owner 09.12.2026)');
   ok(!/data-qa="salary-survey-summary"/.test(h) && !/data-qa="salary-survey-form"/.test(h), 'no summary and no questions until the seafarer starts');
   // the survey: the first question alone, the second after the answer
   s.salarySurveyStart(); h = s.salarySurveyInnerHtml();
@@ -8614,7 +8614,7 @@ async function s1Boot(map, consent, opts) {
   // after 12 months: the values are hidden again and the card offers «Update my data»
   fail = ''; server = Object.assign({}, EMPTY, { answer: Object.assign({}, OPEN.answer, { answered_at: year(-370), valid_until: year(-5) }) });
   await s.salarySurveyRefresh(true); h = s.salarySurveyInnerHtml();
-  ok(/salary-survey-hidden/.test(h) && !/salary-survey-summary/.test(h) && /Your answer is more than 12 months old\./.test(h) && /data-qa="salary-survey-start"[^>]*>Update my data</.test(h), 'after 12 months the values are hidden again and the card offers «Update my data»');
+  ok(/salary-survey-hidden/.test(h) && !/salary-survey-summary/.test(h) && !/12 months old/.test(h) && /data-qa="salary-survey-start"[^>]*>Update to see</.test(h), 'after 12 months the values are hidden again and the card offers «Update to see»');
   s.salarySurveyStart(); h = s.salarySurveyInnerHtml();
   ok(/data-qa="salary-survey-type" data-on="1"[^>]*>Bulk Carrier</.test(h) && /data-qa="salary-survey-amount" value="6500"/.test(h), 'the update starts from the previous answer');
   s.salarySurveyCancel();
@@ -8623,10 +8623,15 @@ async function s1Boot(map, consent, opts) {
   const lang = s.getUiLang; s.getUiLang = () => 'ru'; s._salarySurvey.state = OPEN; h = s.salarySurveyInnerHtml();
   ok(/Зарплаты на борту/.test(h) && /4 ответа/.test(h) && /1 ответ</.test(h) && /медиана 10 000 USD/.test(h) && /Обновить данные/.test(h) && s.salarySurveyAnswers(11) === '11 ответов' && s.salarySurveyAnswers(21) === '21 ответ', 'the summary in Russian, with the count in the right form');
   s._salarySurvey.state = EMPTY; h = s.salarySurveyInnerHtml();
-  ok(/Укажите тип судна и свою зарплату за месяц на борту, чтобы увидеть, сколько получают другие моряки на судах вашего типа\./.test(h) && />Внести свои данные</.test(h), 'the owner\'s words on the closed card in Russian');
+  ok(!/Укажите тип судна/.test(h) && />Поделиться, чтобы увидеть</.test(h), 'the closed card in Russian: the button alone');
   s.getUiLang = lang;
   const INTEL = fs.readFileSync(path.join(DIST, 'intelligence.js'), 'utf8');
   ok((INTEL.match(/h\+=salarySurveyCardHtml\(\);/g) || []).length === 2 && INTEL.indexOf('h+=salarySurveyCardHtml();') < INTEL.indexOf('h+=mobileInfoSalaryCard(band,sp,profile,payload);'), 'the card stands in Information on the phone (above the vacancy index) and on the desktop');
+  // owner 09.12.2026 (review of build 4226): the vacancy index is not updated — hidden for now, to be returned later
+  s._salarySurvey.state = EMPTY;
+  ok(/var SALARY_INDEX_SHOWN=false;/.test(HTML) && s.mobileInfoSalaryCard({ p50: 9591, p25: 7500, p75: 10000, sample_size: 50 }, {}, null, {}) === '' && (await s.loadSkipiInfoIndex()) === null,
+    'the vacancy index is hidden for now: no Salary Index card on the phone, the index is not fetched (so no chip and no figures in Market Reference)');
+  ok(/function mobileInfoSalaryCard\(band,sp,profile,payload\)\{\n    if\(!SALARY_INDEX_SHOWN\)return '';/.test(HTML) && /async function loadSkipiInfoIndex\(\)\{\n    if\(!SALARY_INDEX_SHOWN\)return null;/.test(HTML), 'one flag brings the vacancy index back');
   const SRS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/salary_survey.rs'), 'utf8'), SLIB = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/lib.rs'), 'utf8');
   ok(/pub async fn salary_survey_state\(/.test(SRS) && /pub async fn salary_survey_answer\(/.test(SRS) && /"\/api\/app\/salary-survey"/.test(SRS) && /salary_survey::salary_survey_state,/.test(SLIB) && /salary_survey::salary_survey_answer,/.test(SLIB),
     'the answer and the summary go to the accounts server through native commands');
