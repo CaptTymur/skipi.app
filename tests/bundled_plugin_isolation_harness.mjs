@@ -8534,6 +8534,18 @@ async function s1Boot(map, consent, opts) {
   s.getUiLang = () => 'ru';
   ok(/Для вашей циркуляции найдено совпадение/.test(s.notifListHtml({ items: [M], seen_at: '' })) && / · и ещё 2/.test(s.notifListHtml({ items: [M], seen_at: '' })), 'case 567: the owner\'s words in Russian for a match');
   s.getUiLang = lang;
+  // case 339 (owner 09.12.2026): the vessel from the seafarer's sea service has been checked and added to the base
+  const VA = { id: 'vessel-added:7533135', kind: 'vessel_added', at: '2026-12-08T20:00:00', imo: '7533135', vessel: 'MIG <CONCORD>' };
+  const vh = s.notifListHtml({ items: [VA, { id: 'vessel-added:9175810', kind: 'vessel_added', at: '2026-12-08T20:00:00', imo: '9175810', vessel: '' }], seen_at: '' });
+  ok(/MIG &lt;CONCORD&gt; is now in Vessel DB/.test(vh) && !/<CONCORD>/.test(vh) && /IMO 9175810 is now in Vessel DB/.test(vh) && /The vessel from your sea service has been checked and added\./.test(vh),
+    'case 339: a checked vessel is named in the bell, by its number when the name is not known');
+  ok(/data-qa="notif-vessel-added" onclick="notifAct\(this,'vessel','7533135','MIG [^']*CONCORD[^']*'\)"[^>]*>Open the vessel</.test(vh), 'case 339: the row leads to the vessel');
+  s.getUiLang = () => 'ru';
+  ok(/ теперь в Vessel DB/.test(s.notifListHtml({ items: [VA], seen_at: '' })) && /Судно из вашего стажа сверено и добавлено в базу\./.test(s.notifListHtml({ items: [VA], seen_at: '' })), 'case 339: the same row in Russian');
+  s.getUiLang = lang;
+  const NRS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/notifications.rs'), 'utf8');
+  ok(/const KINDS: &str = "\?kinds=vessel_added";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
+    'case 339: the app names the new kind to the server — a page that does not know it is not sent it');
   const opened = []; let wentTo = '';
   s.charteringGo = (id) => { wentTo = id; };
   s.window.SkipiChartering.open = (id) => opened.push('cargo:' + id); s.window.SkipiChartering.openPos = (id) => opened.push('pos:' + id);
