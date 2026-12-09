@@ -675,7 +675,8 @@ function boot(opts = {}) {
     myResponses: opts.myResponses === undefined ? { items: [] } : opts.myResponses,
     myResponsesThrow: !!opts.myResponsesThrow,
     submits: [],
-    endpoint: opts.endpoint === undefined ? { base: 'https://api.skipi.app', stand: false } : opts.endpoint,
+    // the shape the native command really answers with: both flags, always booleans (JobsResponseEndpoint, U12)
+    endpoint: opts.endpoint === undefined ? { base: 'https://api.skipi.app', stand: false, pilot: false } : opts.endpoint,
     endpointThrows: !!opts.endpointThrows,
     submitAck: opts.submitAck === undefined
       ? { delivered: true, response_id: 'r', profile_id: 'p', crewing_id: 'c', published_version: 7, intake_id: 'intake-0001', content_sha256: 'abc', created_at: '2026-09-28T00:00:00Z' }
@@ -1698,10 +1699,10 @@ if (respondHtmlBody) {
 }
 
 // The service build says which host it spoke to, so a screenshot records it.
-const standScreen = await renderJobsScreen({ profiles: [PROFILE_MATCH], endpoint: { base: 'http://127.0.0.1:8099', stand: true } });
+const standScreen = await renderJobsScreen({ profiles: [PROFILE_MATCH], endpoint: { base: 'http://127.0.0.1:8099', stand: true, pilot: false } });
 ok(standScreen.sectionHtml.includes('http://127.0.0.1:8099'),
   'B12 a service build prints the base it is talking to, inside the respond block');
-const prodScreen = await renderJobsScreen({ profiles: [PROFILE_MATCH], endpoint: { base: 'https://api.skipi.app', stand: false } });
+const prodScreen = await renderJobsScreen({ profiles: [PROFILE_MATCH], endpoint: { base: 'https://api.skipi.app', stand: false, pilot: false } });
 ok(!prodScreen.sectionHtml.includes('jobs-respond-stand'),
   'B13 a build with no stand prints no stand line');
 
@@ -2186,7 +2187,7 @@ ok(String(publisherJs || '').includes("invoke('jobs_response_endpoint')"),
   'I13b and that place asks which server this build talks to before publishing anything');
 ok(/nonprod!==false/.test(String(publisherJs || '').replace(/\s+/g, '')),
   'I13c a build that is not production — or one that cannot tell — publishes nothing');
-const standOpen = await renderJobsScreen({ profiles: [PROFILE_MATCH], endpoint: { base: 'http://127.0.0.1:8099', stand: true } });
+const standOpen = await renderJobsScreen({ profiles: [PROFILE_MATCH], endpoint: { base: 'http://127.0.0.1:8099', stand: true, pilot: false } });
 ok(!standOpen.state.calls.some((c) => c[0] === 'register_my_pubkey'),
   'I13d opening Jobs on a service build publishes no messaging key to production');
 ok(withId.state.calls.some((c) => c[0] === 'register_my_pubkey'),
@@ -2341,7 +2342,7 @@ ok(!withoutLineComments(String(fnBody(html, 'myVesselAccept') || '')).includes("
 const joinRelease = await runJoinAccept({});
 ok(joinRelease.calls.includes('register_my_identity_pubkey') && !joinRelease.calls.includes('ensure_seafarer_identity'),
   `N3 a release build joins exactly as it always did (called ${joinRelease.calls.join(',')})`);
-const joinStand = await runJoinAccept({ endpoint: { base: 'http://127.0.0.1:8099', stand: true } });
+const joinStand = await runJoinAccept({ endpoint: { base: 'http://127.0.0.1:8099', stand: true, pilot: false } });
 ok(joinStand.calls.includes('ensure_seafarer_identity') && !joinStand.calls.includes('register_my_identity_pubkey'),
   `N4 a service build registers the same key on the stand and nothing in production (called ${joinStand.calls.join(',')})`);
 const joinPilot = await runJoinAccept({ endpoint: PILOT_ENDPOINT });
@@ -2416,7 +2417,7 @@ ok(/returnnonprod===false/.test(String(diagGuardJs || '').replace(/\s+/g, '')),
 const relDiag = await runDiagnostic({});
 ok(relDiag.calls.includes('record_app_diagnostic'),
   `N10 a release build still reports an error, unchanged (called ${relDiag.calls.join(',')})`);
-const standDiag = await runDiagnostic({ endpoint: { base: 'http://127.0.0.1:8099', stand: true } });
+const standDiag = await runDiagnostic({ endpoint: { base: 'http://127.0.0.1:8099', stand: true, pilot: false } });
 ok(!standDiag.calls.includes('record_app_diagnostic'),
   'N11 a service build reports nothing — and it generates errors by construction');
 const pilotDiag = await runDiagnostic({ endpoint: PILOT_ENDPOINT });
@@ -2432,7 +2433,7 @@ ok(!unknownDiag.calls.includes('record_app_diagnostic'),
 const relStart = await runStartup({});
 ok(relStart.calls.includes('init_app_diagnostics'),
   'N13 a release build still opens its diagnostics session at startup');
-const standStart = await runStartup({ endpoint: { base: 'http://127.0.0.1:8099', stand: true } });
+const standStart = await runStartup({ endpoint: { base: 'http://127.0.0.1:8099', stand: true, pilot: false } });
 ok(!standStart.calls.includes('init_app_diagnostics'),
   'N14 a service build posts no unclean_shutdown report into the live product at startup');
 const pilotStart = await runStartup({ endpoint: PILOT_ENDPOINT });
@@ -2474,7 +2475,7 @@ ok(promptRelease.dialogOpened,
 ok(promptRelease.calls.includes('get_feedback_prompt_state'),
   'N18c and it still asks the state that decides it');
 
-const promptStand = await runFeedbackPrompt({ endpoint: { base: 'http://127.0.0.1:8099', stand: true } });
+const promptStand = await runFeedbackPrompt({ endpoint: { base: 'http://127.0.0.1:8099', stand: true, pilot: false } });
 ok(!promptStand.dialogOpened,
   'N19 a service build never raises it — the rating it would collect goes to the live product');
 ok(!promptStand.calls.includes('get_feedback_prompt_state'),
@@ -3630,6 +3631,42 @@ ok(r16pilot.nonprod === true,
   'R16f a pilot build still answers true — the third state is untouched by this delta');
 ok(r16pilot.html !== null && !r16pilot.html.includes('claimSkipiIdentity()'),
   'R16g and still draws no button, as test 14 already required');
+
+// ---- TEST 17 (backlog №603, re-checked 09.12.2026 on the owner's word in case 59) ----
+//
+// R16 closed the shape defect for ONE reader. The other four write deciders kept the old sentence
+// `nonprod=!!(ep&&(ep.stand===true||ep.pilot===true))` on its own: a thrown command gave `null`, but a
+// SUCCESSFUL answer of an unknown shape still gave `false` — «production» — and each of the four then wrote:
+// diagnostics left the device, the feedback prompt was raised, the identity key was registered (an immutable
+// record) and the messaging key was published. The same ten shapes, the same rule: unknown writes nothing.
+async function writeDecidersFor(ep) {
+  const booted = boot({ endpoint: PROD_EP });
+  await settle();
+  booted.state.endpoint = ep;
+  booted.state.calls.length = 0;
+  const s = booted.sandbox;
+  const out = { diagnostics: await s.skipiDiagnosticsMayLeave(), feedback: await s.skipiFeedbackPromptAllowed(),
+    join: await s.skipiRegisterJoinIdentity(), pubkey: await s.skipiPublishMessagingPubkey() };
+  await settle();
+  out.calls = booted.state.calls.map((c) => c[0]);
+  return out;
+}
+const R17_WRITES = ['register_my_identity_pubkey', 'ensure_seafarer_identity', 'register_my_pubkey'];
+for (const [what, ep] of R16_UNKNOWN_SHAPES) {
+  const r = await writeDecidersFor(ep);
+  ok(r.diagnostics === false && r.feedback === false,
+    `R17a (${what}) diagnostics do not leave and the feedback prompt is not raised`);
+  ok(r.join === false && r.pubkey === false && !R17_WRITES.some((c) => r.calls.includes(c)),
+    `R17b (${what}) no identity key is registered and no messaging key is published (calls: ${r.calls.filter((c) => R17_WRITES.includes(c)).join(',') || 'none'})`);
+}
+const r17prod = await writeDecidersFor(PROD_EP);
+ok(r17prod.diagnostics === true && r17prod.feedback === true && r17prod.join === true && r17prod.pubkey === true
+  && r17prod.calls.includes('register_my_identity_pubkey') && r17prod.calls.includes('register_my_pubkey') && !r17prod.calls.includes('ensure_seafarer_identity'),
+  'R17c CALIBRATION — the production build does all four exactly as before');
+const r17pilot = await writeDecidersFor(PILOT_EP);
+ok(r17pilot.diagnostics === false && r17pilot.feedback === false && r17pilot.join === true && r17pilot.pubkey === false
+  && r17pilot.calls.includes('ensure_seafarer_identity') && !r17pilot.calls.includes('register_my_identity_pubkey') && !r17pilot.calls.includes('register_my_pubkey'),
+  'R17d CALIBRATION — a pilot build registers through the pilot only and sends nothing to production');
 
 // ════════════════════════════════════════════════════════════════════════════
 // RC. A DELIVERY THAT HAPPENED IS STILL VISIBLE AFTER A COLD START — №605.
