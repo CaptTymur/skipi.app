@@ -3802,9 +3802,36 @@ function notifDate(at){
     var d=new Date(String(at||'')+'Z'); if(isNaN(d.getTime()))return '';
     try{ return d.toLocaleDateString(getUiLang()==='ru'?'ru':'en',{day:'numeric',month:'short',year:'numeric'}); }catch(e){ return String(at).slice(0,10); }
 }
+// Case 580 (owner 06.12.2026: «интерфейс окна уведомлений нужно улучшить, сделать его более дружелюбным… это касается
+// всех профилей (ведь колокольчик общий)»). Each event is a card with a sign of its kind; the time is said in words;
+// new events stand apart from earlier ones; the main action is the one button that stands out.
+function notifWhen(at){
+    var d=new Date(String(at||'')+'Z'); if(isNaN(d.getTime()))return '';
+    var min=Math.floor((Date.now()-d.getTime())/60000);
+    if(min<0)return notifDate(at);
+    if(min<2)return notifT('just now','только что');
+    if(min<60)return notifT(min+' min ago',min+' мин назад');
+    if(min<1440){ var h=Math.floor(min/60); return notifT(h+' h ago',h+' ч назад'); }
+    if(min<2880)return notifT('yesterday','вчера');
+    return notifDate(at);
+}
+var NOTIF_ICONS={
+    release:'<path d="M12 19V6"/><path d="M6 11l6-6 6 6"/>',
+    vessel_review:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/>',
+    vessel_added:'<path d="M3 17.5l1.6 3h14.8l1.6-3"/><path d="M5.5 17.5v-6l6.5-3 6.5 3v6"/><path d="M12 8.5V4"/>',
+    circulation_expired:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    circulation_match:'<path d="M6 8h12l-3-3"/><path d="M18 16H6l3 3"/>'
+};
+function notifIconHtml(kind,fresh){
+    return '<span data-qa="notif-icon" aria-hidden="true" style="flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;'
+        +'background:'+(fresh?'var(--accent,#004766)':'rgba(0,71,102,.08)')+';color:'+(fresh?'#fff':'var(--text2,#5b6770)')+';">'
+        +'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(NOTIF_ICONS[kind]||'')+'</svg></span>';
+}
 function notifItemHtml(x,seen){
     var fresh=String(x.at||'')>String(seen||''), title='', sub='', act='';
-    var btn=function(qa,kind,imo,name,label){ return '<button class="btn btn-outline" type="button" data-qa="'+qa+'" onclick="notifAct(this,\''+kind+'\',\''+escAttr(jsString(imo))+'\',\''+escAttr(jsString(name))+'\')" style="margin-top:8px;min-height:36px;">'+esc(label)+'</button>'; };
+    // the main action of a NEW card stands out (filled); a second choice and the actions of earlier cards stay outlines
+    var btn=function(qa,kind,imo,name,label,second){ return '<button class="btn btn-outline" type="button" data-qa="'+qa+'" onclick="notifAct(this,\''+kind+'\',\''+escAttr(jsString(imo))+'\',\''+escAttr(jsString(name))+'\')" style="margin-top:10px;min-height:40px;border-radius:10px;padding:0 16px;font-weight:600;'
+        +(second||!fresh?'':'background:var(--accent,#004766);border-color:var(--accent,#004766);color:#fff;')+'">'+esc(label)+'</button>'; };
     if(x.kind==='release'){
         title=notifT('Skipi '+x.version+' is out','Вышла версия Skipi '+x.version);
         if(hostPlatform==='web')sub=notifT('Skipi in the browser is always the latest version.','Skipi в браузере — всегда последняя версия.');
@@ -3825,7 +3852,7 @@ function notifItemHtml(x,seen){
         title=notifT('Your circulation has expired. Is the offer still valid?','Срок вашей циркуляции истёк. Предложение ещё актуально?');
         sub=String(x.title||'');
         act='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+btn('notif-circ-yes','circ-yes',rec,rid,notifT('Yes, still valid','Да, актуально'))
-            +btn('notif-circ-no','circ-no',rec,rid,notifT('No, withdraw','Нет, снять'))+'</div>';
+            +btn('notif-circ-no','circ-no',rec,rid,notifT('No, withdraw','Нет, снять'),true)+'</div>';
     }else if(x.kind==='circulation_match'){
         // case 567 (owner 06.12.2026): Skipi itself matches a published circulation with the counter signals in Bazar
         var mrec=x.record==='position'?'position':'cargo', mrid=String(parseInt(x.record_id,10)||0), best=(x.best&&x.best.title)||'', more=(parseInt(x.count,10)||1)-1;
@@ -3833,15 +3860,27 @@ function notifItemHtml(x,seen){
         sub=String(x.title||'')+(best?' ↔ '+best:'')+(more>0?notifT(' · and '+more+' more',' · и ещё '+more):'');
         act=btn('notif-circ-open','circ-open',mrec,mrid,notifT('Open','Открыть'));
     }else return '';   // a kind this version does not know is not shown as an empty row
-    return '<div data-qa="notif-item" data-kind="'+escAttr(x.kind)+'" data-new="'+(fresh?'1':'0')+'" style="padding:10px 0;border-top:1px solid var(--border,#d8dee4);">'
-        +'<div style="display:flex;gap:8px;align-items:baseline;"><strong style="flex:1;min-width:0;">'+(fresh?'<span style="color:var(--orange,#e67e22);">&#9679; </span>':'')+esc(title)+'</strong>'
-        +'<span style="font-size:11px;color:var(--text2,#5b6770);white-space:nowrap;">'+esc(notifDate(x.at))+'</span></div>'
-        +'<div style="font-size:13px;color:var(--text2,#5b6770);margin-top:2px;">'+esc(sub)+'</div>'+act+'</div>';
+    return '<div data-qa="notif-item" data-kind="'+escAttr(x.kind)+'" data-new="'+(fresh?'1':'0')+'" style="display:flex;gap:12px;align-items:flex-start;padding:12px;margin-top:8px;border-radius:14px;'
+        +'border:1px solid '+(fresh?'var(--accent,#004766)':'var(--border,#d8dee4)')+';background:'+(fresh?'var(--accent-bg,#eaf3f7)':'transparent')+';">'
+        +notifIconHtml(x.kind,fresh)
+        +'<div style="flex:1;min-width:0;"><div style="font-weight:700;line-height:1.3;">'+esc(title)+'</div>'
+        +(sub?'<div style="font-size:13px;color:var(--text2,#5b6770);margin-top:3px;line-height:1.4;">'+esc(sub)+'</div>':'')
+        +'<div data-qa="notif-when" style="font-size:12px;color:var(--text2,#5b6770);margin-top:4px;">'+esc(notifWhen(x.at))+'</div>'+act+'</div></div>';
 }
 function notifListHtml(n){
-    var rows=(n.items||[]).map(function(x){ return notifItemHtml(x,n.seen_at); }).join('');
-    return '<div data-qa="notif-list" style="text-align:left;overflow-wrap:anywhere;"><div style="font-size:20px;font-weight:700;margin-bottom:8px;">'+esc(notifT('Notifications','Уведомления'))+'</div>'
-        +(rows||'<div data-qa="notif-empty" style="font-size:13px;color:var(--text2,#5b6770);padding:10px 0;">'+esc(notifT('Nothing new yet.','Пока ничего нового.'))+'</div>')+'</div>';
+    var seen=String(n.seen_at||''), fresh=[], earlier=[];
+    (n.items||[]).forEach(function(x){ var h=notifItemHtml(x,seen); if(h)(String(x.at||'')>seen?fresh:earlier).push(h); });
+    var part=function(qa,label,rows){ return rows.length?'<div data-qa="'+qa+'" style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text2,#5b6770);margin:16px 0 0;">'+esc(label)+'</div>'+rows.join(''):''; };
+    var body=fresh.length+earlier.length
+        ? part('notif-part-new',notifT('New','Новые'),fresh)+part('notif-part-earlier',notifT('Earlier','Раньше'),earlier)
+        : '<div data-qa="notif-empty" style="text-align:center;padding:28px 8px 12px;color:var(--text2,#5b6770);">'
+            +'<div style="width:56px;height:56px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:rgba(0,71,102,.08);">'
+            +'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>'
+            +'<div style="font-size:16px;font-weight:700;color:var(--text,#1e1e1e);">'+esc(notifT('Nothing new yet.','Пока ничего нового.'))+'</div>'
+            +'<div style="font-size:13px;margin-top:4px;line-height:1.4;">'+esc(notifT('News about your account will appear here.','Здесь появятся новости вашего аккаунта.'))+'</div></div>';
+    return '<div data-qa="notif-list" style="text-align:left;overflow-wrap:anywhere;"><div style="display:flex;align-items:baseline;gap:10px;"><div style="font-size:20px;font-weight:700;">'+esc(notifT('Notifications','Уведомления'))+'</div>'
+        +(fresh.length?'<span data-qa="notif-count-new" style="font-size:12px;font-weight:700;color:#fff;background:var(--accent,#004766);border-radius:999px;padding:2px 9px;">'+fresh.length+notifT(' new',' новых')+'</span>':'')+'</div>'
+        +body+'</div>';
 }
 // The action closes the list first, then leads to its screen (the same way as the trust rating step).
 function notifAct(el,kind,imo,name){
