@@ -347,7 +347,9 @@ jobs:
           xcrun stapler validate "$DMG"
           lipo -archs "$APP/Contents/MacOS/"* | tee /dev/stderr | grep -q 'x86_64 arm64'
           codesign --verify --deep --strict "$APP"
-          codesign -dv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application: SKIPI LTD (LTPV7XZ5M3)'
+          # -dvv: the Authority lines are printed only at the second level of detail (v0.4.214: with -dv this step
+          # failed on a correctly signed and notarized build and the macOS entry dropped out of latest.json)
+          codesign -dvv "$APP" 2>&1 | grep -q 'Authority=Developer ID Application: SKIPI LTD (LTPV7XZ5M3)'
           spctl -a -vv -t exec "$APP" 2>&1 | tee /dev/stderr | grep -q 'source=Notarized Developer ID'
           xcrun stapler validate "$APP"
           spctl -a -vv -t open --context context:primary-signature "$DMG" 2>&1 | tee /dev/stderr | grep -q 'accepted'
