@@ -1516,6 +1516,28 @@ pub mod vault_sync {
             transaction(conn, || queue_entity(conn, root, pin, &current, remote).map(|_| ()))
         })
     }
+    // Case 631 (found 09.12.2026 on the live server): a record the account refuses as written (400 — a date
+    // that is no date, an unknown field) used to stay queued as the snapshot that was refused. It was sent
+    // again on every pass, a later correction never replaced it, and the refusal ended the whole pass — so
+    // nothing after it was synchronized on that device at all. The refused snapshot is dropped: the record
+    // counts as changed again, the next pass sends it as it is THEN (corrected or not), and this pass goes
+    // on with the other records. Local data is not touched. The reason is kept for the status.
+    fn refused_queue(conn: &Connection, account: &str, q: &Value, code: &str) -> Result<(), String> {
+        let e = &q["entity"];
+        let known = ledger(conn, account)?;
+        let Some(old) = known.get(&key(text(e, "kind"), text(e, "id"))) else { return Ok(()) };
+        if old["queued"]["request"]["mutation_id"] != q["request"]["mutation_id"] {
+            return Ok(());
+        }
+        write_ledger(conn, account, &old["baseline"], text(old, "local_hash"), None, None)?;
+        let reason: String = code.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect();
+        db::set_vault_info(
+            conn,
+            "sync_last_refusal",
+            &json!({"kind":text(e, "kind"),"id":text(e, "id"),"reason":reason}).to_string(),
+        )
+        .map_err(err)
+    }
     fn send_queue(
         state: &AppState,
         pin: &Pin,
@@ -1550,6 +1572,11 @@ pub mod vault_sync {
                     remote,
                 )
             })?;
+            return Ok(false);
+        }
+        if s == 400 {
+            // The account refused this record as written (case 631).
+            pinned(state, pin, |conn, _| refused_queue(conn, &pin.account, q, text(&v, "error")))?;
             return Ok(false);
         }
         if s != 200 {
@@ -3648,6 +3675,32 @@ pub mod vault_sync {
                 .unwrap()
                 .any(|e| fs::read(e.unwrap().path()).ok().as_deref() == Some(b"original")));
             assert!(safe_path(&root, Path::new("../outside")).is_err());
+            fs::remove_dir_all(root).unwrap();
+        }
+        #[test]
+        fn a_record_the_account_refuses_is_not_sent_again_as_the_refused_snapshot() {
+            let (root, conn) = fixture();
+            let pin = test_pin(&root);
+            let bad = entity("document", "doc-1", json!({"title":"Passport","valid_from":"1003-20-24"}), Value::Null);
+            let base = entity("document", "doc-1", Value::Null, Value::Null);
+            let q = queue_entity(&conn, &root, &pin, &bad, &base).unwrap();
+            let row = |c: &Connection| ledger(c, &pin.account).unwrap()["document:doc-1"].clone();
+            assert!(!row(&conn)["queued"].is_null());
+            // an answer to a snapshot that is no longer the queued one changes nothing
+            let mut stale = q.clone();
+            stale["request"]["mutation_id"] = json!("another");
+            refused_queue(&conn, &pin.account, &stale, "bad_valid_from").unwrap();
+            assert_eq!(row(&conn)["queued"]["request"]["mutation_id"], q["request"]["mutation_id"]);
+            refused_queue(&conn, &pin.account, &q, "bad_valid_from\"}<x>").unwrap();
+            let after = row(&conn);
+            assert!(after["queued"].is_null(), "the refused snapshot is dropped");
+            assert_eq!(after["baseline"], base, "what the account holds is unchanged");
+            let corrected = entity("document", "doc-1", json!({"title":"Passport","valid_from":"2024-03-10"}), Value::Null);
+            assert_ne!(text(&after, "local_hash"), content_hash(&corrected), "the corrected record counts as changed and is sent");
+            assert_ne!(text(&after, "local_hash"), content_hash(&bad), "the record as it was counts as changed too — it is asked again, as it is then");
+            let kept: Value = serde_json::from_str(&db::get_vault_info_value(&conn, "sync_last_refusal").unwrap()).unwrap();
+            assert_eq!(kept, json!({"kind":"document","id":"doc-1","reason":"bad_valid_fromx"}));
+            drop(conn);
             fs::remove_dir_all(root).unwrap();
         }
         #[test]
