@@ -2706,6 +2706,7 @@ function writeSkipiInfoIndexCache(payload){
     try{localStorage.setItem(SKIPI_INFO_INDEX_CACHE_KEY,JSON.stringify({ts:Date.now(),payload:payload}));}catch(e){}
 }
 async function loadSkipiInfoIndex(){
+    if(!SALARY_INDEX_SHOWN)return null;   // hidden for now: nothing is fetched and nothing stale is drawn
     var cached=readSkipiInfoIndexCache();
     if(cached&&cached.ts&&(Date.now()-Number(cached.ts)<SKIPI_INFO_INDEX_TTL_MS))return cached.payload;
     try{
@@ -2743,10 +2744,13 @@ function pickSkipiInfoSalaryBand(bands,sp,profile){
     });
     return exact||rollup||rankOnly||null;
 }
+// Owner 09.12.2026 (review of build 4226): «это нужно пока убрать, оно не обновляется. вернём потом» — the vacancy index
+// (the Salary Index card on the phone, the figures of Market Reference, the chip) is not shown while its data is not updated; true brings it back.
+var SALARY_INDEX_SHOWN=false;
 function renderSalaryIndexChip(band){
     var chip=document.getElementById('salary-index-chip');
     if(!chip)return;
-    if(!band){
+    if(!band||!SALARY_INDEX_SHOWN){
         chip.style.display='none';
         chip.setAttribute('aria-hidden','true');
         return;
@@ -3740,9 +3744,8 @@ function salarySurveyInnerHtml(){
     // no valid answer: the values are hidden — these rows are a drawing, the server sends no numbers here
     h+='<div data-qa="salary-survey-hidden" aria-hidden="true" style="margin-top:10px;filter:blur(5px);user-select:none;pointer-events:none;">'
         +['Master','Chief Officer','Chief Engineer'].map(function(x){ return salarySurveyRowHtml(x,'\u2022\u2022','\u2022\u2022\u2022\u2022\u2022\u2022',false); }).join('')+'</div>';
-    h+=sub(a?notifT('Your answer is more than 12 months old. Update your vessel type and your salary for one month on board to see again what other seafarers on vessels of your type earn.','Вашему ответу больше 12 месяцев. Обновите тип судна и свою зарплату за месяц на борту, чтобы снова увидеть, сколько получают другие моряки на судах вашего типа.')
-        :notifT('Enter your vessel type and your salary for one month on board to see what other seafarers on vessels of your type earn.','Укажите тип судна и свою зарплату за месяц на борту, чтобы увидеть, сколько получают другие моряки на судах вашего типа.'));
-    h+='<button type="button" class="btn btn-accent" data-qa="salary-survey-start" onclick="salarySurveyStart()" style="margin-top:10px;min-height:38px;padding:6px 16px;">'+esc(a?notifT('Update my data','Обновить данные'):notifT('Add my data','Внести свои данные'))+'</button>';
+    // owner 09.12.2026 (review of build 4226): no explanation under the hidden rows; the button says what it gives
+    h+='<button type="button" class="btn btn-accent" data-qa="salary-survey-start" onclick="salarySurveyStart()" style="margin-top:10px;min-height:38px;padding:6px 16px;">'+esc(a?notifT('Update to see','Обновить, чтобы увидеть'):notifT('Contribute to see','Поделиться, чтобы увидеть'))+'</button>';
     return h;
 }
 // The card of the Information screen (phone, desktop, web). It is drawn from what the device keeps, then asks the server.
@@ -7286,6 +7289,7 @@ function mobileInfoExpectedSalary(sp){
     return raw+(cur?' '+cur:'');
 }
 function mobileInfoSalaryCard(band,sp,profile,payload){
+    if(!SALARY_INDEX_SHOWN)return '';
     var ru=getUiLang()==='ru';
     var target=mobileInfoExpectedSalary(sp);
     if(!band){
