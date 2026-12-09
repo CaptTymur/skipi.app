@@ -5117,7 +5117,7 @@ async function settingsCheckUpdate(btn){
         ((r&&r.items)||[]).forEach(function(x){ if(x&&x.kind==='release'&&x.version&&(!last||notifVersionNewer(x.version,last)))last=String(x.version); });
         if(last&&notifVersionNewer(last,APP_VERSION)){
             say(esc((ru?'Вышла версия Skipi ':'Skipi ')+last+(ru?'. У вас ':' is out. You have ')+APP_VERSION+'.')
-                +'<br><button class="btn btn-accent" type="button" data-qa="settings-open-store" style="margin-top:10px;min-height:40px;" onclick="openExternalUrlSafe(NOTIF_STORE[hostPlatform])">'
+                +'<br><button class="btn btn-outline" type="button" data-qa="settings-open-store" style="margin-top:10px;" onclick="openExternalUrlSafe(NOTIF_STORE[hostPlatform])">'
                 +esc(hostPlatform==='ios'?(ru?'Открыть App Store':'Open the App Store'):(ru?'Открыть Google Play':'Open Google Play'))+'</button>');
         }else say(esc(ru?'У вас последняя версия.':'You are on the latest version.'));
     }catch(e){
@@ -31451,7 +31451,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
     // the latest version and has no such section.
     function updatesSection(){
         var ru=getUiLang()==='ru';
-        return {id:'updates',order:890,label:ru?'Обновления':'Updates',icon:'↻',renderHtml:function(ctx){
+        return {id:'updates',order:890,label:ru?'Обновления':'Updates',icon:'↑',renderHtml:function(ctx){
             return '<div class="section-desc" data-qa="settings-updates-version" style="margin-bottom:12px;">'+ctx.escapeHtml((ru?'Версия ':'Version ')+APP_VERSION)+'</div>'
                 +'<button class="btn btn-outline" type="button" data-qa="settings-check-update" onclick="settingsCheckUpdate(this)">'+ctx.escapeHtml(ru?'Проверить обновления':'Check for updates')+'</button>'
                 +'<div id="settings-update-result" data-qa="settings-update-result" class="section-desc" style="margin-top:12px;"></div>';
