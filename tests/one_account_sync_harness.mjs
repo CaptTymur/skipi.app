@@ -263,3 +263,16 @@ for(const language of ['ru','en'])for(const withdrawn of [false,true]){
     const sent=[];s.sandbox.invoke=async(name)=>{sent.push(name);return status;};await s.sandbox.oneAccountSyncRun();assert.deepEqual(sent,['get_account_sync_status'],'invalidated receipt never repeats protected HTTP');
 }
 console.log('server-invalidated consent exposes reconsent/resume and stops automatic retry RU/EN PASS');
+// Case 631 (09.12.2026): a record the account refuses as written (400) must not stay queued as the refused
+// snapshot and must not end the whole pass — one such record stopped the synchronization of the device.
+{
+  const sync631=fs.readFileSync(new URL('../src-tauri/src/commands/account_sync.rs',import.meta.url),'utf8');
+  const send=sync631.match(/fn send_queue\([\s\S]*?\n    \}\n/);
+  assert.ok(send,'send_queue is found');
+  assert.ok(/if s == 400 \{[\s\S]{0,260}refused_queue\(conn, &pin\.account, q, text\(&v, "error"\)\)[\s\S]{0,60}return Ok\(false\);/.test(send[0]),'a refused record is dropped from the queue and the pass goes on');
+  assert.ok(send[0].indexOf('if s == 400')<send[0].indexOf('return Err(status_error(s))'),'the refusal is handled before the generic failure');
+  const refused=sync631.match(/fn refused_queue\([\s\S]*?\n    \}\n/);
+  assert.ok(refused&&/write_ledger\(conn, account, &old\["baseline"\], text\(old, "local_hash"\), None, None\)/.test(refused[0])&&!/remove_file|DELETE FROM documents|fs::/.test(refused[0]),'only the queued snapshot is dropped — local data and the confirmed baseline stay');
+  assert.ok(/function isoDateValid\(value\)/.test(html)&&/if\(\(f==='valid_from'\|\|f==='valid_to'\)&&v&&!isoDateValid\(v\)\)/.test(html),'and the page no longer saves a date that the account would refuse');
+}
+console.log('a refused record neither stays queued nor stops the pass (case 631) PASS');
