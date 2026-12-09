@@ -120,7 +120,7 @@ impl From<String> for LoginError {
 }
 
 /// Write the login keys into the open vault.
-fn write_login(
+pub(crate) fn write_login(
     conn: &Connection,
     token: &str,
     email: &str,

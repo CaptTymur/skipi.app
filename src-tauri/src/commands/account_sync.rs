@@ -2001,6 +2001,80 @@ pub mod vault_sync {
         }
         Ok((pending.clone(), epoch))
     }
+    // Case 582 (owner 06.12.2026): «если на устройстве уже есть его кэш и получены необходимые
+    // согласия, сразу открывать профиль… затем в фоне проверить изменения». A sign-in that finds no
+    // open cache (another account had been on this device in between) used to download the whole
+    // account into a new directory although this account's cache lay beside it. The cache is
+    // recognised by the account id the SERVER confirmed at sign-in, never by e-mail; a cache of
+    // another account, of another role, the demo, or one without this account's valid consent is
+    // never opened here — the download below stays the only way in for those. Nothing is sent:
+    // the opened cache is brought up to date by the ordinary synchronization.
+    fn open_cached_account_profile(
+        state: &AppState,
+        parent_dir: &Path,
+        pending: &super::super::app_login::PendingLogin,
+        epoch: u64,
+    ) -> Result<Option<Value>, String> {
+        let account = match pending.account_id.as_deref() {
+            Some(a) if !a.is_empty() && pending.role == "seafarer" => a,
+            _ => return Ok(None),
+        };
+        let value = |c: &Connection, k: &str| db::get_vault_info_value(c, k).unwrap_or_default();
+        let mut found: Option<(std::time::SystemTime, PathBuf)> = None;
+        for entry in fs::read_dir(parent_dir).into_iter().flatten().flatten() {
+            let root = entry.path();
+            let file = root.join("skipi.db");
+            if !root.is_dir() || !file.is_file() {
+                continue;
+            }
+            let Ok(conn) = db::open_db(&root) else { continue };
+            if value(&conn, "sync_account_id") != account
+                || value(&conn, "account_type") != "seafarer"
+                || value(&conn, "is_demo") == "1"
+                || !has_current_consent(&conn)
+            {
+                continue;
+            }
+            let at = fs::metadata(&file)
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            if found.as_ref().map_or(true, |(best, _)| at > *best) {
+                found = Some((at, root));
+            }
+        }
+        let Some((_, root)) = found else { return Ok(None) };
+        let conn = db::open_db(&root).map_err(err)?;
+        let _ = crate::commands::profile::ensure_profile_templates(&conn, &root);
+        transaction(&conn, || {
+            // The cache is entered the way a sign-out left it: the session of this sign-in, and
+            // no device link — the ordinary link under the account's consent makes a new one.
+            for k in ["sync_token", "sync_enabled", "sync_parent_hash"] {
+                db::set_vault_info(&conn, k, "").map_err(err)?;
+            }
+            super::super::app_login::write_login(
+                &conn, &pending.token, &pending.email, &pending.login_at, pending.role,
+            )?;
+            Ok(())
+        })?;
+        let info = db::get_vault_info(&conn).map_err(err)?;
+        let mut path = state.vault_path.lock().unwrap_or_else(|e| e.into_inner());
+        let mut open = state.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = state.login_pending.lock().unwrap_or_else(|e| e.into_inner());
+        if path.is_some()
+            || open.is_some()
+            || state.sync_epoch.load(Ordering::SeqCst) != epoch
+            || slot.as_ref() != Some(pending)
+        {
+            return Err(
+                "Account or profile changed during restoration; retry with the current account".into(),
+            );
+        }
+        *open = Some(conn);
+        *path = Some(root.clone());
+        *slot = None;
+        state.sync_epoch.fetch_add(1, Ordering::SeqCst);
+        Ok(Some(json!({"outcome":"restored","cached":true,"vault":info,"path":root.to_string_lossy()})))
+    }
     // Only POST the explicit consent grant and GET account data. This path never
     // queues or uploads a local entity. The real AppState stays untouched until
     // every download and local application succeeds in a private staging state.
@@ -2028,6 +2102,9 @@ pub mod vault_sync {
     ) -> Result<Value, String> {
         let _single = state.sync_worker.lock().unwrap_or_else(|e| e.into_inner());
         let (pending, epoch) = restore_session(state, context)?;
+        if let Some(opened) = open_cached_account_profile(state, parent_dir, &pending, epoch)? {
+            return Ok(opened);
+        }
         let client = client()?;
         let device = uid();
         let (code, grant) = http_json(
@@ -2740,6 +2817,60 @@ pub mod vault_sync {
             .contains("Close the current profile"));
             assert!(!root.join("restores").exists());
             assert!(state.login_pending.lock().unwrap().is_some());
+            drop(state);
+            fs::remove_dir_all(root).unwrap();
+        }
+        #[test]
+        fn sign_in_opens_this_accounts_cache_from_the_device_and_never_anothers() {
+            // Case 582: no server behind the address — whatever opens, opens from the device.
+            let dead = "http://127.0.0.1:1";
+            let (root, state, context) = restore_fixture();
+            let parent = root.join("vaults");
+            let cache = |name: &str, account: &str, consent: bool, demo: bool| {
+                let dir = parent.join(name);
+                fs::create_dir_all(&dir).unwrap();
+                let c = db::open_db(&dir).unwrap();
+                db::set_vault_info(&c, "account_type", "seafarer").unwrap();
+                db::set_vault_info(&c, "sync_account_id", account).unwrap();
+                db::set_vault_info(&c, "personal_surname", name).unwrap();
+                if consent { grant_fixture_consent(&c, account); }
+                if demo { db::set_vault_info(&c, "is_demo", "1").unwrap(); }
+                dir
+            };
+            cache("another-account", "foreign-account", true, false);
+            cache("own-without-consent", "synthetic-account", false, false);
+            cache("own-demo", "synthetic-account", true, true);
+            let dirs = || fs::read_dir(&parent).unwrap().count();
+            assert!(restore_with_grant(&state, &parent, None, &context, dead).is_err(),
+                "nothing of this account with consent on the device: the download is the only way in");
+            assert!(state.conn.lock().unwrap().is_none() && state.vault_path.lock().unwrap().is_none());
+            assert!(state.login_pending.lock().unwrap().is_some());
+            assert_eq!(dirs(), 3);
+            let own = cache("own", "synthetic-account", true, false);
+            {
+                let c = db::open_db(&own).unwrap();
+                for (k, v) in [("sync_token", "stale-child"), ("sync_enabled", "1"), ("skipi_user_token", "stale-parent")] {
+                    db::set_vault_info(&c, k, v).unwrap();
+                }
+            }
+            let opened = restore_with_grant(&state, &parent, None, &context, dead).unwrap();
+            assert_eq!(opened["outcome"], "restored");
+            assert_eq!(opened["cached"], true);
+            assert_eq!(state.vault_path.lock().unwrap().as_deref(), Some(own.as_path()));
+            assert!(state.login_pending.lock().unwrap().is_none());
+            assert_eq!(state.sync_epoch.load(Ordering::SeqCst), 1);
+            assert_eq!(dirs(), 4, "no new directory is made for an account already on the device");
+            {
+                let guard = state.conn.lock().unwrap();
+                let c = guard.as_ref().unwrap();
+                let v = |k: &str| db::get_vault_info_value(c, k).unwrap_or_default();
+                assert_eq!(v("personal_surname"), "own");
+                assert_eq!(v("skipi_user_token"), "synthetic-parent");
+                assert_eq!(v("skipi_user_email"), "synthetic@example.invalid");
+                assert_eq!(v("sync_account_id"), "synthetic-account");
+                assert_eq!((v("sync_token"), v("sync_enabled")), (String::new(), String::new()),
+                    "the device link of an earlier session is not carried into this one");
+            }
             drop(state);
             fs::remove_dir_all(root).unwrap();
         }
