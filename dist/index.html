@@ -3670,6 +3670,11 @@ function notifItemHtml(x,seen){
         title=notifT('New review of ','Новый отзыв о судне ')+(x.vessel||('IMO '+x.imo));
         sub=notifT('A vessel you worked on.','Вы работали на этом судне.');
         act=btn('notif-vessel','vessel',x.imo,x.vessel||'',notifT('Open the vessel','Открыть судно'));
+    }else if(x.kind==='vessel_added'){
+        // case 339 (owner 09.12.2026): a vessel from the seafarer's sea service was not in the base — checked and added
+        title=(x.vessel||('IMO '+x.imo))+notifT(' is now in Vessel DB',' теперь в Vessel DB');
+        sub=notifT('The vessel from your sea service has been checked and added.','Судно из вашего стажа сверено и добавлено в базу.');
+        act=btn('notif-vessel-added','vessel',x.imo,x.vessel||'',notifT('Open the vessel','Открыть судно'));
     }else if(x.kind==='circulation_expired'){
         // case 567 (owner 06.12.2026): after 96 hours in Bazar the author is asked; no answer — the record stays off the feed
         var rec=x.record==='position'?'position':'cargo', rid=String(parseInt(x.record_id,10)||0);

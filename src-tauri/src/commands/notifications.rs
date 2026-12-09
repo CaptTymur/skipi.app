@@ -11,11 +11,15 @@ use tauri::State;
 use crate::commands::plugin_reviews::{run, session_token, Call};
 use crate::AppState;
 
+/// Kinds added after the first releases are sent only to a page that names them (case 339): an older
+/// page does not draw the row, yet would count it in the bell.
+const KINDS: &str = "?kinds=vessel_added";
+
 /// `{items: [{id, kind, at, ...}], unread, seen_at}`; `sign_in` without a signed-in account.
 #[tauri::command]
 pub async fn notifications_list(state: State<'_, AppState>) -> Result<Value, String> {
     let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
-    run("/api/app/notifications".to_string(), Call::Get, Some(token)).await
+    run(format!("/api/app/notifications{KINDS}"), Call::Get, Some(token)).await
 }
 
 /// The list has been opened: everything up to now is read. Answers like `notifications_list`.
@@ -23,7 +27,7 @@ pub async fn notifications_list(state: State<'_, AppState>) -> Result<Value, Str
 pub async fn notifications_seen(state: State<'_, AppState>) -> Result<Value, String> {
     let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
     run(
-        "/api/app/notifications/seen".to_string(),
+        format!("/api/app/notifications/seen{KINDS}"),
         Call::Post(json!({})),
         Some(token),
     )
