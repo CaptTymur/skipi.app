@@ -814,12 +814,25 @@ async function assertSettings033AccountFirstNoCaptions() {
   section('0.3.3: Account first, no captions, no generic Profile, LOCAL STORAGE removed with its export (owner 1990)');
 
   // --- the vendored bytes, pinned to the adopted release.
-  const V033_JS = '1fb129490c5fe74dd693c3384e09b220df1732cdbf3e8d80e6e8e079a9f899db';
+  // 09.12.2026 (case 555): 0.3.4 = 0.3.3 + the update check inside Application (host.about.checkUpdates / applyUpdate).
+  const V033_JS = 'd1d71bc09cb141012338a51d5e72f9477f35473d43a2d1b3d6394cd639d226a0';
   const vendored = fs.readFileSync(path.join(ROOT, 'dist', 'skipi-settings.js'));
   const decl = fs.readFileSync(path.join(ROOT, 'dist', 'SETTINGS_VERSION'), 'utf8');
-  ok(decl.split('\n')[0].trim() === '0.3.3', `0.3.3: SETTINGS_VERSION declares 0.3.3 (got ${JSON.stringify(decl.split('\n')[0].trim())})`);
+  ok(decl.split('\n')[0].trim() === '0.3.4', `0.3.4: SETTINGS_VERSION declares 0.3.4 (got ${JSON.stringify(decl.split('\n')[0].trim())})`);
   ok(createHash('sha256').update(vendored).digest('hex') === V033_JS,
-    '0.3.3: the vendored skipi-settings.js is byte-for-byte the 0.3.3 release (sha256 pinned here, so a silent re-vendor reddens)');
+    '0.3.4: the vendored skipi-settings.js is byte-for-byte the 0.3.4 release (sha256 pinned here, so a silent re-vendor reddens)');
+
+  // --- case 555 (owner 09.12.2026: «апдейтс нужно встроить в меню приложение»): the update check is drawn by the
+  // module inside Application, right after the version, and the action of the answer is the house's.
+  {
+    const SETTINGS_JS = vendored.toString('utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'dist', 'index.html'), 'utf8');
+    ok(/typeof about\.checkUpdates === 'function'/.test(SETTINGS_JS) && SETTINGS_JS.indexOf("row('settings.about.updates'") > 0
+      && SETTINGS_JS.indexOf("+ updates") > SETTINGS_JS.indexOf("valueRow('settings.about.version'") && /data-settings-action="about-apply-update"/.test(SETTINGS_JS),
+      '0.3.4 (case 555): the vendored module draws «Check for updates» in Application after the version, and the action of the answer');
+    ok(/checkUpdates: settingsCheckUpdates, applyUpdate: settingsApplyUpdate/.test(html) && /'settings\.about\.check_updates':'Check for updates'/.test(html),
+      '0.3.4 (case 555): the house hands its check to that row and names the button');
+  }
 
   // --- Account placement is OWNED BY THE MODULE: read its constants out of the
   //     vendored bytes and compare against every generic order it ships.

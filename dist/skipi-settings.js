@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '0.3.3';
+  var VERSION = '0.3.4';
   var SKIPPED = {};
   // Account is reserved by placement, not by registration: hosts still supply it
   // through appSpecificSections, and ACCOUNT_ORDER sits below generic Profile (100)
@@ -291,6 +291,7 @@
       storageInfo: null,
       devices: [],
       devicePairingCode: '',
+      updateResult: null,
       teamProfile: null,
       teamRole: '',
       teamMembers: [],
@@ -1472,9 +1473,23 @@
         if (about.website) extra += valueRow('settings.about.website', '', String(about.website), 'settings.about.website');
         if (about.legal) extra += valueRow('settings.about.legal', '', String(about.legal), 'settings.about.legal');
       }
+      // v0.3.4: the house may let the person check for updates right where the version is shown. The module draws
+      // the button and what the house answered; what «an update» is and how it is installed is the house's business.
+      var updates = '';
+      if (isObject(about) && typeof about.checkUpdates === 'function') {
+        updates = row('settings.about.updates', '', controlButton('about-check-updates', 'settings.about.check_updates', null, null, !!state.busy['about-check-updates']), 'settings.about.updates');
+        if (state.updateResult) {
+          updates += '<div class="skipi-settings__row" data-qa="settings-about-update-result"><div class="skipi-settings__about-copy">' + escapeHtml(state.updateResult.message) + '</div>'
+            + (state.updateResult.actionLabel && typeof about.applyUpdate === 'function'
+              ? '<div class="skipi-settings__row-control"><button type="button" class="skipi-settings__button skipi-settings__button--primary" data-settings-action="about-apply-update">' + escapeHtml(state.updateResult.actionLabel) + '</button></div>'
+              : '')
+            + '</div>';
+        }
+      }
       return group('settings.about.title',
         valueRow('settings.about.app_name', '', host.appName || t('settings.value.unavailable'), 'settings.about.name')
         + valueRow('settings.about.version', '', host.appVersion || t('settings.value.unavailable'), 'settings.about.version')
+        + updates
         + (description ? '<div class="skipi-settings__row"><div class="skipi-settings__about-copy">' + escapeHtml(description) + '</div></div>' : '')
         + extra, 'settings.about.root');
     }
@@ -2032,6 +2047,28 @@
       }
       if (action === 'load-retry') { load().catch(function () {}); return true; }
       if (action === 'modules-retry') { state.modulesError = null; draw(); return true; }
+      if (action === 'about-check-updates') {
+        if (!isObject(host.about) || typeof host.about.checkUpdates !== 'function') return true;
+        state.updateResult = null;
+        runBusy('about-check-updates', function () {
+          return asPromise(function () { return host.about.checkUpdates(); }).then(function (result) {
+            var message = isObject(result) ? result.message : result;
+            state.updateResult = message == null || message === '' ? null
+              : { message: String(message), actionLabel: isObject(result) && result.actionLabel ? String(result.actionLabel) : '' };
+            return result;
+          });
+        }).catch(function () {
+          state.updateResult = { message: t('settings.about.update_failed'), actionLabel: '' };
+          draw();
+        });
+        return true;
+      }
+      if (action === 'about-apply-update') {
+        if (isObject(host.about) && typeof host.about.applyUpdate === 'function') {
+          try { host.about.applyUpdate(); } catch (error) { notifyError(error, 'about.applyUpdate'); }
+        }
+        return true;
+      }
       if (action === 'theme') {
         runBusy('theme', function () {
           return asPromise(function () { return host.applyTheme(value); }).then(function (result) {
