@@ -22124,7 +22124,14 @@ function autoFormatDate(el){
         var dayFirst=digits.slice(4,8)+'-'+digits.slice(2,4)+'-'+digits.slice(0,2);
         if(isoDateValid(dayFirst))out=dayFirst;
     }
+    var typed=el.value;
     el.value=out;
+    // A value rewritten by the page is no longer «edited by the user» for the browser, so leaving the field
+    // would not report a change and the date would not be saved (seen on the phone 09.12.2026). A complete
+    // date that the page rewrote is reported at once.
+    if(out!==typed&&isoDateValid(out)&&typeof el.dispatchEvent==='function'&&typeof Event==='function'){
+        try{el.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}
+    }
 }
 // Case 631 (found 09.12.2026 on the live server): the account takes only a real calendar date written
 // YYYY-MM-DD and refuses the whole record otherwise — the document or the contract then never reaches the

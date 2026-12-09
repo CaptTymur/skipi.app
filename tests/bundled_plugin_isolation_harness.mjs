@@ -9391,6 +9391,12 @@ async function s1Boot(map, consent, opts) {
   ok(typed('10.03.2024') === '2024-03-10' && typed('10032024') === '2024-03-10' && typed('31/12/2029') === '2029-12-31' && typed('20.12.2024') === '2024-12-20',
     'case 631: a date typed day first is understood and stored year first');
   ok(typed('99999999') === '9999-99-99', 'case 631: what is no date either way is left as typed — and is refused on saving');
+  {
+    const fired = (v) => { const seen = []; const el = { value: v, style: {}, dispatchEvent: (e) => { seen.push(e.type); return true; } }; s.autoFormatDate(el); return seen.join(); };
+    s.Event = s.Event || class { constructor(type) { this.type = type; } };
+    ok(fired('10.03.2024') === 'change' && fired('20240520') === 'change' && fired('2024-05-20') === '' && fired('202405') === '' && fired('99999999') === '',
+      'case 631: a complete date the field rewrote itself is reported as a change at once — leaving the field would not save it');
+  }
   ok(s.isoDateValid('2024-02-29') && !s.isoDateValid('2023-02-29') && !s.isoDateValid('1003-20-24') && !s.isoDateValid('2024-13-01')
     && !s.isoDateValid('2024-5-1') && !s.isoDateValid('') && !s.isoDateValid('10.03.2024'), 'case 631: only a real calendar date written YYYY-MM-DD is a date');
   const sent = [], toasts = [];
