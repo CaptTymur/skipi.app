@@ -16,6 +16,7 @@ pub mod email;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 #[path = "email_mobile.rs"]
 pub mod email;
+pub mod folder_documents;
 pub mod jobs;
 pub mod mail_intent;
 pub mod messaging;
