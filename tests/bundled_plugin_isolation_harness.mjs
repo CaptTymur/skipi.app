@@ -737,6 +737,10 @@ async function runRemoteInstallOfflineHarness() {
   ok(errHtml.includes('data-qa="plugin-error-state"'), 'load/integrity failure renders the error hook');
   const pendingHtml = off.sandbox.pluginPlaceholderHtml({ id: 'x', name: 'X', icon: '▢' }, 'not_bundled');
   ok(!pendingHtml.includes('data-qa="plugin-error-state"'), 'not-bundled placeholder is NOT an error state');
+  // @skipi/plugin-host-ui 1.3.2 (case 66, old list No.966): a failed load says so in its title.
+  ok(errHtml.includes('>This plugin could not be opened<') && !errHtml.includes('Preparing in plugin lab') && errHtml.includes('(integrity)'),
+    'a plugin that failed to load says so in the title, not «Preparing in plugin lab»');
+  ok(pendingHtml.includes('>Preparing in plugin lab<'), 'a plugin that is being prepared keeps its title');
 }
 
 {
@@ -7620,8 +7624,8 @@ async function s1Boot(map, consent, opts) {
   const UNVERIFIED380 = { ...BUNDLED380,
     skipi_remote_plugins_state: JSON.stringify({ [SLUG380]: { installed: true, enabled: true, slug: SLUG380,
       id: MID380, name: E380.name, version: V380, entry: E380 } }) };
-  // host-ui prints the title «Preparing in plugin lab» in BOTH its pending and error branches,
-  // so the title cannot discriminate. The pending NOTE can (BACKLOG No.966).
+  // Before host-ui 1.3.2 the title «Preparing in plugin lab» stood in BOTH the pending and the error branch
+  // (BACKLOG No.966), so this drill discriminates by the pending NOTE; it still does.
   const PENDING_NOTE = 'Plugin artifact is not bundled yet';
 
   const open380 = async (seed, mobile, bundledFixture) => {

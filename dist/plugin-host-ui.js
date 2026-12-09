@@ -1014,10 +1014,14 @@
     }
     function pluginPlaceholderHtml(p, reason){
       var pending = (reason === 'not_bundled' || reason === 'no_bundle' || reason === 'no_register');
-      var note = pending ? 'Plugin artifact is not bundled yet — it is being prepared in the Skipi plugin lab.' : 'This plugin could not be loaded ('+esc(reason||'unknown')+').';
+      var ru = getUiLang() === 'ru';
+      // 1.3.2: the calming title belongs to a plugin that is really being prepared; a failed load says so.
+      var title = pending ? (ru ? 'Готовится в лаборатории плагинов' : 'Preparing in plugin lab') : (ru ? 'Плагин не удалось открыть' : 'This plugin could not be opened');
+      var note = pending ? (ru ? 'Пакет плагина ещё не собран — он готовится в лаборатории плагинов Skipi.' : 'Plugin artifact is not bundled yet — it is being prepared in the Skipi plugin lab.')
+        : (ru ? 'Плагин не загрузился ('+esc(reason||'unknown')+'). Проверьте связь и откройте его ещё раз.' : 'This plugin could not be loaded ('+esc(reason||'unknown')+'). Check the connection and open it again.');
       var h = '<div class="plugin-placeholder"'+(pending?'':' data-qa="plugin-error-state"')+'>';
       h += '<div class="plugin-placeholder-icon">'+(p && p.icon || '▢')+'</div>';
-      h += '<div class="plugin-placeholder-title">Preparing in plugin lab</div>';
+      h += '<div class="plugin-placeholder-title">'+title+'</div>';
       h += '<div class="plugin-placeholder-note">'+note+'</div>';
       if(p && p.safety_note) h += '<div class="apps-safety" style="margin-top:14px;text-align:left;"><b>Safety</b> — '+esc(p.safety_note)+'</div>';
       if(p) h += pluginPermsHtml(p);
