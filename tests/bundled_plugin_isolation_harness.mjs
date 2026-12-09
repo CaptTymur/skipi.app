@@ -1154,9 +1154,16 @@ function bootMobile(opts) {
   // 2026-12-08 (case 577, owner: «кнопочка чат GPT и Клод в плитках»): the rail gained TWO tabs, «Claude» and «ChatGPT»,
   // right before Assistant. The pin is re-based and kept honest the same way: take ONLY the two tabs out and the
   // previous pin 2b58b916 must come back byte for byte.
-  const liveNow577 = lines.slice(start, end + 1).join('\n') + '\n';
+  // 2026-12-09 (case 578, owner 07.12: «Да» — the old gear of the desktop rail becomes the line icon of the phone): ONE
+  // control changed its inside, the gear #mb-gear. The pin is re-based and kept honest the same way: put ONLY the
+  // old glyph back and the previous pin 969a9dff must come back byte for byte.
+  const liveNow578 = lines.slice(start, end + 1).join('\n') + '\n';
+  const GEAR_578 = "<div class=\"mb-gear\" id=\"mb-gear\" onclick=\"openSettings()\" title=\"Settings\" role=\"button\" tabindex=\"0\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z\"/></svg></div>";
+  ok(sha256Text(liveNow578) === '124b517d4c9e9b7daed6c8d183a0af4395176616f4474506b74c4e0fbc6baf0a', 'desktop static markup region sha256 == the re-based pin (case 578: the rail gear is a line icon)');
+  ok(liveNow578.split(GEAR_578).length === 2, 'case 578: the line-icon gear is in the rail exactly once');
+  const liveNow577 = liveNow578.replace(GEAR_578, '<div class="mb-gear" id="mb-gear" onclick="openSettings()" title="Settings">&#' + '9881;</div>');
   const TABS_577 = "    <div class=\"mod-tab\" onclick=\"aiTileOpen('claude')\" id=\"mt-claude\" title=\"Claude — open Claude with Skipi connected\"><span>Claude</span></div>\n    <div class=\"mod-tab\" onclick=\"aiTileOpen('chatgpt')\" id=\"mt-chatgpt\" title=\"ChatGPT — open ChatGPT with Skipi connected\"><span>ChatGPT</span></div>\n\n";
-  ok(sha256Text(liveNow577) === '969a9dff8684988c3cb894939d6993222aeb2bfd7a883093c69c42a2a2ffc01d', 'desktop static markup region sha256 == the re-based pin (case 577: the Claude and ChatGPT tabs on the rail)');
+  ok(sha256Text(liveNow577) === '969a9dff8684988c3cb894939d6993222aeb2bfd7a883093c69c42a2a2ffc01d', 'undoing ONLY the case 578 gear restores the previous pin 969a9dff byte for byte (case 577: the Claude and ChatGPT tabs on the rail)');
   ok(liveNow577.split(TABS_577).length === 2, 'case 577: the two tabs are in the rail exactly once, before Assistant, and open the service through aiTileOpen');
   const liveNow554 = liveNow577.replace(TABS_577, '');
   const TAGLINE_554 = 'id="welcome-subtitle">Skipi - Online Maritime Workspace<';
@@ -9217,6 +9224,18 @@ async function s1Boot(map, consent, opts) {
     'case 578: the gear is no longer a glyph a phone draws as an emoji; each button still opens its own section');
   ok(/\.mobile-top \.notif-bell \{ margin-left:auto; \}/.test(HTML),
     'case 578: the bell takes the free space on its left, so the two stand as one group at the right edge');
+}
+
+// Case 578, the owner's answer of 07.12.2026 («Да» — заменить старую шестерёнку в боковой панели на компьютере на такую
+// же контурную иконку настроек, как на телефоне). The rail gear was the same glyph the phone drew as an emoji.
+{
+  const railGear = (/<div class="mb-gear" id="mb-gear"[^>]*>[\s\S]*?<\/div>/.exec(HTML) || [''])[0];
+  const phoneGear = (/<button\b[^>]*data-qa="app-header-settings"[^>]*>[\s\S]*?<\/button>/.exec(HTML) || [''])[0];
+  const svgOf = (b) => (/<svg\b[\s\S]*?<\/svg>/.exec(b) || [''])[0];
+  ok(svgOf(railGear) !== '' && svgOf(railGear) === svgOf(phoneGear),
+    'case 578: the gear of the desktop rail is the very line icon of the phone header');
+  ok(!/&#9881;|⚙/.test(railGear) && /onclick="openSettings\(\)"/.test(railGear),
+    'case 578: the rail gear is no longer a glyph, and it still opens Settings');
 }
 
 // Case 606 (owner 08.12.2026: «606 — вариант 1, делай»). Google Play reported the app dying when a document is added from
