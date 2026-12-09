@@ -5281,6 +5281,10 @@ async function skipiDiagnosticsMayLeave(){
         // production either; reading `stand` on its own would let the build the
         // owner installs write a synthetic, permanent record into the live
         // product the first time this path ran.
+        // Backlog №603 (case 59, 09.12.2026): only an answer that carries BOTH flags as booleans says which
+        // server this is. Anything else — nothing, an empty object, strings, numbers — is «unknown», and
+        // unknown writes nothing; before, such an answer read as «production» here.
+        if(!(!!ep&&typeof ep==='object'&&!Array.isArray(ep)&&['stand','pilot'].every(function(k){return typeof ep[k]==='boolean';})))throw new Error('unknown build kind');
         nonprod=!!(ep&&(ep.stand===true||ep.pilot===true));
     }catch(e){ nonprod=null; }
     return nonprod===false;
@@ -21802,6 +21806,10 @@ async function skipiFeedbackPromptAllowed(){
         // production either; reading `stand` on its own would let the build the
         // owner installs write a synthetic, permanent record into the live
         // product the first time this path ran.
+        // Backlog №603 (case 59, 09.12.2026): only an answer that carries BOTH flags as booleans says which
+        // server this is. Anything else — nothing, an empty object, strings, numbers — is «unknown», and
+        // unknown writes nothing; before, such an answer read as «production» here.
+        if(!(!!ep&&typeof ep==='object'&&!Array.isArray(ep)&&['stand','pilot'].every(function(k){return typeof ep[k]==='boolean';})))throw new Error('unknown build kind');
         nonprod=!!(ep&&(ep.stand===true||ep.pilot===true));
     }catch(e){ nonprod=null; }
     return nonprod===false;
@@ -22468,6 +22476,10 @@ async function skipiRegisterJoinIdentity(){
         // production either; reading `stand` on its own would let the build the
         // owner installs write a synthetic, permanent record into the live
         // product the first time this path ran.
+        // Backlog №603 (case 59, 09.12.2026): only an answer that carries BOTH flags as booleans says which
+        // server this is. Anything else — nothing, an empty object, strings, numbers — is «unknown», and
+        // unknown writes nothing; before, such an answer read as «production» here.
+        if(!(!!ep&&typeof ep==='object'&&!Array.isArray(ep)&&['stand','pilot'].every(function(k){return typeof ep[k]==='boolean';})))throw new Error('unknown build kind');
         nonprod=!!(ep&&(ep.stand===true||ep.pilot===true));
     }catch(e){ nonprod=null; }
     if(nonprod===true){ await invoke('ensure_seafarer_identity'); return true; }
@@ -26552,6 +26564,10 @@ async function skipiPublishMessagingPubkey(){
         // production either; reading `stand` on its own would let the build the
         // owner installs write a synthetic, permanent record into the live
         // product the first time this path ran.
+        // Backlog №603 (case 59, 09.12.2026): only an answer that carries BOTH flags as booleans says which
+        // server this is. Anything else — nothing, an empty object, strings, numbers — is «unknown», and
+        // unknown writes nothing; before, such an answer read as «production» here.
+        if(!(!!ep&&typeof ep==='object'&&!Array.isArray(ep)&&['stand','pilot'].every(function(k){return typeof ep[k]==='boolean';})))throw new Error('unknown build kind');
         nonprod=!!(ep&&(ep.stand===true||ep.pilot===true));
     }catch(e){ nonprod=null; }
     // Unknown is not "no". A build that cannot say which server it is talking to
