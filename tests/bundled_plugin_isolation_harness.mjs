@@ -8370,6 +8370,43 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('case 580 — the bell window: cards with a sign of the kind, new apart from earlier, the time in words');
+  // Owner 06.12.2026: «интерфейс окна уведомлений нужно улучшить, сделать его более дружелюбным… это касается всех
+  // профилей (ведь колокольчик общий)».
+  const app = bootApp({ platform: 'android' });
+  await efSettle(); const s = app.sandbox; s.hostPlatform = 'android';
+  const ago = (ms) => new Date(Date.now() - ms).toISOString().slice(0, 19);
+  const list = { seen_at: ago(6 * 3600e3), items: [
+    { id: 'v', kind: 'vessel_review', at: ago(3 * 3600e3), imo: '9811000', vessel: 'EVER GIVEN' },
+    { id: 'r', kind: 'release', at: ago(26 * 3600e3), version: '9.9.9' },
+    { id: 'e', kind: 'circulation_expired', at: ago(9 * 86400e3), record: 'position', record_id: 4, title: 'MV TRADER' },
+    { id: 'x', kind: 'a_kind_from_the_future', at: ago(60e3) } ] };
+  const html = s.notifListHtml(list);
+  const iNew = html.indexOf('data-qa="notif-part-new"'), iEarlier = html.indexOf('data-qa="notif-part-earlier"');
+  ok(iNew > 0 && iEarlier > iNew && html.indexOf('data-kind="vessel_review"') > iNew && html.indexOf('data-kind="vessel_review"') < iEarlier && html.indexOf('data-kind="release"') > iEarlier,
+    'case 580: new events stand under «New», read ones under «Earlier»');
+  ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
+    'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,release,vessel_added,vessel_review',
+    'case 580: every card carries the sign of its kind — one for each kind the bell knows');
+  ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
+    'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
+  const fresh = (/<div data-qa="notif-item" data-kind="vessel_review"[\s\S]*?<\/button>/.exec(html) || [''])[0];
+  const read = (/<div data-qa="notif-item" data-kind="release"[\s\S]*?<\/button>/.exec(html) || [''])[0];
+  ok(/data-qa="notif-vessel"[^>]*background:var\(--accent/.test(fresh) && /data-qa="notif-update"/.test(read) && !/data-qa="notif-update"[^>]*background:var\(--accent/.test(read),
+    'case 580: the action of a new card stands out; the action of a read card is an outline');
+  const two = (/<div data-qa="notif-item" data-kind="circulation_expired"[\s\S]*?<\/div><\/div><\/div>/.exec(html) || [''])[0];
+  ok(/data-qa="notif-circ-yes"/.test(two) && /data-qa="notif-circ-no"/.test(two) && /onclick="notifAct\(this,'circ-yes','position','4'\)"/.test(two),
+    'case 580: the question about a circulation keeps both answers, and each still does what it did');
+  const empty = s.notifListHtml({ items: [], seen_at: '' });
+  ok(/data-qa="notif-empty"/.test(empty) && /Nothing new yet\./.test(empty) && /News about your account will appear here\./.test(empty) && !/notif-count-new|notif-part-/.test(empty),
+    'case 580: an empty bell says so kindly, with no headings and no counter');
+  s.getUiLang = () => 'ru';
+  ok(/Новые/.test(s.notifListHtml(list)) && /Раньше/.test(s.notifListHtml(list)) && s.notifWhen(ago(3 * 3600e3)) === '3 ч назад' && /Здесь появятся новости вашего аккаунта\./.test(s.notifListHtml({ items: [], seen_at: '' })),
+    'case 580: the same in Russian');
+}
+
+{
   section('case 555 — «Check for updates» in the window of settings: the updater on a computer, the store on a phone');
   // Owner 05.12.2026: «в меню настроек там где мы видим версию программы — нужно установить кнопку которая проверяет
   // наличие обновлений. и если они есть помочь их сделать».
