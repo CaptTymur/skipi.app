@@ -8556,6 +8556,83 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('agents-cases #7 — «Information»: the yearly survey of salaries on board by vessel type');
+  const TYPES = [{ id: 'bulk_carrier', label: 'Bulk Carrier' }, { id: 'tug', label: 'Tug <x>' }];
+  const year = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 19);
+  const EMPTY = { answer: null, open: false, summary: null, vessel_types: TYPES, currencies: ['USD', 'EUR', 'GBP', 'NOK'] };
+  const OPEN = { answer: { vessel_type: 'bulk_carrier', amount: 6500, currency: 'USD', answered_at: year(-10), valid_until: year(355) }, open: true, vessel_types: TYPES, currencies: ['USD', 'EUR', 'GBP', 'NOK'],
+    summary: { vessel_type: 'bulk_carrier', count: 4, totals: [], ranks: [
+      { rank: 'Chief <Officer>', currency: 'USD', count: 1, median: 6500, min: 6500, max: 6500, mine: true },
+      { rank: 'Master', currency: 'USD', count: 2, median: 10000, min: 9000, max: 11000, mine: false },
+      { rank: '', currency: 'EUR', count: 1, median: 7000, min: 7000, max: 7000, mine: false }] } };
+  const calls = []; let server = EMPTY, fail = '';
+  const app = bootApp({ invokeOverride: async (cmd, args) => {
+    if (cmd === 'salary_survey_state') { calls.push([cmd, args]); if (fail) throw new Error(fail); return server; }
+    if (cmd === 'salary_survey_answer') { calls.push([cmd, args]); if (fail) throw new Error(fail); return OPEN; }
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  s._salarySurvey.state = null; s._salarySurvey.form = null; s._salarySurvey.asked = 0; try { s.localStorage.removeItem('skipi-salary-survey-v1'); } catch (e) {}
+  // no answer yet: the card with hidden values, the explanation and «Add my data»
+  await s.salarySurveyRefresh(true);
+  let h = s.salarySurveyInnerHtml();
+  ok(/Onboard salaries/.test(h) && /data-qa="salary-survey-hidden"[^>]*filter:blur/.test(h) && !/\d{3,}/.test(h.replace(/style="[^"]*"/g, ''))
+    && /Enter your vessel type and your salary for one month on board to see what other seafarers on vessels of your type earn\./.test(h)
+    && /data-qa="salary-survey-start"[^>]*>Add my data</.test(h), 'without an answer the card hides the values, explains why and offers «Add my data»');
+  ok(!/data-qa="salary-survey-summary"/.test(h) && !/data-qa="salary-survey-form"/.test(h), 'no summary and no questions until the seafarer starts');
+  // the survey: the first question alone, the second after the answer
+  s.salarySurveyStart(); h = s.salarySurveyInnerHtml();
+  ok(/What type of vessel do you work on\?/.test(h) && /data-qa="salary-survey-type"[^>]*>Bulk Carrier</.test(h) && /Tug &lt;x&gt;/.test(h) && !/<x>/.test(h)
+    && !/How much do you get/.test(h) && !/data-qa="salary-survey-send"/.test(h), 'the first question stands alone: the vessel type, as pills from the list of the server');
+  s.salarySurveyPick('type', 'bulk_carrier'); h = s.salarySurveyInnerHtml();
+  ok(/How much do you get for one month of work on board\?/.test(h) && /data-qa="salary-survey-amount"/.test(h) && /data-qa="salary-survey-type" data-on="1"[^>]*>Bulk Carrier</.test(h)
+    && (h.match(/data-qa="salary-survey-currency"/g) || []).length === 3 && /data-qa="salary-survey-currency" data-on="1"[^>]*>USD</.test(h) && /data-qa="salary-survey-currency-other"[^>]*>Other</.test(h),
+    'after the type — the amount with the currency: three main currencies and «Other»');
+  s.salarySurveyPick('more', '1'); h = s.salarySurveyInnerHtml();
+  ok((h.match(/data-qa="salary-survey-currency"/g) || []).length === 4 && />NOK</.test(h) && !/salary-survey-currency-other/.test(h), '«Other» opens the rest of the currencies');
+  await s.salarySurveySend();
+  ok(calls.filter((c) => c[0] === 'salary_survey_answer').length === 0 && /Enter the amount you get for one month on board\./.test(s.salarySurveyInnerHtml()), 'no amount — nothing is sent, the card asks for it');
+  const field = { value: '6 500 usd' }; s.salarySurveyAmount(field);
+  ok(field.value === '6500' && s._salarySurvey.form.amount === '6500', 'the amount keeps digits only');
+  fail = 'offline'; await s.salarySurveySend(); h = s.salarySurveyInnerHtml();
+  ok(/The answer was not sent\. Check the connection and try again\./.test(h) && /data-qa="salary-survey-form"/.test(h) && s._salarySurvey.form.amount === '6500', 'without a network the answer stays in the form and the card says it was not sent');
+  fail = 'sign_in'; await s.salarySurveySend();
+  ok(/Sign in to your Skipi account to send the answer\./.test(s.salarySurveyInnerHtml()), 'without an account the card asks to sign in');
+  fail = ''; await s.salarySurveySend(); h = s.salarySurveyInnerHtml();
+  const sent = calls.filter((c) => c[0] === 'salary_survey_answer').pop();
+  ok(sent && sent[1].vesselType === 'bulk_carrier' && sent[1].amount === 6500 && sent[1].currency === 'USD', 'the answer goes with the type, the amount as a number and the currency');
+  // after the answer the summary of the same vessel type is shown at once
+  ok(/data-qa="salary-survey-summary"/.test(h) && !/salary-survey-hidden/.test(h) && !/salary-survey-form/.test(h) && /Bulk Carrier · for one month on board · 4 answers/.test(h), 'after the answer the summary of the chosen vessel type opens at once');
+  ok(/data-mine="1"[^>]*>.*?Chief &lt;Officer&gt;.*?1 answer<.*?6 500 USD/.test(h) && !/<Officer>/.test(h) && /Master.*?2 answers.*?median 10 000 USD \(9 000–11 000\)/.test(h) && /Rank not stated.*?7 000 EUR/.test(h)
+    && h.indexOf('Chief &lt;Officer&gt;') < h.indexOf('Master'), 'the summary goes by rank: the own rank first, a single answer without a range, another currency on its own row');
+  ok(/Your answer: 6 500 USD · the summary is open until /.test(h) && /data-qa="salary-survey-update"[^>]*>Update my data</.test(h), 'the own answer and its term are named; the answer can be updated');
+  ok(JSON.parse(s.localStorage.getItem('skipi-salary-survey-v1')).summary.count === 4, 'the last answer of the server is kept on the device');
+  // the next visit within 12 months: shown at once from what the device keeps, also without a network
+  s._salarySurvey.state = null; fail = 'offline'; s._salarySurvey.asked = 0; await s.salarySurveyRefresh(true);
+  ok(/data-qa="salary-survey-summary"/.test(s.salarySurveyInnerHtml()), 'within 12 months the summary is shown at once, without a network too');
+  ok(s.salarySurveyIsOpen(OPEN) && !s.salarySurveyIsOpen(OPEN, new Date(Date.now() + 356 * 86400000)) && !s.salarySurveyIsOpen(EMPTY), 'the kept summary closes by itself when the 12 months are over');
+  // after 12 months: the values are hidden again and the card offers «Update my data»
+  fail = ''; server = Object.assign({}, EMPTY, { answer: Object.assign({}, OPEN.answer, { answered_at: year(-370), valid_until: year(-5) }) });
+  await s.salarySurveyRefresh(true); h = s.salarySurveyInnerHtml();
+  ok(/salary-survey-hidden/.test(h) && !/salary-survey-summary/.test(h) && /Your answer is more than 12 months old\./.test(h) && /data-qa="salary-survey-start"[^>]*>Update my data</.test(h), 'after 12 months the values are hidden again and the card offers «Update my data»');
+  s.salarySurveyStart(); h = s.salarySurveyInnerHtml();
+  ok(/data-qa="salary-survey-type" data-on="1"[^>]*>Bulk Carrier</.test(h) && /data-qa="salary-survey-amount" value="6500"/.test(h), 'the update starts from the previous answer');
+  s.salarySurveyCancel();
+  const before = calls.length; await s.salarySurveyRefresh(false);
+  ok(calls.length === before, 'the server is not asked again within five minutes');
+  const lang = s.getUiLang; s.getUiLang = () => 'ru'; s._salarySurvey.state = OPEN; h = s.salarySurveyInnerHtml();
+  ok(/Зарплаты на борту/.test(h) && /4 ответа/.test(h) && /1 ответ</.test(h) && /медиана 10 000 USD/.test(h) && /Обновить данные/.test(h) && s.salarySurveyAnswers(11) === '11 ответов' && s.salarySurveyAnswers(21) === '21 ответ', 'the summary in Russian, with the count in the right form');
+  s._salarySurvey.state = EMPTY; h = s.salarySurveyInnerHtml();
+  ok(/Укажите тип судна и свою зарплату за месяц на борту, чтобы увидеть, сколько получают другие моряки на судах вашего типа\./.test(h) && />Внести свои данные</.test(h), 'the owner\'s words on the closed card in Russian');
+  s.getUiLang = lang;
+  const INTEL = fs.readFileSync(path.join(DIST, 'intelligence.js'), 'utf8');
+  ok((INTEL.match(/h\+=salarySurveyCardHtml\(\);/g) || []).length === 2 && INTEL.indexOf('h+=salarySurveyCardHtml();') < INTEL.indexOf('h+=mobileInfoSalaryCard(band,sp,profile,payload);'), 'the card stands in Information on the phone (above the vacancy index) and on the desktop');
+  const SRS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/salary_survey.rs'), 'utf8'), SLIB = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/lib.rs'), 'utf8');
+  ok(/pub async fn salary_survey_state\(/.test(SRS) && /pub async fn salary_survey_answer\(/.test(SRS) && /"\/api\/app\/salary-survey"/.test(SRS) && /salary_survey::salary_survey_state,/.test(SLIB) && /salary_survey::salary_survey_answer,/.test(SLIB),
+    'the answer and the summary go to the accounts server through native commands');
+}
+
+{
   section('tasks/065 — two Academy modules in Skipi web: «My courses» for who bought a course, «Course author» for who bought the author licence');
   const app = bootApp({ invokeOverride: async () => undefined });
   await efSettle(); const s = app.sandbox;

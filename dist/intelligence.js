@@ -32,6 +32,7 @@ async function renderMobileInformation(){
         }
         if(mobileView!=='information')return;
         var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">'+mobileEsc(info.title)+'</div><div class="mobile-card-sub">'+mobileEsc(info.sub)+'</div></div><span class="mobile-action-icon" style="width:38px;height:38px;font-size:18px;">'+info.icon+'</span></div></div>';
+        h+=salarySurveyCardHtml();   // agents-cases #7: the survey of salaries on board, above the vacancy index
         h+=mobileInfoSalaryCard(band,sp,profile,payload);
         if(!band&&payload){
             h+='<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(ru?'Что нужно для точности':'What improves accuracy')+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Укажите должность, тип судна и минимальную зарплату в профиле. Когда в индексе будет достаточно наблюдений, Скипи Моряк покажет медиану автоматически.':'Set rank, vessel type, and minimum salary in the profile. When the index has enough observations, Skipi Seafarer will show the median automatically.')+'</div></div>';
@@ -420,6 +421,7 @@ async function showInformation(){
     var h='<div class="info-wrap">';
     h+='<div class="info-head"><div><h2>Skipi.info</h2><div class="info-sub">Public seafarer market index, methodology, country baseline, and reference materials.</div></div>';
     h+='<div class="info-meta">Public site<br>Opens independently from your private vault</div></div>';
+    h+=salarySurveyCardHtml();   // agents-cases #7: the survey of salaries on board
     h+=await renderInformationCompassOverview(profile,sp,payload);
     h+='<div class="info-web-actions">';
     h+='<button class="btn btn-outline" onclick="openInformationSource(\''+escAttr(SKIPI_INFO_SITE_URL)+'\')">Open in browser</button>';
