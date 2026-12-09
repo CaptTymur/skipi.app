@@ -9379,6 +9379,44 @@ async function s1Boot(map, consent, opts) {
     'case 606: on the phone the reported screen is the one in front, not the initial «files»');
 }
 
+{
+  section('case 631 — a date that is not a date is not saved: the account refuses it and the document never reaches the other devices');
+  // Found 09.12.2026 on the live server: the date field made «1003-20-24» of a typed «10.03.2024», the app
+  // saved it, the account answered 400 (bad_valid_from / bad_sign_off) and the app repeated the request without end.
+  const app = bootApp({ platform: 'android' });
+  await efSettle(); const s = app.sandbox;
+  const typed = (v) => { const el = { value: v, style: {}, setAttribute() {}, removeAttribute() {} }; s.autoFormatDate(el); return el.value; };
+  ok(typed('20240520') === '2024-05-20' && typed('2024-05-20') === '2024-05-20' && typed('202405') === '2024-05' && typed('2024') === '2024',
+    'case 631: a date typed year first is formatted as before');
+  ok(typed('10.03.2024') === '2024-03-10' && typed('10032024') === '2024-03-10' && typed('31/12/2029') === '2029-12-31' && typed('20.12.2024') === '2024-12-20',
+    'case 631: a date typed day first is understood and stored year first');
+  ok(typed('99999999') === '9999-99-99', 'case 631: what is no date either way is left as typed — and is refused on saving');
+  ok(s.isoDateValid('2024-02-29') && !s.isoDateValid('2023-02-29') && !s.isoDateValid('1003-20-24') && !s.isoDateValid('2024-13-01')
+    && !s.isoDateValid('2024-5-1') && !s.isoDateValid('') && !s.isoDateValid('10.03.2024'), 'case 631: only a real calendar date written YYYY-MM-DD is a date');
+  const sent = [], toasts = [];
+  s.allDocs = [{ id: 'd1', template_id: 'passport', title: 'Passport', field_statuses: '{}' }];
+  s.invoke = async (cmd, args) => { sent.push([cmd, args]); return cmd === 'get_documents' ? s.allDocs : {}; };
+  s.showToast = (m, k) => toasts.push([m, k]); s.renderTree = () => {}; s.renderDoc = async () => {}; s.updateStatus = () => {};
+  const wrote = (cmd) => sent.some((x) => x[0] === cmd);
+  await s.saveF('d1', 'valid_from', '1003-20-24');
+  ok(!wrote('update_doc_field') && toasts.some((t) => t[1] === 'warn' && /YYYY-MM-DD/.test(t[0])), 'case 631: an issue date that is not a date is not saved, the seafarer is told how to write it');
+  await s.updExp('d1', '2024-13-45');
+  ok(!wrote('update_expiry'), 'case 631: an expiry date that is not a date is not saved');
+  await s.saveF('d1', 'valid_from', '2024-03-10'); await s.updExp('d1', '2029-03-10'); await s.saveF('d1', 'doc_number', '1003-20-24');
+  ok(sent.filter((x) => x[0] === 'update_doc_field').map((x) => x[1].field + '=' + x[1].value).join() === 'valid_from=2024-03-10,doc_number=1003-20-24' && wrote('update_expiry'),
+    'case 631: real dates and the other fields are saved as before');
+  ok(!s.mobileExperienceValidDate('2024-13-45') && !s.mobileExperienceValidDate('1003-20-24') && s.mobileExperienceValidDate('2024-12-05') && s.mobileExperienceValidDate(''),
+    'case 631: a contract takes only real dates (an empty sign-off stays allowed)');
+  ok(/data-qa="doc-date-invalid"/.test(s.docDateInvalidHtml({ valid_from: '1003-20-24', valid_to: '2031-05-17' })) && s.docDateInvalidHtml({ valid_from: '2024-03-10', valid_to: '' }) === ''
+    && s.docDateInvalidHtml({ valid_from: '', valid_to: '2024-13-45', is_permanent: true }) === '',
+    'case 631: a document that already carries such a date says so on its card');
+  s.getUiLang = () => 'ru';
+  ok(/не дата/.test(s.docDateInvalidHtml({ valid_from: '1003-20-24' })), 'case 631: the same in Russian');
+  ok((HTML.match(/h\+=docDateInvalidHtml\(d\);/g) || []).length === 2, 'case 631: the card says it on the phone and on a computer');
+  ok(/if\(!workDatesValid\(v\('wh-on'\),v\('wh-off'\)\)\)/.test(HTML) && /if\(!values\[df\]\|\|isoDateValid\(values\[df\]\)\)continue;/.test(HTML),
+    'case 631: the contract form of a computer and the recognised fields on the phone go through the same check');
+}
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
