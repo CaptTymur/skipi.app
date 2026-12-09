@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.6.0';
+  var VERSION = '1.6.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -276,6 +276,8 @@
     return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
   }
   function span(a, b) { var x = day(a), y = day(b); return x && y ? x + ' – ' + y : (x || y); }
+  // A laycan with a start and no end is open-ended — «28 NOV ONW» — and is said so, not shown as one day (cases 453, 454).
+  function laycanText(c) { c = c || {}; return c.laycan_from && !c.laycan_to ? t('from ', 'с ') + day(c.laycan_from) : span(c.laycan_from, c.laycan_to); }
   function qty(c) {
     var a = num(c.qty_min), b = num(c.qty_max), u = c.unit === 'm3' ? 'm3' : 'mt';
     if (!a && !b) return '';
@@ -290,7 +292,7 @@
 
   // ---- the letter (always in English: the working language of chartering) ---
   function requestMail(c, p) {
-    var q = qty(c), lay = span(c.laycan_from, c.laycan_to);
+    var q = qty(c), lay = laycanText(c);
     var lines = ['Dear Sirs,', '', 'Please propose M/V ' + clean(p.ship_name) + ' for the following cargo:', ''];
     if (clean(c.enquiry)) lines.push(String(c.enquiry).replace(/\s+$/, ''));
     else {
@@ -330,7 +332,7 @@
   }
   function offerMail(c, p, o) {
     var terms = offerLines(o);
-    var q = qty(c), lay = span(c.laycan_from, c.laycan_to);
+    var q = qty(c), lay = laycanText(c);
     var ship = ['M/V ' + clean(p.ship_name), p.imo ? 'IMO ' + p.imo : '', clean(p.ship_type), num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '',
       clean(p.gear), clean(p.built) ? 'built ' + clean(p.built) : '', clean(p.flag) ? clean(p.flag) + ' flag' : ''].filter(Boolean).join(', ');
     if (o && o.nomination === 'sub') ship += ' or substitute';
@@ -463,7 +465,7 @@
   function sharedCargoHtml(c) {
     return '<div class="scm-pane scm-card" data-qa="shared-cargo">' + sharedHead([clean(c.load_port) || '—', clean(c.discharge_port) || '—'].join(' → '))
       + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qty(c)].filter(Boolean).join(', '))
-      + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), span(c.laycan_from, c.laycan_to))
+      + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), laycanText(c))
       + line(t('Published', 'Опубликовано'), utcMoment(c.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(c.supplier) || 'Skipi') + line(t('Publisher', 'Публикатор'), publisher(c))
       + (clean(c.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(c.enquiry) + '</div>' : '')
       + '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your cargoes to work on it: request freight, keep the negotiation.',
@@ -824,7 +826,7 @@
       + line(t('Reference', 'Номер'), [clean(c.ref), clean(c.own_ref)].filter(Boolean).join(' / '))
       + line(t('Account', 'Аккаунт'), clean(c.account))
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), clean(c.load_details), limitsText(c, 'load')].filter(Boolean).join(', '))
-      + line(t('Laycan', 'Лейкан'), span(c.laycan_from, c.laycan_to))
+      + line(t('Laycan', 'Лейкан'), laycanText(c))
       + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), clean(c.discharge_details), limitsText(c, 'discharge')].filter(Boolean).join(', '))
       + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qty(c)].filter(Boolean).join(', '))
       + line(t('Rates', 'Нормы'), clean(c.rates)) + line(t('Terms', 'Условия'), clean(c.terms))
@@ -914,8 +916,9 @@
     return null;
   }
   // A listing lives 96 hours or until its laycan passes, whichever comes first; then it must be relaunched.
+  // An open-ended laycan (a start, no end) does not pass: only the 96 hours end such a listing.
   function timedOut(c) {
-    var now = nowLocal(), last = c.laycan_to || c.laycan_from, a = stamp(c.listed_at), b = stamp(now);
+    var now = nowLocal(), last = c.laycan_to, a = stamp(c.listed_at), b = stamp(now);
     if (last && last < now.slice(0, 10)) return 'laycan';
     if (a !== null && b !== null && b - a > 96 * 3600000) return 'time';
     return '';
@@ -1116,7 +1119,7 @@
     if (f.area && c.load_area !== f.area) return false;
     if (num(f.min) && need < num(f.min)) return false;
     if (num(f.max) && least > num(f.max)) return false;
-    if (f.from && (c.laycan_to || c.laycan_from || '9999') < f.from) return false;
+    if (f.from && (c.laycan_to || '9999') < f.from) return false;
     if (f.to && (c.laycan_from || c.laycan_to || '') > f.to) return false;
     if (f.darea && c.discharge_area !== f.darea) return false;
     if (clean(f.cname) && clean(c.cargo_name).toLowerCase().indexOf(clean(f.cname).toLowerCase()) < 0) return false;
@@ -1208,7 +1211,7 @@
     if (posStale(p)) { fit = false; why.push(t('open dates have passed', 'даты открытия прошли')); }
     var lf = c.laycan_from || c.laycan_to, lt = c.laycan_to || c.laycan_from, of = p.open_from || p.open_to, ot = p.open_to || p.open_from;
     if (!lf || !of) { score += 10; why.push(t('dates not compared', 'даты не сравнивались')); }
-    else if (of > lt) { fit = false; why.push(t('opens after the laycan', 'открывается после лейкана')); }
+    else if (c.laycan_to && of > lt) { fit = false; why.push(t('opens after the laycan', 'открывается после лейкана')); }
     else if (ot < addDays(lf, -21)) { score += 10; why.push(t('open long before the laycan', 'открыто задолго до лейкана')); }
     else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану')); }
     var h = hops(c.load_area, p.open_area);
@@ -1239,7 +1242,7 @@
     return '<span class="scm-score' + (m.fit ? '' : ' scm-unfit') + '">' + (m.fit ? esc(m.score + ' / 100') : esc(t('does not fit', 'не подходит'))) + '</span><span class="scm-why">' + esc(m.why.join(' · ')) + '</span>';
   }
   function cargoChips(c) {
-    return chip(t('Laycan', 'Лейкан'), span(c.laycan_from, c.laycan_to)) + chip(t('Area', 'Район'), areaName(c.load_area)) + chip(t('Account', 'Аккаунт'), c.account) + chip(t('Ref', 'Номер'), c.ref);
+    return chip(t('Laycan', 'Лейкан'), laycanText(c)) + chip(t('Area', 'Район'), areaName(c.load_area)) + chip(t('Account', 'Аккаунт'), c.account) + chip(t('Ref', 'Номер'), c.ref);
   }
   function boardCargoRow(c, m) {
     return cardRow({ qa: 'board-cargo-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), pub: pubState(c) === 'live', ring: ageRing(c), click: 'SkipiChartering.open(' + idArg(c) + ')',
@@ -1571,7 +1574,7 @@
     return '<div class="scm-drow' + ((circ() ? pubState(c) !== 'live' : timedOut(c)) ? ' scm-dim' : '') + (pubState(c) === 'live' ? ' scm-pub' : '') + '" data-qa="board-cargo-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.open(' + id + ')">'
       + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(c) + dot(c.source) + esc(clean(c.ref) || '—') + '</span><b>' + esc(clean(c.cargo_name)) + '</b><span>' + esc(qty(c) || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc(clean(c.freight_idea) ? t('Idea ', 'Идея ') + clean(c.freight_idea) : countsText(c)) + '</span><span class="scm-tags">' + tagChips(c.tags) + '</span></div>'
-      + '<div class="scm-dcol scm-dright">' + pill + '<b>' + esc(clean(c.load_port)) + '</b><span>' + esc('→ ' + clean(c.discharge_port)) + '</span><span>' + esc(shortSpan(c.laycan_from, c.laycan_to) || '—') + '</span>'
+      + '<div class="scm-dcol scm-dright">' + pill + '<b>' + esc(clean(c.load_port)) + '</b><span>' + esc('→ ' + clean(c.discharge_port)) + '</span><span>' + esc((c.laycan_from && !c.laycan_to ? t('from ', 'с ') : '') + shortSpan(c.laycan_from, c.laycan_to) || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc(timeLeft(c)) + '</span></div></div>';
   }
   function phonePosRow(p) {
@@ -1909,6 +1912,7 @@
     parseLaycan: parseLaycan,
     normRates: normRates,
     timedOut: timedOut,
+    laycanText: laycanText,
     // ---- documents, voyages, orders
     recapFromPair: function (id) {
       var p = findPair(id), c = state.cargo; if (!p || !c) return;
@@ -1918,7 +1922,7 @@
       var extra = [ag('payment') ? 'Payment of freight: ' + ag('payment') : '', ag('detention') ? 'Detention: ' + ag('detention') : '', ag('other')].filter(Boolean).join('\n');
       var body = pick({ name: [clean(c.ref), clean(p.ship_name)].filter(Boolean).join(' / '), doc_type: 'recap', date: nowLocal().slice(0, 10), status: 'draft', ship: [clean(p.ship_name), p.imo ? 'IMO ' + p.imo : ''].filter(Boolean).join(', '),
         owner: clean(p.contact_company), charterer: clean(c.account), cargo: [clean(c.cargo_name), qty(c)].filter(Boolean).join(', '), load_port: [clean(c.load_port), clean(c.load_details)].filter(Boolean).join(', '),
-        discharge_port: [clean(c.discharge_port), clean(c.discharge_details)].filter(Boolean).join(', '), laycan: ag('laycan') || span(c.laycan_from, c.laycan_to), freight: ag('freight') || clean(p.rate),
+        discharge_port: [clean(c.discharge_port), clean(c.discharge_details)].filter(Boolean).join(', '), laycan: ag('laycan') || laycanText(c), freight: ag('freight') || clean(p.rate),
         rates: ag('load_rate') || ag('discharge_rate') ? [ag('load_rate'), ag('discharge_rate')].filter(Boolean).join(' / ') : (clean(c.rates) || 'CQD'), demurrage: ag('demurrage'),
         terms: [String(c.terms || '').replace(/\s+$/, ''), extra].filter(Boolean).join('\n'), form: ag('form') || formName(c.contract_form) || 'GENCON',
         commission: ag('commission') || clean(c.commission), subjects: subs, contact_email: clean(p.contact_email), cargo_ref: clean(c.ref) }, KINDS.docs.fields.map(function (f) { return f[0]; }));

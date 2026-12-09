@@ -40,6 +40,9 @@ ok(/'load_draft', 'load_air_draft', 'discharge_draft', 'discharge_air_draft'/.te
 ok(/function signalAt\(x\)/.test(moduleJs) && (moduleJs.match(/byNewest\(/g) || []).length >= 8 && /function ageRing\(x\)/.test(moduleJs)
   && /ring: ageRing\(c\)/.test(moduleJs) && /ring: ageRing\(p\)/.test(moduleJs) && /\.scm-age-fresh\{/.test(read('dist', 'skipi-chartering.css')),
   'case 349: the module orders Bazar by time and draws the ring of age (green, yellow, red)');
+// Cases 453, 454 (module 1.6.1): a laycan with a start and no end is open-ended — it is said «from …» and does not «pass».
+ok(/function laycanText\(c\)/.test(moduleJs) && /last = c\.laycan_to,/.test(moduleJs) && /c\.laycan_to && of > lt/.test(moduleJs),
+  'cases 453, 454: the module treats a laycan without an end as open-ended (card, timing out, matching)');
 ok(!/Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module makes no network calls, sends no account credentials and knows nothing of Tauri');
 
 // ---- the home loads and shows it ------------------------------------------
