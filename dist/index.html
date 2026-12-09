@@ -29850,7 +29850,9 @@ async function restoreAccountProfile(){
             return 'empty';
         }else if(result.outcome==='restored'){
             await loadVault(result.vault);
-            showToast(ru?'Данные аккаунта загружены. Состояние доступно во вкладке «Синхронизация».':'Account data downloaded. Check its status in the Sync tab.','success');
+            // Case 582: this account's cache was already on the device — it is opened, nothing was
+            // downloaded, so nothing is announced; the ordinary synchronization brings the changes.
+            if(result.cached!==true)showToast(ru?'Данные аккаунта загружены. Состояние доступно во вкладке «Синхронизация».':'Account data downloaded. Check its status in the Sync tab.','success');
             return 'restored';
         }else throw new Error(ru?'Не удалось подтвердить результат восстановления.':'Could not verify the restoration result.');
     }catch(e){

@@ -530,4 +530,17 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   const comp413 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_compliance.rs', import.meta.url), 'utf8');
   assert.ok(/pub nationalities: Option<Option<Vec<String>>>,/.test(comp413) && /pub nationalities: Option<Vec<String>>,/.test(comp413), 'the app carries the criterion both ways');
 }
+// Case 582 (owner 06.12.2026): after another account had been on the device, a sign-in opens this
+// account's own cache from the device instead of downloading the account again.
+{
+  const sync582 = fs.readFileSync(new URL('../src-tauri/src/commands/account_sync.rs', import.meta.url), 'utf8');
+  const fn582 = sync582.match(/fn open_cached_account_profile\([\s\S]*?\n    \}\n/);
+  assert.ok(fn582, 'the cache of the signed-in account is looked for on the device');
+  assert.ok(/pending\.account_id/.test(fn582[0]) && !/pending\.email[^\n]*==|==[^\n]*pending\.email/.test(fn582[0]), 'the cache is recognised by the account id the server confirmed, never by e-mail');
+  assert.ok(/"sync_account_id"\) != account/.test(fn582[0]) && /is_demo/.test(fn582[0]) && /has_current_consent/.test(fn582[0]), 'another account, the demo and a cache without consent are never opened');
+  assert.ok(!/http_json|client\(\)|bearer_auth/.test(fn582[0]), 'opening the cache sends nothing');
+  assert.ok(/restore_session\(state, context\)\?;\s*if let Some\(opened\) = open_cached_account_profile\(/.test(sync582), 'the device is looked at before anything is downloaded');
+  assert.ok(/pub\(crate\) fn write_login\(/.test(rust) && /app_login::write_login\(/.test(fn582[0]), 'the session is written by the one login writer');
+  assert.ok(/if\(result\.cached!==true\)showToast\(/.test(html), 'a profile opened from the device is not announced as downloaded');
+}
 console.log('role_modules_harness: ok');
