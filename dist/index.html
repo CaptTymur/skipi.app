@@ -3868,6 +3868,7 @@ function notifItemHtml(x,seen){
         title=agency+notifT(' asks for access to your documents',' просит доступ к вашим документам');
         sub=notifT('If you allow, the agency can view and download the documents you keep in Skipi until you close the access.',
             'Если вы разрешите, агентство сможет смотреть и скачивать документы, которые вы храните в Skipi, пока вы не закроете доступ.');
+        sub+=' '+notifAccessCopiesLine();
         act='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+btn('notif-docs-allow','docs-allow',String(x.crewing_id||''),agency,notifT('Allow','Разрешить'))
             +btn('notif-docs-decline','docs-decline',String(x.crewing_id||''),agency,notifT('Decline','Отказать'),true)+'</div>';
     }else return '';   // a kind this version does not know is not shown as an empty row
@@ -3878,13 +3879,20 @@ function notifItemHtml(x,seen){
         +(sub?'<div style="font-size:13px;color:var(--text2,#5b6770);margin-top:3px;line-height:1.4;">'+esc(sub)+'</div>':'')
         +'<div data-qa="notif-when" style="font-size:12px;color:var(--text2,#5b6770);margin-top:4px;">'+esc(notifWhen(x.at))+'</div>'+act+'</div></div>';
 }
+// Case 354 (owner 10.12.2026): said next to «Allow» and next to «Close access», in the words of the Privacy Policy —
+// closing the access does not take back what the agency has already downloaded.
+function notifAccessCopiesLine(){
+    return notifT('Closing access stops new views and downloads in Skipi. Copies the agency already downloaded remain with it.',
+        'Закрытие доступа остановит новые просмотры и скачивания в Skipi. Уже скачанные копии останутся у агентства.');
+}
 // tasks/084: to whom the seafarer has opened his documents - always in sight in the bell, with the way to close it
 function notifAccessRows(n){
     return ((n&&n.access)||[]).filter(function(a){ return a&&a.state==='granted'; }).map(function(a){
         var who=String(a.crewing_name||'').trim()||notifT('A crewing agency','Крюинговое агентство');
         return '<div data-qa="notif-access-item" style="display:flex;gap:12px;align-items:center;padding:12px;margin-top:8px;border-radius:14px;border:1px solid var(--border,#d8dee4);">'
             +'<div style="flex:1;min-width:0;"><div style="font-weight:700;line-height:1.3;">'+esc(who)+'</div>'
-            +'<div style="font-size:13px;color:var(--text2,#5b6770);margin-top:3px;line-height:1.4;">'+esc(notifT('can view and download your documents','может смотреть и скачивать ваши документы'))+'</div></div>'
+            +'<div style="font-size:13px;color:var(--text2,#5b6770);margin-top:3px;line-height:1.4;">'+esc(notifT('can view and download your documents','может смотреть и скачивать ваши документы'))+'</div>'
+            +'<div data-qa="notif-access-copies" style="font-size:12px;color:var(--text2,#5b6770);margin-top:3px;line-height:1.4;">'+esc(notifAccessCopiesLine())+'</div></div>'
             +'<button class="btn btn-outline" type="button" data-qa="notif-docs-close" onclick="notifAct(this,\'docs-close\',\''+escAttr(jsString(String(a.crewing_id||'')))+'\',\''+escAttr(jsString(who))+'\')"'
             +' style="min-height:40px;border-radius:10px;padding:0 14px;font-weight:600;">'+esc(notifT('Close access','Закрыть доступ'))+'</button></div>';
     });

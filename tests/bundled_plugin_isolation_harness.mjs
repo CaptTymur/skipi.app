@@ -8603,6 +8603,10 @@ async function s1Boot(map, consent, opts) {
   ok(/data-qa="notif-part-access"/.test(html) && (html.match(/data-qa="notif-access-item"/g) || []).length === 1 && /can view and download your documents/.test(html)
     && /data-qa="notif-docs-close" onclick="notifAct\(this,'docs-close','crew-1','[^']*'\)"[^>]*>Close access</.test(html),
     '084: the agency he allowed is listed with «Close access»; one he declined is not');
+  // case 354 (owner 10.12.2026): the same line stands next to «Allow» and next to «Close access»
+  ok((html.match(/Closing access stops new views and downloads in Skipi\. Copies the agency already downloaded remain with it\./g) || []).length === 2 && /data-qa="notif-access-copies"/.test(html)
+    && /Уже скачанные копии останутся у агентства\./.test(String(s.notifAccessCopiesLine)),
+    'case 354: the request and the open access both say that copies already downloaded stay with the agency');
   ok(!/notif-part-access/.test(s.notifListHtml({ items: [REQ], seen_at: '' })) && !/notif-part-access/.test(s.notifListHtml({ items: [], seen_at: '', access: [{ crewing_id: 'x', state: 'requested' }] })),
     '084: with nothing open the section is not drawn');
   const lang = s.getUiLang; s.getUiLang = () => 'ru';
