@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.6.1';
+  var VERSION = '1.6.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -247,7 +247,7 @@
     items: { ships: [], contacts: [], ports: [], orders: [], docs: [], voyages: [], calcs: [], filters: [], mails: [], rates: [], settings: [], comments: [] }, item: null, iform: null, iq: '',
     compose: null, sform: null, btab: 'cargo', ftab: 'fleet', route: ['', ''],
     hist: null, eform: null, flt: { cargo: {}, fleet: {} }, fpanel: null, fltform: null,
-    pipe: '', oform: null, cdraft: {}, tform: null, sort: 'match', vpick: null, mside: 'left', msearch: false, msort: { left: 'new', right: 'new' }, market: { cargoes: [], positions: [] }
+    pipe: '', oform: null, cdraft: {}, tform: null, sort: 'match', vpick: null, mside: 'left', msearch: false, msort: { left: 'new', right: 'new' }, market: { cargoes: [], positions: [] }, marketAt: 0
   };
 
   function ru() { try { return deps.lang && deps.lang() === 'ru'; } catch (e) { return false; } }
@@ -383,12 +383,43 @@
     });
   }
   // The shared market (CONTRACT v1.3): records supplied by Skipi, the same for every account, read-only. Ids are strings «m<number>».
-  function loadMarket() {
+  // v1.6.2 (cases 626, 709): the market is read again — on coming back to Bazar when the last reading is older than a
+  // minute, and every ten minutes while the screen is on show; the ring of age and «hours left» are redrawn with it.
+  // A reading in the background does not redraw a form in progress and keeps the lists where they were scrolled;
+  // when it fails, the list read before stays.
+  var MARKET_FRESH = 60000, MARKET_EVERY = 600000, marketTimer = null;
+  function loadMarket(background) {
     if (!deps.api || typeof deps.api.market !== 'function') { state.market = { cargoes: [], positions: [] }; return; }
+    state.marketAt = Date.now();
     api('market').then(function (res) {
       function take1(list) { return ((res && list) || []).filter(function (x) { return x && /^m\d+$/.test(String(x.id)); }).map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); o.id = String(x.id); o.shared = true; o.source = 'market'; return o; }); }
-      state.market = { cargoes: take1(res && res.cargoes), positions: take1(res && res.positions) }; rerender();
-    }, function () { state.market = { cargoes: [], positions: [] }; });
+      state.market = { cargoes: take1(res && res.cargoes), positions: take1(res && res.positions) };
+      if (!background) rerender(); else if (!typing()) redrawInPlace();
+    }, function () { if (!background) state.market = { cargoes: [], positions: [] }; });
+  }
+  function freshenMarket() { if (Date.now() - state.marketAt > MARKET_FRESH) loadMarket(true); }
+  function typing() {
+    if (state.busy || state.form || state.pform || state.posform || state.oform || state.iform || state.sform || state.tform || state.fltform || state.wiz || state.compose) return true;
+    var a = typeof document !== 'undefined' && document.activeElement;
+    return !!(a && root && typeof root.contains === 'function' && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || ''));
+  }
+  function redrawInPlace() {
+    var kept = {}, any = false;
+    function scrollers(each) { if (!root || typeof root.querySelectorAll !== 'function') return; var n = {}; Array.prototype.forEach.call(root.querySelectorAll('[class]'), function (el) { var k = String(el.className); n[k] = (n[k] || 0) + 1; each(k + '#' + n[k], el); }); }
+    scrollers(function (k, el) { if (el.scrollTop > 0) { kept[k] = el.scrollTop; any = true; } });
+    rerender();
+    if (any) scrollers(function (k, el) { if (kept[k]) el.scrollTop = kept[k]; });
+  }
+  function onShow() { return !(typeof document !== 'undefined' && document.visibilityState === 'hidden') && !(root && typeof root.getClientRects === 'function' && root.getClientRects().length === 0); }
+  function watchMarket() {
+    if (marketTimer !== null && typeof clearTimeout === 'function') clearTimeout(marketTimer);
+    marketTimer = setTimeout(function () {
+      marketTimer = null;
+      if (!root || root.isConnected === false) return;   // taken off the page: the next mount starts the watch again
+      if (state.view === 'ready' && onShow()) loadMarket(true);
+      watchMarket();
+    }, MARKET_EVERY);
+    if (marketTimer && typeof marketTimer.unref === 'function') marketTimer.unref();
   }
   function allCargoes() { return state.cargoes.concat(state.market.cargoes); }
   function allPositions() { return state.positions.concat(state.market.positions); }
@@ -1721,8 +1752,9 @@
     mount: function (container, d) {
       root = container; deps = d || {};
       if (state.view !== 'ready') state.view = 'loading';
-      rerender(); load();
+      rerender(); load(); watchMarket();
     },
+    refreshMarket: function () { loadMarket(true); },
     reload: function () { state.view = 'loading'; rerender(); load(); },
     search: function (v) { state.q = String(v || '').slice(0, 80); rerender(); var el = root && root.querySelector && root.querySelector('[data-qa="cargo-search"],[data-qa="bazar-cargo-search"]'); if (el) { el.focus(); try { el.setSelectionRange(state.q.length, state.q.length); } catch (e) { /* not a text field */ } } },
     showArchive: function (on) { state.archive = !!on; rerender(); },
@@ -1754,7 +1786,7 @@
         if (left) state.btab = 'cargo'; else state.ftab = 'fleet';
         ['mine', 'received', 'market'].forEach(function (x) { state.src[x] = v === 'all' || v === x; });
       }
-      state.fpanel = null; state.fltform = null; rerender();
+      state.fpanel = null; state.fltform = null; rerender(); freshenMarket();
     },
     msortSet: function (v) { var k = state.mside !== 'right' ? 'left' : 'right'; if ((k === 'left' ? ['new', 'laycan'] : ['new', 'dwt', 'open']).indexOf(v) >= 0) { state.msort[k] = v; rerender(); } },
     msearchToggle: function () { state.msearch = !state.msearch; if (!state.msearch) { state.q = ''; state.fq = ''; } rerender(); },
@@ -1823,6 +1855,7 @@
       state.compose = null; composeThen = null; state.oform = null;
       state.section = section; state.wiz = null; state.form = null; state.pform = null; state.posform = null; state.pos = null; state.removing = null; state.errors = {};
       state.item = null; state.iform = null; state.iq = ''; state.fpanel = null; state.fltform = null; rerender();
+      if (section === 'bazar') freshenMarket();
       if (typeof deps.onSection === 'function') { try { deps.onSection(section); } catch (e) { /* the home's own business */ } }
     },
     // For a home that draws the sections in its own rail: the list in order, with labels in the current language and the marks.
@@ -2049,7 +2082,7 @@
       moduleApi.go('calcs'); state.iform = pick({ name: name, dist_laden: String(Math.round(r.total)) }, KINDS.calcs.fields.map(function (f) { return f[0]; })); rerender();
     },
     fleetSearch: function (v) { state.fq = String(v || '').slice(0, 80); rerender(); var el = root && root.querySelector && root.querySelector('[data-qa="bazar-fleet-search"]'); if (el) { el.focus(); try { el.setSelectionRange(state.fq.length, state.fq.length); } catch (e) { /* not a text field */ } } },
-    toggleSource: function (x) { if (x in state.src) { state.src[x] = !state.src[x]; rerender(); } },
+    toggleSource: function (x) { if (x in state.src) { state.src[x] = !state.src[x]; rerender(); freshenMarket(); } },
     openPos: function (id) {
       var every = allPositions();
       for (var i = 0; i < every.length; i++) if (every[i].id === id) { state.pos = every[i]; state.posform = null; state.removing = null; state.cargo = null; state.pairs = []; state.form = null; state.pform = null; rerender(); return; }

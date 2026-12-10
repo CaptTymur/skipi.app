@@ -43,6 +43,9 @@ ok(/function signalAt\(x\)/.test(moduleJs) && (moduleJs.match(/byNewest\(/g) || 
 // Cases 453, 454 (module 1.6.1): a laycan with a start and no end is open-ended — it is said «from …» and does not «pass».
 ok(/function laycanText\(c\)/.test(moduleJs) && /last = c\.laycan_to,/.test(moduleJs) && /c\.laycan_to && of > lt/.test(moduleJs),
   'cases 453, 454: the module treats a laycan without an end as open-ended (card, timing out, matching)');
+// Cases 626, 709 (module 1.6.2): the market is read again — on coming back to Bazar and every ten minutes while on show.
+ok(/function freshenMarket\(\)/.test(moduleJs) && /function watchMarket\(\)/.test(moduleJs) && /load\(\); watchMarket\(\);/.test(moduleJs) && /refreshMarket: function/.test(moduleJs),
+  'cases 626, 709: the module reads the market again on coming back to Bazar and on a ten-minute watch');
 ok(!/Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module makes no network calls, sends no account credentials and knows nothing of Tauri');
 
 // ---- the home loads and shows it ------------------------------------------
