@@ -577,8 +577,50 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     'an empty text sends nothing');
   assert.ok(/status === 409\) key = 'no_address'/.test(send) && /status === 429\) key = 'too_many'/.test(send) && /key = 'unknown'/.test(send),
     'no address, the daily limit and an unknown outcome are told apart');
-  assert.ok(/pilotCardFold\('pilot-section-message-fold', pilotMessageT\('title'\), pilotCardMessageHtml\(\)\)/.test(html) && /pilotResponseContactLoad\(\); pilotResponseMessagesLoad\(\); \}/.test(html)
+  assert.ok(/pilotCardFold\('pilot-section-message-fold', pilotMessageT\('title'\), pilotCardMessageHtml\(\)\)/.test(html) && /pilotResponseContactLoad\(\); pilotResponseMessagesLoad\(\); pilotSeafarerDocsLoad\(\); \}/.test(html)
     && html.indexOf("pilotCardFold('pilot-section-message-fold'") < html.indexOf("pilotCardFold('crew-flow-actions-fold'"),
     'writing to the seafarer is a fold of its own, the first under the answer, and its list is loaded with the card');
+}
+// tasks/084 (owner 10.12.2026): the operator asks for access to the seafarer's documents and, once he allows, sees and saves them.
+{
+  const intakeRs = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_intake.rs', import.meta.url), 'utf8');
+  const libRs = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  for (const cmd of ['crewing_intake_document_access_request', 'crewing_seafarer_documents', 'crewing_seafarer_document_save']) {
+    assert.ok(new RegExp('pub\\(crate\\) async fn ' + cmd + '\\(').test(intakeRs) && libRs.includes('commands::crewing_intake::' + cmd + ','), cmd + ' exists and is registered');
+  }
+  assert.ok(/crewing_intake_document_access_request\([\s\S]{0,600}?&\["document-access"\][\s\S]{0,200}?Method::POST/.test(intakeRs), 'the request goes to the crewing server, which knows whose account responded');
+  assert.ok(/"\/api\/app\/crewing\/seafarer-documents"/.test(intakeRs) && /"\/api\/app\/crewing\/seafarer-documents\/file"/.test(intakeRs) && /"as": "json"/.test(intakeRs)
+    && /write_saved_copy\(&intake_id, &name, &bytes\)/.test(intakeRs), 'the list and the files come from the accounts server and a file is saved beside the other copies of the card');
+  const cut = (name) => { const at = html.indexOf('function ' + name + '('); assert.ok(at >= 0, name + ' exists'); return html.slice(at, html.indexOf('\n}\n', at) + 3); };
+  const texts = html.slice(html.indexOf('var PILOT_DOCS_TEXT = {'), html.indexOf('function pilotDocsT('));
+  const draw = (detail, lang, summary) => new Function('detail', 'lang', 'summary',
+    texts + cut('pilotDocsT') + cut('pilotCardSeafarerDocsHtml')
+    + 'function getUiLang(){return lang;} function pilotDetail(){return detail;} function pilotCardResponseSummary(){return summary;}'
+    + 'function escapeHtml(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");} function escapeAttr(v){return escapeHtml(v).replace(/"/g,"&quot;");}'
+    + 'function escapeJsString(v){return String(v).replace(/\\\\/g,"\\\\\\\\").replace(/\x27/g,"\\\\\x27");} function cardSafeText(v){return String(v==null?"":v);} return pilotCardSeafarerDocsHtml();')(detail, lang, summary);
+  const base = { card: {}, docs: null, docsAsking: false, docsNote: null, docsSaved: {} };
+  assert.equal(draw(base, 'en', null), '', 'an ordinary letter has no documents section: there is no seafarer to ask');
+  const closed = draw(base, 'en', {});
+  assert.ok(closed.includes('data-state="none"') && closed.includes('data-qa="pilot-docs-ask"') && closed.includes('Request access to documents') && /decides himself/.test(closed) && !closed.includes('pilot-docs-item'),
+    'until asked the documents are closed and the card offers to ask');
+  assert.ok(!/[А-Яа-яЁё]/.test(closed) && draw(base, 'ru', {}).includes('Запросить доступ к документам'), 'English first, Russian for a Russian interface');
+  const asked = draw({ ...base, docs: { state: 'requested', documents: [] } }, 'en', {});
+  assert.ok(/The request is sent/.test(asked) && /told in Skipi and by e-mail/.test(asked) && !asked.includes('data-qa="pilot-docs-ask"') && asked.includes('data-qa="pilot-docs-refresh"'),
+    'after asking the card says he was told and waits for his answer - no second request button');
+  for (const [state, word] of [['declined', 'declined'], ['revoked', 'closed the access']]) {
+    const no = draw({ ...base, docs: { state, documents: [] } }, 'en', {});
+    assert.ok(no.includes(word) && no.includes('Ask again') && !no.includes('pilot-docs-item'), state + ': said plainly, nothing is shown, he can be asked again');
+  }
+  const open = draw({ ...base, docsSaved: { 'd-1': { loading: false, path: '/home/x/Downloads/Skipi/Crewing/i/coc.pdf' } },
+    docs: { state: 'granted', documents: [{ id: 'd-1', title: 'CoC <b>', file_name: 'coc.pdf', doc_number: 'UA-1', issued_by: 'Admin', valid_to: '2028-01-01' }, { id: 'd-2', title: 'Passport', file_name: '' }] } }, 'en', {});
+  assert.ok((open.match(/data-qa="pilot-docs-item"/g) || []).length === 2 && open.includes('CoC &lt;b&gt;') && /No\. UA-1 \u00b7 Admin \u00b7 valid to 2028-01-01/.test(open),
+    'once he allows, his documents are listed with number, issuer and validity, escaped');
+  assert.ok(/data-qa="pilot-docs-save" onclick="pilotSeafarerDocSave\('d-1'\)"/.test(open) && open.includes('data-qa="pilot-docs-open"') && open.includes('Saved to: /home/x/Downloads/Skipi/Crewing/i/coc.pdf')
+    && open.includes('data-qa="pilot-docs-nofile"') && !/pilotSeafarerDocSave\('d-2'\)/.test(open), 'a document with a file can be downloaded and opened; one without a file says so');
+  assert.ok(draw({ ...base, docs: { state: 'granted', documents: [] } }, 'en', {}).includes('data-qa="pilot-docs-empty"'), 'an allowed access with no documents says so');
+  const ask = cut('pilotSeafarerDocsAsk');
+  assert.ok(/invoke\('crewing_intake_document_access_request'/.test(ask) && /err\.status === 409\) \? 'no_account' : 'failed'/.test(ask), 'a seafarer without an account and a request that did not leave are told apart');
+  assert.ok(html.indexOf("pilotCardFold('pilot-section-seafarer-docs-fold'") > html.indexOf("pilotCardFold('pilot-section-message-fold'")
+    && html.indexOf("pilotCardFold('pilot-section-seafarer-docs-fold'") < html.indexOf("pilotCardFold('crew-flow-actions-fold'"), 'the section stands right after «Write to the seafarer»');
 }
 console.log('role_modules_harness: ok');

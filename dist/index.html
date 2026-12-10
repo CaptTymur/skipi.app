@@ -17955,6 +17955,8 @@ function cardFreshDetail(intakeId, generation) {
     responseContact:null, responseContactRequest:0,
     // tasks/084: what the agency wrote to the seafarer from this card, and the text being typed.
     messages:null, messagesRequest:0, messageDraft:'', messageSending:false, messageNote:null,
+    // tasks/084: the seafarer's documents - his answer to the request, the list once he allowed, saved copies.
+    docs:null, docsRequest:0, docsAsking:false, docsNote:null, docsSaved:{},
     attempts:[], attemptSeq:0, pending:false
   };
 }
@@ -17982,7 +17984,7 @@ function pilotCloseCard() {
   p.detail = null;
   renderIntakePilot();
 }
-function pilotCardRefreshAll() { pilotCardLoad(); pilotFactsLoad(); pilotRanksLoad(); pilotProfilesLoad(); pilotResponseContactLoad(); pilotResponseMessagesLoad(); }
+function pilotCardRefreshAll() { pilotCardLoad(); pilotFactsLoad(); pilotRanksLoad(); pilotProfilesLoad(); pilotResponseContactLoad(); pilotResponseMessagesLoad(); pilotSeafarerDocsLoad(); }
 async function pilotCardLoad() {
   var d = pilotDetail(), token = pilotDetailToken(); if (!d) return;
   var requestId = ++d.cardRequest; d.cardLoading = true; d.cardError = null; renderIntakePilot();
@@ -18116,6 +18118,118 @@ function pilotCardMessageHtml() {
     });
     h += '</div>';
   }
+  return h + '</div>';
+}
+// ===== tasks/084 (owner 10.12.2026): the seafarer's documents, by his permission ====
+// The operator asks from the card; the seafarer is told in his bell and by e-mail (both from Skipi) and answers
+// himself. While he allows, the agency sees and saves the documents he keeps in Skipi; he can close the access
+// at any moment. Only a card born of a Skipi response has a seafarer who can be asked.
+var PILOT_DOCS_TEXT = {
+  en:{ title:"Seafarer's documents", none:'The documents the seafarer keeps in Skipi are closed. Ask him for access - he is told in Skipi and by e-mail and decides himself.',
+       ask:'Request access to documents', asking:'Sending...', requested:'The request is sent. The seafarer has been told in Skipi and by e-mail; the documents open when he allows.',
+       declined:'The seafarer declined the request.', revoked:'The seafarer closed the access.', again:'Ask again', granted:'The seafarer allowed access to his documents.',
+       empty:'He keeps no documents in Skipi yet.', no_file:'no file', save:'Download', saving:'Downloading...', open:'Open', saved:'Saved to', valid_to:'valid to', no:'No.',
+       no_account:'This seafarer cannot be asked: he responded without a Skipi account.', failed:'The request was NOT sent. Try again.', save_failed:'The document could not be downloaded.',
+       refresh:'Check the answer' },
+  ru:{ title:'Документы моряка', none:'Документы, которые моряк хранит в Skipi, закрыты. Попросите доступ — он получит сообщение в Skipi и на почту и решит сам.',
+       ask:'Запросить доступ к документам', asking:'Отправляется...', requested:'Просьба отправлена. Моряк получил сообщение в Skipi и на почту; документы откроются, когда он разрешит.',
+       declined:'Моряк отказал.', revoked:'Моряк закрыл доступ.', again:'Попросить ещё раз', granted:'Моряк разрешил доступ к своим документам.',
+       empty:'Он пока не хранит документы в Skipi.', no_file:'без файла', save:'Скачать', saving:'Скачивается...', open:'Открыть', saved:'Сохранено в', valid_to:'до', no:'№',
+       no_account:'Этого моряка спросить нельзя: он откликнулся без аккаунта Skipi.', failed:'Просьба НЕ отправлена. Попробуйте ещё раз.', save_failed:'Документ не удалось скачать.',
+       refresh:'Проверить ответ' }
+};
+function pilotDocsT(key) { var d = PILOT_DOCS_TEXT[getUiLang() === 'ru' ? 'ru' : 'en']; return d[key] || key; }
+async function pilotSeafarerDocsLoad() {
+  var d = pilotDetail(), token = pilotDetailToken(); if (!d) return false;
+  if (typeof crewDemoMode !== 'undefined' && crewDemoMode) return false;
+  var requestId = ++d.docsRequest;
+  try {
+    var result = await invoke('crewing_seafarer_documents', { intakeId:d.intakeId });
+    if (!pilotDetailStillCurrent(token) || requestId !== d.docsRequest) return false;
+    d.docs = { state:String((result && result.state) || 'none'), documents:(result && Array.isArray(result.documents)) ? result.documents : [] };
+    renderIntakePilot();
+    return true;
+  } catch(err) {
+    if (!pilotDetailStillCurrent(token) || requestId !== d.docsRequest) return false;
+    // An accounts server that does not know this yet, or no network: nothing is claimed about his answer.
+    if (d.docs === null) d.docs = { state:'none', documents:[] };
+    return false;
+  }
+}
+async function pilotSeafarerDocsAsk() {
+  var d = pilotDetail(), token = pilotDetailToken(); if (!d || d.docsAsking) return;
+  d.docsAsking = true; d.docsNote = null; renderIntakePilot();
+  try {
+    var result = await invoke('crewing_intake_document_access_request', Object.assign(pilotExpected(token.context), {intakeId:d.intakeId}));
+    if (!pilotDetailStillCurrent(token)) return;
+    d.docsAsking = false;
+    d.docs = { state:String((result && result.state) || 'requested'), documents:(d.docs && d.docs.documents) || [] };
+  } catch(err) {
+    if (!pilotDetailStillCurrent(token)) return;
+    d.docsAsking = false;
+    d.docsNote = { state:'error', text:pilotDocsT((err && err.status === 409) ? 'no_account' : 'failed') };
+  }
+  renderIntakePilot();
+  pilotSeafarerDocsLoad();
+}
+async function pilotSeafarerDocSave(docId) {
+  var d = pilotDetail(), token = pilotDetailToken(); if (!d) return;
+  var key = String(docId || '');
+  if (!key || (d.docsSaved[key] && d.docsSaved[key].loading)) return;
+  d.docsSaved[key] = { loading:true }; renderIntakePilot();
+  try {
+    var result = await invoke('crewing_seafarer_document_save', { intakeId:d.intakeId, docId:key });
+    if (!pilotDetailStillCurrent(token)) return;
+    d.docsSaved[key] = { loading:false, path:(result && result.path) || '' };
+    renderIntakePilot();
+  } catch(err) {
+    if (!pilotDetailStillCurrent(token)) return;
+    delete d.docsSaved[key]; renderIntakePilot();
+    showToast(pilotDocsT('save_failed'), 'error');
+    pilotSeafarerDocsLoad();   // he may have closed the access meanwhile
+  }
+}
+function pilotSeafarerDocOpen(docId) {
+  var d = pilotDetail(), row = d ? d.docsSaved[String(docId || '')] : null;
+  return pilotOpenSavedPath(row ? row.path : '');
+}
+function pilotCardSeafarerDocsHtml() {
+  var d = pilotDetail();
+  if (!d || !d.card || !pilotCardResponseSummary()) return '';
+  var state = (d.docs && d.docs.state) || 'none';
+  var askBtn = function(label){ return '<button type="button" class="btn btn-accent btn-sm" data-qa="pilot-docs-ask" style="margin-top:6px;" onclick="pilotSeafarerDocsAsk()"'
+    + (d.docsAsking ? ' disabled' : '') + '>' + escapeHtml(d.docsAsking ? pilotDocsT('asking') : label) + '</button>'; };
+  var h = '<div data-qa="pilot-section-seafarer-docs" data-state="' + escapeAttr(state) + '">';
+  if (state === 'granted') {
+    var list = (d.docs && d.docs.documents) || [];
+    h += '<div class="pilot-note" data-qa="pilot-docs-state">' + escapeHtml(pilotDocsT('granted')) + '</div>';
+    if (!list.length) h += '<div class="pilot-note" data-qa="pilot-docs-empty" style="margin-top:6px;">' + escapeHtml(pilotDocsT('empty')) + '</div>';
+    list.forEach(function(doc){
+      var id = String((doc && doc.id) || ''), saved = d.docsSaved[id] || null, hasFile = !!String((doc && doc.file_name) || '').replace(/^\s+|\s+$/g, '');
+      var bits = [];
+      if (doc && doc.doc_number) bits.push(pilotDocsT('no') + ' ' + cardSafeText(doc.doc_number));
+      if (doc && doc.issued_by) bits.push(cardSafeText(doc.issued_by));
+      if (doc && doc.valid_to) bits.push(pilotDocsT('valid_to') + ' ' + cardSafeText(doc.valid_to));
+      h += '<div data-qa="pilot-docs-item" data-doc="' + escapeAttr(id) + '" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">'
+        + '<div><strong>' + escapeHtml(cardSafeText((doc && doc.title) || (doc && doc.category) || id)) + '</strong></div>'
+        + (bits.length ? '<div class="pilot-note">' + escapeHtml(bits.join(' \u00b7 ')) + '</div>' : '')
+        + (hasFile
+            ? '<button type="button" class="ghost" data-qa="pilot-docs-save" onclick="pilotSeafarerDocSave(\'' + escapeAttr(escapeJsString(id)) + '\')"' + ((saved && saved.loading) ? ' disabled' : '') + '>'
+              + escapeHtml(pilotDocsT((saved && saved.loading) ? 'saving' : 'save')) + '</button>'
+              + ((saved && saved.path) ? '<button type="button" class="ghost" data-qa="pilot-docs-open" onclick="pilotSeafarerDocOpen(\'' + escapeAttr(escapeJsString(id)) + '\')">' + escapeHtml(pilotDocsT('open')) + '</button>'
+                + '<div class="pilot-note" data-qa="pilot-docs-saved">' + escapeHtml(pilotDocsT('saved')) + ': ' + escapeHtml(String(saved.path)) + '</div>' : '')
+            : '<span class="pilot-note" data-qa="pilot-docs-nofile">' + escapeHtml(pilotDocsT('no_file')) + '</span>')
+        + '</div>';
+    });
+  } else if (state === 'requested') {
+    h += '<div class="pilot-note" data-qa="pilot-docs-state">' + escapeHtml(pilotDocsT('requested')) + '</div>'
+      + '<button type="button" class="ghost" data-qa="pilot-docs-refresh" style="margin-top:6px;" onclick="pilotSeafarerDocsLoad()">' + escapeHtml(pilotDocsT('refresh')) + '</button>';
+  } else if (state === 'declined' || state === 'revoked') {
+    h += '<div class="pilot-note" data-qa="pilot-docs-state">' + escapeHtml(pilotDocsT(state)) + '</div>' + askBtn(pilotDocsT('again'));
+  } else {
+    h += '<div class="pilot-note" data-qa="pilot-docs-state">' + escapeHtml(pilotDocsT('none')) + '</div>' + askBtn(pilotDocsT('ask'));
+  }
+  if (d.docsNote) h += '<div data-qa="pilot-docs-note" role="status" style="margin-top:6px;font-size:12px;color:var(--red);">' + escapeHtml(d.docsNote.text) + '</div>';
   return h + '</div>';
 }
 // No.621 (OWNER (938)). One request per opened card, like the four above.
@@ -19788,6 +19902,8 @@ function pilotRenderCard(main, afterHeroHtml) {
     // tasks/084 (owner 10.12.2026): writing to the seafarer is the first thing offered under the answer, in a fold of
     // its own - not inside «Letter and contacts», where an operator would not look for it.
     + (pilotCardMessageHtml() ? pilotCardFold('pilot-section-message-fold', pilotMessageT('title'), pilotCardMessageHtml()) : '')
+    // ... and beside it the seafarer's documents: ask, see his answer, and - once he allows - the documents themselves.
+    + (pilotCardSeafarerDocsHtml() ? pilotCardFold('pilot-section-seafarer-docs-fold', pilotDocsT('title'), pilotCardSeafarerDocsHtml()) : '')
     + (afterHeroHtml ? pilotCardFold('crew-flow-actions-fold', T('Actions', 'Действия'), afterHeroHtml) : '')
     + pilotCardFold('pilot-section-facts', T('Experience and facts', 'Опыт и сведения'), pilotCardResponseBlockHtml() + pilotCardFactsHtml() + pilotCardFactFormHtml())
     + pilotCardFold('pilot-section-attachments', T('Documents', 'Документы'), pilotCardAttachmentsHtml())
