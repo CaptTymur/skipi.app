@@ -1426,7 +1426,7 @@ fn response_experience_into(body: &mut serde_json::Value, contracts: Option<i64>
 /// sea time by rank, last vessel. Exactly the keys the crewing server has accepted since
 /// No.623, and no other: its body is `extra="forbid"`, so one stray key would refuse the
 /// whole response. An absent or null value is an absent key.
-const RESPONSE_WHO_KEYS: [&str; 11] = [
+const RESPONSE_WHO_KEYS: [&str; 15] = [
     "seafarer_first_name",
     "seafarer_surname",
     "seafarer_age_years",
@@ -1438,6 +1438,11 @@ const RESPONSE_WHO_KEYS: [&str; 11] = [
     "last_vessel_name",
     "last_vessel_sign_off",
     "rank_experience_days_by_rank",
+    // The last contract (owner 10.12.2026): vessel type, post held, size and its unit.
+    "last_vessel_type",
+    "last_vessel_rank",
+    "last_vessel_size",
+    "last_vessel_size_unit",
 ];
 
 fn response_who_into(body: &mut serde_json::Value, who: Option<&serde_json::Value>) {

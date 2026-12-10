@@ -15915,6 +15915,42 @@ function crewFlowRowSubtitle(item) {
   // own slot on the title line, where a scanning eye expects it.
   return bits.join(' · ');
 }
+// Owner 10.12.2026 (tasks/084): THE LAST CONTRACT, as an option of the feed. "If the last contract matches, the
+// candidate has the best chances" - the post held, the vessel type and her size (deadweight or TEU), the vessel and
+// the sign-off date. Only what the seafarer sent with his response; a row without it prints nothing.
+var CREW_FLOW_LAST_CONTRACT_KEY = 'skipi-crew-flow-last-contract-v1';
+function crewFlowLastContractOn() {
+  try { return localStorage.getItem(CREW_FLOW_LAST_CONTRACT_KEY) !== '0'; } catch(_) { return true; }
+}
+function crewFlowLastContractToggle(on) {
+  try { localStorage.setItem(CREW_FLOW_LAST_CONTRACT_KEY, on ? '1' : '0'); } catch(_) {}
+  if (typeof crewFlowRerender === 'function') crewFlowRerender();
+}
+function crewFlowLastContractToggleHtml() {
+  var ru = getUiLang() === 'ru';
+  return '<label class="cf-panel-note" data-qa="crew-flow-last-contract-toggle" style="display:flex;align-items:center;gap:6px;cursor:pointer;">'
+    + '<input type="checkbox" onchange="crewFlowLastContractToggle(this.checked)"' + (crewFlowLastContractOn() ? ' checked' : '') + '>'
+    + escapeHtml(ru ? 'Показывать последний контракт' : 'Show last contract') + '</label>';
+}
+function crewFlowRowLastContractText(item) {
+  var head = crewFlowResponseHeadline(item);
+  if (!head) return '';
+  var clean = function(v){ return String(v == null ? '' : v).replace(/^\s+|\s+$/g, ''); };
+  var bits = [];
+  if (clean(head.last_vessel_rank)) bits.push(clean(head.last_vessel_rank));
+  if (clean(head.last_vessel_type)) bits.push(clean(head.last_vessel_type));
+  var size = (head.last_vessel_size == null) ? null : Number(head.last_vessel_size), unit = clean(head.last_vessel_size_unit);
+  if (size != null && isFinite(size) && size > 0 && (unit === 'DWT' || unit === 'TEU')) bits.push(unit + ' ' + String(Math.round(size)));
+  if (clean(head.last_vessel_name)) bits.push(clean(head.last_vessel_name));
+  if (clean(head.last_vessel_sign_off)) bits.push(clean(head.last_vessel_sign_off));
+  if (!bits.length) return '';
+  return (getUiLang() === 'ru' ? 'Последний контракт: ' : 'Last contract: ') + bits.join(' \u00b7 ');
+}
+function crewFlowRowLastContractHtml(item) {
+  if (!crewFlowLastContractOn()) return '';
+  var text = crewFlowRowLastContractText(item);
+  return text ? '<div class="cf-row-sub" data-qa="crew-flow-row-last-contract">' + escapeHtml(cardSafeText(text)) + '</div>' : '';
+}
 function crewFlowRowBadges(item) {
   var summary = item.summary || null;
   var read = crewFlowReadInfo(item.intake_id);
@@ -15999,6 +16035,7 @@ function crewFlowQueueStatusHtml() {
         ? crewFlowTr('updated_at') + ': ' + pilotFormatTime(p.queueLastUpdated)
         : crewFlowTr('updated_never'))
     + '</div>';
+  out += crewFlowLastContractToggleHtml();
   return out;
 }
 function crewFlowLiveTreeHtml(mode) {
@@ -16040,6 +16077,7 @@ function crewFlowLiveTreeHtml(mode) {
       // arithmetic are on the card, not in the line an operator scans.
       +   '<div class="cf-row-top"><strong class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</strong>' + crewFlowRowFitHtml(item) + '</div>'
       +   (crewFlowRowSubtitle(item) ? '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>' : '')
+      +   crewFlowRowLastContractHtml(item)
       + '</div>';
   }).join('');
 }
@@ -16246,6 +16284,7 @@ function crewFlowLiveMobileHtml(mode) {
       + ' onclick="crewFlowOpenCandidate(\'' + escapeAttr(escapeJsString(item.intake_id)) + '\')">'
       +   '<div class="cf-row-top"><span class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</span>' + crewFlowRowFitHtml(item) + '</div>'
       +   (crewFlowRowSubtitle(item) ? '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>' : '')
+      +   crewFlowRowLastContractHtml(item)
       + '</button>';
   }).join('') + '</div>';
 }
@@ -26687,7 +26726,8 @@ function jobsResponseWho(profile, sp, work){
             if(ok)(byPost[key]=byPost[key]||[]).push([on.getTime(),off.getTime()]); else unreadable[key]=true;
         }
         var vessel=String(w.vessel_name||'').trim();
-        if(vessel&&ok&&(!latest||on.getTime()>latest.on))latest={on:on.getTime(),name:vessel,off:String(w.sign_off||'').trim()};
+        if(vessel&&ok&&(!latest||on.getTime()>latest.on))latest={on:on.getTime(),name:vessel,off:String(w.sign_off||'').trim(),
+            post:post,type:String(jobsVesselTypeLabel(w.vessel_type)||w.vessel_type||'').trim(),dwt:Number(w.dwt),teu:Number(w.teu)};
     });
     var map={}, n=0;
     Object.keys(byPost).forEach(function(k){
@@ -26702,6 +26742,12 @@ function jobsResponseWho(profile, sp, work){
     if(latest){
         out.last_vessel_name=latest.name.slice(0,200);
         if(/^\d{4}-\d{2}-\d{2}$/.test(latest.off))out.last_vessel_sign_off=latest.off;
+        // The last contract (owner 10.12.2026): the post held, the vessel type and her size - TEU for a ship that
+        // carries boxes, deadweight otherwise. A size is a number WITH its unit, or it is not sent.
+        if(latest.post)out.last_vessel_rank=latest.post.slice(0,64);
+        if(latest.type)out.last_vessel_type=latest.type.slice(0,64);
+        var lastSize=(isFinite(latest.teu)&&latest.teu>0)?['TEU',latest.teu]:((isFinite(latest.dwt)&&latest.dwt>0)?['DWT',latest.dwt]:null);
+        if(lastSize&&Math.round(lastSize[1])<=1000000){ out.last_vessel_size=Math.round(lastSize[1]); out.last_vessel_size_unit=lastSize[0]; }
     }
     return out;
 }
