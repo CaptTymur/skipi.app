@@ -1422,6 +1422,33 @@ fn response_experience_into(body: &mut serde_json::Value, contracts: Option<i64>
     }
 }
 
+/// Owner 10.12.2026 (tasks/084): the agency learns WHO responded - name, age, nationality,
+/// sea time by rank, last vessel. Exactly the keys the crewing server has accepted since
+/// No.623, and no other: its body is `extra="forbid"`, so one stray key would refuse the
+/// whole response. An absent or null value is an absent key.
+const RESPONSE_WHO_KEYS: [&str; 11] = [
+    "seafarer_first_name",
+    "seafarer_surname",
+    "seafarer_age_years",
+    "seafarer_age_precision",
+    "seafarer_citizenship",
+    "seafarer_citizenship_code",
+    "rank_experience_rank",
+    "rank_experience_days",
+    "last_vessel_name",
+    "last_vessel_sign_off",
+    "rank_experience_days_by_rank",
+];
+
+fn response_who_into(body: &mut serde_json::Value, who: Option<&serde_json::Value>) {
+    let Some(map) = who.and_then(|w| w.as_object()) else { return };
+    for key in RESPONSE_WHO_KEYS {
+        if let Some(value) = map.get(key).filter(|v| !v.is_null()) {
+            body[key] = value.clone();
+        }
+    }
+}
+
 /// The address a response carries: the profile's own, else the Skipi account's (case 708).
 fn response_contact(profile_email: Option<String>, account_email: Option<String>) -> Option<String> {
     [profile_email, account_email]
@@ -1441,6 +1468,7 @@ pub fn submit_profile_response(
     message: Option<String>,
     type_experience_contracts: Option<i64>,
     type_experience_days: Option<i64>,
+    who: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     let profile_id = profile_id.trim().to_string();
     let response_id = response_id.trim().to_string();
@@ -1519,6 +1547,7 @@ pub fn submit_profile_response(
     // profile answered, counted by the page from the seafarer's own Experience.
     // Sent only when counted: an absent key is "not stated", never a zero.
     response_experience_into(&mut body, type_experience_contracts, type_experience_days);
+    response_who_into(&mut body, who.as_ref());
 
     let answer = send_on_response_bases(
         &client,
@@ -2417,6 +2446,31 @@ mod live_published_profiles_contract {
     /// Case 414: the server (`published_profiles.py`, `_step`) sends both
     /// criteria on every row - null when not asked, otherwise the checked value.
     /// Case 414: the two numbers go into the response body only when counted and sane.
+    #[test]
+    fn the_response_says_who_responded_with_the_known_keys_only() {
+        let mut body = serde_json::json!({"response_id": "r"});
+        let who = serde_json::json!({
+            "seafarer_first_name": "Ivan",
+            "seafarer_surname": "Petrenko",
+            "seafarer_age_years": 43,
+            "seafarer_age_precision": "exact",
+            "seafarer_citizenship": null,
+            "rank_experience_days_by_rank": {"Master": 900},
+            "date_of_birth": "1983-01-01",
+            "cv_base64": "x"
+        });
+        response_who_into(&mut body, Some(&who));
+        assert_eq!(body["seafarer_first_name"], "Ivan");
+        assert_eq!(body["seafarer_age_years"], 43);
+        assert_eq!(body["rank_experience_days_by_rank"]["Master"], 900);
+        let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
+        assert!(!keys.iter().any(|k| *k == "date_of_birth" || *k == "cv_base64" || *k == "seafarer_citizenship"));
+        let mut untouched = serde_json::json!({"response_id": "r"});
+        response_who_into(&mut untouched, None);
+        response_who_into(&mut untouched, Some(&serde_json::json!("not a map")));
+        assert_eq!(untouched, serde_json::json!({"response_id": "r"}));
+    }
+
     #[test]
     fn the_response_carries_type_experience_only_when_counted() {
         let mut body = serde_json::json!({"response_id": "r"});
