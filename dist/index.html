@@ -3983,8 +3983,9 @@ var ACADEMY_MODULES={
 };
 // Where the modules live: Skipi web, and the phone apps (tasks/066, owner 06.12.2026: «когда мы выложим следующий релиз,
 // в их приложениях уже появятся модули»; «самая частая комбинация использования будет — веб и мобильное приложение»).
-// The computer apps: later.
-function academyInApp(){ return hostPlatform==='android'||hostPlatform==='ios'; }
+// Case 645 (owner 09.12.2026): the computer apps carry the two modules as well — the same way as the phone: the app
+// asks with its own session and signs the frame in with a one-time code.
+function academyInApp(){ return ['android','ios','macos','windows','linux'].indexOf(hostPlatform)>=0; }
 function academyHere(){ return hostPlatform==='web'||academyInApp(); }
 function academyLearns(){ return academyHere()&&!!_academy.available&&(_academy.courses||[]).length>0; }
 function academyAuthors(){ return academyHere()&&!!_academy.available&&_academy.author==='active'; }
@@ -3992,7 +3993,7 @@ function academyShown(kind){ return kind==='learner'?academyLearns():kind==='aut
 function academyKinds(){ return ['learner','author'].filter(academyShown); }
 function academyLabel(kind){ var m=ACADEMY_MODULES[kind]; return academyT(m.en,m.ru); }
 async function academyRefresh(){
-    if(!academyHere())return _academy;   // computer apps: later
+    if(!academyHere())return _academy;   // a platform that is not known yet
     try{
         var d=null;
         if(academyInApp()){ d=await invoke('academy_status'); }   // the app asks with its own session

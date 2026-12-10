@@ -8790,10 +8790,20 @@ async function s1Boot(map, consent, opts) {
   let asked = 0, answer = { available: true, author: 'none', courses: [{ key: 'b1/captain', title: 'Капитан гражданского судна' }] };
   s.fetch = async (url, opts) => { asked += 1; s.__academyAsk = { url, opts }; if (answer instanceof Error) throw answer; return { ok: true, json: async () => answer }; };
   const kinds = () => Array.from(s.academyKinds()).join();
-  // computer apps: later — nothing is asked, nothing is drawn
-  s.hostPlatform = 'linux';
+  // an unknown platform: nothing is asked, nothing is drawn
+  s.hostPlatform = 'unknown';
   await s.academyRefresh();
-  ok(asked === 0 && kinds() === '', 'tasks/065: in the computer apps the modules are not there yet and the server is not asked');
+  ok(asked === 0 && kinds() === '', 'tasks/065: before the platform is known the server is not asked and nothing is drawn');
+  // case 645 (owner 09.12.2026): the computer apps carry the modules — asked through the app's own session, as on the phone
+  for (const os of ['linux', 'macos', 'windows']) {
+    s.hostPlatform = os;
+    const before = app.invokeCalls.filter(([c]) => c === 'academy_status').length;
+    s.invoke = async (cmd) => { app.invokeCalls.push([cmd]); return cmd === 'academy_status' ? { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'Captain' }] } : undefined; };
+    await s.academyRefresh();
+    ok(asked === 0 && app.invokeCalls.filter(([c]) => c === 'academy_status').length === before + 1 && kinds() === 'learner,author' && s.academyInApp() === true,
+      'case 645: on ' + os + ' the app asks with its own session and shows «My courses» and «Course author»');
+  }
+  s.academyForget();
   s.hostPlatform = 'web';
   await s.academyRefresh();
   ok(asked === 1 && s.__academyAsk.url === '/api/app/academy/status' && s.__academyAsk.opts.credentials === 'same-origin', 'tasks/065: Skipi web asks its own accounts server, with the session of the account');
