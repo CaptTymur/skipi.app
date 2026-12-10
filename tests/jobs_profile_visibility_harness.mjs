@@ -4506,7 +4506,8 @@ section('CV. a response is sent only with a CV the agency can consider (case 470
   const docsOk = [{ template_id: 'coc_master', file_name: 'c.pdf' }, { template_id: 'passport', file_name: 'p.pdf' }, { template_id: 'sid', file_name: 's.pdf' }];
   const two = [{}, {}];
   ok(fn(full, docsOk, true, two).length === 0, 'CV8 a seafarer identity document counts as the seaman\'s book; nothing is missing');
-  ok(JSON.stringify(fn({}, docsOk, true, two)) === JSON.stringify(['email', 'rank', 'nationality']), 'CV9 contact e-mail, rank and nationality are part of the minimum');
+  // Owner 10.12.2026 (case 708): Skipi does not ask for what it already knows - the account has an address.
+  ok(JSON.stringify(fn({}, docsOk, true, two)) === JSON.stringify(['rank', 'nationality']), 'CV9 rank and nationality are part of the minimum; an e-mail typed into the profile is not');
   ok(JSON.stringify(fn(full, docsOk, true, [{}])) === JSON.stringify(['sea_service']), 'CV10 one sea-service record is not "a few"');
   ok(JSON.stringify(fn(full, [{ template_id: 'coc_master' }, docsOk[1], docsOk[2]], true, two)) === JSON.stringify(['coc']), 'CV11 a slot without a file is not a document');
   ok(fn(full, null, false, null).length === 0, 'CV12 what the app could not read is not reported as missing');
@@ -5050,6 +5051,19 @@ section('R691. «About the job»: the agency writes what the job is, the seafare
   const unread = await renderJobsScreen({ profiles: [NEED], documentsThrow: true });
   ok(!unread.sectionHtml.includes('jobs-docs-summary'), 'R701c-5 documents that could not be read are not counted');
   ok(/data-qa="jobs-respond-btn"[^>]*style="display:block;width:100%/.test(need.sectionHtml), 'R701c-6 the live Apply is a full-width button');
+}
+
+section('R708. a response does not wait for an e-mail typed into the profile: the account has one (case 708)');
+{
+  const noMail = await renderJobsScreen({ profiles: [PROFILE_MATCH], personal: { ...PERSONAL_READY, email: '' } });
+  ok(!noMail.sectionHtml.includes('data-cv-missing="email"') && !/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(noMail.sectionHtml),
+    'R708-1 a seafarer with no e-mail in his profile gets a live Apply and is asked for no address');
+  const start = jobsRs.indexOf('fn response_contact(');
+  const body = start >= 0 ? jobsRs.slice(start, jobsRs.indexOf('\n}\n', start)) : '';
+  ok(start >= 0 && /profile_email/.test(body) && /account_email/.test(body), 'R708-2 the contact of a response is the profile address, else the address of the Skipi account');
+  ok(/response_contact\(\s*crate::db::get_vault_info_value\(conn, "personal_email"\),\s*crate::db::get_vault_info_value\(conn, crate::commands::app_login::USER_EMAIL_KEY\)/.test(jobsRs.replace(/\s+/g, ' ')),
+    'R708-3 and that is what the response is sent with');
+  ok(!/add an e-mail to your profile before responding/.test(jobsRs), 'R708-4 the refusal that asked for a profile e-mail is gone');
 }
 
 if (fail > 0) {
