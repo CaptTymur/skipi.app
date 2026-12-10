@@ -26567,13 +26567,16 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     // a respond button that answers 401 with nowhere to go.
     // Owner 04.12.2026: Apply is always visible; while something is missing it is
     // disabled and the reason stands right under it.
-    if(!jobsIdentityReady(identity)){
-        return h+jobsRespondDisabledHtml(pid)+jobsIdentityStepBody(pid, identity, endpoint)+'</div>';
-    }
     // Case 470 (owner 03.12.2026): a response is sent only with a CV the
     // agency can consider. What is missing is NAMED here, before the button,
     // and the way back leads to this same card.
     var cvMissing=(identity&&identity.cvMissing)||[];
+    // Case 690 (owner 10.12.2026): everything the grey button still needs is
+    // named at the first look - the Skipi ID and what the CV lacks together.
+    if(!jobsIdentityReady(identity)){
+        return h+jobsRespondDisabledHtml(pid)+jobsIdentityStepBody(pid, identity, endpoint)
+            +(cvMissing.length?'<div style="margin-top:10px;">'+jobsCvStepBody(pid, cvMissing)+'</div>':'')+'</div>';
+    }
     if(cvMissing.length){
         return h+jobsRespondDisabledHtml(pid)+jobsCvStepBody(pid, cvMissing)+'</div>';
     }

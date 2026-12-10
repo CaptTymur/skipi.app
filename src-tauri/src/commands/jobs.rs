@@ -589,7 +589,21 @@ pub fn get_downloads_dir() -> Result<String, String> {
         return Ok(p.to_string_lossy().to_string());
     }
 
-    #[cfg(not(target_os = "android"))]
+    // Case 690: an iOS app has no Downloads folder - `dirs` answers
+    // <container>/Downloads, which does not exist and may not be created, so
+    // every file written "to downloads" failed there (the CV of a Jobs response
+    // among them, and nothing was sent). Documents is the app's own writable folder.
+    #[cfg(target_os = "ios")]
+    {
+        let p = dirs::home_dir()
+            .ok_or_else(|| "Could not resolve the app container".to_string())?
+            .join("Documents");
+        std::fs::create_dir_all(&p)
+            .map_err(|e| format!("Could not create the app Documents dir: {e}"))?;
+        return Ok(p.to_string_lossy().to_string());
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let p = dirs::download_dir()
             .or_else(dirs::home_dir)

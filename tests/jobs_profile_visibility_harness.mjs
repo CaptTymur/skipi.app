@@ -4883,6 +4883,29 @@ section('M. my responses — kept, read-only, with the company and the mark (cas
     'A13 the legacy card does not show another registry\'s number as «Skipi ID»');
 }
 
+section('R690. everything Apply still needs is named at once; the response CV has a place to be written on an iPhone (case 690)');
+// Owner 10.12.2026, on an iPhone: the button was grey and only the Skipi ID was
+// asked for; the missing e-mail was named later, after the ID. Then the press
+// answered "NOT delivered": the CV of the response is written into the folder
+// `get_downloads_dir` names, and on iOS that was <container>/Downloads, which
+// does not exist and cannot be created - nothing was ever sent.
+{
+  const both = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE, documents: [DOCUMENTS[0]], work: [] });
+  ok(both.sectionHtml.includes('data-qa="jobs-identity-step"') && both.sectionHtml.includes('data-qa="jobs-cv-step"'),
+    'R690-1 without a Skipi ID AND with an incomplete CV the card names both under the grey button, not one after the other');
+  ok(both.sectionHtml.indexOf('data-qa="jobs-identity-step"') < both.sectionHtml.indexOf('data-qa="jobs-cv-step"'),
+    'R690-2 the Skipi ID step stays first');
+  const onlyId = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE });
+  ok(onlyId.sectionHtml.includes('data-qa="jobs-identity-step"') && !onlyId.sectionHtml.includes('data-qa="jobs-cv-step"'),
+    'R690-3 a complete CV adds no second list to the Skipi ID step');
+  const start = jobsRs.indexOf('pub fn get_downloads_dir()');
+  const body = start >= 0 ? jobsRs.slice(start, jobsRs.indexOf('\nfn ', start)) : '';
+  ok(/#\[cfg\(target_os = "ios"\)\][\s\S]*?"Documents"[\s\S]*?create_dir_all/.test(body),
+    'R690-4 on iOS the folder is the app\'s own Documents, created if absent');
+  ok(/#\[cfg\(not\(any\(target_os = "android", target_os = "ios"\)\)\)\]/.test(body),
+    'R690-5 and the desktop branch no longer answers for iOS');
+}
+
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));
