@@ -14259,6 +14259,11 @@ function profileTermsFormHtml(p) {
     + '<label>'+escapeHtml(ru ? 'Посадка' : 'Joining')+' <input id="cp-terms-joining" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" style="width:120px" value="'+val(t.joining_date)+'"></label>'
     + '<label>'+escapeHtml(ru ? 'Контракт, мес.' : 'Contract, months')+' <input id="cp-terms-contract" type="number" min="0.5" max="60" step="0.5" '+inp+' value="'+val(t.contract_months)+'"></label>'
     + '</div>'
+    // Case 691 (owner 10.12.2026): what the job is, in the agency's own words - one free text.
+    + '<label style="display:block;margin-top:10px;">'+escapeHtml(ru ? 'О работе' : 'About the job')
+    + '<textarea id="cp-terms-about" data-qa="profile-terms-about" maxlength="2000" rows="4" style="display:block;width:100%;margin-top:4px;font:inherit;" placeholder="'
+    + escapeAttr(ru ? 'Судно и грузы, порт посадки, район плавания, особенности контракта — то, что моряку нужно знать, чтобы решить.' : 'The vessel and cargoes, joining port, trading area, contract details - what a seafarer needs to know to decide.')
+    + '">'+escapeHtml(String(t.about == null ? '' : t.about))+'</textarea></label>'
     + (profileIsPublished(p) && !profileIsHidden(p)
         ? '<div style="margin-top:8px;"><button class="ghost" data-qa="profile-terms-save" onclick="publishComplianceProfile(\''+escapeAttr(escapeJsString(p.id))+'\',true)">'
           + escapeHtml(ru ? 'Обновить условия в публикации' : 'Update the published conditions')+'</button></div>'
@@ -14298,6 +14303,10 @@ function profileTermsFromForm() {
     if (!(months > 0 && months <= 60)) return ru ? 'Срок контракта — от половины месяца до 60 месяцев.' : 'Contract length is from 0.5 to 60 months.';
     out.contract_months = months;
   }
+  // Case 691: «About the job». The field may be absent on a page drawn before it existed.
+  var about = el('cp-terms-about') ? String(el('cp-terms-about').value || '').trim() : '';
+  if (about.length > 2000) return ru ? '«О работе» — не длиннее 2000 знаков.' : '«About the job» is at most 2000 characters.';
+  if (about) out.about = about;
   return out;
 }
 
@@ -26337,7 +26346,7 @@ function jobsProfileToggle(pid){
     var mark=document.getElementById('jobs-details-mark-'+pid);
     if(mark)mark.textContent=open?'▴':'▾';
 }
-function jobsProfileRequirementsHtml(rows){
+function jobsProfileRequirementsHtml(rows, pid){
     var ru=getUiLang()==='ru';
     var MARK={
         have:    ru?'есть в ваших документах':'in your documents',
@@ -26361,6 +26370,24 @@ function jobsProfileRequirementsHtml(rows){
         var part=rows.filter(function(r){ return r.kind===g[0]; });
         if(!part.length)return;
         h+='<div data-qa="jobs-req-group" data-req-kind="'+g[0]+'" style="font-weight:600;font-size:12px;margin-top:10px;">'+esc(g[1])+'</div>';
+        // Case 701: for certificates - the count, a bar, and only what is still needed, each with the way to add
+        // it; the whole list stays one press away.
+        var count=g[0]==='cert'?jobsProfileDocsCount(part):{total:0,have:0};
+        if(count.total){
+            h+='<div data-qa="jobs-docs-summary" style="font-size:13px;font-weight:700;margin-top:6px;">'
+              +esc(ru?'Ваши документы: '+count.have+' из '+count.total:'Your documents: '+count.have+' of '+count.total)+'</div>'
+              +'<div aria-hidden="true" style="height:6px;border-radius:4px;background:var(--border);overflow:hidden;margin:5px 0 4px;"><div style="height:100%;width:'
+              +Math.round(100*count.have/count.total)+'%;background:var(--green);"></div></div>';
+            part.filter(function(r){ return r.state==='missing'; }).forEach(function(r){
+                var why=r.reason==='no_file'?DETAIL.no_file:(DETAIL[r.reason]||'');
+                h+='<div data-qa="jobs-doc-need" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:13px;">'
+                  +'<span>'+esc(r.label)+(why?' <span style="color:var(--text2);">— '+esc(why)+'</span>':'')+'</span>'
+                  +(pid?'<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-doc-add" style="white-space:nowrap;" onclick="jobsCvGo(\'documents\',\''+jsString(pid)+'\')">'
+                    +esc(ru?'Добавить ›':'Add ›')+'</button>':'')+'</div>';
+            });
+            h+='<details data-qa="jobs-req-all" style="margin-top:6px;"><summary style="cursor:pointer;font-size:12px;color:var(--text2);">'
+              +esc(ru?'Весь список: '+part.length:'The whole list: '+part.length)+'</summary>';
+        }
         h+='<ul style="margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.55;">';
         part.forEach(function(r){
             // Case 701 (664, item 12): entered without its file is not «not found» - the file is what is missing.
@@ -26370,6 +26397,7 @@ function jobsProfileRequirementsHtml(rows){
               +'</li>';
         });
         h+='</ul>';
+        if(count.total)h+='</details>';
     });
     return h;
 }
@@ -26420,7 +26448,8 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
         var match=jobsProfileMatchText(jobsProfileMatch(p, own));
         if(match)h+=jobsProfileChipHtml('jobs-profile-match', match);
         h+=jobsProfileTermsHtml(p);
-        h+=jobsProfileRequirementsHtml(rows);
+        h+=jobsProfileAboutHtml(p);
+        h+=jobsProfileRequirementsHtml(rows, pid);
         h+='<div data-qa="jobs-profile-not-compliance" style="font-size:11px;color:var(--text2);margin-top:8px;line-height:1.45;">'+esc(tr('jobs.profiles.sub'))+'</div>';
         h+=jobsProfileCrewingHtml(p);
         h+=jobsProfileRespondHtml(p, endpoint, identity, receipt);
@@ -26460,10 +26489,28 @@ function jobsProfileTermsParts(p){
     }
     return parts;
 }
+// Case 691 (owner 10.12.2026): what the job is, in the agency's own words. '' when it wrote nothing.
+function jobsProfileAboutText(p){
+    var t=p&&p.public_terms;
+    return t&&typeof t==='object'&&typeof t.about==='string'?t.about.trim().slice(0,2000):'';
+}
+function jobsProfileAboutHtml(p){
+    var about=jobsProfileAboutText(p);
+    if(!about)return '';
+    return '<div data-qa="jobs-profile-about" style="margin-top:12px;">'
+        +'<div style="font-weight:700;font-size:13px;margin-bottom:4px;">'+esc(getUiLang()==='ru'?'О работе':'About the job')+'</div>'
+        +'<div data-qa="jobs-profile-about-text" style="font-size:13px;line-height:1.5;white-space:pre-line;">'+esc(about)+'</div></div>';
+}
 // The wage for the card header; '' when the agency advertised none.
 function jobsProfileWageText(p){
     var w=jobsProfileTermsParts(p).filter(function(x){ return x.key==='wage'; })[0];
     return w?w.value:'';
+}
+// Case 701: how many of the required certificates he already holds. Counted only over the rows Skipi can
+// answer for; nothing when the documents could not be read.
+function jobsProfileDocsCount(rows){
+    var certs=(rows||[]).filter(function(r){ return r.kind==='cert'&&(r.state==='have'||r.state==='missing'); });
+    return {total:certs.length,have:certs.filter(function(r){ return r.state==='have'; }).length};
 }
 // In the details (case 437): when the agency advertised at least one condition,
 // the date and the length are shown side by side and the one it left out says so
@@ -26608,8 +26655,8 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     }
     h+='<div data-qa="jobs-respond-irreversible" style="font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:8px;">'
       +esc(tr('jobs.profiles.respond_irreversible'))+'</div>';
-    h+='<button type="button" class="btn btn-accent btn-sm" data-qa="jobs-respond-btn"'
-      +' id="jobs-respond-btn-'+escAttr(pid)+'"'
+    h+='<button type="button" class="btn btn-accent" data-qa="jobs-respond-btn"'
+      +' id="jobs-respond-btn-'+escAttr(pid)+'" style="display:block;width:100%;font-size:16px;font-weight:700;padding:12px;border-radius:10px;"'
       +' onclick="jobsRespondToProfile(\''+jsString(pid)+'\')">'
       +esc(tr('jobs.profiles.respond'))+'</button>';
     h+='<div data-qa="jobs-respond-status" id="jobs-respond-status-'+escAttr(pid)+'"'
