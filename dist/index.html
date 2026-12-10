@@ -26696,7 +26696,7 @@ var JOBS_CV_MIN_SEA_RECORDS=2;
 function jobsCvMissing(sp, docs, docsKnown, work){
     sp=sp||{};
     var out=[];
-    if(!String(sp.email||'').trim())out.push('email');
+    // Owner 10.12.2026 (case 708): no e-mail is asked for here - the Skipi account already has one.
     if(!String(sp.rank||'').trim())out.push('rank');
     if(!String(sp.nationality||'').trim())out.push('nationality');
     if(docsKnown&&Array.isArray(docs)){

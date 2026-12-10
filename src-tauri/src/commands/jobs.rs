@@ -1422,6 +1422,15 @@ fn response_experience_into(body: &mut serde_json::Value, contracts: Option<i64>
     }
 }
 
+/// The address a response carries: the profile's own, else the Skipi account's (case 708).
+fn response_contact(profile_email: Option<String>, account_email: Option<String>) -> Option<String> {
+    [profile_email, account_email]
+        .into_iter()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .find(|s| !s.is_empty())
+}
+
 #[tauri::command]
 pub fn submit_profile_response(
     state: tauri::State<crate::AppState>,
@@ -1465,10 +1474,14 @@ pub fn submit_profile_response(
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .ok_or("this vault has no public seafarer id yet")?;
-        let contact = crate::db::get_vault_info_value(conn, "personal_email")
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .ok_or("add an e-mail to your profile before responding")?;
+        // Owner 10.12.2026 (case 708): Skipi does not ask for what it already knows. The
+        // address the agency answers to is the one in the profile, else the address the
+        // Skipi account was opened with; a response does not wait for a typed e-mail.
+        let contact = response_contact(
+            crate::db::get_vault_info_value(conn, "personal_email"),
+            crate::db::get_vault_info_value(conn, crate::commands::app_login::USER_EMAIL_KEY),
+        )
+        .ok_or("sign in to your Skipi account before responding")?;
         // Asked of THIS connection, while the lock that produced the identity
         // above is still held. Anything read later would be read of whatever
         // connection is open by then, which is the problem and not the check.
@@ -2353,6 +2366,16 @@ pub fn ensure_seafarer_identity(
 // crossed the network; key NAMES, types and values are.
 #[cfg(test)]
 mod live_published_profiles_contract {
+    #[test]
+    fn a_response_is_answered_at_the_profile_address_else_at_the_account_address() {
+        let some = |v: &str| Some(v.to_string());
+        assert_eq!(super::response_contact(some(" me@sea.test "), some("acc@skipi.test")), some("me@sea.test"));
+        assert_eq!(super::response_contact(some("  "), some("acc@skipi.test")), some("acc@skipi.test"));
+        assert_eq!(super::response_contact(None, some("acc@skipi.test")), some("acc@skipi.test"));
+        assert_eq!(super::response_contact(None, some(" ")), None);
+        assert_eq!(super::response_contact(None, None), None);
+    }
+
     use super::*;
 
     const LIVE_BODY: &str = r#"{"items":[{"profile_id":"3f51ec8e-34f9-4375-8120-9d2c56b9c77f","crewing_id":"322dc865-60a1-4ded-a816-20bb3ac9c4d8","crewing_name":"Limassol Marine Manning","crewing_jurisdiction":"CY","crewing_trust_status":"trial","published_version":1,"rank":"Second Officer","vessel_type":"Bulk Carrier","mandatory_certs":[],"extra_requirements":[]},{"profile_id":"81d508ff-23fb-4c85-a14b-8f6151df1e1a","crewing_id":"dcdc1fa4-5187-4801-a365-ade399601ae7","crewing_name":"Aegean Crew Services","crewing_jurisdiction":"GR","crewing_trust_status":"active","published_version":1,"rank":"Second Officer","vessel_type":"Bulk Carrier","mandatory_certs":["stcw_basic","gmdss"],"extra_requirements":[{"id":"x1","label":"Tanker endorsement","weight":5,"category":"endorsement","description":null}]}]}"#;
