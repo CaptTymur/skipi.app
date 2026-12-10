@@ -1454,9 +1454,10 @@ fn response_who_into(body: &mut serde_json::Value, who: Option<&serde_json::Valu
     }
 }
 
-/// The address a response carries: the profile's own, else the Skipi account's (case 708).
-fn response_contact(profile_email: Option<String>, account_email: Option<String>) -> Option<String> {
-    [profile_email, account_email]
+/// The address a response carries: the Skipi account's; a vault that is not signed in falls back
+/// to the address an older version kept in the profile (case 708: the profile has no e-mail field).
+fn response_contact(account_email: Option<String>, profile_email: Option<String>) -> Option<String> {
+    [account_email, profile_email]
         .into_iter()
         .flatten()
         .map(|s| s.trim().to_string())
@@ -1508,11 +1509,11 @@ pub fn submit_profile_response(
             .filter(|s| !s.is_empty())
             .ok_or("this vault has no public seafarer id yet")?;
         // Owner 10.12.2026 (case 708): Skipi does not ask for what it already knows. The
-        // address the agency answers to is the one in the profile, else the address the
-        // Skipi account was opened with; a response does not wait for a typed e-mail.
+        // address the agency answers to is the one the Skipi account was opened with; the
+        // profile has no e-mail field of its own, what an older version kept there is a fallback.
         let contact = response_contact(
-            crate::db::get_vault_info_value(conn, "personal_email"),
             crate::db::get_vault_info_value(conn, crate::commands::app_login::USER_EMAIL_KEY),
+            crate::db::get_vault_info_value(conn, "personal_email"),
         )
         .ok_or("sign in to your Skipi account before responding")?;
         // Asked of THIS connection, while the lock that produced the identity
@@ -2409,11 +2410,12 @@ pub fn ensure_seafarer_identity(
 #[cfg(test)]
 mod live_published_profiles_contract {
     #[test]
-    fn a_response_is_answered_at_the_profile_address_else_at_the_account_address() {
+    fn a_response_is_answered_at_the_account_address_else_at_the_one_kept_in_the_profile() {
         let some = |v: &str| Some(v.to_string());
-        assert_eq!(super::response_contact(some(" me@sea.test "), some("acc@skipi.test")), some("me@sea.test"));
-        assert_eq!(super::response_contact(some("  "), some("acc@skipi.test")), some("acc@skipi.test"));
-        assert_eq!(super::response_contact(None, some("acc@skipi.test")), some("acc@skipi.test"));
+        assert_eq!(super::response_contact(some(" acc@skipi.test "), some("old@sea.test")), some("acc@skipi.test"));
+        assert_eq!(super::response_contact(some("  "), some("old@sea.test")), some("old@sea.test"));
+        assert_eq!(super::response_contact(None, some("old@sea.test")), some("old@sea.test"));
+        assert_eq!(super::response_contact(some("acc@skipi.test"), None), some("acc@skipi.test"));
         assert_eq!(super::response_contact(None, some(" ")), None);
         assert_eq!(super::response_contact(None, None), None);
     }
