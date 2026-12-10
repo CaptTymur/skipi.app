@@ -327,6 +327,8 @@ pub fn run() {
             commands::crewing_intake::crewing_intake_candidate_rank,
             commands::crewing_intake::crewing_intake_rank_list,
             commands::crewing_intake::crewing_intake_response_contact,
+            commands::crewing_intake::crewing_intake_response_messages,
+            commands::crewing_intake::crewing_intake_response_message_send,
             commands::crewing_intake::crewing_intake_shortlist_confirm,
             commands::crewing_intake::crewing_intake_shortlist_withdraw,
             commands::crewing_intake::crewing_intake_shortlist_hold,

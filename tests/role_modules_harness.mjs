@@ -543,4 +543,41 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(/pub\(crate\) fn write_login\(/.test(rust) && /app_login::write_login\(/.test(fn582[0]), 'the session is written by the one login writer');
   assert.ok(/if\(result\.cached!==true\)showToast\(/.test(html), 'a profile opened from the device is not announced as downloaded');
 }
+// tasks/084 (owner 10.12.2026): the crewing operator writes to the seafarer from the card of his response; Skipi sends the e-mail.
+{
+  const intakeRs = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_intake.rs', import.meta.url), 'utf8');
+  const libRs = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  for (const cmd of ['crewing_intake_response_messages', 'crewing_intake_response_message_send']) {
+    assert.ok(new RegExp('pub\\(crate\\) async fn ' + cmd + '\\(').test(intakeRs) && libRs.includes('commands::crewing_intake::' + cmd + ','), cmd + ' exists and is registered');
+  }
+  assert.ok(/crewing_intake_response_message_send\([\s\S]{0,700}?&\["response-messages"\][\s\S]{0,200}?Method::POST, url, Some\(body\), true\)/.test(intakeRs),
+    'sending posts the text to the response-messages route and treats a broken connection as an unknown outcome');
+  const cut = (name) => { const at = html.indexOf('function ' + name + '('); assert.ok(at >= 0, name + ' exists'); return html.slice(at, html.indexOf('\n}\n', at) + 3); };
+  const texts = html.slice(html.indexOf('var PILOT_MESSAGE_TEXT = {'), html.indexOf('function pilotMessageT('));
+  const draw = (detail, lang, summary) => new Function('detail', 'lang', 'summary',
+    texts + cut('pilotMessageT') + cut('pilotCardMessageHtml')
+    + 'function getUiLang(){return lang;} function pilotDetail(){return detail;} function pilotCardResponseSummary(){return summary;}'
+    + 'function escapeHtml(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");} function escapeAttr(v){return escapeHtml(v).replace(/"/g,"&quot;");}'
+    + 'function cardSafeText(v){return String(v==null?"":v);} return pilotCardMessageHtml();')(detail, lang, summary);
+  const base = { card: {}, messageDraft: '', messageSending: false, messageNote: null, messages: [] };
+  assert.equal(draw(base, 'en', null), '', 'an ordinary letter has no message block: only a response has a seafarer Skipi may write to');
+  assert.equal(draw({ ...base, card: null }, 'en', {}), '', 'nothing is drawn before the card is loaded');
+  const en = draw(base, 'en', {});
+  assert.ok(en.includes('data-qa="pilot-section-message"') && en.includes('data-qa="pilot-message-text"') && en.includes('data-qa="pilot-message-send"') && en.includes('Write to the seafarer') && en.includes('Skipi sends your text'),
+    'the card of a response offers a text field and Send, and says that Skipi sends the letter');
+  assert.ok(!/[А-Яа-яЁё]/.test(en), 'no Russian in the English block');
+  assert.ok(draw(base, 'ru', {}).includes('Написать моряку'), 'the block is in Russian for a Russian interface');
+  const sent = draw({ ...base, messageNote: { state: 'ok', text: 'The message was sent.' },
+    messages: [{ id: '1', text: 'Thank you <b>', state: 'sent', created_at: '2026-12-10T12:00:00Z' }, { id: '2', text: 'again', state: 'failed', created_at: '2026-12-10T12:05:00Z' }] }, 'en', {});
+  assert.ok(sent.includes('data-qa="pilot-message-list"') && sent.includes('Thank you &lt;b&gt;') && sent.includes('2026-12-10 12:00') && /data-state="failed"[\s\S]*not sent/.test(sent),
+    'what was written is listed under the field, escaped, with what did not leave marked as not sent');
+  assert.ok(/disabled/.test(draw({ ...base, messageSending: true }, 'en', {})), 'while a message is being sent the field and the button are held');
+  const send = cut('pilotResponseMessageSend');
+  assert.ok(/if \(!text\) \{ d\.messageNote = \{ state:'error', text:pilotMessageT\('empty'\) \}/.test(send) && send.indexOf("pilotMessageT('empty')") < send.indexOf("invoke('crewing_intake_response_message_send'"),
+    'an empty text sends nothing');
+  assert.ok(/status === 409\) key = 'no_address'/.test(send) && /status === 429\) key = 'too_many'/.test(send) && /key = 'unknown'/.test(send),
+    'no address, the daily limit and an unknown outcome are told apart');
+  assert.ok(/pilotCardContactsHtml\(\)\+'<\/div>' \+ pilotCardMessageHtml\(\)\)/.test(html) && /pilotResponseContactLoad\(\); pilotResponseMessagesLoad\(\); \}/.test(html),
+    'the block stands under the contacts of the card and its list is loaded with the card');
+}
 console.log('role_modules_harness: ok');

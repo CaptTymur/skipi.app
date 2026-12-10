@@ -1382,6 +1382,41 @@ pub(crate) async fn crewing_intake_response_contact(
     .await
 }
 
+/// Owner 10.12.2026 (tasks/084): what this agency has written to the seafarer of a response.
+#[tauri::command]
+pub(crate) async fn crewing_intake_response_messages(
+    expected_context: PilotExpectedContext,
+    intake_id: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<Value, PilotBridgeError> {
+    let context = context_from_state(&state, &expected_context).await?;
+    without_blocking_ui(move || {
+        let url = intake_url(&context, &intake_id, &["response-messages"])?;
+        let (_, response) = send(&context, Method::GET, url, None, false)?;
+        Ok(response)
+    })
+    .await
+}
+
+/// The operator's text; Skipi sends it to the seafarer as an e-mail. A network failure
+/// leaves the outcome UNKNOWN (`ambiguous_on_network`): the letter may have left.
+#[tauri::command]
+pub(crate) async fn crewing_intake_response_message_send(
+    expected_context: PilotExpectedContext,
+    intake_id: String,
+    text: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<Value, PilotBridgeError> {
+    let context = context_from_state(&state, &expected_context).await?;
+    let body = json!({ "text": text });
+    without_blocking_ui(move || {
+        let url = intake_url(&context, &intake_id, &["response-messages"])?;
+        let (_, response) = send(&context, Method::POST, url, Some(body), true)?;
+        Ok(response)
+    })
+    .await
+}
+
 #[tauri::command]
 pub(crate) async fn crewing_intake_shortlist_confirm(
     expected_context: PilotExpectedContext,
