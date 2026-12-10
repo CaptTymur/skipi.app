@@ -574,7 +574,8 @@ function makeInvoke(state) {
         if (state.receiptsThrow) throw new Error('command not registered');
         return JSON.parse(JSON.stringify(state.receipts));
       case 'get_downloads_dir': return '/tmp/jobs-harness-downloads';
-      case 'export_redacted_cv_pdf':
+      // tasks/084 (owner 10.12.2026): the response carries the FULL CV.
+      case 'export_cv_pdf':
         if (state.cvThrows) throw new Error('vault locked');
         return {};
       case 'submit_profile_response':
@@ -3110,7 +3111,7 @@ for (const [why, profile] of NO_NAME_CASES) {
     `Z24 (${why}) running that onclick delivered NOTHING (got ${r.submits.length} submissions)`);
   ok(!r.callsAfterClick.includes('submit_profile_response'),
     `Z24b (${why}) submit_profile_response was never called`);
-  ok(!r.callsAfterClick.includes('export_redacted_cv_pdf'),
+  ok(!r.callsAfterClick.includes('export_cv_pdf'),
     `Z24c (${why}) and no CV was written to disk on the way — the refusal is BEFORE the export, not after it`);
   ok(!r.callsAfterClick.includes('ensure_profile_response_id'),
     `Z24d (${why}) and no response id was minted, so a later named retry is still a first response`);
@@ -3834,7 +3835,7 @@ const rc7 = await runRespond({ receipts: mapOf(RECEIPT_ACK) });
 ok(rc7.submits.length === 0,
   `RC7 (D11) a press with a receipt sends NOTHING (found ${rc7.submits.length} submits)`);
 const rc7cmds = rc7.state.calls.map((c) => c[0]);
-ok(!rc7cmds.includes('export_redacted_cv_pdf'),
+ok(!rc7cmds.includes('export_cv_pdf'),
   'RC7b (D11) and writes no privacy-reduced CV into the downloads folder — the refusal is before the file');
 ok(!rc7cmds.includes('ensure_profile_response_id'),
   'RC7c (D11) and mints nothing in the vault — the refusal is the FIRST block of the handler');
@@ -3848,7 +3849,7 @@ ok(rc7a.submits.length === 0 && rc7a.statusState === 'gone' && rc7a.statusHtml.i
 // CALIBRATION of the four refusals above: with no receipt this same driver DOES
 // reach the network, so RC7 measures the receipt and not a broken driver.
 const rc7cal = await runRespond({});
-ok(rc7cal.submits.length === 1 && rc7cal.state.calls.map((c) => c[0]).includes('export_redacted_cv_pdf'),
+ok(rc7cal.submits.length === 1 && rc7cal.state.calls.map((c) => c[0]).includes('export_cv_pdf') && !rc7cal.state.calls.map((c) => c[0]).includes('export_redacted_cv_pdf'),
   'RC7g CALIBRATION — without a receipt this driver demonstrably does submit and does write the CV');
 
 // ---- D12: the receipt survives the redraw after an identity claim ------------
@@ -4770,11 +4771,11 @@ section('TX. the response states the experience the profile asks about (case 414
   const none = f(P, []);
   ok(none && none.contracts === 0 && none.days === 0, 'TX3 readable sea service with no such contract is a stated zero');
   const respond = fnBody(html, 'jobsRespondToProfile');
-  ok(/jobsTypeExperience\(jobsProfileById\(pid\), await invoke\('get_work_history'\)\)/.test(respond)
+  ok(/typeExp=jobsTypeExperience\(jobsProfileById\(pid\), respWork\)/.test(respond) && /respWork=await invoke\('get_work_history'\)/.test(respond)
     && /typeExperienceContracts:typeExp\?typeExp\.contracts:null/.test(respond) && /typeExperienceDays:typeExp\?typeExp\.days:null/.test(respond),
     'TX4 the response carries both numbers, or neither when they could not be counted');
-  ok(/the number of your contracts and days in this rank on this vessel type/.test(tx.sectionHtml),
-    'TX5 the seafarer is told before sending that these numbers go with the response');
+  ok(/your full CV \(name and surname, date of birth/.test(tx.sectionHtml) && /your sea time by rank/.test(tx.sectionHtml),
+    'TX5 the seafarer is told before sending that the full CV, with his name, and his sea time go with the response (tasks/084)');
   const submitFn = String(rustFnBody(jobsRs, 'submit_profile_response') || '');
   ok(/type_experience_contracts: Option<i64>/.test(jobsRs) && /response_experience_into\(&mut body, type_experience_contracts, type_experience_days\)/.test(submitFn),
     'TX6 the app puts them into the response body only through the checked helper');
@@ -5075,8 +5076,8 @@ section('RID. the Skipi ID is not a step of the seafarer: Apply obtains it for h
     'RID-1 a device with no Skipi ID shows no step, no button and no word about it');
   ok(/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(noId.sectionHtml), 'RID-2 and Apply is live');
   const bare = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE, personal: { rank: 'Second Officer', nationality: 'Ukraine' } });
-  ok(!/First name|Surname|Date of birth/.test(bare.sectionHtml) && /data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(bare.sectionHtml),
-    'RID-3 a profile without a name or a date of birth is asked for neither');
+  ok(!/Date of birth/.test(bare.sectionHtml) && !/Skipi ID/.test(bare.sectionHtml.replace(/<[^>]*>/g, ' ')) && /data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(bare.sectionHtml),
+    'RID-3 a profile without a name or a date of birth is asked for no date of birth and no Skipi ID, and Apply stays live (the name is asked above it since tasks/084 - section WHO)');
   const cvFirst = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE, documents: [DOCUMENTS[0]], work: [] });
   ok(cvFirst.sectionHtml.includes('data-qa="jobs-cv-step"') && /data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(cvFirst.sectionHtml),
     'RID-4 what the CV still lacks is the only thing that keeps Apply grey');
@@ -5099,6 +5100,90 @@ section('RID. the Skipi ID is not a step of the seafarer: Apply obtains it for h
   const close = html.slice(html.indexOf('function closeSettings('), html.indexOf('function renderSettingsNav('));
   ok(/shouldUseMobileShell\(\)\)\{[\s\S]*mobileView==='jobs'\)renderMobileJobs\(\);[\s\S]*\}else if\(typeof currentView!=='undefined'&&currentView==='jobs'\)showJobs\(\);/.test(close),
     'RID-9 on a phone Jobs is redrawn after Settings by the phone\'s own screen name, not the computer layout\'s');
+}
+
+section('WHO. the agency receives the full CV and the name of the candidate; a nameless profile is asked once (owner 10.12.2026, tasks/084)');
+{
+  const P = { rank: 'Second Officer', vessel_type: 'Bulk Carrier' };
+  const WORK = [
+    { position: '2nd Officer', vessel_name: 'MV FIRST', sign_on: '2022-01-01', sign_off: '2022-07-01' },
+    { position: 'Second Officer', vessel_name: 'MV OVERLAP', sign_on: '2022-06-01', sign_off: '2022-09-01' },
+    { position: 'Third Officer', vessel_name: 'MV LAST', sign_on: '2024-01-01', sign_off: '2024-03-01' },
+  ];
+  const sb = boot({ profiles: [PROFILE_MATCH] }).sandbox;
+  ok(sb.jobsMergedDays([[0, 10 * 864e5], [5 * 864e5, 20 * 864e5], [30 * 864e5, 31 * 864e5]]) === 21, 'WHO-1 overlapping contracts are merged, not summed');
+  const who = sb.jobsResponseWho(P, { first_name: ' Ivan ', surname: 'Petrenko', date_of_birth: '1980-01-01', nationality: 'Ukraine', nationality_code: 'ua' }, WORK);
+  ok(who.seafarer_first_name === 'Ivan' && who.seafarer_surname === 'Petrenko' && who.seafarer_citizenship === 'Ukraine' && who.seafarer_citizenship_code === 'UA',
+    `WHO-2 name and nationality as the profile holds them (got ${JSON.stringify(who)})`);
+  ok(who.seafarer_age_precision === 'exact' && who.seafarer_age_years >= 46 && who.seafarer_age_years <= 60, 'WHO-3 the age is counted from a full date of birth and called exact; the date itself is not sent');
+  ok(!('date_of_birth' in who) && !Object.keys(who).some((k) => /dob|birth/.test(k)), 'WHO-3b no key carries a date of birth');
+  ok(who.rank_experience_days_by_rank && who.rank_experience_days_by_rank['Second Officer'] === 243 && who.rank_experience_days_by_rank['Third Officer'] === 60,
+    `WHO-4 sea time by post: the post of the profile is keyed by the profile's own word and its overlap is merged (got ${JSON.stringify(who.rank_experience_days_by_rank)})`);
+  ok(who.rank_experience_rank === 'Second Officer' && who.rank_experience_days === 243, 'WHO-5 the pair agrees with the map for the post of this response');
+  ok(who.last_vessel_name === 'MV LAST' && who.last_vessel_sign_off === '2024-03-01', 'WHO-6 the last vessel is the latest contract');
+  const bare = sb.jobsResponseWho(P, { rank: 'Second Officer' }, null);
+  ok(Object.keys(bare).length === 0, 'WHO-7 a profile that holds nothing sends nothing - no invented values');
+  const yearOnly = sb.jobsResponseWho(P, { date_of_birth: '1980' }, []);
+  ok(yearOnly.seafarer_age_precision === 'year' && !('rank_experience_days_by_rank' in yearOnly), 'WHO-8 a year alone is an approximate age; no sea service is no map');
+
+  const sent = await runRespond({});
+  const args = sent.submits[0] || {};
+  ok(sent.submits.length === 1 && args.who && args.who.seafarer_first_name === 'Tymur' && args.who.seafarer_surname === 'Rudov',
+    `WHO-9 the response is sent with the name of the candidate (got ${JSON.stringify(args.who)})`);
+  ok(sent.state.calls.map((c) => c[0]).includes('export_cv_pdf') && !sent.state.calls.map((c) => c[0]).includes('export_redacted_cv_pdf'),
+    'WHO-10 and with the full CV, not the privacy-reduced one');
+  const named = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
+  ok(!named.sectionHtml.includes('data-qa="jobs-name-ask"'), 'WHO-11 a profile that has a name is asked nothing');
+
+  const NAMELESS = { rank: 'Second Officer', nationality: 'Ukraine' };
+  const asked = await renderJobsScreen({ profiles: [PROFILE_MATCH], personal: NAMELESS });
+  ok(asked.sectionHtml.includes('data-qa="jobs-name-ask"') && asked.sectionHtml.includes('data-qa="jobs-name-first_name"') && asked.sectionHtml.includes('data-qa="jobs-name-surname"')
+    && /data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(asked.sectionHtml),
+    'WHO-12 a nameless profile sees two fields above a live Apply');
+  ok(asked.sectionHtml.indexOf('data-qa="jobs-name-ask"') < asked.sectionHtml.indexOf('data-qa="jobs-respond-btn"'), 'WHO-12b the fields stand before the button');
+  const blank = await runRespond({ personal: NAMELESS });
+  ok(blank.submits.length === 0 && blank.statusState === 'error' && /first name and surname/.test(blank.statusHtml) && blank.state.writes.length === 0,
+    'WHO-13 pressing Apply with the name left empty sends nothing and says what is needed');
+  ok(!blank.state.calls.map((c) => c[0]).includes('ensure_profile_response_id') && !blank.state.calls.map((c) => c[0]).includes('export_cv_pdf'),
+    'WHO-13b and nothing was minted or written on the way');
+
+  const pid = PROFILE_MATCH.profile_id;
+  const filled = boot({ profiles: [PROFILE_MATCH], personal: NAMELESS, respondFor: [pid] });
+  await filled.sandbox.showJobs(); await settle();
+  for (const [k, v] of [['first_name', ' Olena '], ['surname', 'Kovalenko']]) {
+    const input = filled.document.createElement('input');
+    input.setAttribute('id', 'jobs-name-' + k + '-' + pid);
+    input.value = v;
+  }
+  await filled.sandbox.jobsRespondToProfile(pid); await settle();
+  const fArgs = filled.state.submits[0] || {};
+  ok(JSON.stringify(filled.state.writes[0]) === JSON.stringify({ first_name: 'Olena', surname: 'Kovalenko' }), `WHO-14 the typed name is saved to the profile (writes ${JSON.stringify(filled.state.writes)})`);
+  ok(filled.state.submits.length === 1 && fArgs.who && fArgs.who.seafarer_first_name === 'Olena' && fArgs.who.seafarer_surname === 'Kovalenko',
+    'WHO-15 and the response goes with that name');
+  const order = filled.state.calls.map((c) => c[0]);
+  ok(order.indexOf('set_seafarer_personal') >= 0 && order.indexOf('set_seafarer_personal') < order.indexOf('submit_profile_response'), 'WHO-16 saved before anything is sent');
+  await filled.sandbox.showJobs(); await settle();
+  ok(!filled.profilesHost.innerHTML.includes('data-qa="jobs-name-ask"'), 'WHO-17 and it is not asked again');
+
+  for (const [lang, needle] of [['en', 'your full CV (name and surname'], ['ru', 'ваше полное CV (имя и фамилия']]) {
+    const d = await renderJobsScreen({ profiles: [PROFILE_MATCH], lang });
+    ok(d.sectionHtml.includes(needle) && !/initials|инициалы/.test(d.sectionHtml), `WHO-18 (${lang}) before sending he is told the full CV with his name goes`);
+  }
+  ok(/who: Option<serde_json::Value>/.test(jobsRs) && /response_who_into\(&mut body, who\.as_ref\(\)\);/.test(jobsRs) && /const RESPONSE_WHO_KEYS: \[&str; 11\]/.test(jobsRs),
+    'WHO-19 the native command passes exactly the known keys on');
+
+  // The feed of the crewing operator: name beside nationality, age and sea time in the post.
+  const cf = boot({ profiles: [PROFILE_MATCH] }).sandbox;
+  if (typeof cf.crewFlowRowSubtitle === 'function') {
+    const sub = cf.crewFlowRowSubtitle({ intake_id: 'i-1', source: 'skipi_response', content_type: 'message/rfc822',
+      response_headline: { rank: 'Second Officer', rank_state: 'from_snapshot', first_name: 'Ivan', surname: 'Petrenko', age_years: 43, age_precision: 'exact', citizenship: 'Ukraine', experience_days: 730 } });
+    ok(/Ukraine/.test(sub) && /Age 43/.test(sub) && /Sea time in post/.test(sub), `WHO-20 a row of responses says nationality, age and sea time in the post (got «${sub}»)`);
+    const empty = cf.crewFlowRowSubtitle({ intake_id: 'i-2', source: 'skipi_response', content_type: 'message/rfc822',
+      response_headline: { rank: null, rank_state: 'from_snapshot', first_name: null, surname: null, age_years: null, age_precision: null, citizenship: null, experience_days: null } });
+    ok(!/Age|Sea time|null|undefined/.test(empty), `WHO-21 and prints nothing for what the seafarer did not send (got «${empty}»)`);
+  } else {
+    ok(false, 'WHO-20 crewFlowRowSubtitle is not reachable in the sandbox');
+  }
 }
 
 if (fail > 0) {

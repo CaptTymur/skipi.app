@@ -15898,6 +15898,18 @@ function crewFlowRowSubtitle(item) {
   // When the title had no name to show it is already naming the source, so the
   // channel here would say the same thing twice in two lines.
   var titled = crewFlowRowNameState(item);
+  // Owner 10.12.2026 (tasks/084): a row of responses says who the person is - nationality, age and the
+  // sea time in the post of the response. Only what the seafarer sent; an absent value prints nothing.
+  var head = crewFlowResponseHeadline(item);
+  if (head) {
+    var cit = String(head.citizenship == null ? '' : head.citizenship).replace(/^\s+|\s+$/g, '');
+    if (cit) bits.push(cit);
+    var age = pilotCardAgeText(head);
+    if (age) bits.push(cardT('resp_age') + ' ' + age);
+    var days = (head.experience_days == null) ? null : Number(head.experience_days);
+    var span = (days != null && isFinite(days)) ? pilotCardDurationText(days) : '';
+    if (span) bits.push(cardT('resp_experience') + ' ' + span);
+  }
   if (titled.name) bits.push(crewFlowChannelLabel(item.content_type));
   // The arrival time used to live at the end of this run-on line; it now has its
   // own slot on the title line, where a scanning eye expects it.
@@ -26508,6 +26520,7 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     }
     h+='<div data-qa="jobs-respond-irreversible" style="font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:8px;">'
       +esc(tr('jobs.profiles.respond_irreversible'))+'</div>';
+    h+=jobsNameAskHtml(pid, identity);
     h+='<button type="button" class="btn btn-accent" data-qa="jobs-respond-btn"'
       +' id="jobs-respond-btn-'+escAttr(pid)+'" style="display:block;width:100%;font-size:16px;font-weight:700;padding:12px;border-radius:10px;"'
       +' onclick="jobsRespondToProfile(\''+jsString(pid)+'\')">'
@@ -26518,6 +26531,97 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     return h+'</div>';
 }
 
+// Owner 10.12.2026 (tasks/084): the agency receives the candidate's name. A profile that has none is asked
+// for it here, once, right above Apply; the press saves it to the profile and it is never asked again.
+function jobsNameMissing(identity){
+    return ((identity&&identity.missing)||[]).filter(function(k){ return k==='first_name'||k==='surname'; });
+}
+function jobsNameAskHtml(pid, identity){
+    var missing=jobsNameMissing(identity);
+    if(!missing.length)return '';
+    var ru=getUiLang()==='ru';
+    var LABEL=ru?{first_name:'Имя',surname:'Фамилия'}:{first_name:'First name',surname:'Surname'};
+    var h='<div data-qa="jobs-name-ask" style="margin-bottom:10px;">'
+      +'<div style="font-size:12px;color:var(--text);line-height:1.45;margin-bottom:6px;">'
+      +esc(ru?'Агентство получит ваш отклик с именем. Впишите его один раз — оно сохранится в профиле.'
+             :'The agency receives your response with your name. Enter it once - it is saved to your profile.')+'</div>';
+    missing.forEach(function(k){
+        h+='<input type="text" class="input" data-qa="jobs-name-'+escAttr(k)+'" id="jobs-name-'+escAttr(k)+'-'+escAttr(pid)+'"'
+          +' maxlength="120" autocomplete="'+(k==='first_name'?'given-name':'family-name')+'" placeholder="'+escAttr(LABEL[k])+'"'
+          +' style="display:block;width:100%;box-sizing:border-box;margin-bottom:6px;padding:10px;font-size:15px;">';
+    });
+    return h+'</div>';
+}
+// WHO RESPONDED, for the agency (tasks/084): name, age, nationality, sea time by post and the last vessel -
+// the summary the crewing server has accepted since No.623. Only what the profile holds; nothing is invented,
+// and an absent value is an absent key.
+function jobsMergedDays(periods){
+    var list=periods.filter(function(x){ return x&&isFinite(x[0])&&isFinite(x[1])&&x[1]>=x[0]; }).sort(function(a,b){ return a[0]-b[0]; });
+    var total=0, start=null, end=null;
+    list.forEach(function(x){
+        if(start===null){ start=x[0]; end=x[1]; return; }
+        if(x[0]<=end){ if(x[1]>end)end=x[1]; return; }
+        total+=end-start; start=x[0]; end=x[1];
+    });
+    if(start!==null)total+=end-start;
+    return Math.round(total/864e5);
+}
+function jobsResponseWho(profile, sp, work){
+    sp=sp||{};
+    var out={};
+    var first=String(sp.first_name||'').trim().slice(0,120), last=String(sp.surname||'').trim().slice(0,120);
+    if(first)out.seafarer_first_name=first;
+    if(last)out.seafarer_surname=last;
+    var dob=String(sp.date_of_birth||'').trim(), now=new Date();
+    var full=/^(\d{4})-(\d{2})-(\d{2})$/.exec(dob), yearOnly=/^(\d{4})$/.exec(dob);
+    if(full){
+        var age=now.getFullYear()-Number(full[1]);
+        if(now.getMonth()+1<Number(full[2])||(now.getMonth()+1===Number(full[2])&&now.getDate()<Number(full[3])))age--;
+        if(age>=14&&age<=100){ out.seafarer_age_years=age; out.seafarer_age_precision='exact'; }
+    }else if(yearOnly){
+        var approx=now.getFullYear()-Number(yearOnly[1]);
+        if(approx>=14&&approx<=100){ out.seafarer_age_years=approx; out.seafarer_age_precision='year'; }
+    }
+    var cit=String(sp.nationality||'').trim().slice(0,120);
+    if(cit)out.seafarer_citizenship=cit;
+    var code=String(sp.nationality_code||'').trim().toUpperCase();
+    if(/^[A-Z]{2,3}$/.test(code))out.seafarer_citizenship_code=code;
+    if(!Array.isArray(work))return out;
+    // Sea time by post. The post of the profile answered is keyed by the PROFILE'S OWN WORD for it, because the
+    // server matches by equality; overlapping contracts are merged, not summed.
+    var asked=String((profile&&profile.rank)||'').trim();
+    var askedNorm=jobsNormText(canonicalRank(asked));
+    var byPost={}, unreadable={}, latest=null;
+    work.forEach(function(w){
+        if(!w)return;
+        var post=String(w.position||'').trim();
+        var on=new Date(String(w.sign_on||'')), off=w.sign_off?new Date(String(w.sign_off)):new Date();
+        var ok=!isNaN(on)&&!isNaN(off)&&off>=on;
+        if(post){
+            var key=(asked&&jobsNormText(canonicalRank(post))===askedNorm)?asked:post;
+            key=key.slice(0,64);
+            if(ok)(byPost[key]=byPost[key]||[]).push([on.getTime(),off.getTime()]); else unreadable[key]=true;
+        }
+        var vessel=String(w.vessel_name||'').trim();
+        if(vessel&&ok&&(!latest||on.getTime()>latest.on))latest={on:on.getTime(),name:vessel,off:String(w.sign_off||'').trim()};
+    });
+    var map={}, n=0;
+    Object.keys(byPost).forEach(function(k){
+        if(unreadable[k])return;
+        var d=jobsMergedDays(byPost[k]);
+        if(d>=0&&d<=36500){ map[k]=d; n++; }
+    });
+    if(n>0&&n<=40){
+        out.rank_experience_days_by_rank=map;
+        if(asked&&Object.prototype.hasOwnProperty.call(map,asked)){ out.rank_experience_rank=asked.slice(0,64); out.rank_experience_days=map[asked]; }
+    }
+    if(latest){
+        out.last_vessel_name=latest.name.slice(0,200);
+        if(/^\d{4}-\d{2}-\d{2}$/.test(latest.off))out.last_vessel_sign_off=latest.off;
+    }
+    return out;
+}
+
 // WHO GETS WHAT, said before the button (cases 450/470, owner 03.12.2026).
 // The recipient is named, the purpose is named, and the scope is the CV and
 // one contact - a response never opens the documents or the rest of the profile.
@@ -26526,11 +26630,11 @@ function jobsRespondDisclosureHtml(profile){
     var who=jobsProfileRecipientName(profile)||'';
     var lines=ru?[
         'Отклик получит '+who+'. Агентство оценит вас по этому профилю требований и, если вы подходите, может представить вас своему заказчику — работодателю.',
-        'Передаётся: ваше CV (инициалы, год рождения, должность, гражданство, сертификаты без номеров, стаж), число ваших контрактов и дней в этой должности на таком типе судна и адрес почты для связи.',
+        'Передаётся: ваше полное CV (имя и фамилия, дата рождения, должность, гражданство, контакты, сертификаты, стаж), ваш возраст, стаж по должностям и адрес почты для связи.',
         'Не передаётся: сканы паспорта, паспорта моряка и других документов, остальной профиль.'
     ]:[
         'Your response goes to '+who+'. The agency assesses you against this requirement profile and, if you fit, may present you to its client - the employer.',
-        'What is sent: your CV (initials, year of birth, rank, nationality, certificates without numbers, sea service), the number of your contracts and days in this rank on this vessel type, and your contact e-mail.',
+        'What is sent: your full CV (name and surname, date of birth, rank, nationality, contacts, certificates, sea service), your age, your sea time by rank, and your contact e-mail.',
         'What is not sent: scans of your passport, seaman\'s book or other documents, and the rest of your profile.'
     ];
     var h='<div data-qa="jobs-respond-disclosure" style="font-size:11px;color:var(--text2);margin-top:6px;line-height:1.5;">';
@@ -26858,6 +26962,30 @@ async function jobsRespondToProfile(profileId){
         jobsRespondSetStatus(box,'error',getUiLang()==='ru'?'Сначала дополните CV — список выше.':'Complete your CV first - see the list above.');
         return;
     }
+    // tasks/084: the name the agency receives. Asked above the button only when the profile has none; saved to
+    // the profile before anything is sent, so it is asked once.
+    var nameIdentity=jobsProfilesLastRender&&jobsProfilesLastRender.identity;
+    var nameMissing=jobsNameMissing(nameIdentity);
+    if(nameMissing.length){
+        var nameFields={}, nameBlank=false;
+        nameMissing.forEach(function(k){
+            var el=document.getElementById('jobs-name-'+k+'-'+pid);
+            var v=String((el&&el.value)||'').trim().slice(0,120);
+            if(v)nameFields[k]=v; else nameBlank=true;
+        });
+        if(nameBlank){
+            jobsRespondSetStatus(box,'error',getUiLang()==='ru'?'Впишите имя и фамилию — агентство получит отклик с именем.':'Enter your first name and surname - the agency receives your response with your name.');
+            return;
+        }
+        try{
+            await invoke('set_seafarer_personal',{fields:nameFields});
+            nameIdentity.missing=(nameIdentity.missing||[]).filter(function(k){ return k!=='first_name'&&k!=='surname'; });
+        }catch(e){
+            logError('jobs_respond_name',e);
+            jobsRespondSetStatus(box,'error',tr('jobs.profiles.respond_failed'));
+            return;
+        }
+    }
     if(btn)btn.disabled=true;
     jobsRespondSetStatus(box,'pending',tr('jobs.profiles.respond_sending'));
 
@@ -26900,12 +27028,17 @@ async function jobsRespondToProfile(profileId){
         var dl=await invoke('get_downloads_dir');
         cvPath=(String(dl).endsWith('/')?String(dl):String(dl)+'/')
               +'Skipi-response-'+pid.replace(/[^A-Za-z0-9_-]/g,'_')+'.pdf';
-        await invoke('export_redacted_cv_pdf',{outputPath:cvPath});
+        // Owner 10.12.2026 (tasks/084): the agency receives the full CV, with the candidate's name.
+        await invoke('export_cv_pdf',{outputPath:cvPath});
     }catch(e){ logError('jobs_respond_cv',e); refuse('error',tr('jobs.profiles.respond_failed')); return; }
 
     // Case 414: the two numbers the agency's experience requirement is compared with.
-    var typeExp=null;
-    try{ typeExp=jobsTypeExperience(jobsProfileById(pid), await invoke('get_work_history')); }catch(e){ typeExp=null; }
+    var typeExp=null, who=null;
+    try{
+        var respWork=await invoke('get_work_history');
+        typeExp=jobsTypeExperience(jobsProfileById(pid), respWork);
+        who=jobsResponseWho(jobsProfileById(pid), await invoke('get_seafarer_personal'), respWork);
+    }catch(e){ typeExp=typeExp||null; who=null; }
     var ack=null;
     try{
         ack=await invoke('submit_profile_response',{
@@ -26914,7 +27047,8 @@ async function jobsRespondToProfile(profileId){
             cvPath:cvPath,
             cvContentType:'application/pdf',
             typeExperienceContracts:typeExp?typeExp.contracts:null,
-            typeExperienceDays:typeExp?typeExp.days:null
+            typeExperienceDays:typeExp?typeExp.days:null,
+            who:who
         });
     }catch(e){
         logError('jobs_respond_submit',e);
