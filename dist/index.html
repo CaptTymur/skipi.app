@@ -26644,12 +26644,9 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     // agency can consider. What is missing is NAMED here, before the button,
     // and the way back leads to this same card.
     var cvMissing=(identity&&identity.cvMissing)||[];
-    // Case 690 (owner 10.12.2026): everything the grey button still needs is
-    // named at the first look - the Skipi ID and what the CV lacks together.
-    if(!jobsIdentityReady(identity)){
-        return h+jobsRespondDisabledHtml(pid)+jobsIdentityStepBody(pid, identity, endpoint)
-            +(cvMissing.length?'<div style="margin-top:10px;">'+jobsCvStepBody(pid, cvMissing)+'</div>':'')+'</div>';
-    }
+    // Owner 10.12.2026: the Skipi ID is not a step of the seafarer's. It never stands between him and Apply and
+    // nothing is asked of him for it - no button, no name, no date of birth. The press itself obtains it for his
+    // Skipi account when this device has none yet (see jobsRespondToProfile).
     if(cvMissing.length){
         return h+jobsRespondDisabledHtml(pid)+jobsCvStepBody(pid, cvMissing)+'</div>';
     }
@@ -27007,6 +27004,26 @@ async function jobsRespondToProfile(profileId){
     }
     if(btn)btn.disabled=true;
     jobsRespondSetStatus(box,'pending',tr('jobs.profiles.respond_sending'));
+
+    // Owner 10.12.2026: the id the agency answers to is obtained here, silently, for the Skipi account - only
+    // when this device has none. A failure is said as a failed response, in the words that tell him what to do.
+    if(!jobsIdentityReady(jobsProfilesLastRender&&jobsProfilesLastRender.identity)){
+        try{
+            var idRes=await invoke('ensure_seafarer_identity');
+            var idNow={public_seafarer_id:String((idRes&&idRes.public_seafarer_id)||'').trim(),
+                       identity_key_registered_at:String((idRes&&idRes.identity_key_registered_at)||'').trim(),missing:[]};
+            if(!jobsIdentityReady(idNow))throw new Error('identity not ready');
+            if(jobsProfilesLastRender){
+                idNow.cvMissing=jobsProfilesLastRender.cvMissing||[];
+                jobsProfilesLastRender.identity=idNow;
+            }
+        }catch(e){
+            logError('jobs_respond_identity',e);
+            jobsRespondSetStatus(box,'error',tr('jobs.profiles.respond_failed'));
+            if(btn)btn.disabled=false;
+            return;
+        }
+    }
 
     function refuse(state,text){
         jobsRespondSetStatus(box,state,text);
@@ -30074,10 +30091,10 @@ function closeSettings(){
     // Case 701: a Jobs card sends the seafarer to his profile; the screen behind Settings was drawn from the
     // profile as it was, so it is drawn again from what he has just saved.
     try{
-        if(typeof currentView!=='undefined'&&currentView==='jobs'){
-            if(typeof shouldUseMobileShell==='function'&&shouldUseMobileShell()){ if(typeof mobileView!=='undefined'&&mobileView==='jobs')renderMobileJobs(); }
-            else showJobs();
-        }
+        if(typeof shouldUseMobileShell==='function'&&shouldUseMobileShell()){
+            // On a phone the screen is named by mobileView; currentView stays what the computer layout last had.
+            if(typeof mobileView!=='undefined'&&mobileView==='jobs')renderMobileJobs();
+        }else if(typeof currentView!=='undefined'&&currentView==='jobs')showJobs();
     }catch(e){}
 }
 
