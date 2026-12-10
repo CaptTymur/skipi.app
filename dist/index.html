@@ -3573,7 +3573,7 @@ var NOTIF_STORE={android:'https://play.google.com/store/apps/details?id=app.skip
 var _notif={items:[],unread:0,seen_at:''};
 function notifT(en,ru){ return getUiLang()==='ru'?ru:en; }
 function notifCacheRead(){
-    try{ var v=JSON.parse(localStorage.getItem(NOTIF_CACHE_KEY)||'null'); if(v&&Array.isArray(v.items))return {items:v.items,unread:Number(v.unread)||0,seen_at:String(v.seen_at||'')}; }catch(e){}
+    try{ var v=JSON.parse(localStorage.getItem(NOTIF_CACHE_KEY)||'null'); if(v&&Array.isArray(v.items))return {items:v.items,unread:Number(v.unread)||0,seen_at:String(v.seen_at||''),access:Array.isArray(v.access)?v.access:[]}; }catch(e){}
     return null;
 }
 function notifCacheWrite(){ try{ localStorage.setItem(NOTIF_CACHE_KEY,JSON.stringify(_notif)); }catch(e){} }
@@ -3650,7 +3650,9 @@ async function notifRefresh(){
         var r=await invoke('notifications_list');
         var seen=String((r&&r.seen_at)||'');
         var items=notifDropOwn((r&&r.items)||[]);
-        _notif={items:items,unread:items.filter(function(x){ return String(x.at||'')>seen; }).length,seen_at:seen};
+        // tasks/084: to whom his documents are open - read with the list; an older server or no network keeps what was known
+        var access=[]; try{ var da=await invoke('document_access_list'); access=(da&&Array.isArray(da.items))?da.items:[]; }catch(e){ access=(_notif&&_notif.access)||[]; }
+        _notif={items:items,unread:items.filter(function(x){ return String(x.at||'')>seen; }).length,seen_at:seen,access:access};
         notifCacheWrite();
     }catch(e){
         var kept=notifCacheRead(); if(kept)_notif=kept;   // offline or signed out: the last list this device received
@@ -3820,7 +3822,8 @@ var NOTIF_ICONS={
     vessel_review:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/>',
     vessel_added:'<path d="M3 17.5l1.6 3h14.8l1.6-3"/><path d="M5.5 17.5v-6l6.5-3 6.5 3v6"/><path d="M12 8.5V4"/>',
     circulation_expired:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-    circulation_match:'<path d="M6 8h12l-3-3"/><path d="M18 16H6l3 3"/>'
+    circulation_match:'<path d="M6 8h12l-3-3"/><path d="M18 16H6l3 3"/>',
+    document_access:'<path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4"/><path d="M10 13h5"/><path d="M10 16.5h5"/>'
 };
 function notifIconHtml(kind,fresh){
     return '<span data-qa="notif-icon" aria-hidden="true" style="flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;'
@@ -3859,6 +3862,14 @@ function notifItemHtml(x,seen){
         title=notifT('A match has been found for your circulation','Для вашей циркуляции найдено совпадение');
         sub=String(x.title||'')+(best?' ↔ '+best:'')+(more>0?notifT(' · and '+more+' more',' · и ещё '+more):'');
         act=btn('notif-circ-open','circ-open',mrec,mrid,notifT('Open','Открыть'));
+    }else if(x.kind==='document_access'){
+        // tasks/084 (owner 10.12.2026): a crewing agency asks for access to the seafarer's documents; he answers here
+        var agency=String(x.crewing_name||'').trim()||notifT('A crewing agency','Крюинговое агентство');
+        title=agency+notifT(' asks for access to your documents',' просит доступ к вашим документам');
+        sub=notifT('If you allow, the agency can view and download the documents you keep in Skipi until you close the access.',
+            'Если вы разрешите, агентство сможет смотреть и скачивать документы, которые вы храните в Skipi, пока вы не закроете доступ.');
+        act='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+btn('notif-docs-allow','docs-allow',String(x.crewing_id||''),agency,notifT('Allow','Разрешить'))
+            +btn('notif-docs-decline','docs-decline',String(x.crewing_id||''),agency,notifT('Decline','Отказать'),true)+'</div>';
     }else return '';   // a kind this version does not know is not shown as an empty row
     return '<div data-qa="notif-item" data-kind="'+escAttr(x.kind)+'" data-new="'+(fresh?'1':'0')+'" style="display:flex;gap:12px;align-items:flex-start;padding:12px;margin-top:8px;border-radius:14px;'
         +'border:1px solid '+(fresh?'var(--accent,#004766)':'var(--border,#d8dee4)')+';background:'+(fresh?'var(--accent-bg,#eaf3f7)':'transparent')+';">'
@@ -3866,6 +3877,17 @@ function notifItemHtml(x,seen){
         +'<div style="flex:1;min-width:0;"><div style="font-weight:700;line-height:1.3;">'+esc(title)+'</div>'
         +(sub?'<div style="font-size:13px;color:var(--text2,#5b6770);margin-top:3px;line-height:1.4;">'+esc(sub)+'</div>':'')
         +'<div data-qa="notif-when" style="font-size:12px;color:var(--text2,#5b6770);margin-top:4px;">'+esc(notifWhen(x.at))+'</div>'+act+'</div></div>';
+}
+// tasks/084: to whom the seafarer has opened his documents - always in sight in the bell, with the way to close it
+function notifAccessRows(n){
+    return ((n&&n.access)||[]).filter(function(a){ return a&&a.state==='granted'; }).map(function(a){
+        var who=String(a.crewing_name||'').trim()||notifT('A crewing agency','Крюинговое агентство');
+        return '<div data-qa="notif-access-item" style="display:flex;gap:12px;align-items:center;padding:12px;margin-top:8px;border-radius:14px;border:1px solid var(--border,#d8dee4);">'
+            +'<div style="flex:1;min-width:0;"><div style="font-weight:700;line-height:1.3;">'+esc(who)+'</div>'
+            +'<div style="font-size:13px;color:var(--text2,#5b6770);margin-top:3px;line-height:1.4;">'+esc(notifT('can view and download your documents','может смотреть и скачивать ваши документы'))+'</div></div>'
+            +'<button class="btn btn-outline" type="button" data-qa="notif-docs-close" onclick="notifAct(this,\'docs-close\',\''+escAttr(jsString(String(a.crewing_id||'')))+'\',\''+escAttr(jsString(who))+'\')"'
+            +' style="min-height:40px;border-radius:10px;padding:0 14px;font-weight:600;">'+esc(notifT('Close access','Закрыть доступ'))+'</button></div>';
+    });
 }
 function notifListHtml(n){
     var seen=String(n.seen_at||''), fresh=[], earlier=[];
@@ -3880,7 +3902,7 @@ function notifListHtml(n){
             +'<div style="font-size:13px;margin-top:4px;line-height:1.4;">'+esc(notifT('News about your account will appear here.','Здесь появятся новости вашего аккаунта.'))+'</div></div>';
     return '<div data-qa="notif-list" style="text-align:left;overflow-wrap:anywhere;"><div style="display:flex;align-items:baseline;gap:10px;"><div style="font-size:20px;font-weight:700;">'+esc(notifT('Notifications','Уведомления'))+'</div>'
         +(fresh.length?'<span data-qa="notif-count-new" style="font-size:12px;font-weight:700;color:#fff;background:var(--accent,#004766);border-radius:999px;padding:2px 9px;">'+fresh.length+notifT(' new',' новых')+'</span>':'')+'</div>'
-        +body+'</div>';
+        +body+part('notif-part-access',notifT('Access to your documents','Доступ к вашим документам'),notifAccessRows(n))+'</div>';
 }
 // The action closes the list first, then leads to its screen (the same way as the trust rating step).
 function notifAct(el,kind,imo,name){
@@ -3894,7 +3916,22 @@ function notifAct(el,kind,imo,name){
         notifCirculationAnswer(imo,name,kind==='circ-yes');
     }else if(kind==='circ-open'){
         notifCirculationOpen(imo,name);
+    }else if(kind==='docs-allow'||kind==='docs-decline'||kind==='docs-close'){
+        notifDocumentAccessAnswer(imo,name,kind==='docs-allow');
     }
+}
+// tasks/084: the seafarer's own answer to an agency that asked for his documents. «Allow» opens them until he closes
+// the access; «Decline» and «Close access» leave or make them closed at once. The list is read again either way.
+async function notifDocumentAccessAnswer(crewingId,agency,allow){
+    try{
+        var r=await invoke('document_access_answer',{crewingId:String(crewingId||''),allow:!!allow});
+        var state=String((r&&r.state)||'');
+        showToast(state==='granted'?agency+notifT(' can now view and download your documents.',' теперь может смотреть и скачивать ваши документы.')
+            :(state==='revoked'?notifT('The access is closed.','Доступ закрыт.'):notifT('Declined. Your documents stay closed.','Отказано. Ваши документы остаются закрытыми.')),'success');
+    }catch(e){
+        showToast(notifT('Could not save the answer. Check the connection and try again.','Не удалось сохранить ответ. Проверьте связь и повторите.'),'error');
+    }
+    return notifRefresh();
 }
 // case 567: the match leads to «My Circulations» with that record open — the other half shows what suits it.
 function notifCirculationOpen(record,id){
@@ -3918,10 +3955,10 @@ async function notifCirculationAnswer(record,id,keep){
 }
 async function notifOpen(){
     var n=await notifRefresh();
-    var shown={items:n.items,seen_at:n.seen_at};
+    var shown={items:n.items,seen_at:n.seen_at,access:n.access||[]};
     if(n.unread>0){
         // opened = read: the bubble goes out now, the rows keep their «new» dot while the list is on the screen
-        _notif={items:n.items,unread:0,seen_at:n.seen_at}; notifPaint();
+        _notif={items:n.items,unread:0,seen_at:n.seen_at,access:n.access||[]}; notifPaint();
         invoke('notifications_seen').then(function(r){ if(r&&r.seen_at){ _notif.seen_at=String(r.seen_at); notifCacheWrite(); } }).catch(function(){});
     }
     await uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
