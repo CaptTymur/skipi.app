@@ -4998,6 +4998,60 @@ section('R701b. Jobs is redrawn when Settings close; the agency sees that it adv
   ok(/"profile\.published_no_terms":"[^"]{20,}"/.test(html) && (html.match(/"profile\.published_no_terms":/g) || []).length === 2, 'R701b-9 the sentence exists in both languages');
 }
 
+section('R691. «About the job»: the agency writes what the job is, the seafarer reads it before the requirements (cases 691, 701)');
+{
+  const grabFn = (name) => {
+    const start = html.indexOf('function ' + name + '(');
+    let depth = 0, i = html.indexOf('{', start);
+    for (; i < html.length; i++) { if (html[i] === '{') depth++; else if (html[i] === '}' && --depth === 0) break; }
+    return html.slice(start, i + 1);
+  };
+  // the agency
+  const escH = 'var escapeHtml=function(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");};var escapeAttr=function(s){return escapeHtml(s).replace(/"/g,"&quot;");};var escapeJsString=function(s){return String(s);};';
+  const formOf = new Function('p', 'var getUiLang=function(){return "en";};var profileIsPublished=function(){return true;};var profileIsHidden=function(){return false;};' + escH
+    + grabFn('profileTermsOf') + grabFn('profileTermsFormHtml') + 'return profileTermsFormHtml(p);');
+  const filled = formOf({ id: 'p1', published_snapshot: { public_terms: { about: 'Handysize <35k>.\nJoining in Constanta.' } } });
+  ok(/<textarea id="cp-terms-about"[^>]*maxlength="2000"[^>]*>Handysize &lt;35k&gt;\.\nJoining in Constanta\.<\/textarea>/.test(filled),
+    'R691-1 the agency form carries one free text «About the job», shown as it was published and escaped');
+  ok(/<textarea id="cp-terms-about"[^>]*><\/textarea>/.test(formOf({ id: 'p2' })), 'R691-2 and it is empty when nothing was written');
+  const fields = { 'cp-terms-wage-from': '', 'cp-terms-wage-to': '', 'cp-terms-wage-currency': 'USD', 'cp-terms-wage-period': 'month', 'cp-terms-joining': '', 'cp-terms-contract': '', 'cp-terms-about': '  Handysize.\nJoining in Constanta. \n' };
+  const fromForm = new Function('fields', 'var getUiLang=function(){return "en";};var document={getElementById:function(id){return id in fields?{value:fields[id]}:null;}};'
+    + grabFn('profileTermsFromForm') + 'return profileTermsFromForm;')(fields);
+  ok(JSON.stringify(fromForm()) === JSON.stringify({ about: 'Handysize.\nJoining in Constanta.' }), 'R691-3 the text travels with the publication, trimmed, lines kept');
+  fields['cp-terms-about'] = '   ';
+  ok(JSON.stringify(fromForm()) === '{}', 'R691-4 blank text is nothing advertised');
+  fields['cp-terms-about'] = 'x'.repeat(2001);
+  ok(typeof fromForm() === 'string', 'R691-5 more than 2000 characters is refused with a sentence');
+  delete fields['cp-terms-about'];
+  ok(JSON.stringify(fromForm()) === '{}', 'R691-6 a page drawn without the field still publishes');
+
+  // the seafarer
+  const ABOUT = { ...PROFILE_MATCH, profile_id: 'prof-691-about', public_terms: { contract_months: 5, about: 'Handysize <b>bulk</b> carrier.\nJoining in Constanta.' } };
+  const withAbout = await renderJobsScreen({ profiles: [ABOUT] });
+  const cardHtml = withAbout.sectionHtml;
+  ok(cardHtml.includes('data-qa="jobs-profile-about"') && cardHtml.includes('Handysize &lt;b&gt;bulk&lt;/b&gt; carrier.\nJoining in Constanta.') && /white-space:pre-line/.test(cardHtml),
+    'R691-7 the card shows «About the job» as written: escaped, with its lines');
+  ok(cardHtml.indexOf('data-qa="jobs-profile-terms"') < cardHtml.indexOf('data-qa="jobs-profile-about"') && cardHtml.indexOf('data-qa="jobs-profile-about"') < cardHtml.indexOf('data-qa="jobs-req-group"'),
+    'R691-8 after the wage, date and length and BEFORE the requirements');
+  ok(cardHtml.indexOf('data-qa="jobs-profile-details"') < cardHtml.indexOf('data-qa="jobs-profile-about"'), 'R691-9 inside the details: the closed card stays the rank, the type and the wage');
+  const noAbout = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
+  ok(!noAbout.sectionHtml.includes('jobs-profile-about'), 'R691-10 nothing written - no block and no heading');
+
+  // case 701: the certificates say how many he holds and what is still needed
+  const NEED = { ...PROFILE_MATCH, profile_id: 'prof-701-need', mandatory_certs: ['stcw_basic_safety', 'gmdss_goc'], extra_requirements: [] };
+  const need = await renderJobsScreen({ profiles: [NEED] });
+  ok(/data-qa="jobs-docs-summary"[^>]*>Your documents: 1 of 2</.test(need.sectionHtml), 'R701c-1 the certificates are headed by how many of them he holds');
+  const needRows = [...need.sectionHtml.matchAll(/<div data-qa="jobs-doc-need"[\s\S]*?<\/div>/g)].map((m) => m[0]);
+  ok(needRows.length === 1 && /GMDSS/.test(needRows[0]) && /data-qa="jobs-doc-add"[^>]*onclick="jobsCvGo\('documents','prof-701-need'\)"/.test(needRows[0]),
+    'R701c-2 only what is missing is listed, each with the way to add it - and the way back is this card');
+  ok(/<details data-qa="jobs-req-all"[\s\S]*data-req-state="have"[\s\S]*data-req-state="missing"[\s\S]*<\/details>/.test(need.sectionHtml), 'R701c-3 the whole list is one press away, held and missing');
+  const allHeld = await renderJobsScreen({ profiles: [{ ...NEED, profile_id: 'prof-701-held', mandatory_certs: ['stcw_basic_safety'] }] });
+  ok(/Your documents: 1 of 1/.test(allHeld.sectionHtml) && !allHeld.sectionHtml.includes('data-qa="jobs-doc-need"'), 'R701c-4 nothing missing - no list of needs');
+  const unread = await renderJobsScreen({ profiles: [NEED], documentsThrow: true });
+  ok(!unread.sectionHtml.includes('jobs-docs-summary'), 'R701c-5 documents that could not be read are not counted');
+  ok(/data-qa="jobs-respond-btn"[^>]*style="display:block;width:100%/.test(need.sectionHtml), 'R701c-6 the live Apply is a full-width button');
+}
+
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));
