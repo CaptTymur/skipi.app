@@ -5108,7 +5108,7 @@ section('WHO. the agency receives the full CV and the name of the candidate; a n
   const WORK = [
     { position: '2nd Officer', vessel_name: 'MV FIRST', sign_on: '2022-01-01', sign_off: '2022-07-01' },
     { position: 'Second Officer', vessel_name: 'MV OVERLAP', sign_on: '2022-06-01', sign_off: '2022-09-01' },
-    { position: 'Third Officer', vessel_name: 'MV LAST', sign_on: '2024-01-01', sign_off: '2024-03-01' },
+    { position: 'Third Officer', vessel_name: 'MV LAST', vessel_type: 'Bulk Carrier', dwt: '58000', sign_on: '2024-01-01', sign_off: '2024-03-01' },
   ];
   const sb = boot({ profiles: [PROFILE_MATCH] }).sandbox;
   ok(sb.jobsMergedDays([[0, 10 * 864e5], [5 * 864e5, 20 * 864e5], [30 * 864e5, 31 * 864e5]]) === 21, 'WHO-1 overlapping contracts are merged, not summed');
@@ -5121,6 +5121,12 @@ section('WHO. the agency receives the full CV and the name of the candidate; a n
     `WHO-4 sea time by post: the post of the profile is keyed by the profile's own word and its overlap is merged (got ${JSON.stringify(who.rank_experience_days_by_rank)})`);
   ok(who.rank_experience_rank === 'Second Officer' && who.rank_experience_days === 243, 'WHO-5 the pair agrees with the map for the post of this response');
   ok(who.last_vessel_name === 'MV LAST' && who.last_vessel_sign_off === '2024-03-01', 'WHO-6 the last vessel is the latest contract');
+  ok(who.last_vessel_rank === 'Third Officer' && who.last_vessel_type === 'Bulk Carrier' && who.last_vessel_size === 58000 && who.last_vessel_size_unit === 'DWT',
+    `WHO-6b the last contract says the post held, the vessel type and her deadweight (got ${JSON.stringify(who)})`);
+  const boxes = sb.jobsResponseWho(P, {}, [{ position: 'Master', vessel_name: 'MV BOX', vessel_type: 'Container', teu: 4250, dwt: 52000, sign_on: '2023-01-01', sign_off: '2023-06-01' }]);
+  ok(boxes.last_vessel_size === 4250 && boxes.last_vessel_size_unit === 'TEU', 'WHO-6c a ship that carries boxes is sized in TEU');
+  const unsized = sb.jobsResponseWho(P, {}, [{ position: 'Master', vessel_name: 'MV X', sign_on: '2023-01-01', sign_off: '2023-06-01' }]);
+  ok(!('last_vessel_size' in unsized) && !('last_vessel_size_unit' in unsized) && !('last_vessel_type' in unsized), 'WHO-6d no size and no type are sent when the contract states none');
   const bare = sb.jobsResponseWho(P, { rank: 'Second Officer' }, null);
   ok(Object.keys(bare).length === 0, 'WHO-7 a profile that holds nothing sends nothing - no invented values');
   const yearOnly = sb.jobsResponseWho(P, { date_of_birth: '1980' }, []);
@@ -5169,7 +5175,7 @@ section('WHO. the agency receives the full CV and the name of the candidate; a n
     const d = await renderJobsScreen({ profiles: [PROFILE_MATCH], lang });
     ok(d.sectionHtml.includes(needle) && !/initials|инициалы/.test(d.sectionHtml), `WHO-18 (${lang}) before sending he is told the full CV with his name goes`);
   }
-  ok(/who: Option<serde_json::Value>/.test(jobsRs) && /response_who_into\(&mut body, who\.as_ref\(\)\);/.test(jobsRs) && /const RESPONSE_WHO_KEYS: \[&str; 11\]/.test(jobsRs),
+  ok(/who: Option<serde_json::Value>/.test(jobsRs) && /response_who_into\(&mut body, who\.as_ref\(\)\);/.test(jobsRs) && /const RESPONSE_WHO_KEYS: \[&str; 15\]/.test(jobsRs),
     'WHO-19 the native command passes exactly the known keys on');
 
   // The feed of the crewing operator: name beside nationality, age and sea time in the post.
@@ -5181,6 +5187,14 @@ section('WHO. the agency receives the full CV and the name of the candidate; a n
     const empty = cf.crewFlowRowSubtitle({ intake_id: 'i-2', source: 'skipi_response', content_type: 'message/rfc822',
       response_headline: { rank: null, rank_state: 'from_snapshot', first_name: null, surname: null, age_years: null, age_precision: null, citizenship: null, experience_days: null } });
     ok(!/Age|Sea time|null|undefined/.test(empty), `WHO-21 and prints nothing for what the seafarer did not send (got «${empty}»)`);
+    const lastRow = { intake_id: 'i-3', source: 'skipi_response', content_type: 'message/rfc822', response_headline: { rank: 'Master', rank_state: 'from_snapshot',
+      last_vessel_name: 'MV LAST', last_vessel_sign_off: '2024-03-01', last_vessel_type: 'Bulk Carrier', last_vessel_rank: 'Master', last_vessel_size: 58000, last_vessel_size_unit: 'DWT' } };
+    const lastText = cf.crewFlowRowLastContractText(lastRow);
+    ok(lastText === 'Last contract: Master \u00b7 Bulk Carrier \u00b7 DWT 58000 \u00b7 MV LAST \u00b7 2024-03-01', `WHO-22 the row can show the last contract: post, vessel type, size, vessel, sign-off (got «${lastText}»)`);
+    ok(cf.crewFlowRowLastContractText({ intake_id: 'i-4', response_headline: { rank: 'Master', rank_state: 'from_snapshot' } }) === '' && cf.crewFlowRowLastContractText({ intake_id: 'i-5' }) === '',
+      'WHO-23 a response without a last contract, and a letter that is not a response, print nothing');
+    ok(/data-qa="crew-flow-last-contract-toggle"/.test(cf.crewFlowLastContractToggleHtml()) && /Show last contract/.test(cf.crewFlowLastContractToggleHtml()), 'WHO-24 the feed offers «Show last contract» as an option');
+    ok(/out \+= crewFlowLastContractToggleHtml\(\);/.test(html) && (html.match(/crewFlowRowLastContractHtml\(item\)/g) || []).length >= 3, 'WHO-25 the option stands in the head of the feed and both row layouts honour it');
   } else {
     ok(false, 'WHO-20 crewFlowRowSubtitle is not reachable in the sandbox');
   }
