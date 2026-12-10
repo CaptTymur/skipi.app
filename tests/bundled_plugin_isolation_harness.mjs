@@ -4367,9 +4367,7 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
     'and that block answers on screen with the address, copied to the clipboard — silence is the defect, not the error');
   ok(/async function openRegisterPage\(\)\{[\s\S]{0,300}?openExternalUrlSafe\('https:\/\/assistant\.skipi\.app\/register'\)/.test(HTML),
     'openRegisterPage routes through the helper');
-  ok(/async function openDeveloperGroupInvite\(\)\{[\s\S]{0,600}?await openExternalUrlSafe\(DEVELOPER_GROUP_INVITE_URL\);/.test(HTML),
-    'so does the developer-invite door (Supervisor Н-B: it used to keep its own catch with a window.open fallback that can be a no-op inside the webview)');
-  ok(!/window\.open\(DEVELOPER_GROUP_INVITE_URL/.test(HTML), 'and its old silent fallback is gone, not merely bypassed');
+  ok(!/DeveloperGroupInvite|DEVELOPER_GROUP_INVITE|t\.me\//.test(HTML), 'the Telegram group invite is gone from the app (owner 10.12.2026): no card, no popup, no link');
   // both call sites of the audit are still the same two, and both go through that one function
   ok(/function entryForkRegister\(\)\{ openRegisterPage\(\); \}/.test(HTML), 'SITE 1: the Register door of the entry fork calls openRegisterPage');
   ok(/id="lg-register"[^>]*onclick="openRegisterPage\(\);return false;"/.test(HTML), 'SITE 2: the Register link inside the login gate calls openRegisterPage');
@@ -4378,8 +4376,8 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   const bare = HTML.replace("        await invoke('open_external_url',{url:url});", "        invoke('open_external_url',{url:url});");
   ok(!/await invoke\('open_external_url'/.test(bare.slice(bare.indexOf('async function openExternalUrlSafe('), bare.indexOf('async function openRegisterPage('))),
     'NEGATIVE: dropping the await from the helper turns this rule red');
-  const second = HTML.replace('    await openExternalUrlSafe(DEVELOPER_GROUP_INVITE_URL);',
-    "    try{await invoke('open_external_url',{url:DEVELOPER_GROUP_INVITE_URL});}catch(e){}");
+  const second = HTML.replace("    return openExternalUrlSafe('https://assistant.skipi.app/register');",
+    "    try{await invoke('open_external_url',{url:'https://assistant.skipi.app/register'});}catch(e){}");
   ok([...second.matchAll(/invoke\(\s*'open_external_url'/g)].length === 2,
     'NEGATIVE: re-introducing a second call site with its own silent catch turns this rule red (1 site before, ' + [...second.matchAll(/invoke\(\s*'open_external_url'/g)].length + ' after)');
   // and the same, one file away — the byte-for-byte body intelligence.js shipped until 06.09
@@ -6760,27 +6758,6 @@ for (const lang of ['en','ru']) {
     await app.sandbox.renderMobileExperience();
     ok(app.doc.getElementById('mobile-main').innerHTML.includes(lang==='ru'?'Не удалось загрузить стаж.':'Could not load sea service.'),'280 Experience error '+lang);
   }catch(e){ok(false,'280 Experience '+e.message);}
-  try {
-    const app=await bootA5II(lang);
-    const state={eligible:true,pct:80,work_count:3};
-    const card=app.sandbox.renderDeveloperGroupInviteCard(state);
-    app.doc._ids.delete('developer-group-invite-overlay');
-    let modal='';app.doc.body.insertAdjacentHTML=(_pos,h)=>{modal=h;};
-    app.sandbox.showDeveloperGroupInviteNotice(state);
-    const title=lang==='ru'?'Доступна группа разработчиков Skipi':'Skipi builders group is open';
-    for(const [site,h] of [['card',card],['modal',modal]]){
-      ok(h.includes(title),'A5II Builders title '+lang+' '+site);
-      ok(h.includes(lang==='ru'?'Вступить в Telegram':'Join Telegram'),'A5II Builders join '+lang+' '+site);
-      if(lang==='en')ok(!/[А-Яа-яЁё]/.test(h),'A5II Builders no RU in EN '+site);
-    }
-    ok(card.includes(lang==='ru'?'Копировать ссылку':'Copy link'),'A5II Builders copy label '+lang);
-    ok(modal.includes(lang==='ru'?'Позже':'Later'),'A5II Builders dismiss '+lang);
-    let copied='',toast='';app.sandbox.navigator.clipboard.writeText=async s=>{copied=s;};app.sandbox.showToast=s=>{toast=s;};
-    await app.sandbox.copyDeveloperGroupInvite();
-    ok(copied===app.sandbox.DEVELOPER_GROUP_INVITE_URL,'A5II Builders clipboard stub exact destination '+lang);
-    ok(toast===(lang==='ru'?'Ссылка-приглашение скопирована':'Invite link copied'),'A5II Builders copy toast '+lang);
-    ok(app.sandbox.renderDeveloperGroupInviteCard({eligible:false})==='','A5II Builders eligibility preserved '+lang);
-  }catch(e){ok(false,'A5II Builders '+e.message);}
   try {
     const app=await bootA5II(lang);
     const h=app.sandbox.accountDeleteSectionHtml();
