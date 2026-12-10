@@ -161,6 +161,10 @@ fn certificate_expiry_text(cert: &CvCertificate) -> String {
         .to_string()
 }
 
+fn cv_email(account: Option<String>, profile: Option<String>) -> Option<String> {
+    [account, profile].into_iter().flatten().map(|s| s.trim().to_string()).find(|s| !s.is_empty())
+}
+
 /// Assemble the CV data structure from an open DB connection.
 pub fn build_cv_data(conn: &Connection) -> Result<CvData, String> {
     let info = db::get_vault_info(conn).map_err(|e| e.to_string())?;
@@ -190,7 +194,9 @@ pub fn build_cv_data(conn: &Connection) -> Result<CvData, String> {
         nearest_airport: p("personal_nearest_airport"),
         nearest_intl_airport: p("personal_nearest_intl_airport"),
         available_from: p("personal_available_from"),
-        email: p("personal_email"),
+        // Case 708: the profile has no e-mail field; the CV carries the address of the Skipi account,
+        // a vault that is not signed in — the one an older version kept in the profile.
+        email: cv_email(p(crate::commands::app_login::USER_EMAIL_KEY), p("personal_email")),
         photo_path: p("personal_photo_path"),
     };
 
