@@ -4950,6 +4950,54 @@ section('R701. the Jobs path of a seafarer: nothing hidden behind his own filter
     'R701-8 a certificate covered by a higher one the seafarer holds is asked of the same rule as his documents screen');
 }
 
+section('R701b. Jobs is redrawn when Settings close; the agency sees that it advertised nothing (cases 701, 664)');
+{
+  // The card sends him to his profile; after Save and close the card must know what he entered.
+  const back = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
+  const feeds = () => back.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length;
+  const before = feeds();
+  back.sandbox.currentView = 'jobs';
+  back.sandbox.closeSettings();
+  await settle();
+  ok(feeds() === before + 1, `R701b-1 closing Settings while Jobs is on screen draws Jobs again (feed asked ${before} -> ${feeds()})`);
+  back.sandbox.currentView = 'files';
+  back.sandbox.closeSettings();
+  await settle();
+  ok(feeds() === before + 1, 'R701b-2 and on any other screen nothing is asked');
+
+  // Case 664, items 2-3: the agency's side of the same publication.
+  const grabFn = (name) => {
+    const start = html.indexOf('function ' + name + '(');
+    let depth = 0, i = html.indexOf('{', start);
+    for (; i < html.length; i++) { if (html[i] === '{') depth++; else if (html[i] === '}' && --depth === 0) break; }
+    return html.slice(start, i + 1);
+  };
+  const form = grabFn('profileTermsFormHtml');
+  ok(/id="cp-terms-joining" type="text"[^>]*placeholder="YYYY-MM-DD"/.test(form) && !/id="cp-terms-joining" type="date"/.test(form),
+    'R701b-3 the joining date is typed as YYYY-MM-DD: an empty field no longer shows today\'s date as if it were set');
+  const fields = { 'cp-terms-wage-from': '', 'cp-terms-wage-to': '', 'cp-terms-wage-currency': 'USD', 'cp-terms-wage-period': 'month', 'cp-terms-joining': '', 'cp-terms-contract': '' };
+  const fromForm = new Function('fields', 'var getUiLang=function(){return "en";};var document={getElementById:function(id){return id in fields?{value:fields[id]}:null;}};'
+    + grabFn('profileTermsFromForm') + 'return profileTermsFromForm;')(fields);
+  fields['cp-terms-joining'] = '15.12.2026';
+  ok(typeof fromForm() === 'string' && /YYYY-MM-DD/.test(fromForm()), 'R701b-4 a date in another form is refused with the form it must have');
+  fields['cp-terms-joining'] = '2026-02-31';
+  ok(typeof fromForm() === 'string', 'R701b-5 a day that does not exist is refused');
+  fields['cp-terms-joining'] = '2026-12-15';
+  ok(JSON.stringify(fromForm()) === JSON.stringify({ joining_date: '2026-12-15' }), 'R701b-6 a real date passes as typed');
+  const toasts = [];
+  const toast = new Function('toasts', 'var showToast=function(m,t){toasts.push([m,t]);};var crewTr=function(k){return k;};var profileHiddenWord=function(){return "";};'
+    + grabFn('profilePublicationToast') + 'return profilePublicationToast;')(toasts);
+  toast({ visible_to_seafarers: true }, true, {});
+  ok(toasts.length === 2 && toasts[0][1] === 'success' && toasts[1][0] === 'profile.published_no_terms' && toasts[1][1] !== 'success',
+    `R701b-7 a publication that advertises nothing is confirmed AND says seafarers will see no terms (got ${JSON.stringify(toasts)})`);
+  toasts.length = 0;
+  toast({ visible_to_seafarers: true }, true, { wage_from: 1 });
+  toast({ visible_to_seafarers: true }, true, null);
+  toast({}, false, {});
+  ok(toasts.length === 3 && toasts.every((t) => t[0] !== 'profile.published_no_terms'), 'R701b-8 with a condition typed, with the form off screen, and on unpublishing nothing is added');
+  ok(/"profile\.published_no_terms":"[^"]{20,}"/.test(html) && (html.match(/"profile\.published_no_terms":/g) || []).length === 2, 'R701b-9 the sentence exists in both languages');
+}
+
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));
