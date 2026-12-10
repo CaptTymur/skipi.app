@@ -13,7 +13,7 @@ use crate::AppState;
 
 /// Kinds added after the first releases are sent only to a page that names them (case 339): an older
 /// page does not draw the row, yet would count it in the bell.
-const KINDS: &str = "?kinds=vessel_added";
+const KINDS: &str = "?kinds=vessel_added,document_access";
 
 /// `{items: [{id, kind, at, ...}], unread, seen_at}`; `sign_in` without a signed-in account.
 #[tauri::command]
@@ -29,6 +29,30 @@ pub async fn notifications_seen(state: State<'_, AppState>) -> Result<Value, Str
     run(
         format!("/api/app/notifications/seen{KINDS}"),
         Call::Post(json!({})),
+        Some(token),
+    )
+    .await
+}
+
+/// tasks/084 (owner 10.12.2026): who asked this seafarer for access to his documents and to whom it is open.
+/// `{items: [{crewing_id, crewing_name, state, requested_at, decided_at}]}`.
+#[tauri::command]
+pub async fn document_access_list(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run("/api/app/document-access".to_string(), Call::Get, Some(token)).await
+}
+
+/// The seafarer's own answer to an agency: allow, decline, or close an access he gave. `{state}`.
+#[tauri::command]
+pub async fn document_access_answer(
+    state: State<'_, AppState>,
+    crewing_id: String,
+    allow: bool,
+) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(
+        "/api/app/document-access/answer".to_string(),
+        Call::Post(json!({ "crewing_id": crewing_id, "allow": allow })),
         Some(token),
     )
     .await

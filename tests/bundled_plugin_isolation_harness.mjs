@@ -8368,7 +8368,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,release,vessel_added,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,vessel_added,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -8581,6 +8581,58 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('tasks/084 — an agency asks for access to the seafarer\'s documents: he answers in the bell and can close the access there');
+  const REQ = { id: 'document_access:crew-1:2026-12-10T12:00:00', kind: 'document_access', at: '2026-12-10T12:00:00', crewing_id: 'crew-1', crewing_name: 'QA <Crewing>' };
+  const calls = []; let offline = false, state = 'granted', listed = [{ crewing_id: 'crew-1', crewing_name: 'QA <Crewing>', state: 'granted' }, { crewing_id: 'crew-2', crewing_name: 'Other', state: 'declined' }];
+  const app = bootApp({ invokeOverride: async (cmd, args) => {
+    calls.push([cmd, args]);
+    if (cmd === 'notifications_list') return { seen_at: '2026-12-10T00:00:00', unread: 1, items: [REQ] };
+    if (cmd === 'get_work_history') return [];
+    if (cmd === 'document_access_list') { if (offline) throw new Error('offline'); return { items: listed }; }
+    if (cmd === 'document_access_answer') { if (offline) throw new Error('offline'); return { state }; }
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  const html = s.notifListHtml({ items: [REQ], seen_at: '2026-12-10T00:00:00', access: listed });
+  ok(/QA &lt;Crewing&gt; asks for access to your documents/.test(html) && !/<Crewing>/.test(html) && /until you close the access/.test(html),
+    '084: the request names the agency and says what allowing means');
+  ok(/data-qa="notif-docs-allow" onclick="notifAct\(this,'docs-allow','crew-1','[^']*'\)"[^>]*>Allow</.test(html) && /data-qa="notif-docs-decline" onclick="notifAct\(this,'docs-decline','crew-1','[^']*'\)"[^>]*>Decline</.test(html),
+    '084: two answers — «Allow» and «Decline»');
+  ok(/data-qa="notif-part-access"/.test(html) && (html.match(/data-qa="notif-access-item"/g) || []).length === 1 && /can view and download your documents/.test(html)
+    && /data-qa="notif-docs-close" onclick="notifAct\(this,'docs-close','crew-1','[^']*'\)"[^>]*>Close access</.test(html),
+    '084: the agency he allowed is listed with «Close access»; one he declined is not');
+  ok(!/notif-part-access/.test(s.notifListHtml({ items: [REQ], seen_at: '' })) && !/notif-part-access/.test(s.notifListHtml({ items: [], seen_at: '', access: [{ crewing_id: 'x', state: 'requested' }] })),
+    '084: with nothing open the section is not drawn');
+  const lang = s.getUiLang; s.getUiLang = () => 'ru';
+  const ru = s.notifListHtml({ items: [REQ], seen_at: '', access: listed });
+  ok(/просит доступ к вашим документам/.test(ru) && />Разрешить</.test(ru) && />Отказать</.test(ru) && />Закрыть доступ</.test(ru) && /Доступ к вашим документам/.test(ru), '084: the same in Russian');
+  s.getUiLang = lang;
+  const toasts = []; s.showToast = (m, t) => toasts.push([t, m]);
+  const n = await s.notifRefresh();
+  ok(JSON.stringify(n.access) === JSON.stringify(listed), '084: the list of accesses is read with the bell');
+  calls.length = 0; state = 'granted';
+  await s.notifDocumentAccessAnswer('crew-1', 'QA Crewing', true);
+  ok(JSON.stringify(calls[0]) === JSON.stringify(['document_access_answer', { crewingId: 'crew-1', allow: true }]) && toasts[0][0] === 'success' && /can now view and download your documents/.test(toasts[0][1])
+    && calls.some((c) => c[0] === 'notifications_list'), '084: «Allow» is sent as his answer, said, and the bell is read again');
+  toasts.length = 0; state = 'declined';
+  await s.notifDocumentAccessAnswer('crew-1', 'QA Crewing', false);
+  ok(/Your documents stay closed/.test(toasts[0][1]), '084: «Decline» says the documents stay closed');
+  toasts.length = 0; state = 'revoked';
+  await s.notifDocumentAccessAnswer('crew-1', 'QA Crewing', false);
+  ok(/The access is closed\./.test(toasts[0][1]), '084: «Close access» says the access is closed');
+  toasts.length = 0; offline = true;
+  await s.notifDocumentAccessAnswer('crew-1', 'QA Crewing', true);
+  ok(toasts[0][0] === 'error' && /Could not save the answer/.test(toasts[0][1]), '084: an answer that did not reach the server is said as not saved');
+  let acted = null; s.notifDocumentAccessAnswer = (a, b, c) => { acted = [a, b, c]; };
+  s.notifAct(null, 'docs-allow', 'crew-1', 'QA'); const allow = acted; s.notifAct(null, 'docs-decline', 'crew-1', 'QA'); const decline = acted; s.notifAct(null, 'docs-close', 'crew-1', 'QA');
+  ok(allow[2] === true && decline[2] === false && acted[2] === false, '084: the three buttons carry the right answer');
+  const DRS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/notifications.rs'), 'utf8'), DLIB = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/lib.rs'), 'utf8');
+  ok(/pub async fn document_access_list\(/.test(DRS) && /"\/api\/app\/document-access"/.test(DRS) && /pub async fn document_access_answer\(/.test(DRS) && /"\/api\/app\/document-access\/answer"/.test(DRS)
+    && /json!\(\{ "crewing_id": crewing_id, "allow": allow \}\)/.test(DRS) && /notifications::document_access_list,/.test(DLIB) && /notifications::document_access_answer,/.test(DLIB),
+    '084: both go to the accounts server through native commands with the account\'s own key');
+}
+
+{
   section('case 567 — after 96 hours in Bazar the author of a circulation is asked in the bell whether the offer still stands');
   const Q = [
     { id: 'circulation:41:2026-12-01T08:00', kind: 'circulation_expired', at: '2026-12-05T08:00:00', record: 'cargo', record_id: 41, title: 'Wheat · Constanta → <Alexandria>' },
@@ -8636,7 +8688,7 @@ async function s1Boot(map, consent, opts) {
   ok(/ теперь в Vessel DB/.test(s.notifListHtml({ items: [VA], seen_at: '' })) && /Судно из вашего стажа сверено и добавлено в базу\./.test(s.notifListHtml({ items: [VA], seen_at: '' })), 'case 339: the same row in Russian');
   s.getUiLang = lang;
   const NRS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/notifications.rs'), 'utf8');
-  ok(/const KINDS: &str = "\?kinds=vessel_added";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
+  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
     'case 339: the app names the new kind to the server — a page that does not know it is not sent it');
   const opened = []; let wentTo = '';
   s.charteringGo = (id) => { wentTo = id; };
