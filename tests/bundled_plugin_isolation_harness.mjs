@@ -6424,10 +6424,12 @@ for (const lang of ['en','ru']) {
   try {
     const app=await bootA5II(lang,async cmd=>cmd==='app_login_status'?{logged_in:true,email:'fixture@example.invalid'}:undefined);
     await app.sandbox.mobileStartVaultWizard();
-    ok(app.sandbox.mobileVaultWizardState.email==='fixture@example.invalid','A5II email logged-in prefill '+lang);
+    // Case 708 (owner 10.12.2026): the profile has no e-mail of its own — the wizard neither asks for one nor copies the account's.
+    ok(app.sandbox.mobileVaultWizardState.email==='','708 the wizard does not take the account e-mail into the profile '+lang);
     app.sandbox.mobileVaultWizardState.step=7;
     app.sandbox.renderMobileVaultWizard();
-    ok(app.doc.getElementById('mobile-main').innerHTML.includes('value="fixture@example.invalid"'),'A5II email is rendered in editable step7 '+lang);
+    const step7=app.doc.getElementById('mobile-main').innerHTML;
+    ok(!/type="email"|mobile-setup-email|fixture@example\.invalid/.test(step7)&&step7.includes('mobile-setup-home_address'),'708 step 7 asks for the home address only, no e-mail '+lang);
   } catch(e){ok(false,'A5II email '+e.message);}
   try {
     const app=await bootA5II(lang);

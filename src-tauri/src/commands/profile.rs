@@ -265,7 +265,7 @@ fn seafarer_ready_profile_missing(
     conn: &Connection,
     fields: &serde_json::Value,
 ) -> Vec<&'static str> {
-    let required: [(&str, &[&str], &str); 14] = [
+    let required: [(&str, &[&str], &str); 13] = [
         ("surname", &["personal_surname"], "Surname"),
         ("first_name", &["personal_first_name"], "First name"),
         ("date_of_birth", &["personal_dob"], "Date of birth"),
@@ -280,7 +280,6 @@ fn seafarer_ready_profile_missing(
             "Citizenship",
         ),
         ("phones", &["personal_phones"], "Phone"),
-        ("email", &["personal_email"], "Email"),
         ("rank", &["personal_rank", "rank", "position"], "Rank"),
         (
             "preferred_vessel_types",
@@ -1250,7 +1249,9 @@ pub fn get_seafarer_personal(state: State<AppState>) -> Result<serde_json::Value
         "nationality_code": g("personal_nationality_code"),
         "home_address": g("personal_home_address"),
         "phones": g("personal_phones"),
-        "email": g("personal_email"),
+        // Case 708: the profile has no e-mail field — every reader gets the address of the Skipi
+        // account; a vault that is not signed in, the one an older version kept in the profile.
+        "email": g(super::app_login::USER_EMAIL_KEY).filter(|s| !s.trim().is_empty()).or_else(|| g("personal_email")),
         "nearest_airport": g("personal_nearest_airport"),
         "nearest_intl_airport": g("personal_nearest_intl_airport"),
         "photo_path": g("personal_photo_path"),

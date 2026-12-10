@@ -6935,15 +6935,6 @@ async function mobileStartVaultWizard(){
         await loadTaxonomy();
         if(mobileVaultWizardState!==s)return;
         renderMobileVaultWizard();
-        // Never let a late login reply replace a newer wizard or the user's input.
-        try{
-            var st=await invoke('app_login_status');
-            if(mobileVaultWizardState!==s||!st||!st.logged_in||!st.email||s.email||s.emailEdited)return;
-            var input=document.getElementById('mobile-setup-email');
-            if(input&&input.value)return;
-            s.email=String(st.email);
-            if(input)input.value=s.email;
-        }catch(loginError){ /* Offline/guest setup remains usable. */ }
     }catch(e){
         if(mobileVaultWizardState!==s)return;
         showToast(mobileSetupText('Could not load setup wizard: ','Не удалось открыть мастер: ')+e,'error');
@@ -6986,9 +6977,8 @@ function mobileVaultWizardNext(){
         }
     }
     if(s.step===7){
-        s.email=mobileSetupRead('mobile-setup-email');
         s.homeAddress=mobileSetupRead('mobile-setup-home_address');
-        if(!s.email||!s.homeAddress){showToast(mobileSetupText('Enter email and home address','Укажите email и домашний адрес'),'error');return;}
+        if(!s.homeAddress){showToast(mobileSetupText('Enter home address','Укажите домашний адрес'),'error');return;}
     }
     if(s.step===8){
         s.phones=mobileSetupRead('mobile-setup-phones');
@@ -7071,7 +7061,6 @@ function mobileSetupPersonalFields(){
         date_of_birth:s.dateOfBirth,
         place_of_birth:s.placeOfBirth,
         nationality:s.nationality,
-        email:s.email,
         home_address:s.homeAddress,
         rank:rank,
         preferred_vessel_types:(s.vessel_leaf||s.vessel_root),
@@ -7182,7 +7171,6 @@ function renderMobileVaultWizard(){
         }
     } else if(s.step===7){
         h+='<div class="mobile-card">';
-        h+=mobileSetupInput('mobile-setup-email','Email',s.email,'type="email" autocomplete="email" oninput="mobileVaultWizardState.email=this.value;mobileVaultWizardState.emailEdited=true;"');
         h+=mobileSetupInput('mobile-setup-home_address',ru?'Домашний адрес':'Home address',s.homeAddress,'autocomplete="street-address" placeholder="'+mobileEsc(ru?'Город, страна, адрес':'City, country, address')+'"');
         h+='</div>';
     } else if(s.step===8){
@@ -7202,7 +7190,6 @@ function renderMobileVaultWizard(){
         h+='<div class="mobile-setup-review-row"><span>'+mobileEsc(ru?'Уровень':'Level')+'</span><strong>'+mobileEsc(mobileSetupLevelLabel(s.level))+'</strong></div>';
         h+='<div class="mobile-setup-review-row"><span>'+mobileEsc(ru?'Тип судна':'Vessel type')+'</span><strong>'+mobileEsc(mobileSetupVesselLabel())+'</strong></div>';
         h+='<div class="mobile-setup-review-row"><span>'+mobileEsc(ru?'Должность':'Position')+'</span><strong>'+mobileEsc(mobileSetupPositionDisplayLabel())+'</strong></div>';
-        h+='<div class="mobile-setup-review-row"><span>Email</span><strong>'+mobileEsc(s.email)+'</strong></div>';
         h+='</div>';
         h+='<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(ru?'Что произойдет дальше':'What happens next')+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Skipi создаст vault, сохранит профиль и добавит набор документов под эту должность и тип судна. Индикатор заполненности начнется с реально загруженных документов.':'Skipi will create the vault, save the profile, and add the document structure for this position and vessel type. Completeness starts from real attached documents.')+'</div></div>';
     }
@@ -7241,7 +7228,7 @@ async function mobileFinishProfileVault(){
     if(s.creating)return;
     if(s.step!==MOBILE_SETUP_TOTAL_STEPS)return;
     var vessId=s.vessel_leaf||s.vessel_root;
-    if(!s.firstName||!s.surname||!s.dateOfBirth||!s.placeOfBirth||!s.nationality||!s.email||!s.homeAddress||!s.level||!vessId||!s.position){
+    if(!s.firstName||!s.surname||!s.dateOfBirth||!s.placeOfBirth||!s.nationality||!s.homeAddress||!s.level||!vessId||!s.position){
         showToast(mobileSetupText('Finish the setup first','Сначала завершите настройку'),'error');
         return;
     }
@@ -12377,7 +12364,8 @@ function spToggleReady(on){
     setOfferFieldsEnabled('sp',on);
 }
 function fpRequiredKeys(includeOfferFields){
-    var keys=['surname','first_name','date_of_birth','place_of_birth','nationality','email','rank','preferred_vessel_types','home_address'];
+    // Case 708 (owner 10.12.2026): the profile has no e-mail of its own — Skipi uses the address of the account.
+    var keys=['surname','first_name','date_of_birth','place_of_birth','nationality','rank','preferred_vessel_types','home_address'];
     if(includeOfferFields!==false){
         keys=keys.concat(['phones','nearest_airport','nearest_intl_airport','available_from','min_salary']);
     }
@@ -30583,7 +30571,6 @@ function seafarerProfileFormHtml(){
     h += spField('sp-place_of_birth','Place of birth');
     h += '<div class="field"><label>Citizenship</label><select id="sp-nationality"></select></div>';
     h += '<div class="field"><label>Phones</label><div style="display:flex;gap:6px;"><input id="sp-phones" style="flex:1;min-width:0;"><select id="sp-preferred_messenger" style="width:110px;flex:0 0 110px;"><option value="WhatsApp">WhatsApp</option><option value="Telegram">Telegram</option><option value="Viber">Viber</option><option value="Signal">Signal</option><option value="Other">Other</option></select></div></div>';
-    h += spField('sp-email','Email','email');
     h += '<div class="field"><label>Marital status</label><select id="sp-marital_status"><option value="">-- Select --</option><option value="Single">Single</option><option value="Married">Married</option><option value="Divorced">Divorced</option><option value="Widowed">Widowed</option></select></div>';
     h += '<div class="field"><label>Children</label><input id="sp-children_count" type="number" min="0" step="1" placeholder="0"></div>';
     h += '<div class="field"><label>English level</label><select id="sp-english_level"><option value="">-- Select --</option><option value="Basic">Basic</option><option value="Intermediate">Intermediate</option><option value="Advanced">Advanced</option><option value="Fluent">Fluent</option><option value="Native">Native</option></select></div>';
@@ -31044,7 +31031,7 @@ async function spLoad(){
         // free-text / date / simple-select fields. Select elements (marital
         // status, english level) accept assignment to `.value` the same way
         // as inputs, so they share this loop.
-        var keys=['surname','first_name','middle_name','date_of_birth','place_of_birth','phones','email','nearest_airport','nearest_intl_airport','available_from','home_address','marital_status','children_count','english_level'];
+        var keys=['surname','first_name','middle_name','date_of_birth','place_of_birth','phones','nearest_airport','nearest_intl_airport','available_from','home_address','marital_status','children_count','english_level'];
         keys.forEach(function(k){
             var el=document.getElementById('sp-'+k);
             if(el)el.value=data[k]||'';
@@ -31120,7 +31107,7 @@ function showRequirementChangeNotice(result){
     document.body.insertAdjacentHTML('beforeend',h);
 }
 async function spSave(){
-    var keys=['surname','first_name','middle_name','date_of_birth','place_of_birth','nationality','phones','email','rank','nearest_airport','nearest_intl_airport','available_from','home_address','marital_status','children_count','english_level'];
+    var keys=['surname','first_name','middle_name','date_of_birth','place_of_birth','nationality','phones','rank','nearest_airport','nearest_intl_airport','available_from','home_address','marital_status','children_count','english_level'];
     var fields={};
     keys.forEach(function(k){
         var el=document.getElementById('sp-'+k);
