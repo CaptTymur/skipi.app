@@ -5061,10 +5061,18 @@ section('R708. a response does not wait for an e-mail typed into the profile: th
     'R708-1 a seafarer with no e-mail in his profile gets a live Apply and is asked for no address');
   const start = jobsRs.indexOf('fn response_contact(');
   const body = start >= 0 ? jobsRs.slice(start, jobsRs.indexOf('\n}\n', start)) : '';
-  ok(start >= 0 && /profile_email/.test(body) && /account_email/.test(body), 'R708-2 the contact of a response is the profile address, else the address of the Skipi account');
-  ok(/response_contact\(\s*crate::db::get_vault_info_value\(conn, "personal_email"\),\s*crate::db::get_vault_info_value\(conn, crate::commands::app_login::USER_EMAIL_KEY\)/.test(jobsRs.replace(/\s+/g, ' ')),
+  ok(start >= 0 && /\[account_email, profile_email\]/.test(body), 'R708-2 the contact of a response is the address of the Skipi account, else the one an older version kept in the profile');
+  ok(/response_contact\(\s*crate::db::get_vault_info_value\(conn, crate::commands::app_login::USER_EMAIL_KEY\),\s*crate::db::get_vault_info_value\(conn, "personal_email"\)/.test(jobsRs.replace(/\s+/g, ' ')),
     'R708-3 and that is what the response is sent with');
   ok(!/add an e-mail to your profile before responding/.test(jobsRs), 'R708-4 the refusal that asked for a profile e-mail is gone');
+  // Second part (owner 10.12.2026): «убрать отдельное поле email из профиля моряка».
+  ok(!/id="?sp-email|spField\('sp-email'|mobile-setup-email/.test(html) && !/'nationality','email','rank'/.test(html) && !/!s\.email\|\|/.test(html),
+    'R708-5 the profile asks for no e-mail: not in the settings form, not in the phone wizard, not in the readiness list');
+  const profileRs = fs.readFileSync(path.join(ROOT, 'src-tauri', 'src', 'commands', 'profile.rs'), 'utf8');
+  const cvRs = fs.readFileSync(path.join(ROOT, 'src-tauri', 'src', 'cv.rs'), 'utf8');
+  ok(!/\("email", &\["personal_email"\], "Email"\)/.test(profileRs) && /"email": g\(super::app_login::USER_EMAIL_KEY\)/.test(profileRs)
+    && /email: cv_email\(p\(crate::commands::app_login::USER_EMAIL_KEY\), p\("personal_email"\)\)/.test(cvRs),
+    'R708-6 readiness does not wait for an e-mail; the profile readers and the CV carry the address of the Skipi account');
 }
 
 section('RID. the Skipi ID is not a step of the seafarer: Apply obtains it for his Skipi account (owner 10.12.2026, cases 690, 705)');
