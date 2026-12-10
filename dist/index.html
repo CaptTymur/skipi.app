@@ -17914,6 +17914,8 @@ function cardFreshDetail(intakeId, generation) {
     // this letter carries no binding (404); {state:'failed'} = the request did not
     // come back, which is NOT an absence; {state:'have', ...} = the address.
     responseContact:null, responseContactRequest:0,
+    // tasks/084: what the agency wrote to the seafarer from this card, and the text being typed.
+    messages:null, messagesRequest:0, messageDraft:'', messageSending:false, messageNote:null,
     attempts:[], attemptSeq:0, pending:false
   };
 }
@@ -17941,7 +17943,7 @@ function pilotCloseCard() {
   p.detail = null;
   renderIntakePilot();
 }
-function pilotCardRefreshAll() { pilotCardLoad(); pilotFactsLoad(); pilotRanksLoad(); pilotProfilesLoad(); pilotResponseContactLoad(); }
+function pilotCardRefreshAll() { pilotCardLoad(); pilotFactsLoad(); pilotRanksLoad(); pilotProfilesLoad(); pilotResponseContactLoad(); pilotResponseMessagesLoad(); }
 async function pilotCardLoad() {
   var d = pilotDetail(), token = pilotDetailToken(); if (!d) return;
   var requestId = ++d.cardRequest; d.cardLoading = true; d.cardError = null; renderIntakePilot();
@@ -17994,6 +17996,88 @@ async function pilotRanksLoad() {
     if (!pilotDetailStillCurrent(token) || requestId !== d.ranksRequest) return false;
     d.ranksLoading = false; d.ranksError = error; renderIntakePilot(); return false;
   }
+}
+// ===== tasks/084 (owner 10.12.2026): a message to the seafarer, from the card ====
+// The operator types the text where the response arrived; Skipi sends the e-mail. The block is drawn only on a
+// card born of a Skipi response - an ordinary letter has nobody Skipi may write to on the agency's behalf.
+var PILOT_MESSAGE_TEXT = {
+  en:{ title:'Write to the seafarer', hint:'Skipi sends your text to the seafarer by e-mail. The reply comes to your agency address.',
+       placeholder:'Your message', send:'Send', sending:'Sending...', sent:'Sent', failed:'not sent',
+       ok:'The message was sent.', empty:'Write the message first.', no_address:'This response carries no e-mail address to write to.',
+       too_many:'Too many messages to this seafarer today.', unknown:'The connection broke. The message may have been sent - check the list below before sending again.',
+       error:'The message was NOT sent. Try again.' },
+  ru:{ title:'Написать моряку', hint:'Skipi отправит ваш текст моряку письмом. Ответ придёт на адрес вашего агентства.',
+       placeholder:'Ваше сообщение', send:'Отправить', sending:'Отправляется...', sent:'Отправлено', failed:'не отправлено',
+       ok:'Сообщение отправлено.', empty:'Сначала напишите сообщение.', no_address:'В этом отклике нет адреса почты, на который можно написать.',
+       too_many:'Сегодня этому моряку отправлено слишком много сообщений.', unknown:'Связь оборвалась. Сообщение могло уйти — проверьте список ниже, прежде чем отправлять снова.',
+       error:'Сообщение НЕ отправлено. Попробуйте ещё раз.' }
+};
+function pilotMessageT(key) { var d = PILOT_MESSAGE_TEXT[getUiLang() === 'ru' ? 'ru' : 'en']; return d[key] || key; }
+async function pilotResponseMessagesLoad() {
+  var d = pilotDetail(), token = pilotDetailToken(); if (!d) return false;
+  if (typeof crewDemoMode !== 'undefined' && crewDemoMode) return false;
+  var requestId = ++d.messagesRequest;
+  try {
+    var result = await invoke('crewing_intake_response_messages', Object.assign(pilotExpected(token.context), {intakeId:d.intakeId}));
+    if (!pilotDetailStillCurrent(token) || requestId !== d.messagesRequest) return false;
+    d.messages = (result && Array.isArray(result.items)) ? result.items : [];
+    renderIntakePilot();
+    return true;
+  } catch(err) {
+    if (!pilotDetailStillCurrent(token) || requestId !== d.messagesRequest) return false;
+    // Not a response of this agency (404) or unreadable right now: nothing is listed and nothing is claimed.
+    if (d.messages === null) d.messages = [];
+    return false;
+  }
+}
+function pilotMessageDraftChanged(value) { var d = pilotDetail(); if (d) d.messageDraft = String(value == null ? '' : value); }
+async function pilotResponseMessageSend() {
+  var d = pilotDetail(), token = pilotDetailToken(); if (!d || d.messageSending) return;
+  var text = String(d.messageDraft || '').replace(/^\s+|\s+$/g, '');
+  if (!text) { d.messageNote = { state:'error', text:pilotMessageT('empty') }; renderIntakePilot(); return; }
+  d.messageSending = true; d.messageNote = null; renderIntakePilot();
+  try {
+    await invoke('crewing_intake_response_message_send', Object.assign(pilotExpected(token.context), {intakeId:d.intakeId, text:text.slice(0, 4000)}));
+    if (!pilotDetailStillCurrent(token)) return;
+    d.messageSending = false; d.messageDraft = ''; d.messageNote = { state:'ok', text:pilotMessageT('ok') };
+  } catch(err) {
+    if (!pilotDetailStillCurrent(token)) return;
+    d.messageSending = false;
+    var status = err && err.status, key = 'error';
+    if (status === 409) key = 'no_address'; else if (status === 429) key = 'too_many';
+    else if (err && (err.ambiguous === true || err.kind === 'outcome_unknown' || err.code === 'outcome_unknown')) key = 'unknown';
+    d.messageNote = { state:'error', text:pilotMessageT(key) };
+  }
+  renderIntakePilot();
+  pilotResponseMessagesLoad();
+}
+function pilotCardMessageHtml() {
+  var d = pilotDetail();
+  if (!d || !d.card || !pilotCardResponseSummary()) return '';
+  var h = '<div data-qa="pilot-section-message" style="margin-top:12px;"><h3>' + escapeHtml(pilotMessageT('title')) + '</h3>'
+    + '<div class="pilot-note" style="margin-bottom:6px;">' + escapeHtml(pilotMessageT('hint')) + '</div>'
+    + '<textarea data-qa="pilot-message-text" rows="4" maxlength="4000" placeholder="' + escapeAttr(pilotMessageT('placeholder')) + '"'
+    + ' oninput="pilotMessageDraftChanged(this.value)" style="display:block;width:100%;box-sizing:border-box;padding:8px;"'
+    + (d.messageSending ? ' disabled' : '') + '>' + escapeHtml(d.messageDraft || '') + '</textarea>'
+    + '<button type="button" class="btn btn-accent btn-sm" data-qa="pilot-message-send" style="margin-top:6px;" onclick="pilotResponseMessageSend()"'
+    + (d.messageSending ? ' disabled' : '') + '>' + escapeHtml(pilotMessageT(d.messageSending ? 'sending' : 'send')) + '</button>';
+  if (d.messageNote) {
+    h += '<div data-qa="pilot-message-note" data-state="' + escapeAttr(d.messageNote.state) + '" role="status" style="margin-top:6px;font-size:12px;color:'
+      + (d.messageNote.state === 'ok' ? 'var(--green)' : 'var(--red)') + ';">' + escapeHtml(d.messageNote.text) + '</div>';
+  }
+  var list = Array.isArray(d.messages) ? d.messages : [];
+  if (list.length) {
+    h += '<div data-qa="pilot-message-list" style="margin-top:8px;">';
+    list.forEach(function(m){
+      var failed = String(m && m.state) !== 'sent';
+      var when = String((m && m.created_at) || '').slice(0, 16).replace('T', ' ');
+      h += '<div class="pilot-note" data-qa="pilot-message-item" data-state="' + escapeAttr(String(m && m.state)) + '" style="margin-top:4px;white-space:pre-wrap;">'
+        + '<span class="meta">' + escapeHtml(when) + ' \u00b7 ' + escapeHtml(pilotMessageT(failed ? 'failed' : 'sent')) + '</span><br>'
+        + escapeHtml(cardSafeText(m && m.text)) + '</div>';
+    });
+    h += '</div>';
+  }
+  return h + '</div>';
 }
 // No.621 (OWNER (938)). One request per opened card, like the four above.
 //
@@ -19667,7 +19751,7 @@ function pilotRenderCard(main, afterHeroHtml) {
     + pilotCardFold('pilot-section-attachments', T('Documents', 'Документы'), pilotCardAttachmentsHtml())
     + pilotCardFold('pilot-section-fit', T('Other profiles', 'Другие профили'), pilotCardFitSummaryHtml())
     + pilotCardFold('pilot-section-letter', T('Letter and contacts', 'Письмо и контакты'), pilotCardLetterHtml()
-        + '<div data-qa="pilot-section-contacts" style="margin-top:12px;"><h3>'+escapeHtml(cardT('section_contacts'))+'</h3>'+pilotCardContactsHtml()+'</div>')
+        + '<div data-qa="pilot-section-contacts" style="margin-top:12px;"><h3>'+escapeHtml(cardT('section_contacts'))+'</h3>'+pilotCardContactsHtml()+'</div>' + pilotCardMessageHtml())
     + pilotCardFold('pilot-section-ranks', cardT('section_ranks'), '<div class="pilot-card-head"><span class="pilot-note">'+escapeHtml(cardT('rank_note'))+'</span><button data-qa="pilot-rank-now" onclick="pilotRankNow()" '+(d.pending?'disabled':'')+'>'+escapeHtml(cardT('rank_now'))+'</button></div>'+pilotCardRanksHtml())
     + pilotCardFold('pilot-section-history', T('History', 'История'), pilotCardHistoryHtml()
         + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>')
