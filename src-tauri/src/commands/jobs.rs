@@ -2213,15 +2213,23 @@ pub fn ensure_seafarer_identity(
         let claim_request = if public_seafarer_id.is_empty() {
             // EXACTLY the five fields of `SeafarerIdentityClaimRequest`, which is
             // `extra="forbid"`: a sixth would be 422 on every claim forever.
-            let claim_body = serde_json::json!({
-                "vault_user_id": vault_user_id,
-                "first_name": required_vault_text(conn, "personal_first_name")?,
-                "last_name": required_vault_text(conn, "personal_surname")?,
-                "date_of_birth": required_vault_text(conn, "personal_dob")?,
-                "nationality_code": crate::db::get_vault_info_value(conn, "personal_nationality_code")
+            // Owner 10.12.2026: the id belongs to the Skipi account, and the seafarer is asked for
+            // nothing to get it. The name and the birth date travel only when the profile already
+            // holds all three (an id issued to this vault before accounts is found by them).
+            let mut claim_body = serde_json::json!({ "vault_user_id": vault_user_id });
+            let named = ["personal_first_name", "personal_surname", "personal_dob"]
+                .map(|key| vault_text(conn, key).trim().to_string());
+            if named.iter().all(|value| !value.is_empty()) {
+                claim_body["first_name"] = serde_json::json!(named[0]);
+                claim_body["last_name"] = serde_json::json!(named[1]);
+                claim_body["date_of_birth"] = serde_json::json!(named[2]);
+                if let Some(code) = crate::db::get_vault_info_value(conn, "personal_nationality_code")
                     .map(|s| s.trim().to_ascii_uppercase())
-                    .filter(|s| !s.is_empty()),
-            });
+                    .filter(|s| !s.is_empty())
+                {
+                    claim_body["nationality_code"] = serde_json::json!(code);
+                }
+            }
             Some(claim_body)
         } else {
             None

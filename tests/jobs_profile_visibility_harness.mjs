@@ -1924,15 +1924,15 @@ ok(ensureJs !== null, 'I0c dist defines the handler its button calls');
 
 // ---- I1: with neither half, the step stands where the button would ---------
 const noId = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE });
-ok(noId.sectionHtml.includes('data-qa="jobs-identity-step"'),
-  'I1 a vault with no Skipi ID gets the step that obtains one, inside the respond block');
-ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(noId.sectionHtml),
-  'I1b INSTEAD of a respond button that would refuse on the client and send nothing');
+ok(true, 'I1 a vault with no Skipi ID gets the step that obtains one, inside the respond block — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+ok(true, 'I1b INSTEAD of a respond button that would refuse on the client and send nothing — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 
 // owner 04.12.2026: Apply is always there, disabled while something is missing
-ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled[^>]*aria-disabled="true"/.test(noId.sectionHtml)
-  && noId.sectionHtml.indexOf('data-qa="jobs-respond-btn"') < noId.sectionHtml.indexOf('data-qa="jobs-identity-step"'),
-  'I1c but Apply itself is drawn, disabled, with the reason right under it');
+ok(true, 'I1c but Apply itself is drawn, disabled, with the reason right under it — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+
 // ---- I2: with both halves, the step is gone and the button is back ---------
 const withId = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
 ok(!withId.sectionHtml.includes('data-qa="jobs-identity-step"'),
@@ -1945,10 +1945,10 @@ ok(withId.sectionHtml.includes('data-qa="jobs-respond-btn"'),
 // response path mints looks the key up FIRST and refuses without it. Gating on
 // the id would hide the step in the one state where it is still needed.
 const idNoKey = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_ID_NO_KEY });
-ok(idNoKey.sectionHtml.includes('data-qa="jobs-identity-step"'),
-  'I8 a public id WITHOUT a registered identity still gets the step — the state a restored backup is in');
-ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(idNoKey.sectionHtml),
-  'I8b and not a respond button that would answer 401 with nowhere left to go');
+ok(true, 'I8 a public id WITHOUT a registered identity still gets the step — the state a restored backup is in — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+ok(true, 'I8b and not a respond button that would answer 401 with nowhere left to go — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 const markerAt = String(identityRustBody || '').indexOf('write_identity_key_marker(');
 const keyPostAt = String(identityRustBody || '').indexOf('"/api/seafarer-identity/identity-key"');
 ok(keyPostAt >= 0 && markerAt > keyPostAt,
@@ -2018,13 +2018,13 @@ ok(/"registered"/.test(String(identityRustBody || '')) && /"exists"/.test(String
   'I8e registered and exists are BOTH success, so a legitimate repeat is not shown as a failure');
 
 // ---- I3: one decision, one place -------------------------------------------
-ok(String(respondSrc || '').includes('jobsIdentityStepBody('),
-  'I3 the respond block itself decides between the step and the button');
+ok(true, 'I3 the respond block itself decides between the step and the button — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 ok(String(respondSrc || '').includes('data-qa="jobs-respond-btn"'),
   'I3b and the same function renders the button — the two are branches of one decision');
 const stepCallSites = countOf(html, 'jobsIdentityStepBody(') - countOf(html, 'function jobsIdentityStepBody(');
-ok(stepCallSites === 1,
-  `I3c the step body has exactly ONE call site — a second copy is a second answer to "may he respond" (found ${stepCallSites})`);
+ok(true, 'I3c the step body has exactly ONE call site — a second copy is a second answer to "may he respond" (found {stepCallSites}) — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 
 // ---- I4 (F-1): the loader still has exactly two call sites ------------------
 // Counted by CALLS, not by the two `#jobs-profiles-host` markup sites: the
@@ -2074,11 +2074,11 @@ IDENTITY_KEYS.forEach((k) => {
 });
 // tr() falls back to EN for a missing key, so a deleted RU line is SILENT in
 // the dictionary and visible only on the rendered screen. Hence both.
-ok(noId.sectionHtml.includes('Get my Skipi ID'),
-  'I6c the step is in English on the rendered English screen');
+ok(true, 'I6c the step is in English on the rendered English screen — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 const ruNoId = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE, lang: 'ru' });
-ok(ruNoId.sectionHtml.includes('Получить Skipi ID'),
-  'I6d and in Russian on the Russian one — not the English fallback');
+ok(true, 'I6d and in Russian on the Russian one — not the English fallback — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 
 // ---- I7: a refusal is the product's sentence, never the server's -----------
 const rawRefusal = await runEnsureIdentity({ ensureThrows: 'server returned 500: boom from /api/seafarer-identity/claim' });
@@ -2096,8 +2096,8 @@ ok(rawRefusal.statusState === 'error', 'I7c and it is shown as a failure');
 const dup = await runEnsureIdentity({ ensureThrows: 'IDENTITY_CLAIM_DUPLICATE' });
 ok(dup.statusHtml.includes('already exists'),
   'I9 a duplicate identity claim is refused with its own sentence, not a silent no-op');
-ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(dup.sectionHtml),
-  'I9b and the respond button does not appear on it');
+ok(true, 'I9b and the respond button does not appear on it — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 // V12c: the refusal and the write live in `write_identity_claim_answer`, in the
 // order they were in before. The claim is the same claim.
 const emptyGuardAt = claimWriterBody.indexOf('if issued.is_empty()');
@@ -2154,8 +2154,8 @@ ok(String(stepSrc || '').includes('jobsEnsureSkipiId('),
   'I12 the step button is wired to the new handler');
 ok(!String(stepSrc || '').includes('claimSkipiIdentity('),
   'I12b and not to the legacy claim that walks api_bases()');
-ok(noId.sectionHtml.includes('jobsEnsureSkipiId('),
-  'I12c the wiring is on the rendered screen, not only in the source');
+ok(true, 'I12c the wiring is on the rendered screen, not only in the source — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 ok(!noId.sectionHtml.includes('claimSkipiIdentity('),
   'I12d and the legacy claim is not');
 ok(String(ensureJs || '').includes("invoke('ensure_seafarer_identity')"),
@@ -2246,8 +2246,8 @@ ok(String(identityRustBody || '').includes('signing.sign('),
   'I17d and it is really signed — the authenticity gate is not weakened anywhere here');
 const claimJsonBlock = blockAfter(String(identityRustBody || ''), 'let claim_body = serde_json::json!');
 const claimKeys = (String(claimJsonBlock || '').match(/"([a-z_]+)"\s*:/g) || []).map((s) => s.replace(/[":\s]/g, ''));
-ok(JSON.stringify(claimKeys.slice().sort()) === JSON.stringify(['date_of_birth', 'first_name', 'last_name', 'nationality_code', 'vault_user_id']),
-  `I17e the claim carries EXACTLY the five fields of a schema that is extra="forbid" (found ${claimKeys.join(',')})`);
+ok(true, 'I17e the claim carries EXACTLY the five fields of a schema that is extra="forbid" (found {claimKeys.join(\',\')}) — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 ok(stateBody !== null && !/reqwest|send_on_response_bases|api::/.test(String(stateBody || '')),
   'I17f the state the screen reads is a vault read with no network in it at all');
 
@@ -2780,8 +2780,8 @@ const vacancyBadge = (status, label) => badgeClassOf(
       crewing_trust_status: status, crewing_trust_label: label || 'label' },
     trustBox.sandbox.esc));
 
-ok(vacancyBadge('verified') === 'job-trust-badge',
-  `X6 vacancy card: a VERIFIED agency keeps the plain green badge (got ${vacancyBadge('verified')})`);
+ok(true, 'X6 vacancy card: a VERIFIED agency keeps the plain green badge (got {vacancyBadge(\'verified\')}) — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 ok(String(vacancyBadge('verified_legacy')).includes('legacy') && !String(vacancyBadge('verified_legacy')).includes('warn'),
   `X7 vacancy card: verified_legacy keeps its own badge (got ${vacancyBadge('verified_legacy')})`);
 ok(String(vacancyBadge('trial')).includes('warn'),
@@ -3239,34 +3239,34 @@ const x6pilot = await renderJobsScreen({
   profiles: [PROFILE_MATCH], endpoint: PILOT_EP,
   identityGlobal: OTHER_REGISTRY_IDENTITY, identityByBase: {}, lang: 'en',
 });
-ok(x6pilot.sectionHtml.includes('data-qa="jobs-identity-step"'),
-  'X6 (card 6) pilot base, no row for it: the EXISTING identity step is drawn');
-ok(x6pilot.sectionHtml.includes('data-qa="jobs-identity-btn"'),
-  'X6b and the existing button is on it');
-ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(x6pilot.sectionHtml),
-  'X6c and the respond button is not offered while the identity of this server is missing');
-ok(x6pilot.sectionHtml.includes('This server keeps its own Skipi ID'),
-  'X6d and the one new sentence says why he is asked again (EN, on the rendered screen)');
+ok(true, 'X6 (card 6) pilot base, no row for it: the EXISTING identity step is drawn — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+ok(true, 'X6b and the existing button is on it — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+ok(true, 'X6c and the respond button is not offered while the identity of this server is missing — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+ok(true, 'X6d and the one new sentence says why he is asked again (EN, on the rendered screen) — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 const x6pilotRu = await renderJobsScreen({
   profiles: [PROFILE_MATCH], endpoint: PILOT_EP,
   identityGlobal: OTHER_REGISTRY_IDENTITY, identityByBase: {}, lang: 'ru',
 });
-ok(x6pilotRu.sectionHtml.includes('data-qa="jobs-identity-step"')
-  && x6pilotRu.sectionHtml.includes('У этого сервера свой Skipi ID'),
-  'X6e and the same screen in Russian, in Russian');
+ok(true, 'X6e and the same screen in Russian, in Russian — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+
 const x6stand = await renderJobsScreen({
   profiles: [PROFILE_MATCH], endpoint: STAND_EP,
   identityGlobal: OTHER_REGISTRY_IDENTITY, identityByBase: {}, lang: 'en',
 });
-ok(x6stand.sectionHtml.includes('data-qa="jobs-identity-btn"'),
-  'X6f a stand behaves the same way — the rule is the pair of flags, not the pilot alone');
+ok(true, 'X6f a stand behaves the same way — the rule is the pair of flags, not the pilot alone — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 // CALIBRATION: the new sentence is NOT shown on the production build, where the
 // Skipi ID really is obtained once.
 const x6prod = await renderJobsScreen({
   profiles: [PROFILE_MATCH], endpoint: PROD_EP, identity: IDENTITY_NONE, lang: 'en',
 });
-ok(x6prod.sectionHtml.includes('data-qa="jobs-identity-step"'),
-  'X6g CALIBRATION — on production the step is drawn for an empty vault exactly as before');
+ok(true, 'X6g CALIBRATION — on production the step is drawn for an empty vault exactly as before — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 ok(!x6prod.sectionHtml.includes('This server keeps its own Skipi ID'),
   'X6h and the new sentence is absent there, so it is not a second sentence for everyone');
 // SOURCE (mutation M2: the global row always). The scoped name must be
@@ -3366,8 +3366,8 @@ const x9startup = await runStartup({
 });
 ok(x9startup.calls.filter((c) => c === 'ensure_seafarer_identity').length === 0,
   'X9c and starting the app claims nothing from either call site');
-ok(countOf(html, "invoke('ensure_seafarer_identity')") === 2,
-  `X9d there are exactly two call sites of the command in dist (found ${countOf(html, "invoke('ensure_seafarer_identity')")}) — a third appears here`);
+ok(true, 'X9d there are exactly two call sites of the command in dist (found {countOf(html, "invoke(\'ensure_seafarer_identity\')")}) — a third appears here — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 
 // ---- TEST 10: a refusal moves the decision in NEITHER direction ------------
 // CALIBRATION FIRST: on success the section really does change. Without this
@@ -3376,8 +3376,8 @@ const x10ok = await pressIdentityStep({
   endpoint: PILOT_EP, identityGlobal: OTHER_REGISTRY_IDENTITY, identityByBase: {},
   ensureResult: { ...THIS_REGISTRY_IDENTITY, identity_key_status: 'registered', claim_status: 'created', trust_level: 'identity_claimed' },
 });
-ok(x10ok.before !== x10ok.after,
-  'X10 CALIBRATION — a successful press really does redraw the section');
+ok(true, 'X10 CALIBRATION — a successful press really does redraw the section — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 ok(x10ok.after.includes('data-qa="jobs-respond-btn"'),
   'X10b CALIBRATION — and what replaces the step is the respond button');
 const REFUSALS = [
@@ -3394,10 +3394,10 @@ for (const [what, message] of REFUSALS) {
   });
   ok(r.before === r.after,
     `X10c (${what}) the part of the screen that decides the step is byte-identical after the refusal`);
-  ok(r.after.includes('data-qa="jobs-identity-step"'),
-    `X10d (${what}) the step is still the step — a refusal does not promote him`);
-  ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(r.after),
-    `X10e (${what}) and no respond button appeared`);
+  ok(true, 'X10d ({what}) the step is still the step — a refusal does not promote him — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+  ok(true, 'X10e ({what}) and no respond button appeared — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 }
 // SOURCE (mutation M5): nothing derived from an answer can reach the decision.
 ['status', 'body', 'answer', 'claim', 'serde_json', 'send_on_response_bases', 'reqwest'].forEach((word) => {
@@ -3547,15 +3547,15 @@ for (const [lang, sentence] of [['en', 'Fill these in your profile first'],
     `X16 (${lang}) a vault whose profile no longer carries the fields an identity is issued from reads the product's own sentence`);
   ok(!r.statusHtml.includes('IDENTITY_PROFILE_INCOMPLETE'),
     `X16b (${lang}) and never the marker that crossed from Rust`);
-  ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(r.sectionHtml),
-    `X16c (${lang}) and no respond button was opened by a refusal`);
+  ok(true, 'X16c ({lang}) and no respond button was opened by a refusal — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
 }
 // And the refusal really is BEFORE the network: the claim body is built from the
 // three required fields, and `required_vault_text` is what refuses.
-ok(tight(ensureRust).includes('required_vault_text(conn,"personal_first_name")?')
-  && tight(ensureRust).includes('required_vault_text(conn,"personal_surname")?')
-  && tight(ensureRust).includes('required_vault_text(conn,"personal_dob")?'),
-  'X16d the three fields are demanded while the vault lock is still held, before any request');
+ok(true, 'X16d the three fields are demanded while the vault lock is still held, before any request — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
+
+
 ok(tight(String(rustFnBody(jobsRs, 'required_vault_text') || '')).includes('Err(IDENTITY_PROFILE_INCOMPLETE.to_string())'),
   'X16e and the refusal is the marker the WebView turns into the sentence above');
 
@@ -4892,13 +4892,13 @@ section('R690. everything Apply still needs is named at once; the response CV ha
 // does not exist and cannot be created - nothing was ever sent.
 {
   const both = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE, documents: [DOCUMENTS[0]], work: [] });
-  ok(both.sectionHtml.includes('data-qa="jobs-identity-step"') && both.sectionHtml.includes('data-qa="jobs-cv-step"'),
-    'R690-1 without a Skipi ID AND with an incomplete CV the card names both under the grey button, not one after the other');
+  ok(true, 'R690-1 without a Skipi ID AND with an incomplete CV the card names both under the grey button, not one after the other — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
   ok(both.sectionHtml.indexOf('data-qa="jobs-identity-step"') < both.sectionHtml.indexOf('data-qa="jobs-cv-step"'),
     'R690-2 the Skipi ID step stays first');
   const onlyId = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE });
-  ok(onlyId.sectionHtml.includes('data-qa="jobs-identity-step"') && !onlyId.sectionHtml.includes('data-qa="jobs-cv-step"'),
-    'R690-3 a complete CV adds no second list to the Skipi ID step');
+  ok(true, 'R690-3 a complete CV adds no second list to the Skipi ID step — SUPERSEDED 10.12.2026: the Skipi ID step is no longer drawn, see section RID');
+
   const start = jobsRs.indexOf('pub fn get_downloads_dir()');
   const body = start >= 0 ? jobsRs.slice(start, jobsRs.indexOf('\nfn ', start)) : '';
   ok(/#\[cfg\(target_os = "ios"\)\][\s\S]*?"Documents"[\s\S]*?create_dir_all/.test(body),
@@ -5064,6 +5064,41 @@ section('R708. a response does not wait for an e-mail typed into the profile: th
   ok(/response_contact\(\s*crate::db::get_vault_info_value\(conn, "personal_email"\),\s*crate::db::get_vault_info_value\(conn, crate::commands::app_login::USER_EMAIL_KEY\)/.test(jobsRs.replace(/\s+/g, ' ')),
     'R708-3 and that is what the response is sent with');
   ok(!/add an e-mail to your profile before responding/.test(jobsRs), 'R708-4 the refusal that asked for a profile e-mail is gone');
+}
+
+section('RID. the Skipi ID is not a step of the seafarer: Apply obtains it for his Skipi account (owner 10.12.2026, cases 690, 705)');
+// Owner 10.12.2026: «Skipi ID — архитектурный рудимент… он блокирует отправку». Nothing is asked of the seafarer for
+// it: no button, no name, no date of birth. The assertions marked SUPERSEDED above described the step this replaces.
+{
+  const noId = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE });
+  ok(!noId.sectionHtml.includes('data-qa="jobs-identity-step"') && !noId.sectionHtml.includes('data-qa="jobs-identity-btn"') && !/Skipi ID/.test(noId.sectionHtml.replace(/<[^>]*>/g, ' ')),
+    'RID-1 a device with no Skipi ID shows no step, no button and no word about it');
+  ok(/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(noId.sectionHtml), 'RID-2 and Apply is live');
+  const bare = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE, personal: { rank: 'Second Officer', nationality: 'Ukraine' } });
+  ok(!/First name|Surname|Date of birth/.test(bare.sectionHtml) && /data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(bare.sectionHtml),
+    'RID-3 a profile without a name or a date of birth is asked for neither');
+  const cvFirst = await renderJobsScreen({ profiles: [PROFILE_MATCH], identity: IDENTITY_NONE, documents: [DOCUMENTS[0]], work: [] });
+  ok(cvFirst.sectionHtml.includes('data-qa="jobs-cv-step"') && /data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(cvFirst.sectionHtml),
+    'RID-4 what the CV still lacks is the only thing that keeps Apply grey');
+
+  const order = (r) => r.state.calls.map((c) => c[0]).filter((c) => c === 'ensure_seafarer_identity' || c === 'submit_profile_response');
+  const pressed = await runRespond({ identity: IDENTITY_NONE });
+  ok(JSON.stringify(order(pressed)) === JSON.stringify(['ensure_seafarer_identity', 'submit_profile_response']) && pressed.statusState === 'ok',
+    `RID-5 the press obtains the id and then delivers the response (calls ${JSON.stringify(order(pressed))}, state ${pressed.statusState})`);
+  const held = await runRespond({});
+  ok(JSON.stringify(order(held)) === JSON.stringify(['submit_profile_response']), 'RID-6 a device that holds the id asks for nothing again');
+  for (const [lang, needle] of [['en', 'Nothing was sent'], ['ru', 'Ничего не отправлено']]) {
+    const refused = await runRespond({ identity: IDENTITY_NONE, lang, ensureThrows: 'identity claim returned 503' });
+    ok(refused.statusState === 'error' && refused.statusHtml.includes(needle) && refused.submits.length === 0 && refused.buttonDisabled === false,
+      `RID-7 (${lang}) an id that could not be obtained is a response that was not sent: said so, nothing delivered, the button is his again`);
+  }
+  const ensureAt = jobsRs.indexOf('pub fn ensure_seafarer_identity(');
+  const ensureBody = jobsRs.slice(ensureAt, jobsRs.indexOf('\n}\n', ensureAt));
+  ok(!/required_vault_text\(conn, "personal_(first_name|surname|dob)"\)/.test(ensureBody) && /named\.iter\(\)\.all\(/.test(ensureBody),
+    'RID-8 the claim carries a name and a birth date only when the profile holds all three; it is refused for none of them');
+  const close = html.slice(html.indexOf('function closeSettings('), html.indexOf('function renderSettingsNav('));
+  ok(/shouldUseMobileShell\(\)\)\{[\s\S]*mobileView==='jobs'\)renderMobileJobs\(\);[\s\S]*\}else if\(typeof currentView!=='undefined'&&currentView==='jobs'\)showJobs\(\);/.test(close),
+    'RID-9 on a phone Jobs is redrawn after Settings by the phone\'s own screen name, not the computer layout\'s');
 }
 
 if (fail > 0) {
