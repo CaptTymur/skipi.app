@@ -1417,6 +1417,70 @@ pub(crate) async fn crewing_intake_response_message_send(
     .await
 }
 
+/// tasks/084 (owner 10.12.2026): the operator asks the seafarer of a response for access to his
+/// documents. The crewing server hands the request to his Skipi account; `{state}` is his answer so far.
+#[tauri::command]
+pub(crate) async fn crewing_intake_document_access_request(
+    expected_context: PilotExpectedContext,
+    intake_id: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<Value, PilotBridgeError> {
+    let context = context_from_state(&state, &expected_context).await?;
+    without_blocking_ui(move || {
+        let url = intake_url(&context, &intake_id, &["document-access"])?;
+        let (_, response) = send(&context, Method::POST, url, Some(json!({})), true)?;
+        Ok(response)
+    })
+    .await
+}
+
+/// What the seafarer answered and, once he allowed, the list of his documents - from the accounts
+/// server, with the operator's own account key. `{state, documents: [...]}`.
+#[tauri::command]
+pub(crate) async fn crewing_seafarer_documents(
+    intake_id: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<Value, String> {
+    use crate::commands::plugin_reviews::{run, session_token, Call};
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(
+        "/api/app/crewing/seafarer-documents".to_string(),
+        Call::Post(json!({ "intake_id": intake_id })),
+        Some(token),
+    )
+    .await
+}
+
+/// One document of the seafarer, saved next to the other copies of this card
+/// (`Downloads/Skipi/Crewing/<intake>`). Served only while his permission stands; every opening
+/// is written to his log on the accounts server.
+#[tauri::command]
+pub(crate) async fn crewing_seafarer_document_save(
+    intake_id: String,
+    doc_id: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<CandidateIntakeDownload, String> {
+    use crate::commands::plugin_reviews::{run, session_token, Call};
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    let answer = run(
+        "/api/app/crewing/seafarer-documents/file".to_string(),
+        Call::Post(json!({ "intake_id": intake_id, "doc_id": doc_id, "as": "json" })),
+        Some(token),
+    )
+    .await?;
+    let name = answer.get("file_name").and_then(Value::as_str).unwrap_or("").to_string();
+    let bytes = answer
+        .get("content_base64")
+        .and_then(Value::as_str)
+        .and_then(|text| BASE64_STANDARD.decode(text).ok())
+        .filter(|bytes| !bytes.is_empty())
+        .ok_or_else(|| "failed".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || write_saved_copy(&intake_id, &name, &bytes))
+        .await
+        .map_err(|_| "failed".to_string())?
+        .map_err(|_| "failed".to_string())
+}
+
 #[tauri::command]
 pub(crate) async fn crewing_intake_shortlist_confirm(
     expected_context: PilotExpectedContext,
