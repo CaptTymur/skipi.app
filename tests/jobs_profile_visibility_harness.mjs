@@ -4906,6 +4906,50 @@ section('R690. everything Apply still needs is named at once; the response CV ha
     'R690-5 and the desktop branch no longer answers for iOS');
 }
 
+section('R701. the Jobs path of a seafarer: nothing hidden behind his own filters, a failure that says what to do, documents counted as he holds them (case 701)');
+{
+  // 1. His own rank, type and citizenship are the default filters. When they leave nothing, one press shows the board.
+  const OTHER701 = { ...PROFILE_MATCH, profile_id: 'prof-701-other', rank: 'Master' };
+  const hidden = await renderJobsScreen({ personal: { rank: 'Cook' }, profiles: [OTHER701, PROFILE_MATCH] });
+  ok(hidden.sectionHtml.includes('data-qa="jobs-filter-empty"') && /data-qa="jobs-filter-show-all"[^>]*>[^<]*2/.test(hidden.sectionHtml),
+    'R701-1 an empty filter result offers one button that names how many jobs it will show');
+  hidden.sandbox.jobsFiltersShowAll();
+  const shownAll = hidden.profilesHost.innerHTML;
+  ok((shownAll.match(/data-qa="jobs-published-profile"/g) || []).length === 2 && !shownAll.includes('jobs-filter-empty'),
+    'R701-2 the press shows every job on the board');
+  const some = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
+  ok(!some.sectionHtml.includes('data-qa="jobs-filter-show-all"'), 'R701-3 the button is not shown while the filters leave something');
+
+  // 7. A failed press says that nothing was sent and what to do next.
+  for (const [lang, needle] of [['en', 'Nothing was sent'], ['ru', 'Ничего не отправлено']]) {
+    const r = await runRespond({ lang, submitThrows: 'boom' });
+    ok(r.statusHtml.includes(needle) && /Apply|Apply/.test(r.statusHtml), `R701-4 (${lang}) the refusal says nothing was sent and to press Apply again`);
+  }
+
+  // 8. Documents as the seafarer holds them (case 664, items 12-14).
+  const rowsOf = (r) => [...r.sectionHtml.matchAll(/<li data-req-state="([a-z]+)">([\s\S]*?)<\/li>/g)].map((m) => [m[1], m[2].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()]);
+  const BOOK = { ...PROFILE_MATCH, profile_id: 'prof-701-book', mandatory_certs: ['seamans_book', 'stcw_basic_safety', 'gmdss_goc'], extra_requirements: [] };
+  const sidOnly = await renderJobsScreen({ profiles: [BOOK], documents: [
+    DOCUMENTS[0], DOCUMENTS[1], DOCUMENTS[2],
+    { id: 'doc-sid', template_id: 'sid', file_name: 'sid.pdf' },
+    { id: 'doc-goc', template_id: 'gmdss_goc', doc_number: 'GOC-1', valid_to: '2031-01-01' },
+  ] });
+  const sidRows = rowsOf(sidOnly);
+  const book = sidRows.find((r) => /seamans_book|Seaman/i.test(r[1]));
+  ok(book && book[0] === 'have', `R701-5 a Seafarer's Identity Document answers a required Seaman's Book (got ${JSON.stringify(book)})`);
+  const goc = sidRows.find((r) => /GMDSS/.test(r[1]));
+  ok(goc && goc[0] === 'missing' && /without a file/i.test(goc[1]) && !/not found/i.test(goc[1]),
+    `R701-6 a document entered without its file says so, and is not called "not found" (got ${JSON.stringify(goc)})`);
+  const absent = rowsOf(await renderJobsScreen({ profiles: [BOOK], documents: [DOCUMENTS[0]] })).find((r) => /GMDSS/.test(r[1]));
+  ok(absent && absent[0] === 'missing' && /not found in your documents/.test(absent[1]) && !/file/i.test(absent[1]),
+    `R701-7 a document that is not there at all is "not found", with no word about a file (got ${JSON.stringify(absent)})`);
+  const slot = rowsOf(await renderJobsScreen({ profiles: [BOOK], documents: [DOCUMENTS[0], { id: 'slot-goc', template_id: 'gmdss_goc' }] })).find((r) => /GMDSS/.test(r[1]));
+  ok(slot && slot[0] === 'missing' && /not found in your documents/.test(slot[1]) && !/file/i.test(slot[1]),
+    `R701-7b an empty slot of the documents list is "not found" too - nothing was entered into it (got ${JSON.stringify(slot)})`);
+  ok(/securityCoveredByAttached\(cid,\s*docs\s*(\|\|\s*\[\])?\)/.test(html.slice(html.indexOf('function jobsProfileRequirementRows('), html.indexOf('function jobsProfileRequirementColor('))),
+    'R701-8 a certificate covered by a higher one the seafarer holds is asked of the same rule as his documents screen');
+}
+
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));
