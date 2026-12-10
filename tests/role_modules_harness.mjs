@@ -563,10 +563,10 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.equal(draw(base, 'en', null), '', 'an ordinary letter has no message block: only a response has a seafarer Skipi may write to');
   assert.equal(draw({ ...base, card: null }, 'en', {}), '', 'nothing is drawn before the card is loaded');
   const en = draw(base, 'en', {});
-  assert.ok(en.includes('data-qa="pilot-section-message"') && en.includes('data-qa="pilot-message-text"') && en.includes('data-qa="pilot-message-send"') && en.includes('Write to the seafarer') && en.includes('Skipi sends your text'),
+  assert.ok(en.includes('data-qa="pilot-section-message"') && en.includes('data-qa="pilot-message-text"') && en.includes('data-qa="pilot-message-send"') && en.includes('Skipi sends your text'),
     'the card of a response offers a text field and Send, and says that Skipi sends the letter');
   assert.ok(!/[А-Яа-яЁё]/.test(en), 'no Russian in the English block');
-  assert.ok(draw(base, 'ru', {}).includes('Написать моряку'), 'the block is in Russian for a Russian interface');
+  assert.ok(draw(base, 'ru', {}).includes('Skipi отправит ваш текст моряку'), 'the block is in Russian for a Russian interface');
   const sent = draw({ ...base, messageNote: { state: 'ok', text: 'The message was sent.' },
     messages: [{ id: '1', text: 'Thank you <b>', state: 'sent', created_at: '2026-12-10T12:00:00Z' }, { id: '2', text: 'again', state: 'failed', created_at: '2026-12-10T12:05:00Z' }] }, 'en', {});
   assert.ok(sent.includes('data-qa="pilot-message-list"') && sent.includes('Thank you &lt;b&gt;') && sent.includes('2026-12-10 12:00') && /data-state="failed"[\s\S]*not sent/.test(sent),
@@ -577,7 +577,8 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     'an empty text sends nothing');
   assert.ok(/status === 409\) key = 'no_address'/.test(send) && /status === 429\) key = 'too_many'/.test(send) && /key = 'unknown'/.test(send),
     'no address, the daily limit and an unknown outcome are told apart');
-  assert.ok(/pilotCardContactsHtml\(\)\+'<\/div>' \+ pilotCardMessageHtml\(\)\)/.test(html) && /pilotResponseContactLoad\(\); pilotResponseMessagesLoad\(\); \}/.test(html),
-    'the block stands under the contacts of the card and its list is loaded with the card');
+  assert.ok(/pilotCardFold\('pilot-section-message-fold', pilotMessageT\('title'\), pilotCardMessageHtml\(\)\)/.test(html) && /pilotResponseContactLoad\(\); pilotResponseMessagesLoad\(\); \}/.test(html)
+    && html.indexOf("pilotCardFold('pilot-section-message-fold'") < html.indexOf("pilotCardFold('crew-flow-actions-fold'"),
+    'writing to the seafarer is a fold of its own, the first under the answer, and its list is loaded with the card');
 }
 console.log('role_modules_harness: ok');

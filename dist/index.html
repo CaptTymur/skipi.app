@@ -18093,7 +18093,7 @@ async function pilotResponseMessageSend() {
 function pilotCardMessageHtml() {
   var d = pilotDetail();
   if (!d || !d.card || !pilotCardResponseSummary()) return '';
-  var h = '<div data-qa="pilot-section-message" style="margin-top:12px;"><h3>' + escapeHtml(pilotMessageT('title')) + '</h3>'
+  var h = '<div data-qa="pilot-section-message">'
     + '<div class="pilot-note" style="margin-bottom:6px;">' + escapeHtml(pilotMessageT('hint')) + '</div>'
     + '<textarea data-qa="pilot-message-text" rows="4" maxlength="4000" placeholder="' + escapeAttr(pilotMessageT('placeholder')) + '"'
     + ' oninput="pilotMessageDraftChanged(this.value)" style="display:block;width:100%;box-sizing:border-box;padding:8px;"'
@@ -19785,12 +19785,15 @@ function pilotRenderCard(main, afterHeroHtml) {
     + pilotDraftHtml()
     // 3. Everything else opens on request (owner 04.12.2026: «детали разворачивались
     //    по мере запроса»). Each section keeps its data-qa and its whole content.
+    // tasks/084 (owner 10.12.2026): writing to the seafarer is the first thing offered under the answer, in a fold of
+    // its own - not inside «Letter and contacts», where an operator would not look for it.
+    + (pilotCardMessageHtml() ? pilotCardFold('pilot-section-message-fold', pilotMessageT('title'), pilotCardMessageHtml()) : '')
     + (afterHeroHtml ? pilotCardFold('crew-flow-actions-fold', T('Actions', 'Действия'), afterHeroHtml) : '')
     + pilotCardFold('pilot-section-facts', T('Experience and facts', 'Опыт и сведения'), pilotCardResponseBlockHtml() + pilotCardFactsHtml() + pilotCardFactFormHtml())
     + pilotCardFold('pilot-section-attachments', T('Documents', 'Документы'), pilotCardAttachmentsHtml())
     + pilotCardFold('pilot-section-fit', T('Other profiles', 'Другие профили'), pilotCardFitSummaryHtml())
     + pilotCardFold('pilot-section-letter', T('Letter and contacts', 'Письмо и контакты'), pilotCardLetterHtml()
-        + '<div data-qa="pilot-section-contacts" style="margin-top:12px;"><h3>'+escapeHtml(cardT('section_contacts'))+'</h3>'+pilotCardContactsHtml()+'</div>' + pilotCardMessageHtml())
+        + '<div data-qa="pilot-section-contacts" style="margin-top:12px;"><h3>'+escapeHtml(cardT('section_contacts'))+'</h3>'+pilotCardContactsHtml()+'</div>')
     + pilotCardFold('pilot-section-ranks', cardT('section_ranks'), '<div class="pilot-card-head"><span class="pilot-note">'+escapeHtml(cardT('rank_note'))+'</span><button data-qa="pilot-rank-now" onclick="pilotRankNow()" '+(d.pending?'disabled':'')+'>'+escapeHtml(cardT('rank_now'))+'</button></div>'+pilotCardRanksHtml())
     + pilotCardFold('pilot-section-history', T('History', 'История'), pilotCardHistoryHtml()
         + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>')
