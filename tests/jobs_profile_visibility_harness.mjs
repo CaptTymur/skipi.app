@@ -5225,6 +5225,7 @@ section('WHO. the agency receives the full CV and the name of the candidate; a n
       'WHO-33 the first screen offers «Open CV», «Write to the seafarer» and, without a name, «Record the name»');
     ok(/attach:cardSavedFilesFor\(intakeId\)/.test(html) && /cardSavedFileRemember\(d\.intakeId, ordinal/.test(html) && /cardSavedFileForget\(d\.intakeId, ordinal\)/.test(html),
       'WHO-34 a downloaded file stays openable after the card is refreshed, and a missing copy is forgotten');
+    ok(!/synthetic data only|только синтетические данные/.test(html), 'WHO-37 a real response is not labelled «synthetic data only» (664, item 8)');
     cf.localStorage.removeItem('skipi-crew-flow-saved-files-v1');
     cf.cardSavedFileRemember('i-6', 0, '/d/Skipi/Crewing/i-6/attachment-0.pdf', 3072);
     const kept = cf.cardFreshDetail('i-6', 1).attach['0'];
