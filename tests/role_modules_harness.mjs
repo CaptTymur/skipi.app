@@ -623,4 +623,66 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(html.indexOf("pilotCardFold('pilot-section-seafarer-docs-fold'") > html.indexOf("pilotCardFold('pilot-section-message-fold'")
     && html.indexOf("pilotCardFold('pilot-section-seafarer-docs-fold'") < html.indexOf("pilotCardFold('crew-flow-actions-fold'"), 'the section stands right after «Write to the seafarer»');
 }
+// Cases 734 and 414 (owner 11.12.2026): the first live response «дошёл не полностью», six responses read as one line,
+// and the card was «слишком перегруженный». The queue row names the vacancy answered and the time; the card of a
+// response opens on who answered what; the apps carry what the server sends about the person.
+{
+  const intakeRs = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_intake.rs', import.meta.url), 'utf8');
+  const headline = intakeRs.slice(intakeRs.indexOf('pub(crate) struct CandidateResponseHeadline {'), intakeRs.indexOf('pub(crate) struct CandidateResponseSummary {'));
+  for (const f of ['age_years', 'age_precision', 'citizenship', 'experience_days', 'last_vessel_name', 'last_vessel_sign_off', 'last_vessel_type', 'last_vessel_rank', 'last_vessel_size', 'last_vessel_size_unit']) {
+    assert.ok(new RegExp('pub ' + f + ': Option<').test(headline), 'the native row of the feed carries ' + f + ' (the screen reads it; the web already showed it)');
+  }
+  const summaryRs = intakeRs.slice(intakeRs.indexOf('pub(crate) struct CandidateResponseSummary {'));
+  for (const f of ['last_vessel_type', 'last_vessel_rank', 'last_vessel_size', 'last_vessel_size_unit']) {
+    assert.ok(new RegExp('pub ' + f + ': Option<').test(summaryRs.slice(0, summaryRs.indexOf('\n}\n'))), 'the native card summary carries ' + f);
+  }
+  const cut = (name) => { let at = html.indexOf('\nfunction ' + name + '('); if (at < 0) at = html.indexOf('\nasync function ' + name + '('); assert.ok(at >= 0, name + ' exists'); return html.slice(at, html.indexOf('\n}\n', at) + 3); };
+  const store = {};
+  const env = 'var crewState = { crewFlowProfiles: { "p-734": { id: "p-734", name: "Master - Bulk, Dec" } } };'
+    + 'var localStorage = { getItem: function(k){ return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; }, setItem: function(k, v){ store[k] = String(v); } };'
+    + 'function getUiLang(){ return lang; } function crewFlowTr(k){ return k === "name_absent" ? "name not given" : k; }'
+    + 'function crewFlowFactsFor(){ return {}; } function crewFlowNameOrigin(){ return ""; } function crewFlowRankStateLabel(){ return ""; }'
+    + 'function crewFlowChannelLabel(){ return "e-mail"; } function pilotCardAgeText(){ return ""; } function pilotCardDurationText(){ return ""; } function cardT(k){ return k; }'
+    + 'function escapeHtml(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");} function escapeAttr(v){return escapeHtml(v).replace(/"/g,"&quot;");}'
+    + 'function cardSafeText(v){return String(v==null?"":v);}';
+  const run = (expr, lang = 'en') => new Function('store', 'lang', env
+    + html.slice(html.indexOf('var CREW_FLOW_SOURCE_TEXT = {'), html.indexOf('function crewFlowSourceLabel('))
+    + "var CARD_SAVED_FILES_KEY = 'skipi-crew-flow-saved-files-v1';"
+    + ['crewFlowProfileCache', 'crewFlowSourceLabel', 'crewFlowResponseHeadline', 'crewFlowResponseName', 'crewFlowRowNameState', 'crewFlowRowTitleHtml', 'crewFlowRowSubtitle',
+       'crewFlowRowWhenText', 'crewFlowRowVacancyName', 'crewFlowRowVacancyHtml', 'cardSavedFilesAll', 'cardSavedFilesFor', 'cardSavedFileRemember', 'cardSavedFileForget', 'cardFreshDetail'].map(cut).join('\n')
+    + 'return (' + expr + ');')(store, lang);
+  const anon = '{ intake_id: "i-6", source: "skipi_response", content_type: "message/rfc822", primary_profile_id: "p-734", created_at: "2026-12-11T11:02:38",'
+    + ' summary: { candidate_name: null }, response_headline: { rank: "Master", rank_state: "from_snapshot", first_name: null, surname: null } }';
+  const vac = run('crewFlowRowVacancyHtml(' + anon + ')');
+  assert.ok(/data-qa="crew-flow-row-vacancy-name">Vacancy: Master - Bulk, Dec</.test(vac) && /data-qa="crew-flow-row-when">[^<]*11 Dec[^<]*</.test(vac), 'a row of responses names the vacancy answered and the time: ' + vac);
+  assert.ok(/Вакансия: Master - Bulk, Dec/.test(run('crewFlowRowVacancyHtml(' + anon + ')', 'ru')), 'and in Russian for a Russian interface');
+  const unknownVac = run('crewFlowRowVacancyHtml(Object.assign(' + anon + ', { primary_profile_id: "p-unknown" }))');
+  assert.ok(!/p-unknown|Vacancy/.test(unknownVac) && /crew-flow-row-when/.test(unknownVac), 'a vacancy this screen cannot name is not replaced by its identifier; the time stays');
+  const letterRow = run('crewFlowRowVacancyHtml({ intake_id: "i-7", source: "inbound", primary_profile_id: "p-734", created_at: "2026-12-11T11:02:38" })');
+  assert.ok(!/Vacancy/.test(letterRow) && /crew-flow-row-when/.test(letterRow), 'a letter is not said to answer a vacancy');
+  const anonTitle = run('crewFlowRowTitleHtml(' + anon + ')');
+  assert.ok(/data-qa="crew-flow-row-response-rank">Master</.test(anonTitle) && /data-name="none"/.test(anonTitle) && /name not given/.test(anonTitle),
+    'a response without a name shows the post it answered and still says the name was not given: ' + anonTitle);
+  assert.ok(!/Master/.test(run('crewFlowRowSubtitle(' + anon + ')')), 'and the post is not said twice');
+  assert.ok((html.match(/crewFlowRowVacancyHtml\(item\)/g) || []).length >= 3, 'both rows of the feed carry the line');
+  // The first screen of a response.
+  assert.ok(/\+ pilotCardFirstScreenHtml\(\)\s*\+ pilotCardVerdictHtml\(\)/.test(html), 'the card opens on who answered which vacancy, above the verdict');
+  const first = cut('pilotCardFirstScreenHtml');
+  assert.ok(first.includes('data-qa="pilot-first-vacancy"') && first.includes('data-qa="pilot-first-open-cv"') && first.includes('data-qa="pilot-first-write"') && first.includes('data-qa="pilot-first-record-name"'),
+    'the first screen says the vacancy and the time and offers «Open CV», «Write to the seafarer» and, without a name, «Record the name»');
+  assert.ok(/before 0\.4\.218/.test(first) && /до версии 0\.4\.218/.test(first), 'a response without a name says why it is so, in both languages');
+  assert.ok(/if \(responded\) pid = responded;/.test(cut('pilotCardVerdictHtml')), 'the answer of a response is given for the vacancy answered, not for the profile chosen in the queue');
+  assert.ok(html.includes("pilotCardFold('pilot-section-more'") && html.includes("'CV and files received'") && html.includes('Seafarer\'s documents in Skipi (by his permission)'),
+    'rare sections are one section, and the two «documents» have different names');
+  assert.ok(!/synthetic data only|только синтетические данные/.test(html), 'a real response is not labelled «synthetic data only» (664, item 8)');
+  // The saved copy of a file survives a refresh of the card (664, item 1).
+  run('cardSavedFileRemember("i-6", 0, "/d/Skipi/Crewing/i-6/attachment-0.pdf", 3072)');
+  const kept = run('cardFreshDetail("i-6", 1).attach["0"]');
+  assert.ok(kept && kept.path === '/d/Skipi/Crewing/i-6/attachment-0.pdf' && kept.loading === false, 'a new card object of the same record knows the saved copy');
+  assert.ok(!run('cardFreshDetail("i-other", 1).attach["0"]'), 'and never the copy of another record');
+  run('cardSavedFileForget("i-6", 0)');
+  assert.ok(!run('cardFreshDetail("i-6", 2).attach["0"]'), 'forgotten after a failed open');
+  assert.ok(/cardSavedFileRemember\(d\.intakeId, ordinal/.test(cut('pilotAttachmentDownload')) && /cardSavedFileForget\(d\.intakeId, ordinal\)/.test(cut('pilotAttachmentOpenSaved')),
+    'the download remembers the copy; an open that fails forgets it and leaves «Download»');
+}
 console.log('role_modules_harness: ok');

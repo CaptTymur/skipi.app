@@ -228,7 +228,8 @@ pub(crate) struct CandidateIntakeSummary {
 
 /// No.623 (OWNER (943)/(944)): WHO responded, on the queue row.
 ///
-/// Four values and no more. The card shape must not ride the list: the server
+/// The values the feed shows and no more (case 734 widened the first four by the owner's word of
+/// 10.12.2026). The card shape must not ride the list: the server
 /// deliberately answers the queue with this narrow object, and the client type
 /// mirrors that narrowness so a later hand cannot widen the row by accident.
 ///
@@ -247,11 +248,34 @@ pub(crate) struct CandidateResponseHeadline {
     pub first_name: Option<String>,
     #[serde(default)]
     pub surname: Option<String>,
+    // Case 734 (owner 10.12.2026, tasks/084): «в ленте поступивших откликов было имя и фамилия,
+    // национальность, возраст (и если возможно опыт)» and the last contract. The server answers the
+    // row with these since 10.12; a type that does not name them drops them before the screen.
+    #[serde(default)]
+    pub age_years: Option<i64>,
+    #[serde(default)]
+    pub age_precision: Option<String>,
+    #[serde(default)]
+    pub citizenship: Option<String>,
+    #[serde(default)]
+    pub experience_days: Option<i64>,
+    #[serde(default)]
+    pub last_vessel_name: Option<String>,
+    #[serde(default)]
+    pub last_vessel_sign_off: Option<String>,
+    #[serde(default)]
+    pub last_vessel_type: Option<String>,
+    #[serde(default)]
+    pub last_vessel_rank: Option<String>,
+    #[serde(default)]
+    pub last_vessel_size: Option<i64>,
+    #[serde(default)]
+    pub last_vessel_size_unit: Option<String>,
 }
 
 /// No.623: the six elements of the compact summary, as the CARD route answers
-/// them. Thirteen names, frozen by the card: a fourteenth would be a field about
-/// a person that nobody agreed to.
+/// them. The names are frozen by the card: one more would be a field about a
+/// person that nobody agreed to (the last contract in full - owner 10.12.2026).
 ///
 /// Every field is `Option` with `#[serde(default)]`, for the reason already
 /// written on `profile_ranks` above: a pilot server that does not carry a key
@@ -308,6 +332,15 @@ pub(crate) struct CandidateResponseSummary {
     pub last_vessel_name: Option<String>,
     #[serde(default)]
     pub last_vessel_sign_off: Option<String>,
+    // Case 734: the last contract in full (owner 10.12.2026) - the post held, the vessel type, her size.
+    #[serde(default)]
+    pub last_vessel_type: Option<String>,
+    #[serde(default)]
+    pub last_vessel_rank: Option<String>,
+    #[serde(default)]
+    pub last_vessel_size: Option<i64>,
+    #[serde(default)]
+    pub last_vessel_size_unit: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -2516,7 +2549,12 @@ mod tests {
                 "version":1,"created_at":"2026-09-30T01:00:00","issued_at":"2026-09-30T01:00:00",
                 "objects":[],"attachments":[],"summary":null,
                 "response_headline":{"rank":"Master","rank_state":"from_snapshot",
-                    "first_name":"Ivan","surname":"Petrov"}}"#,
+                    "first_name":"Ivan","surname":"Petrov",
+                    "age_years":43,"age_precision":"exact","citizenship":"Ukraine","experience_days":730,
+                    "last_vessel_name":"MV LAST","last_vessel_sign_off":"2024-03-01",
+                    "last_vessel_type":"Bulk Carrier","last_vessel_rank":"Master",
+                    "last_vessel_size":58000,"last_vessel_size_unit":"DWT",
+                    "citizenship_code":"UA","experience_days_by_rank":{"Master":730}}}"#,
         )
         .unwrap();
         let head = row.response_headline.as_ref().expect("a headline");
@@ -2525,13 +2563,45 @@ mod tests {
         assert_eq!(head.surname.as_deref(), Some("Petrov"));
         assert!(row.response_summary.is_none());
 
-        // serialised back, a row offers the four and nothing wider
+        // Case 734 (owner 10.12.2026, tasks/084): the feed says who the person is - nationality, age,
+        // sea time in the post and the last contract. The server has sent these since 10.12 and this
+        // type dropped them, so the apps showed a name and nothing else while the web showed all.
         let back = serde_json::to_string(&row).unwrap();
-        for absent in ["age_years", "citizenship", "experience_days", "last_vessel_name"] {
+        for present in [
+            "\"age_years\":43", "\"age_precision\":\"exact\"", "\"citizenship\":\"Ukraine\"",
+            "\"experience_days\":730", "\"last_vessel_name\":\"MV LAST\"",
+            "\"last_vessel_sign_off\":\"2024-03-01\"", "\"last_vessel_type\":\"Bulk Carrier\"",
+            "\"last_vessel_rank\":\"Master\"", "\"last_vessel_size\":58000",
+            "\"last_vessel_size_unit\":\"DWT\"",
+        ] {
+            assert!(back.contains(present), "a queue row must carry {present}");
+        }
+        // ...and still nothing of the card beyond what the feed shows
+        for absent in ["citizenship_code", "experience_days_by_rank"] {
             assert!(
                 !back.contains(absent),
                 "a queue row must not carry the card element {absent}"
             );
+        }
+    }
+
+    /// Case 734: the card shows the last contract in full - the post held, the vessel type and her size.
+    #[test]
+    fn the_card_summary_carries_the_last_contract_in_full() {
+        let s: CandidateResponseSummary = serde_json::from_str(
+            r#"{"rank":"Master","rank_state":"from_snapshot","experience_state":"this_rank",
+                "experience_days_for_rank_state":"this_rank",
+                "last_vessel_name":"MV LAST","last_vessel_sign_off":"2024-03-01",
+                "last_vessel_type":"Container","last_vessel_rank":"Chief Officer",
+                "last_vessel_size":4250,"last_vessel_size_unit":"TEU"}"#,
+        )
+        .unwrap();
+        let back = serde_json::to_string(&s).unwrap();
+        for present in [
+            "\"last_vessel_type\":\"Container\"", "\"last_vessel_rank\":\"Chief Officer\"",
+            "\"last_vessel_size\":4250", "\"last_vessel_size_unit\":\"TEU\"",
+        ] {
+            assert!(back.contains(present), "the card summary must carry {present}");
         }
     }
 

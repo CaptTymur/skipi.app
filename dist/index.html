@@ -529,6 +529,9 @@ details.cf-fold > summary::after { content:'\25BE'; color:var(--text2); font-siz
 details.cf-fold[open] > summary::after { content:'\25B4'; }
 details.cf-fold > .cf-fold-body { margin-top:10px; }
 .crew-shell .cf-row-name { font-size:14px; font-weight:650; overflow-wrap:anywhere; min-width:0; }
+.cf-first { padding:14px 16px; }
+.cf-first-line { font-size:13.5px; margin-bottom:8px; overflow-wrap:anywhere; }
+.cf-first-actions { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
 .crew-shell .cf-row-time { font-size:11px; color:var(--text2); white-space:nowrap; flex:0 0 auto; }
 .crew-shell .cf-row-sub { font-size:11.5px; color:var(--text2); margin-top:2px; overflow-wrap:anywhere; }
 .crew-shell .cf-fitwrap { margin-top:6px; }
@@ -15963,6 +15966,13 @@ function crewFlowRowTitleHtml(item) {
       if (caption) html += '<span class="meta" data-qa="crew-flow-row-rank-state">' + escapeHtml(caption) + '</span> \u00b7 ';
     }
   }
+  // Case 734 (owner 11.12.2026): a response that carried no name is still told apart by the post it
+  // answered. The post stands BEFORE the source label and is never passed off as a name.
+  if (!named && String((item && item.source) || '').toLowerCase() === 'skipi_response') {
+    var noNameHead = crewFlowResponseHeadline(item);
+    var noNameRank = String((noNameHead && noNameHead.rank) == null ? '' : noNameHead.rank).replace(/^\s+|\s+$/g, '');
+    if (noNameRank) html += '<span data-qa="crew-flow-row-response-rank">' + escapeHtml(noNameRank) + '</span> \u00b7 ';
+  }
   html += '<span data-qa="crew-flow-row-name" data-name="' + escapeAttr(st.kind) + '">'
     + escapeHtml(named ? st.name : crewFlowSourceLabel(item && item.source)) + '</span>';
   // Only the ANSWERED absence is spelled out. "This build never told us" stays
@@ -15978,10 +15988,11 @@ function crewFlowRowSubtitle(item) {
   var facts = crewFlowFactsFor(item.intake_id);
   var bits = [];
   // Rank only when a fact actually records one: a row must never invent a post.
-  if (facts.rank) bits.push(facts.rank);
-  // When the title had no name to show it is already naming the source, so the
-  // channel here would say the same thing twice in two lines.
   var titled = crewFlowRowNameState(item);
+  // Case 734: a nameless response already carries its post in the title - not said twice.
+  var postInTitle = !titled.name && String((item && item.source) || '').toLowerCase() === 'skipi_response'
+    && !!(crewFlowResponseHeadline(item) && crewFlowResponseHeadline(item).rank);
+  if (facts.rank && !postInTitle) bits.push(facts.rank);
   // Owner 10.12.2026 (tasks/084): a row of responses says who the person is - nationality, age and the
   // sea time in the post of the response. Only what the seafarer sent; an absent value prints nothing.
   var head = crewFlowResponseHeadline(item);
@@ -16034,6 +16045,38 @@ function crewFlowRowLastContractHtml(item) {
   if (!crewFlowLastContractOn()) return '';
   var text = crewFlowRowLastContractText(item);
   return text ? '<div class="cf-row-sub" data-qa="crew-flow-row-last-contract">' + escapeHtml(cardSafeText(text)) + '</div>' : '';
+}
+// Case 734 (owner 11.12.2026): «в приложении я не вижу» - six responses read as one line. A row of the
+// queue now says WHICH vacancy the seafarer answered and WHEN. Both values are already on the row
+// (`primary_profile_id`, `created_at`); the vacancy is named only when this screen knows its name -
+// an identifier is not printed in its place.
+function crewFlowRowWhenText(value) {
+  if (!value) return '';
+  try {
+    var raw = String(value).replace(/^\s+|\s+$/g, '');
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(raw)) raw += 'Z';
+    var parsed = new Date(raw);
+    if (!isFinite(parsed.getTime())) return '';
+    return parsed.toLocaleString(getUiLang() === 'ru' ? 'ru-RU' : 'en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+  } catch(_) { return ''; }
+}
+function crewFlowRowVacancyName(item) {
+  var id = item && item.primary_profile_id ? String(item.primary_profile_id) : '';
+  if (!id) return '';
+  var meta = crewFlowProfileCache()[id];
+  return (meta && meta.name != null) ? String(meta.name).replace(/^\s+|\s+$/g, '') : '';
+}
+function crewFlowRowVacancyHtml(item) {
+  var ru = getUiLang() === 'ru';
+  var isResponse = String((item && item.source) || '').toLowerCase() === 'skipi_response';
+  var name = isResponse ? crewFlowRowVacancyName(item) : '';
+  var when = crewFlowRowWhenText(item && (item.created_at || item.received_at));
+  if (!name && !when) return '';
+  return '<div class="cf-row-sub" data-qa="crew-flow-row-vacancy">'
+    + (name ? '<span data-qa="crew-flow-row-vacancy-name">' + escapeHtml((ru ? 'Вакансия: ' : 'Vacancy: ') + cardSafeText(name)) + '</span>' : '')
+    + (name && when ? ' \u00b7 ' : '')
+    + (when ? '<span data-qa="crew-flow-row-when">' + escapeHtml(when) + '</span>' : '')
+    + '</div>';
 }
 function crewFlowRowBadges(item) {
   var summary = item.summary || null;
@@ -16160,6 +16203,7 @@ function crewFlowLiveTreeHtml(mode) {
       // Case 414, item 6: who, his post, and the answer. Time, channel chips and the
       // arithmetic are on the card, not in the line an operator scans.
       +   '<div class="cf-row-top"><strong class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</strong>' + crewFlowRowFitHtml(item) + '</div>'
+      +   crewFlowRowVacancyHtml(item)
       +   (crewFlowRowSubtitle(item) ? '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>' : '')
       +   crewFlowRowLastContractHtml(item)
       + '</div>';
@@ -16367,6 +16411,7 @@ function crewFlowLiveMobileHtml(mode) {
     return '<button class="mobile-list-item cf-row" data-qa="crew-flow-row" data-intake="' + escapeAttr(item.intake_id) + '"'
       + ' onclick="crewFlowOpenCandidate(\'' + escapeAttr(escapeJsString(item.intake_id)) + '\')">'
       +   '<div class="cf-row-top"><span class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</span>' + crewFlowRowFitHtml(item) + '</div>'
+      +   crewFlowRowVacancyHtml(item)
       +   (crewFlowRowSubtitle(item) ? '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>' : '')
       +   crewFlowRowLastContractHtml(item)
       + '</button>';
@@ -17862,7 +17907,7 @@ var PILOT_CARD_TEXT = {
     share_rank_not_applicable:'The rank does not apply \u2014 nothing was compared',
     section_source:'Source, identifiers and provenance',
     section_facts:'Facts and sources', section_ranks:'Stored comparisons', section_history:'Decision history · original comparison was not preserved',
-    source_unverified:'Document unverified · synthetic data only', source_trust:'Source trust', objects:'Sources (objects of this card)', no_objects:'This card has no objects; facts cannot be recorded.',
+    source_unverified:'Document not verified by Skipi', source_trust:'Source trust', objects:'Sources (objects of this card)', no_objects:'This card has no objects; facts cannot be recorded.',
     facts_empty:'No facts have been recorded yet.', facts_failed:'Facts could not be loaded.', ranks_empty:'No stored comparisons.', ranks_failed:'Comparisons could not be loaded.', card_failed:'Card could not be loaded.', history_empty:'No decisions yet.', profiles_failed:'Compliance profile names are unavailable; ids are shown.',
     stored_comparison:'Stored comparison', freshness_unverified:'Fact freshness for this comparison is unverified', profile_version_used:'Profile version used', name_unavailable:'name unavailable', profile:'Profile', profile_current:'current version', profile_state:'state', primary:'primary profile',
     decided_yes:'Every stated requirement is compared; this is not a suitability or verification badge.', decided_no:'Comparison is incomplete: some requirements are not met or not confirmed.',
@@ -17931,7 +17976,7 @@ var PILOT_CARD_TEXT = {
     share_rank_not_applicable:'Должность не подходит — сравнения не было',
     section_source:'Источник, идентификаторы и происхождение',
     section_facts:'Сведения и источники', section_ranks:'Сохранённые оценки', section_history:'История решений · исходная оценка не сохранена',
-    source_unverified:'Документ не проверен · только синтетические данные', source_trust:'Доверие к источнику', objects:'Источники (объекты этой карточки)', no_objects:'У карточки нет объектов; записать сведения нельзя.',
+    source_unverified:'Документ не проверен Skipi', source_trust:'Доверие к источнику', objects:'Источники (объекты этой карточки)', no_objects:'У карточки нет объектов; записать сведения нельзя.',
     facts_empty:'Сведений пока нет.', facts_failed:'Сведения не загружены.', ranks_empty:'Сохранённых оценок нет.', ranks_failed:'Оценки не загружены.', card_failed:'Карточка не загружена.', history_empty:'Решений пока нет.', profiles_failed:'Названия профилей соответствия недоступны; показаны идентификаторы.',
     stored_comparison:'Сохранённая оценка', freshness_unverified:'Актуальность фактов для этой оценки не подтверждена', profile_version_used:'Версия профиля в оценке', name_unavailable:'название недоступно', profile:'Профиль', profile_current:'текущая версия', profile_state:'состояние', primary:'основной профиль',
     decided_yes:'Все заявленные требования сопоставлены; это не признак пригодности или проверки.', decided_no:'Сопоставление не завершено: есть невыполненные или неподтверждённые требования.',
@@ -18019,6 +18064,44 @@ function cardPair(table, code, unknownKey) {
   return row[getUiLang() === 'ru' ? 0 : 1];
 }
 function cardMember(userId) { return cardT('member')+' '+String(userId == null || userId === '' ? '—' : userId); }
+// Case 734 (664, item 1): «after the card is refreshed only Download is shown, although the copy is on the
+// disk». A new card object used to forget every saved file. The PATH of a saved copy is now kept per
+// record and attachment on this device, so «Open» is still there after a refresh and after a restart;
+// if the copy is gone, the press says so and «Download» stands beside it as before.
+var CARD_SAVED_FILES_KEY = 'skipi-crew-flow-saved-files-v1';
+function cardSavedFilesAll() {
+  try { var raw = JSON.parse(localStorage.getItem(CARD_SAVED_FILES_KEY) || '{}'); return (raw && typeof raw === 'object') ? raw : {}; } catch(_) { return {}; }
+}
+function cardSavedFilesFor(intakeId) {
+  var rows = cardSavedFilesAll()[String(intakeId)], out = {};
+  if (!rows || typeof rows !== 'object') return out;
+  Object.keys(rows).forEach(function(key){
+    var path = rows[key] && rows[key].path ? String(rows[key].path) : '';
+    if (path) out[key] = { loading:false, path:path, bytes:Number(rows[key].bytes) || 0 };
+  });
+  return out;
+}
+function cardSavedFileRemember(intakeId, ordinal, path, bytes) {
+  if (!path) return;
+  try {
+    var all = cardSavedFilesAll(), id = String(intakeId);
+    var ids = Object.keys(all);
+    // A device keeps the last 300 records; older paths are dropped, the files themselves are not touched.
+    if (!all[id] && ids.length >= 300) delete all[ids[0]];
+    all[id] = all[id] || {};
+    all[id][String(Number(ordinal))] = { path:String(path), bytes:Number(bytes) || 0 };
+    localStorage.setItem(CARD_SAVED_FILES_KEY, JSON.stringify(all));
+  } catch(_) {}
+}
+function cardSavedFileForget(intakeId, ordinal) {
+  try {
+    var all = cardSavedFilesAll(), id = String(intakeId);
+    if (!all[id]) return;
+    delete all[id][String(Number(ordinal))];
+    if (!Object.keys(all[id]).length) delete all[id];
+    localStorage.setItem(CARD_SAVED_FILES_KEY, JSON.stringify(all));
+  } catch(_) {}
+}
 function cardFreshDetail(intakeId, generation) {
   return {
     intakeId:String(intakeId), generation:generation,
@@ -18030,7 +18113,7 @@ function cardFreshDetail(intakeId, generation) {
     // K2.1: what the operator asked for explicitly — the saved letter, the saved
     // attachments (by ordinal) and the open draft. Nothing here survives a card
     // change: a new card generation means a new object (cardFreshDetail).
-    letter:null, letterLoading:false, attach:{}, draft:null,
+    letter:null, letterLoading:false, attach:cardSavedFilesFor(intakeId), draft:null,
     // No.621: the contact DELIVERED WITH THE RESPONSE, kept beside the facts and
     // never inside them. Three states, and keeping them apart is the whole point
     // (CANON (930) п.1): `null` = not asked yet; {state:'none'} = the server said
@@ -18209,13 +18292,13 @@ function pilotCardMessageHtml() {
 // himself. While he allows, the agency sees and saves the documents he keeps in Skipi; he can close the access
 // at any moment. Only a card born of a Skipi response has a seafarer who can be asked.
 var PILOT_DOCS_TEXT = {
-  en:{ title:"Seafarer's documents", none:'The documents the seafarer keeps in Skipi are closed. Ask him for access - he is told in Skipi and by e-mail and decides himself.',
+  en:{ title:"Seafarer's documents in Skipi (by his permission)", none:'The documents the seafarer keeps in Skipi are closed. Ask him for access - he is told in Skipi and by e-mail and decides himself.',
        ask:'Request access to documents', asking:'Sending...', requested:'The request is sent. The seafarer has been told in Skipi and by e-mail; the documents open when he allows.',
        declined:'The seafarer declined the request.', revoked:'The seafarer closed the access.', again:'Ask again', granted:'The seafarer allowed access to his documents.',
        empty:'He keeps no documents in Skipi yet.', no_file:'no file', save:'Download', saving:'Downloading...', open:'Open', saved:'Saved to', valid_to:'valid to', no:'No.',
        no_account:'This seafarer cannot be asked: he responded without a Skipi account.', failed:'The request was NOT sent. Try again.', save_failed:'The document could not be downloaded.',
        refresh:'Check the answer' },
-  ru:{ title:'Документы моряка', none:'Документы, которые моряк хранит в Skipi, закрыты. Попросите доступ — он получит сообщение в Skipi и на почту и решит сам.',
+  ru:{ title:'Документы моряка в Skipi (по его разрешению)', none:'Документы, которые моряк хранит в Skipi, закрыты. Попросите доступ — он получит сообщение в Skipi и на почту и решит сам.',
        ask:'Запросить доступ к документам', asking:'Отправляется...', requested:'Просьба отправлена. Моряк получил сообщение в Skipi и на почту; документы откроются, когда он разрешит.',
        declined:'Моряк отказал.', revoked:'Моряк закрыл доступ.', again:'Попросить ещё раз', granted:'Моряк разрешил доступ к своим документам.',
        empty:'Он пока не хранит документы в Skipi.', no_file:'без файла', save:'Скачать', saving:'Скачивается...', open:'Открыть', saved:'Сохранено в', valid_to:'до', no:'№',
@@ -19007,6 +19090,7 @@ async function pilotAttachmentDownload(ordinal) {
     }));
     if (!pilotDetailStillCurrent(token)) return;
     d.attach[key] = { loading:false, path:(result && result.path) || '', bytes:(result && result.bytes) || 0 };
+    cardSavedFileRemember(d.intakeId, ordinal, d.attach[key].path, d.attach[key].bytes);
     renderIntakePilot();
   } catch (error) {
     if (!pilotDetailStillCurrent(token)) return;
@@ -19023,9 +19107,16 @@ function pilotLetterOpenSaved() {
   var d = pilotDetail();
   return pilotOpenSavedPath(d && d.letter ? d.letter.path : '');
 }
-function pilotAttachmentOpenSaved(ordinal) {
-  var d = pilotDetail(), row = d ? d.attach[String(Number(ordinal))] : null;
-  return pilotOpenSavedPath(row ? row.path : '');
+async function pilotAttachmentOpenSaved(ordinal) {
+  var d = pilotDetail(), key = String(Number(ordinal)), row = d ? d.attach[key] : null;
+  if (!row || !row.path) return;
+  try { await invoke('crewing_intake_open_saved', { path:String(row.path) }); }
+  catch (error) {
+    // Case 734: the copy was moved or deleted - forget the path, say it, leave «Download» to bring it back.
+    cardSavedFileForget(d.intakeId, ordinal);
+    if (pilotDetail() === d) { delete d.attach[key]; renderIntakePilot(); }
+    showToast(getUiLang() === 'ru' ? 'Сохранённая копия не открылась — скачайте файл заново.' : 'The saved copy did not open - download the file again.', 'error');
+  }
 }
 function pilotCardLetterHtml() {
   var d = pilotDetail();
@@ -19688,6 +19779,11 @@ function pilotCardResponseSummaryHtml(s) {
 // The block that sits directly under the heading: what is known about the
 // person, and — CANON (930) п.1 — any failure to load it, stated HERE, beside
 // the decision, rather than folded into a collapsed disclosure further down.
+function pilotCardResponseErrorHtml() {
+  var d = pilotDetail(); if (!d || !(d.cardError || d.factsError)) return '';
+  return '<section class="pilot-card" data-qa="pilot-response-block"><div class="pilot-status error" data-qa="pilot-identity-load-error">'
+    + escapeHtml(cardT('identity_failed')) + ' ' + pilotCardErrorMessage(d.cardError || d.factsError) + '</div></section>';
+}
 function pilotCardResponseBlockHtml() {
   var d = pilotDetail(); if (!d) return '';
   var out = '';
@@ -19934,6 +20030,12 @@ function pilotCardVerdictHtml() {
   var box = function(key, inner){ return '<section class="pilot-card cf-answer" data-qa="crew-flow-answer" data-verdict="' + escapeAttr(key) + '">' + inner + '</section>'; };
   if (d.ranks == null) return box('loading', '<div class="pilot-status">' + escapeHtml(d.ranksLoading ? pilotT('loading') : cardT('fit_none')) + '</div>');
   var pid = crewFlowSelectedProfileId();
+  // Case 414 (owner 11.12.2026): «исходную вакансию легко перепутать с выбранным профилем сравнения». A response
+  // is answered FIRST for the vacancy the seafarer responded to; the profile chosen in the queue still
+  // decides for every other record, and the comparison with other vacancies stays one section below.
+  var responded = (d.card && String(d.card.source || '').toLowerCase() === 'skipi_response' && d.card.primary_profile_id)
+    ? String(d.card.primary_profile_id) : '';
+  if (responded) pid = responded;
   var m = pilotCardVerdictModel(d.ranks.items, pid, cardWithheldProfiles());
   var act = '';
   if (m.rank) {
@@ -19958,7 +20060,94 @@ function pilotCardVerdictHtml() {
   } else {
     why = '<div class="cf-answer-note">' + escapeHtml(pid ? crewFlowTr('fit_absent') : crewFlowTr('fit_no_profile')) + '</div>';
   }
-  return box(m.key, head + (why ? '<div class="cf-answer-why">' + why + '</div>' : '') + (act ? '<div class="cf-answer-act">' + act + '</div>' : ''));
+  // Case 414 (owner 11.12.2026): «слишком перегруженный» - the answer and the count stay on the screen, the
+  // list of requirements behind them opens on request once it is longer than two lines.
+  var whyRows = m.counted ? (m.missing.length + m.unconfirmed.length) : 0;
+  var whyHtml = '';
+  if (why) {
+    whyHtml = whyRows > 2
+      ? '<details class="cf-brk cf-answer-why" data-qa="crew-flow-answer-why-fold"><summary>'
+          + escapeHtml(T('Which requirements are open: ', 'Какие требования не закрыты: ') + whyRows) + '</summary>' + why + '</details>'
+      : '<div class="cf-answer-why">' + why + '</div>';
+  }
+  return box(m.key, head + whyHtml + (act ? '<div class="cf-answer-act">' + act + '</div>' : ''));
+}
+// Case 734 + case 414 (owner 11.12.2026): the first screen of a response. Who answered WHICH vacancy and when,
+// what he sent about himself, and the two things an operator does next - read the CV, write to the seafarer.
+// Nothing here is new data: the vacancy is the record's own `primary_profile_id`, the time its `created_at`.
+function pilotCardIsResponse() {
+  var d = pilotDetail();
+  return !!(d && d.card && String(d.card.source || '').toLowerCase() === 'skipi_response');
+}
+function pilotCardCvAttachment() {
+  var rows = (typeof cardAttachments === 'function') ? cardAttachments() : [];
+  for (var i = 0; i < rows.length; i++) {
+    var a = rows[i] || {};
+    if (a.eligible && String(a.measured_type || a.declared_type || '').toLowerCase() === 'application/pdf') return a;
+  }
+  return null;
+}
+async function pilotCardOpenCv() {
+  var d = pilotDetail(), cv = pilotCardCvAttachment();
+  if (!d || !cv) return;
+  var ordinal = Number(cv.ordinal || 0), key = String(ordinal);
+  if (!(d.attach[key] && d.attach[key].path)) await pilotAttachmentDownload(ordinal);
+  // In the web version the browser has the file now; on a computer or a phone the saved copy is opened.
+  if (pilotDetail() === d && d.attach[key] && d.attach[key].path) await pilotAttachmentOpenSaved(ordinal);
+}
+function pilotCardOpenFold(qa, focusSelector) {
+  var d = pilotDetail(); if (!d) return;
+  d.folds = d.folds || {}; d.folds[qa] = true;
+  renderIntakePilot();
+  try {
+    var el = document.querySelector('[data-qa="' + qa + '"]');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block:'start', behavior:'smooth' });
+    var input = el && el.querySelector ? el.querySelector(focusSelector || 'textarea, input, select') : null;
+    if (input && input.focus) input.focus();
+  } catch(_) {}
+}
+function pilotCardRecordName() {
+  var d = pilotDetail(); if (!d) return;
+  // The name is cited to the document it will be read from: the first object of the record, changeable in the form.
+  var objects = (d.card && Array.isArray(d.card.objects)) ? d.card.objects : [];
+  d.form = Object.assign({}, d.form, { mode:'record', field:'name', value:'', source_object:(objects[0] && objects[0].id) ? String(objects[0].id) : '' });
+  pilotCardOpenFold('pilot-section-facts', '#pilot-fact-value');
+}
+function pilotCardFirstScreenHtml() {
+  var d = pilotDetail(); if (!d || !d.card) return '';
+  var ru = getUiLang() === 'ru', T = function(en, rus){ return ru ? rus : en; };
+  var response = pilotCardIsResponse();
+  var out = '';
+  var pid = d.card.primary_profile_id ? String(d.card.primary_profile_id) : '';
+  var when = (typeof crewFlowRowWhenText === 'function') ? crewFlowRowWhenText(d.card.created_at) : '';
+  if (response && (pid || when)) {
+    out += '<div class="cf-first-line" data-qa="pilot-first-vacancy">'
+      + (pid ? '<span class="cf-resp-k">' + escapeHtml(T('Responded to', 'Отклик на вакансию')) + '</span> <b data-qa="pilot-first-vacancy-name">' + escapeHtml(cardSafeText(cardProfileName(pid))) + '</b>' : '')
+      + (pid && when ? ' \u00b7 ' : '')
+      + (when ? '<span data-qa="pilot-first-when">' + escapeHtml(when) + '</span>' : '')
+      + '</div>';
+  }
+  var s = pilotCardResponseSummary();
+  // A response without a name is not a dead end: it says why, and what the operator can do about it.
+  var noName = response && (Array.isArray(d.facts) || !!d.card) && !pilotCardResolvedName(s).name;
+  // Four lines of «not given» under one another say one thing four times: when the response carried nothing
+  // about the person, the sentence below says it once. Any value that DID arrive brings the whole block back.
+  var carried = !!(s && (pilotCardAgeText(s) || pilotCardCitizenshipText(s) || pilotCardExperienceText(s) || pilotCardVesselText(s)));
+  if (s && (carried || !noName)) out += pilotCardResponseSummaryHtml(s);
+  if (noName) {
+    out += '<div class="cf-answer-note" data-qa="pilot-first-noname">'
+      + escapeHtml(T('This response came without a name and with a shortened CV - that is what Skipi apps before 0.4.218 send. Write to the seafarer to ask for his full CV, or record his name yourself once you know it.',
+                     'Этот отклик пришёл без имени и с сокращённым CV — так отправляют приложения Skipi до версии 0.4.218. Напишите моряку и попросите полное CV или запишите имя сами, когда узнаете его.'))
+      + '</div>';
+  }
+  var cv = pilotCardCvAttachment();
+  var message = (typeof pilotCardMessageHtml === 'function') ? !!pilotCardMessageHtml() : false;
+  var buttons = ''
+    + (cv ? '<button data-qa="pilot-first-open-cv" onclick="pilotCardOpenCv()"' + ((d.attach[String(Number(cv.ordinal || 0))] || {}).loading ? ' disabled' : '') + '>' + escapeHtml(T('Open CV', 'Открыть CV')) + '</button>' : '')
+    + (message ? '<button class="ghost" data-qa="pilot-first-write" onclick="pilotCardOpenFold(\'pilot-section-message-fold\')">' + escapeHtml(T('Write to the seafarer', 'Написать моряку')) + '</button>' : '')
+    + (noName ? '<button class="ghost" data-qa="pilot-first-record-name" onclick="pilotCardRecordName()">' + escapeHtml(T('Record the name', 'Записать имя')) + '</button>' : '');
+  if (buttons) out += '<div class="pilot-actions cf-first-actions" data-qa="pilot-first-actions">' + buttons + '</div>';
+  return out ? '<section class="pilot-card cf-first" data-qa="pilot-first-screen">' + out + '</section>' : '';
 }
 // A section that opens on request, and stays open across redraws of the same card.
 function pilotCardFold(qa, title, body) {
@@ -19978,6 +20167,7 @@ function pilotRenderCard(main, afterHeroHtml) {
     // 1. WHO.
     + '<div class="pilot-hero">'+pilotCardIdentityHtml()+'<div class="pilot-actions"><button class="ghost" data-qa="pilot-card-refresh" onclick="pilotCardRefreshAll()">'+escapeHtml(cardT('refresh'))+'</button><button data-qa="pilot-card-back" onclick="pilotCloseCard()">'+escapeHtml(cardT('back'))+'</button></div></div>'
     // 2. THE ANSWER (case 414, item 6): fits or not, and how much, for the chosen profile.
+    + pilotCardFirstScreenHtml()
     + pilotCardVerdictHtml()
     + pilotCardAttemptsHtml()
     + pilotDraftHtml()
@@ -19989,14 +20179,19 @@ function pilotRenderCard(main, afterHeroHtml) {
     // ... and beside it the seafarer's documents: ask, see his answer, and - once he allows - the documents themselves.
     + (pilotCardSeafarerDocsHtml() ? pilotCardFold('pilot-section-seafarer-docs-fold', pilotDocsT('title'), pilotCardSeafarerDocsHtml()) : '')
     + (afterHeroHtml ? pilotCardFold('crew-flow-actions-fold', T('Actions', 'Действия'), afterHeroHtml) : '')
-    + pilotCardFold('pilot-section-facts', T('Experience and facts', 'Опыт и сведения'), pilotCardResponseBlockHtml() + pilotCardFactsHtml() + pilotCardFactFormHtml())
-    + pilotCardFold('pilot-section-attachments', T('Documents', 'Документы'), pilotCardAttachmentsHtml())
-    + pilotCardFold('pilot-section-fit', T('Other profiles', 'Другие профили'), pilotCardFitSummaryHtml())
-    + pilotCardFold('pilot-section-letter', T('Letter and contacts', 'Письмо и контакты'), pilotCardLetterHtml()
+    // Case 734: the summary of the response moved to the first screen; a load error is still said here.
+    + pilotCardFold('pilot-section-facts', T('Recorded facts', 'Записанные сведения'), (pilotCardFirstScreenHtml() ? pilotCardResponseErrorHtml() : pilotCardResponseBlockHtml()) + pilotCardFactsHtml() + pilotCardFactFormHtml())
+    // Case 414: two sections used to be called «documents». This one holds what ARRIVED with the response.
+    + pilotCardFold('pilot-section-attachments', T('CV and files received', 'CV и полученные файлы'), pilotCardAttachmentsHtml())
+    // Case 414: what an operator opens rarely - other vacancies, the original letter, the stored comparisons and
+    // the history - is ONE section on the first screen. Every part keeps its own fold, name and content inside.
+    + pilotCardFold('pilot-section-more', T('More: other vacancies, original letter, history', 'Ещё: другие вакансии, исходное письмо, история'), ''
+    + pilotCardFold('pilot-section-fit', T('Compare with other vacancies', 'Сравнение с другими вакансиями'), pilotCardFitSummaryHtml())
+    + pilotCardFold('pilot-section-letter', T('Original letter and contacts', 'Исходное письмо и контакты'), pilotCardLetterHtml()
         + '<div data-qa="pilot-section-contacts" style="margin-top:12px;"><h3>'+escapeHtml(cardT('section_contacts'))+'</h3>'+pilotCardContactsHtml()+'</div>')
     + pilotCardFold('pilot-section-ranks', cardT('section_ranks'), '<div class="pilot-card-head"><span class="pilot-note">'+escapeHtml(cardT('rank_note'))+'</span><button data-qa="pilot-rank-now" onclick="pilotRankNow()" '+(d.pending?'disabled':'')+'>'+escapeHtml(cardT('rank_now'))+'</button></div>'+pilotCardRanksHtml())
     + pilotCardFold('pilot-section-history', T('History', 'История'), pilotCardHistoryHtml()
-        + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>')
+        + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>'))
     + '</div>';
 }
 function pilotCardKeydown(ev) {
