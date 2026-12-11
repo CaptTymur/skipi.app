@@ -8370,7 +8370,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,vessel_added,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,updated,vessel_added,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -8485,6 +8485,7 @@ async function s1Boot(map, consent, opts) {
   // the list arrives: unread is counted against «read up to», the bubble shows it, the list is kept
   const badge = app.doc._make('span', { className: 'notif-badge' });
   s.document.querySelectorAll = (q) => (q === '.notif-badge' ? [badge] : []);
+  s.hostPlatform = 'linux'; s.APP_VERSION = '0.4.211';   // case 649: an installed app — it remembers the version it runs from its first start
   let n = await s.notifRefresh();
   ok(n.items.length === 4 && n.unread === 3 && badge.textContent === '3' && badge.style.display === '', 'case 536: three things are newer than «read up to» — the bubble says 3');
   ok(JSON.parse(s.localStorage.getItem('skipi-notifications-v1')).items.length === 4, 'case 536: the list is kept on the device');
@@ -8522,6 +8523,58 @@ async function s1Boot(map, consent, opts) {
   n = await s.notifRefresh();
   ok(n.items.length === 0 && badge.style.display === 'none', 'case 536: with no network and nothing kept the bell is simply quiet — no error');
 }
+
+{
+  section('case 649 — the first start of a newer version leaves «Skipi has been updated to version N» in the bell');
+  // Owner 09.12.2026: «Когда приложение Skipi обновилось и пользователь впервые открыл новую версию, показать в колокольчике
+  // уведомление „Skipi обновлён до версии {номер версии}“. Использовать номер фактически запущенной версии и обычный
+  // индикатор непрочитанного уведомления… При повторном запуске той же версии запись не дублируется. При следующем
+  // обновлении появляется новое уведомление».
+  let answer = { seen_at: '2026-12-05T10:00:00', unread: 0, items: [{ id: 'release:0.0.1', kind: 'release', at: '2026-01-01T00:00:00', version: '0.0.1' }] };
+  const app = bootApp({ invokeOverride: async (cmd) => {
+    if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
+    if (cmd === 'notifications_seen') return { seen_at: '2026-12-05T13:00:00', unread: 0, items: [] };
+    if (cmd === 'get_work_history') return [];
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  const badge = app.doc._make('span', { className: 'notif-badge' });
+  s.document.querySelectorAll = (q) => (q === '.notif-badge' ? [badge] : []);
+  const notes = (n) => n.items.filter((x) => x.kind === 'updated');
+  s.hostPlatform = 'linux'; s.APP_VERSION = '0.4.218';
+  let n = await s.notifRefresh();
+  ok(notes(n).length === 0 && n.unread === 0 && JSON.parse(s.localStorage.getItem('skipi-app-updated-v1')).last === '0.4.218', 'case 649: a first install writes no note and remembers the version it runs');
+  s.APP_VERSION = '0.4.219';
+  n = await s.notifRefresh();
+  ok(notes(n).length === 1 && notes(n)[0].version === '0.4.219' && n.unread === 1 && badge.textContent === '1' && badge.style.display === '', 'case 649: the first start of a newer version puts one unread note in the bell');
+  let html = s.notifListHtml(n);
+  ok(/data-kind="updated" data-new="1"/.test(html) && /Skipi has been updated to version 0\.4\.219/.test(html) && html.indexOf('data-qa="notif-part-new"') < html.indexOf('data-kind="updated"') && html.indexOf('data-kind="updated"') < html.indexOf('data-qa="notif-part-earlier"'), 'case 649: the row names the version that runs and stands under «New»');
+  s.setUiLang ? s.setUiLang('ru') : (s.getUiLang = () => 'ru');
+  ok(/Skipi обновлён до версии 0\.4\.219/.test(s.notifListHtml(n)), 'case 649: the Russian row says «Skipi обновлён до версии 0.4.219»');
+  s.setUiLang ? s.setUiLang('en') : (s.getUiLang = () => 'en');
+  n = await s.notifRefresh(); n = await s.notifRefresh();
+  ok(notes(n).length === 1 && n.unread === 1, 'case 649: the same version started again does not write a second note');
+  s.uiConfirm = async () => false;
+  await s.notifOpen();
+  n = await s.notifRefresh();
+  ok(notes(n).length === 1 && n.unread === 0 && badge.style.display === 'none' && /data-kind="updated" data-new="0"/.test(s.notifListHtml(n)), 'case 649: opening the bell reads the note — it stays in the list, the bubble goes out');
+  answer = new Error('no network');
+  s.APP_VERSION = '0.4.220';
+  n = await s.notifRefresh();
+  ok(notes(n).length === 2 && notes(n)[0].version === '0.4.220' && n.unread === 1 && badge.textContent === '1', 'case 649: the next update writes a new note — without a network too');
+  s.APP_VERSION = '0.4.219';
+  n = await s.notifRefresh();
+  ok(notes(n).length === 2 && n.unread === 1, 'case 649: an older version writes nothing');
+  // a device that came from a version before this one: it kept a bell list and no record of the version
+  s.localStorage.removeItem('skipi-app-updated-v1'); s.APP_VERSION = '0.4.219'; answer = { seen_at: '', unread: 0, items: [] };
+  n = await s.notifRefresh();
+  ok(notes(n).length === 1 && notes(n)[0].version === '0.4.219' && n.unread === 1, 'case 649: the update from a version that kept no record is an update too');
+  s.localStorage.removeItem('skipi-app-updated-v1'); s.localStorage.removeItem('skipi-notifications-v1'); s.hostPlatform = 'web'; s.APP_VERSION = '0.4.221';
+  n = await s.notifRefresh();
+  ok(notes(n).length === 0 && s.localStorage.getItem('skipi-app-updated-v1') === null, 'case 649: Skipi in the browser writes no note');
+  ok(Object.prototype.hasOwnProperty.call(s.NOTIF_ICONS, 'updated'), 'case 649: the note has its icon');
+}
+
 
 {
   section('case 579 — the bell leaves out the seafarer\'s own review by the mark of that very review, and nobody else\'s');
