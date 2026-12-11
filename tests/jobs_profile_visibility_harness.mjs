@@ -5203,6 +5203,34 @@ section('WHO. the agency receives the full CV and the name of the candidate; a n
       'WHO-23 a response without a last contract, and a letter that is not a response, print nothing');
     ok(/data-qa="crew-flow-last-contract-toggle"/.test(cf.crewFlowLastContractToggleHtml()) && /Show last contract/.test(cf.crewFlowLastContractToggleHtml()), 'WHO-24 the feed offers «Show last contract» as an option');
     ok(/out \+= crewFlowLastContractToggleHtml\(\);/.test(html) && (html.match(/crewFlowRowLastContractHtml\(item\)/g) || []).length >= 3, 'WHO-25 the option stands in the head of the feed and both row layouts honour it');
+    // Case 734 (owner 11.12.2026): rows of responses are told apart - the vacancy answered and the time.
+    const anon = { intake_id: 'i-6', source: 'skipi_response', content_type: 'message/rfc822', primary_profile_id: 'p-734', created_at: '2026-12-11T11:02:38',
+      summary: { candidate_name: null }, response_headline: { rank: 'Master', rank_state: 'from_snapshot', first_name: null, surname: null } };
+    cf.crewFlowProfileCache()['p-734'] = { id: 'p-734', name: 'Master - Bulk, Dec' };
+    const vac = cf.crewFlowRowVacancyHtml(anon);
+    ok(/data-qa="crew-flow-row-vacancy-name">Vacancy: Master - Bulk, Dec</.test(vac) && /data-qa="crew-flow-row-when">[^<]*11 Dec[^<]*</.test(vac),
+      `WHO-26 a row of responses names the vacancy answered and the time (got «${vac}»)`);
+    const unknownVac = cf.crewFlowRowVacancyHtml(Object.assign({}, anon, { primary_profile_id: 'p-unknown' }));
+    ok(!/p-unknown|Vacancy/.test(unknownVac) && /crew-flow-row-when/.test(unknownVac), 'WHO-27 a vacancy this screen cannot name is not replaced by its identifier; the time stays');
+    const letterRow = cf.crewFlowRowVacancyHtml({ intake_id: 'i-7', source: 'inbound', primary_profile_id: 'p-734', created_at: '2026-12-11T11:02:38' });
+    ok(!/Vacancy/.test(letterRow) && /crew-flow-row-when/.test(letterRow), 'WHO-28 a letter is not said to answer a vacancy');
+    const anonTitle = cf.crewFlowRowTitleHtml(anon);
+    ok(/data-qa="crew-flow-row-response-rank">Master</.test(anonTitle) && /data-name="none"/.test(anonTitle) && /name not given/.test(anonTitle),
+      `WHO-29 a response without a name shows the post it answered and still says the name was not given (got «${anonTitle}»)`);
+    ok(!/Master/.test(cf.crewFlowRowSubtitle(anon)), 'WHO-30 and the post is not said twice');
+    ok((html.match(/crewFlowRowVacancyHtml\(item\)/g) || []).length >= 3, 'WHO-31 both rows of the feed carry the line');
+    // The first screen of a response and the saved copy of its CV.
+    ok(/\+ pilotCardFirstScreenHtml\(\)\s*\+ pilotCardVerdictHtml\(\)/.test(html), 'WHO-32 the card opens on who answered which vacancy, above the verdict');
+    ok(/data-qa="pilot-first-open-cv"/.test(html) && /data-qa="pilot-first-write"/.test(html) && /data-qa="pilot-first-record-name"/.test(html),
+      'WHO-33 the first screen offers «Open CV», «Write to the seafarer» and, without a name, «Record the name»');
+    ok(/attach:cardSavedFilesFor\(intakeId\)/.test(html) && /cardSavedFileRemember\(d\.intakeId, ordinal/.test(html) && /cardSavedFileForget\(d\.intakeId, ordinal\)/.test(html),
+      'WHO-34 a downloaded file stays openable after the card is refreshed, and a missing copy is forgotten');
+    cf.localStorage.removeItem('skipi-crew-flow-saved-files-v1');
+    cf.cardSavedFileRemember('i-6', 0, '/d/Skipi/Crewing/i-6/attachment-0.pdf', 3072);
+    const kept = cf.cardFreshDetail('i-6', 1).attach['0'];
+    ok(kept && kept.path === '/d/Skipi/Crewing/i-6/attachment-0.pdf' && kept.loading === false, `WHO-35 a new card object of the same record knows the saved copy (got ${JSON.stringify(kept)})`);
+    cf.cardSavedFileForget('i-6', 0);
+    ok(!cf.cardFreshDetail('i-6', 2).attach['0'] && !cf.cardFreshDetail('i-other', 1).attach['0'], 'WHO-36 forgotten after a failed open, and never shared between records');
   } else {
     ok(false, 'WHO-20 crewFlowRowSubtitle is not reachable in the sandbox');
   }
