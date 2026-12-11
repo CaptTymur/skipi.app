@@ -13,7 +13,7 @@ use crate::AppState;
 
 /// Kinds added after the first releases are sent only to a page that names them (case 339): an older
 /// page does not draw the row, yet would count it in the bell.
-const KINDS: &str = "?kinds=vessel_added,document_access";
+const KINDS: &str = "?kinds=vessel_added,document_access,shortlisted";
 
 /// `{items: [{id, kind, at, ...}], unread, seen_at}`; `sign_in` without a signed-in account.
 #[tauri::command]

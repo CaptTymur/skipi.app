@@ -3857,7 +3857,8 @@ var NOTIF_ICONS={
     vessel_added:'<path d="M3 17.5l1.6 3h14.8l1.6-3"/><path d="M5.5 17.5v-6l6.5-3 6.5 3v6"/><path d="M12 8.5V4"/>',
     circulation_expired:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     circulation_match:'<path d="M6 8h12l-3-3"/><path d="M18 16H6l3 3"/>',
-    document_access:'<path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4"/><path d="M10 13h5"/><path d="M10 16.5h5"/>'
+    document_access:'<path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4"/><path d="M10 13h5"/><path d="M10 16.5h5"/>',
+    shortlisted:'<path d="M8 7h11"/><path d="M8 12h11"/><path d="M8 17h11"/><path d="M3.5 7l1 1 1.8-2"/><path d="M3.5 12l1 1 1.8-2"/><path d="M3.5 17l1 1 1.8-2"/>'
 };
 function notifIconHtml(kind,fresh){
     return '<span data-qa="notif-icon" aria-hidden="true" style="flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;'
@@ -3907,6 +3908,13 @@ function notifItemHtml(x,seen){
         sub+=' '+notifAccessCopiesLine();
         act='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+btn('notif-docs-allow','docs-allow',String(x.crewing_id||''),agency,notifT('Allow','Разрешить'))
             +btn('notif-docs-decline','docs-decline',String(x.crewing_id||''),agency,notifT('Decline','Отказать'),true)+'</div>';
+    }else if(x.kind==='shortlisted'){
+        // case 717 (owner 11.12.2026): an agency put the seafarer on the shortlist of the vacancy he responded to
+        var who=String(x.crewing_name||'').trim()||notifT('A crewing agency','Крюинговое агентство');
+        var what=[String(x.rank||'').trim(),String(x.vessel_type||'').trim()].filter(Boolean).join(' · ');
+        title=who+notifT(' added you to the shortlist',' добавило вас в шорт-лист');
+        sub=(what?notifT('Vacancy: ','Вакансия: ')+what+'. ':'')+notifT('The agency is considering your response. It is not a job offer yet: the agency may write to you or ask for access to your documents.',
+            'Агентство рассматривает ваш отклик. Это ещё не предложение работы: агентство может написать вам или попросить доступ к документам.');
     }else return '';   // a kind this version does not know is not shown as an empty row
     return '<div data-qa="notif-item" data-kind="'+escAttr(x.kind)+'" data-new="'+(fresh?'1':'0')+'" style="display:flex;gap:12px;align-items:flex-start;padding:12px;margin-top:8px;border-radius:14px;'
         +'border:1px solid '+(fresh?'var(--accent,#004766)':'var(--border,#d8dee4)')+';background:'+(fresh?'var(--accent-bg,#eaf3f7)':'transparent')+';">'
