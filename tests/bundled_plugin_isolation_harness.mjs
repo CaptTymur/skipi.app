@@ -8370,7 +8370,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,updated,vessel_added,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,shortlisted,updated,vessel_added,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -8747,7 +8747,18 @@ async function s1Boot(map, consent, opts) {
   ok(/ теперь в Vessel DB/.test(s.notifListHtml({ items: [VA], seen_at: '' })) && /Судно из вашего стажа сверено и добавлено в базу\./.test(s.notifListHtml({ items: [VA], seen_at: '' })), 'case 339: the same row in Russian');
   s.getUiLang = lang;
   const NRS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/notifications.rs'), 'utf8');
-  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
+  { // case 717 (owner 11.12.2026): the seafarer learns that an agency put him on the shortlist of his vacancy
+    const SL = { id: 'shortlisted:crew-1:in-1:p-1', kind: 'shortlisted', at: '2026-12-11T06:00:00', crewing_name: 'QA <Crewing>', rank: 'Second Officer', vessel_type: 'Bulk Carrier' };
+    const sh = s.notifListHtml({ items: [SL], seen_at: '' });
+    ok(/data-kind="shortlisted" data-new="1"/.test(sh) && /QA &lt;Crewing&gt; added you to the shortlist/.test(sh) && /Vacancy: Second Officer · Bulk Carrier\. The agency is considering your response\. It is not a job offer yet/.test(sh),
+      'case 717: the bell says who shortlisted him and for which vacancy, and that it is not an offer yet');
+    const bare = s.notifListHtml({ items: [{ ...SL, crewing_name: '', rank: '', vessel_type: '' }], seen_at: '' });
+    ok(/A crewing agency added you to the shortlist/.test(bare) && !/Vacancy:/.test(bare), 'case 717: without a name or a vacancy the row still reads as a sentence');
+    s.getUiLang = () => 'ru';
+    ok(/добавило вас в шорт-лист/.test(s.notifListHtml({ items: [SL], seen_at: '' })) && /Вакансия: Second Officer · Bulk Carrier\./.test(s.notifListHtml({ items: [SL], seen_at: '' })), 'case 717: the same row in Russian');
+    s.getUiLang = lang;
+  }
+  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access,shortlisted";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
     'case 339: the app names the new kind to the server — a page that does not know it is not sent it');
   const opened = []; let wentTo = '';
   s.charteringGo = (id) => { wentTo = id; };
