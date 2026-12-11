@@ -6725,6 +6725,15 @@ for (const lang of ['en','ru']) {
       return undefined;});
     const sb=app.sandbox;
     sb.writeClipboardText=async s=>{copied.push(s);};
+    sb.currentAccountType='broker';
+    const assistants=sb.roleModules().filter(m=>sb.aiAssistant(m.k));
+    ok(assistants.map(m=>m.k).join(',')==='claude,chatgpt','714 Chartering offers both assistant tiles '+lang);
+    for(const m of assistants)await sb.roleShowModule(m.k);
+    ok(opened.length===2&&opened[0].startsWith('https://claude.ai/')&&opened[1].startsWith('https://chatgpt.com/'),'714 role tiles open the matching chats '+lang);
+    sb.currentAccountType='crewing';
+    ok(!sb.roleModules().some(m=>sb.aiAssistant(m.k)),'714 Crewing has its own module list '+lang);
+    sb.currentAccountType='seafarer';
+    opened.length=0;copied.length=0;
     const before=asked;
     await sb.aiTileOpen('claude');await sb.aiTileOpen('chatgpt');
     ok(opened.length===2&&opened[0].startsWith('https://claude.ai/new?q=')&&opened[1].startsWith('https://chatgpt.com/?q='),'577 one tap = the chat of the tile\'s own service, at once; no sheet, no second choice '+lang);
