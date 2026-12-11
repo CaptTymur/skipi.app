@@ -13724,7 +13724,13 @@ var roleStubKey='';
 var ROLE_TRUST_MODULE={k:'trust',ru:'Рейтинг доверия',en:'Trust rating'};
 // tasks/065: the learner module for who bought a course, the author module for who bought the author licence
 function roleAcademyModules(){ return academyKinds().map(function(kind){ var m=ACADEMY_MODULES[kind]; return {k:m.k,ru:m.ru,en:m.en,academy:kind}; }); }
-function roleModules(){ var own=ROLE_MODULES[currentAccountType]; return own?own.concat([ROLE_TRUST_MODULE],roleAcademyModules()):null; }
+function roleModules(){
+    var own=ROLE_MODULES[currentAccountType];
+    if(currentAccountType==='broker'){
+        own=own.concat(SKIPI_AI_ASSISTANTS.map(function(a){ return {k:a.id,view:a.id,ru:a.name,en:a.name}; }));
+    }
+    return own?own.concat([ROLE_TRUST_MODULE],roleAcademyModules()):null;
+}
 function roleModule(k){
     var mods=roleModules()||[];
     for(var i=0;i<mods.length;i++){ if(mods[i].k===k)return mods[i]; }
@@ -21339,6 +21345,7 @@ function roleShellApply(){
 function roleShowModule(k){
     var m=roleModule(k);
     if(!m)return;
+    if(aiAssistant(k))return aiTileOpen(k);
     if(m.academy&&shouldUseMobileShell()){ academyOpen(m.academy); return; }   // tasks/065: a phone-width screen shows the module full screen
     roleCurrentKey=k;
     if(!m.live)crewFlowLeave(false);
