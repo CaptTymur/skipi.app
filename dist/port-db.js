@@ -391,12 +391,12 @@
   var api = {
     mount: function (container, d) {
       root = container; deps = d || {};
-      ensureData(); loadRatings(); loadFeed(); rerender();
       if (state.code) loadPort(state.code);
+      ensureData(); loadRatings(); loadFeed(); rerender();
     },
     search: function (q) { state.query = String(q || ''); renderResults(); },
     country: function (cc) { state.country = /^[A-Z]{2}$/.test(cc) ? cc : ''; renderResults(); },
-    open: function (code) { state.code = code; rerender(); loadPort(code); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
+    open: function (code) { state.code = code; loadPort(code); rerender(); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
     back: function () { state.code = null; loadRatings(); loadFeed(); rerender(); },
     feedAll: function () { feed.types = []; feedKeep(); renderResults(); },
     feedType: function (key) {

@@ -163,6 +163,24 @@ function fakeServer(signedIn) {
 }
 
 {
+  let finish;
+  const s = boot('en', cmd => cmd === 'port_reviews_list'
+    ? new Promise(resolve => { finish = resolve; })
+    : Promise.resolve({}));
+  await tick();
+  s.api.search('Izmail');
+  s.api.open('UAIZM');
+  const isLoading = () => s.rootEl.innerHTML.includes('Loading the reviews…')
+    && !s.rootEl.innerHTML.includes('data-qa="port-feedback-off"');
+  ok(isLoading(), 'case 719: first paint shows loading while the port opens');
+  await tick();
+  ok(isLoading(), 'case 719: a slow review request keeps the loading state');
+  finish({reviews: [], rating: {count: 0}});
+  await tick();
+  ok(s.rootEl.innerHTML.includes('No ratings yet.'), 'case 719: an empty response shows the empty state');
+}
+
+{
   const s = boot('en', (cmd) => Promise.reject('offline'));
   await tick();
   s.api.search('rotterdam');
