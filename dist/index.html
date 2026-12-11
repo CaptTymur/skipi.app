@@ -3577,6 +3577,37 @@ function notifCacheRead(){
     return null;
 }
 function notifCacheWrite(){ try{ localStorage.setItem(NOTIF_CACHE_KEY,JSON.stringify(_notif)); }catch(e){} }
+// Case 649 (owner 09.12.2026): the first start of a newer version leaves «Skipi has been updated to version N» in the bell,
+// with the usual unread mark. The device remembers the version it last ran ({last, notes:[{version, at, seen}]}); the same
+// version does not write a second note, a first install writes none. A device that already kept a bell list but no record
+// came from a version before this one - that start is an update too. Skipi in the browser has no installed version.
+var NOTIF_UPDATED_KEY='skipi-app-updated-v1';
+function notifUpdatedRead(){
+    try{ var v=JSON.parse(localStorage.getItem(NOTIF_UPDATED_KEY)||'null'); if(v&&typeof v==='object')return {last:String(v.last||''),notes:Array.isArray(v.notes)?v.notes:[]}; }catch(e){}
+    return null;
+}
+function notifUpdatedWrite(o){ try{ localStorage.setItem(NOTIF_UPDATED_KEY,JSON.stringify(o)); }catch(e){} }
+function notifUpdatedCheck(){
+    var now=String(APP_VERSION||'');
+    if(hostPlatform==='web'||!/^\d+(\.\d+)+$/.test(now))return;
+    var o=notifUpdatedRead(), had=false;
+    if(!o){ try{ had=localStorage.getItem(NOTIF_CACHE_KEY)!==null; }catch(e){} o={last:had?'0':now,notes:[]}; }
+    if(notifVersionNewer(now,o.last)){
+        o.notes=[{version:now,at:new Date().toISOString().slice(0,19),seen:false}].concat(o.notes.filter(function(x){ return x&&x.version!==now; })).slice(0,3);
+        o.last=now;
+    }
+    notifUpdatedWrite(o);
+}
+function notifUpdatedSeen(){
+    var o=notifUpdatedRead(); if(!o)return;
+    o.notes.forEach(function(x){ if(x)x.seen=true; }); notifUpdatedWrite(o);
+}
+// a row is new when it is newer than «read up to»; a note of this device - until the bell has been opened
+function notifFresh(x,seen){ return x&&x.kind==='updated'?!x.seen:String((x&&x.at)||'')>String(seen||''); }
+function notifWithUpdated(items){
+    var o=notifUpdatedRead(), own=((o&&o.notes)||[]).filter(function(x){ return x&&x.version&&x.at; }).map(function(x){ return {id:'updated:'+x.version,kind:'updated',at:String(x.at),version:String(x.version),seen:!!x.seen}; });
+    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'; }).concat(own).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
+}
 // «1.2.10» is newer than «1.2.9»: numbers, not text.
 function notifVersionNewer(a,b){
     var x=String(a||'').split('.'),y=String(b||'').split('.');
@@ -3644,18 +3675,20 @@ function notifPaint(){
     });
 }
 async function notifRefresh(){
+    try{ notifUpdatedCheck(); }catch(e){}
     try{
         var work=[]; try{ work=(await invoke('get_work_history'))||[]; }catch(e){}
         try{ await notifOwnSync(work); }catch(e){}
         var r=await invoke('notifications_list');
         var seen=String((r&&r.seen_at)||'');
-        var items=notifDropOwn((r&&r.items)||[]);
+        var items=notifWithUpdated(notifDropOwn((r&&r.items)||[]));
         // tasks/084: to whom his documents are open - read with the list; an older server or no network keeps what was known
         var access=[]; try{ var da=await invoke('document_access_list'); access=(da&&Array.isArray(da.items))?da.items:[]; }catch(e){ access=(_notif&&_notif.access)||[]; }
-        _notif={items:items,unread:items.filter(function(x){ return String(x.at||'')>seen; }).length,seen_at:seen,access:access};
+        _notif={items:items,unread:items.filter(function(x){ return notifFresh(x,seen); }).length,seen_at:seen,access:access};
         notifCacheWrite();
     }catch(e){
-        var kept=notifCacheRead(); if(kept)_notif=kept;   // offline or signed out: the last list this device received
+        var kept=notifCacheRead()||{items:[],unread:0,seen_at:'',access:[]};   // offline or signed out: the last list this device received
+        kept.items=notifWithUpdated(kept.items); kept.unread=kept.items.filter(function(x){ return notifFresh(x,kept.seen_at); }).length; _notif=kept;
     }
     notifPaint();
     return _notif;
@@ -3819,6 +3852,7 @@ function notifWhen(at){
 }
 var NOTIF_ICONS={
     release:'<path d="M12 19V6"/><path d="M6 11l6-6 6 6"/>',
+    updated:'<circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l3 3 5-6"/>',
     vessel_review:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/>',
     vessel_added:'<path d="M3 17.5l1.6 3h14.8l1.6-3"/><path d="M5.5 17.5v-6l6.5-3 6.5 3v6"/><path d="M12 8.5V4"/>',
     circulation_expired:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -3831,7 +3865,7 @@ function notifIconHtml(kind,fresh){
         +'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(NOTIF_ICONS[kind]||'')+'</svg></span>';
 }
 function notifItemHtml(x,seen){
-    var fresh=String(x.at||'')>String(seen||''), title='', sub='', act='';
+    var fresh=notifFresh(x,seen), title='', sub='', act='';
     // the main action of a NEW card stands out (filled); a second choice and the actions of earlier cards stay outlines
     var btn=function(qa,kind,imo,name,label,second){ return '<button class="btn btn-outline" type="button" data-qa="'+qa+'" onclick="notifAct(this,\''+kind+'\',\''+escAttr(jsString(imo))+'\',\''+escAttr(jsString(name))+'\')" style="margin-top:10px;min-height:40px;border-radius:10px;padding:0 16px;font-weight:600;'
         +(second||!fresh?'':'background:var(--accent,#004766);border-color:var(--accent,#004766);color:#fff;')+'">'+esc(label)+'</button>'; };
@@ -3840,6 +3874,8 @@ function notifItemHtml(x,seen){
         if(hostPlatform==='web')sub=notifT('Skipi in the browser is always the latest version.','Skipi в браузере — всегда последняя версия.');
         else if(notifVersionNewer(x.version,APP_VERSION)){ sub=notifT('You have ','У вас ')+APP_VERSION+'.'; act=btn('notif-update','update','','',notifT('Update','Обновить')); }
         else sub=notifT('You have this version.','У вас эта версия.');
+    }else if(x.kind==='updated'){
+        title=notifT('Skipi has been updated to version '+x.version,'Skipi обновлён до версии '+x.version);
     }else if(x.kind==='vessel_review'){
         title=notifT('New review of ','Новый отзыв о судне ')+(x.vessel||('IMO '+x.imo));
         sub=notifT('A vessel you worked on.','Вы работали на этом судне.');
@@ -3899,7 +3935,7 @@ function notifAccessRows(n){
 }
 function notifListHtml(n){
     var seen=String(n.seen_at||''), fresh=[], earlier=[];
-    (n.items||[]).forEach(function(x){ var h=notifItemHtml(x,seen); if(h)(String(x.at||'')>seen?fresh:earlier).push(h); });
+    (n.items||[]).forEach(function(x){ var h=notifItemHtml(x,seen); if(h)(notifFresh(x,seen)?fresh:earlier).push(h); });
     var part=function(qa,label,rows){ return rows.length?'<div data-qa="'+qa+'" style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text2,#5b6770);margin:16px 0 0;">'+esc(label)+'</div>'+rows.join(''):''; };
     var body=fresh.length+earlier.length
         ? part('notif-part-new',notifT('New','Новые'),fresh)+part('notif-part-earlier',notifT('Earlier','Раньше'),earlier)
@@ -3966,7 +4002,7 @@ async function notifOpen(){
     var shown={items:n.items,seen_at:n.seen_at,access:n.access||[]};
     if(n.unread>0){
         // opened = read: the bubble goes out now, the rows keep their «new» dot while the list is on the screen
-        _notif={items:n.items,unread:0,seen_at:n.seen_at,access:n.access||[]}; notifPaint();
+        _notif={items:n.items,unread:0,seen_at:n.seen_at,access:n.access||[]}; notifPaint(); notifUpdatedSeen();
         invoke('notifications_seen').then(function(r){ if(r&&r.seen_at){ _notif.seen_at=String(r.seen_at); notifCacheWrite(); } }).catch(function(){});
     }
     await uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
