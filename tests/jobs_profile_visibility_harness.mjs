@@ -5213,6 +5213,31 @@ section('WHO. the agency receives the full CV and the name of the candidate; a n
   }
 }
 
+
+section('iOS Jobs pilot keeps hiring modes separate');
+{
+  const vessel = { ...PROFILE_MATCH, profile_id: 'vessel-job', vessel_specific: true };
+  const pool = { ...PROFILE_MATCH, profile_id: 'standing-job', public_terms: { joining_date: '2027-01-01' } };
+  const app = boot({ profiles: [pool, vessel] });
+  await settle();
+  const s = app.sandbox;
+  s.profilePilotAllowed = true;
+  s.mobileView = 'jobsPilot';
+  s.pilotJobsPool = true;
+  await s.loadJobsProfiles(PERSONAL_READY);
+  const rendered = app.document.getElementById('jobs-profiles-host').innerHTML;
+  ok(rendered.includes('standing-job') && !rendered.includes('vessel-job'), 'standing search uses the existing SKIPI profile even with an advertised joining date');
+  ok(app.state.calls.some(([cmd,args]) => cmd === 'fetch_published_profiles' && args.includeSearchMode === true), 'pilot requests the optional mode');
+  s.pilotJobsPool = false;
+  s.mobileView = 'jobsPilotDetail';
+  s.pilotJobsId = 'vessel-job';
+  await s.loadJobsProfiles(PERSONAL_READY);
+  const detail = app.document.getElementById('jobs-profiles-host').innerHTML;
+  ok(detail.includes('pj-detail') && detail.includes('jobs-req-group') && detail.includes('jobs-profile-respond'), 'vessel layout retains checked requirements and the existing response flow');
+  s.pilotJobsId = 'standing-job';
+  s.pilotJobsPaintDetail();
+  ok(app.document.getElementById('jobs-profiles-host').textContent === 'Profile unavailable', 'unmarked profile cannot enter vessel details by default');
+}
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));

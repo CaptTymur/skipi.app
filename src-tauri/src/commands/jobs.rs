@@ -180,6 +180,8 @@ pub struct PublishedProfileRequirement {
 /// A row without one could not be rendered, keyed or deduplicated anyway.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublishedProfile {
+    #[serde(default)]
+    pub vessel_specific: bool,
     pub profile_id: String,
     #[serde(default)]
     pub crewing_id: Option<String>,
@@ -327,12 +329,16 @@ pub fn fetch_jobs(
 pub fn fetch_published_profiles(
     rank: Option<String>,
     vessel_type: Option<String>,
+    include_search_mode: Option<bool>,
 ) -> Result<Vec<PublishedProfile>, String> {
     let rank = rank.unwrap_or_default();
     let rank = rank.trim();
     let vessel_type = vessel_type.unwrap_or_default();
     let vessel_type = vessel_type.trim();
     let mut path = "/api/published-profiles?limit=50".to_string();
+    if include_search_mode == Some(true) {
+        path.push_str("&include_search_mode=true");
+    }
     if !rank.is_empty() {
         path.push_str(&format!("&rank={}", urlencoding(rank)));
     }
