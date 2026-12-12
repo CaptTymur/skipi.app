@@ -32813,7 +32813,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
         var root = document.getElementById('settings-root');
         if(root){ root.innerHTML = ''; }
         consumeOverlayHistory();
-        if(profilePilotAllowed&&mobileView==='seafarerProfile')renderSeafarerPilot();
+        if(typeof renderSeafarerPilot==='function'&&profilePilotAllowed&&mobileView==='seafarerProfile')renderSeafarerPilot();
     };
 
     // ---- System Back (Android) closes the unified overlay ----
