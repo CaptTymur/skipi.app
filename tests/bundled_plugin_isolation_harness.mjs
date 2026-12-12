@@ -9677,7 +9677,8 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
 
 // The TestFlight pilot reads the signed-in session, never contact data entered into a CV.
 {
-  const { sandbox: s, doc } = bootApp();
+  const { sandbox: s, doc } = bootApp({ platform: 'ios' });
+  await efSettle();
   const owner = { logged_in: true, pending: false, role: 'seafarer', email: 'tymur.rudov@icloud.com' };
   s.hostPlatform = 'ios';
   s.currentAccountType = 'seafarer';
@@ -9689,6 +9690,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     ['other role', { ...owner, role: 'crewing' }, false]
   ]) {
     s.resetProfilePilot();
+    s.mobileIsDemo = false;
     s.invoke = async () => session;
     await s.checkProfilePilot(s.profilePilotEpoch);
     s.renderMobileMenu();
