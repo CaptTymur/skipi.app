@@ -9198,7 +9198,7 @@ async function s1Boot(map, consent, opts) {
   let gate = null;
   const home = { setTimeout, getUiLang: () => 'en', mobileEsc: String, mobileIsDemo: false, mobileProfileEmpty: false, allDocs: [],
     isNativeMobile: () => true, mobileDemoFlagSelfCheck() {}, mobileCompletenessPercent: () => 0, mobileMenuIconTile: () => '',
-    mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {}, TRUST_SCORE_ICON: '', trustScoreRefreshTile() {},
+    profilePilotAllowed: false, mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {}, TRUST_SCORE_ICON: '', trustScoreRefreshTile() {},
     document: { getElementById: (id) => (/^mhb-(docs|experience)-meter$/.test(id) ? node(id) : null) } };
   home.invoke = async (cmd) => {
     if (cmd === 'get_profile_status') return { completeness_pct: 40 };
@@ -9674,6 +9674,35 @@ ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Se
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
   && (HTML.match(/'welcome\.subtitle':'Skipi - Online Maritime Workspace'/g) || []).length === 5,
   'tagline: title, welcome line and all five languages say «Skipi - Online Maritime Workspace»');
+
+// The TestFlight pilot reads the signed-in session, never contact data entered into a CV.
+{
+  const { sandbox: s, doc } = bootApp({ platform: 'ios' });
+  await efSettle();
+  const owner = { logged_in: true, pending: false, role: 'seafarer', email: 'tymur.rudov@icloud.com' };
+  s.hostPlatform = 'ios';
+  s.currentAccountType = 'seafarer';
+  for (const [label, session, allowed] of [
+    ['owner', owner, true],
+    ['other account', { ...owner, email: 'colleague@example.com' }, false],
+    ['signed out', { ...owner, logged_in: false }, false],
+    ['pending vault', { ...owner, pending: true }, false],
+    ['other role', { ...owner, role: 'crewing' }, false]
+  ]) {
+    s.resetProfilePilot();
+    s.mobileIsDemo = false;
+    s.invoke = async () => session;
+    await s.checkProfilePilot(s.profilePilotEpoch);
+    s.renderMobileMenu();
+    ok(s.profilePilotAllowed === allowed && doc.getElementById('mobile-main').innerHTML.includes("mobileShow('seafarerProfile')") === allowed,
+      'iOS profile module entry: ' + label);
+  }
+  let unlock;
+  s.invoke = () => new Promise(resolve => { unlock = resolve; });
+  const oldCheck = s.checkProfilePilot(s.profilePilotEpoch);
+  s.resetProfilePilot(); unlock(owner); await oldCheck;
+  ok(!s.profilePilotAllowed, 'switching vaults discards a late allow response');
+}
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);

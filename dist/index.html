@@ -1550,6 +1550,14 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .mobile-action-copy { min-width:0; flex:1; }
 .mobile-action-title { display:block; font-size:15px; font-weight:800; line-height:1.2; }
 .mobile-action-sub { display:block; color:var(--text2); font-size:12px; line-height:1.35; margin-top:3px; }
+.profile-pilot-tabs { display:flex; overflow-x:auto; position:sticky; top:0; z-index:2; background:var(--bg); border-bottom:1px solid var(--border); margin-bottom:12px; }
+.profile-pilot-tabs button { flex:none; min-height:44px; background:transparent; border:0; border-bottom:3px solid transparent; padding:8px 12px; color:var(--text2); font:inherit; }
+.profile-pilot-tabs button[aria-current] { color:var(--text); border-bottom-color:var(--accent); font-weight:700; }
+.profile-pilot-person { display:flex; align-items:center; gap:14px; margin-bottom:16px; }
+.profile-pilot-person h2 { font-size:20px; margin:0; }
+.profile-pilot-avatar { width:56px; height:56px; flex:none; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:var(--bg); }
+.profile-pilot-avatar img { width:100%; height:100%; object-fit:cover; }
+#pilot-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px; }
 .mobile-hero { padding:24px 16px; text-align:left; }
 .mobile-hero h1 { font-size:28px; margin:0 0 6px; }
 .mobile-hero p { color:var(--text2); font-size:14px; line-height:1.45; margin:0 0 18px; }
@@ -6880,6 +6888,67 @@ function mobileSetBottomNav(showNav){
         setTimeout(mobileRefreshProfileMeter,0);
     }
 }
+// The pilot changes navigation only. Data, document intake and sending use the
+// existing vault commands and screens. Eligibility belongs to this open session.
+var profilePilotAllowed=false;
+var profilePilotEpoch=0;
+var profilePilotSections=[
+    ['seafarerProfile','Personal details','Анкета'],
+    ['experience','Sea service','Морской стаж'],
+    ['docs','Documents','Документы'],
+    ['packages','Packages','Пакеты'],
+    ['cv','CV','CV'],
+    ['dispatch','Mailing','Рассылка']
+];
+function resetProfilePilot(){
+    profilePilotAllowed=false;
+    ++profilePilotEpoch;
+}
+async function checkProfilePilot(epoch){
+    if(hostPlatform!=='ios'||mobileIsDemo||!isSeafarerVault())return;
+    try{
+        var session=await invoke('app_login_status');
+        if(epoch!==profilePilotEpoch)return;
+        profilePilotAllowed=!!session&&session.logged_in===true&&session.pending===false&&session.role==='seafarer'
+            &&String(session.email||'').trim().toLowerCase()==='tymur.rudov@icloud.com';
+    }catch(e){if(epoch===profilePilotEpoch)profilePilotAllowed=false;}
+}
+function profilePilotTabs(){
+    if(!profilePilotAllowed||mobileIsDemo||_mobileNavStack.indexOf('seafarerProfile')<0)return '';
+    var section=profilePilotSections.find(function(s){return s[0]===mobileView;});
+    if(!section)return '';
+    var tabs=profilePilotSections.map(function(s){
+        return '<button type="button" '+(section===s?'aria-current="page" ':'')+'onclick="mobileShow(\''+s[0]+'\')">'+mobileSetupText(s[1],s[2])+'</button>';
+    });
+    return '<nav class="profile-pilot-tabs" aria-label="'+mobileSetupText('Seafarer profile','Профиль моряка')+'">'+tabs.join('')+'</nav>';
+}
+async function renderSeafarerPilot(){
+    if(!profilePilotAllowed||mobileIsDemo){mobileShow('home');return;}
+    var text=mobileSetupText;
+    var title=text('Seafarer profile','Профиль моряка');
+    mobileSetSub(title);
+    var h='<div class="mobile-card"><div class="profile-pilot-person"><span class="profile-pilot-avatar" id="pilot-avatar" aria-hidden="true">⚓</span><div><h2 id="pilot-person"></h2><span id="pilot-rank"></span></div></div>'
+        +'<button class="btn btn-accent" type="button" onclick="mobileShow(\'cv\')">'+text('View CV','Посмотреть CV')+'</button></div>'
+        +'<div class="mobile-card" id="pilot-details"><div class="mobile-row"><strong>'+text('Personal details','Анкета')+'</strong><button class="btn btn-outline" onclick="openSettings(\'seafarer\')">'+text('Edit','Изменить')+'</button></div><div id="pilot-fields"></div></div>';
+    mobileMainHtml(h);
+    var panel=document.getElementById('pilot-details');
+    var name=document.getElementById('pilot-person');
+    name.textContent=mobileVaultLabel();
+    try{
+        var sp=await invoke('get_seafarer_personal');
+        if(!panel.isConnected||!profilePilotAllowed)return;
+        name.textContent=mobileCvPersonName({},sp);
+        document.getElementById('pilot-rank').textContent=[sp.rank,sp.preferred_vessel_types].filter(Boolean).join(' · ');
+        var fields=[['Citizenship','Гражданство',sp.nationality],['Available from','Готов к посадке',sp.available_from],['Phone','Телефон',sp.phones],['English level','Английский',sp.english_level],['Nearest airport','Ближайший аэропорт',sp.nearest_airport]];
+        document.getElementById('pilot-fields').innerHTML=fields.map(function(f){return mobileCvField(text(f[0],f[1]),f[2]);}).join('');
+        var photo=await invoke('get_profile_photo_data_url');
+        if(photo&&panel.isConnected&&profilePilotAllowed){
+            var img=document.createElement('img');img.alt='';img.src=photo;
+            document.getElementById('pilot-avatar').replaceChildren(img);
+        }
+    }catch(e){logError('seafarer_profile_overview',e);}
+}
+
 function mobileMainHtml(html){
     var main=document.getElementById('mobile-main');
     // Apps launcher tiles rendered by @skipi/plugin-host-ui are restyled into the
@@ -6887,7 +6956,12 @@ function mobileMainHtml(html){
     // other screen, because the transform returns early without a launcher tile.
     // typeof-guarded: the transform is declared in a later inline script, so an
     // early paint must never turn into a parse-order ReferenceError.
+    if(profilePilotAllowed)html=profilePilotTabs()+(html||'');
     if(main)main.innerHTML=(typeof mobileAppsIconizeHtml==='function')?mobileAppsIconizeHtml(html||''):(html||'');
+    if(main&&profilePilotAllowed){
+        var active=main.querySelector('.profile-pilot-tabs [aria-current]');
+        if(active)active.parentNode.scrollLeft=Math.max(0,active.offsetLeft-(active.parentNode.clientWidth-active.offsetWidth)/2);
+    }
 }
 function mobileShouldShowHomeButton(){
     if(!shouldUseMobileShell())return false;
@@ -7447,6 +7521,7 @@ function mobileShow(view){
         try{ SkipiPluginHost.unmount(); }catch(e){}
         pluginHostState.openId=null; pluginHostState.openedFrom=null;
     }
+    if(mobileView==='seafarerProfile'&&(!profilePilotAllowed||mobileIsDemo))mobileView='home';
     if(mobileView==='add'&&mobileAddMode!=='attach_single'&&mobileAddMode!=='attach_pdf')mobileAddMode='choose';
     if(mobileView==='dispatch')mobileDispatchStep='choose';
     if(mobileView==='packages')mobilePackagesStep='list';
@@ -9804,6 +9879,7 @@ function renderMobileShell(){
         mobileView='home';
         return renderMobileRoleMenu();
     }
+    if(mobileView==='seafarerProfile')return renderSeafarerPilot();
     if(mobileView==='docs')return renderMobileDocs();
     if(mobileView==='add')return renderMobileAdd();
     if(mobileView==='profile')return renderMobileProfile();
@@ -9889,7 +9965,8 @@ function renderMobileHome(){
 function renderMobileMenu(){
     var ru=getUiLang()==='ru';
     var tpl=document.getElementById('mobile-home-modules-tpl');
-    var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+((tpl&&tpl.innerHTML)?tpl.innerHTML:'');
+    var entry=profilePilotAllowed&&!mobileIsDemo?mobileHomeActionHtml('⚓',ru?'Профиль моряка':'Seafarer profile',ru?'Анкета, стаж, документы, CV и рассылка':'Personal details, sea service, documents, CV and mailing',"mobileShow('seafarerProfile')"):'';
+    var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+((tpl&&tpl.innerHTML)?tpl.innerHTML:'');
     var pct=0; try{pct=mobileCompletenessPercent();}catch(e){}
     // Same icon language as the module grid (owner 06.09) — the completeness
     // number moved from a chip into the Profile hint, no status chips left.
@@ -13131,6 +13208,7 @@ function _lgErrorFor(e){
     else _lgError(t.failed,detail);
 }
 function showLoginGate(){
+    resetProfilePilot();
     var o=document.getElementById('login-gate-overlay');
     if(!o)return;
     _lgApplyI18n();_lgError('');
@@ -13240,6 +13318,7 @@ async function openForgotPasswordPage(){
     return openExternalUrlSafe('https://assistant.skipi.app/reset');
 }
 async function appLogoutToGate(){
+    resetProfilePilot();
     closeSettings();
     if(typeof closeUnifiedSettings==='function')closeUnifiedSettings();
     try{ await invoke('app_logout'); }catch(e){}
@@ -22644,9 +22723,9 @@ async function openRoleAccountCache(role){
 }
 
 async function loadVault(info){
-    // HARD LOGIN GATE (№117): block the entire shell until a valid token
-    // exists in this vault. A cached token → offline reopen allowed. First
-    // login requires network. Vault is already open here, so vault_info is
+    resetProfilePilot();
+    var pilotEpoch=profilePilotEpoch;
+    // HARD LOGIN GATE (№117): a cached token permits offline reopen. Vault info is
     // readable/writable by the app_login* commands. The ONLY exception is the
     // demo vault on native (canon (295) п.3, _efDemoNoLogin) — checked HERE,
     // at the gate, never through a wrapper around it.
@@ -22666,6 +22745,7 @@ async function loadVault(info){
     roleShellApply();
     mobileIsDemo=String((info&&info.is_demo)||'')==='1';
     try{demoSignInBarSync(info).catch(function(){});}catch(e){}
+    if(hostPlatform==='ios')await checkProfilePilot(pilotEpoch);
     mobileProfileEmpty=!(info&&(info.rank||info.position));
     try{invoke('get_profile_status').then(function(sp){mobileIsDemo=String((sp&&sp.is_demo)||'')==='1';}).catch(function(){});}catch(e){}
     var prevPosition = currentWizardPosition;
@@ -31927,6 +32007,7 @@ function uiPrompt(msg, defaultValue){
 }
 
 async function closeCurrentVault(forget){
+    resetProfilePilot();
     var msg = forget
         ? 'Forget the current vault? It will no longer auto-open on startup. Files on disk are kept.'
         : 'Close the current vault and return to the welcome screen?';
@@ -32732,6 +32813,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
         var root = document.getElementById('settings-root');
         if(root){ root.innerHTML = ''; }
         consumeOverlayHistory();
+        if(typeof renderSeafarerPilot==='function'&&profilePilotAllowed&&mobileView==='seafarerProfile')renderSeafarerPilot();
     };
 
     // ---- System Back (Android) closes the unified overlay ----
