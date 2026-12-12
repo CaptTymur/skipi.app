@@ -1670,7 +1670,7 @@ section('B. the button lives in the existing section, and the warning comes BEFO
 
 const respondHtmlBody = fnBody(html, 'jobsProfileRespondHtml');
 ok(respondHtmlBody !== null, 'B1 jobsProfileRespondHtml() found');
-ok(String(fnBody(html, 'jobsProfilesSectionHtml') || '').includes('jobsProfileRespondHtml('),
+ok(sectionBody.includes('jobsProfileDetailContent(') && String(fnBody(html, 'jobsProfileDetailContent') || '').includes('jobsProfileRespondHtml('),
   'B2 the respond block is rendered by the EXISTING profiles section — not a new screen');
 
 const withBtn = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
@@ -5213,6 +5213,34 @@ section('WHO. the agency receives the full CV and the name of the candidate; a n
   }
 }
 
+
+section('iOS Jobs pilot combines every compliance profile in one feed');
+{
+  const vessel = { ...PROFILE_MATCH, profile_id: 'vessel-job', vessel_specific: true };
+  const pool = { ...PROFILE_MATCH, profile_id: 'standing-job', vessel_specific: false };
+  const legacy = { ...PROFILE_MATCH, profile_id: 'legacy-job', public_terms: { joining_date: '2027-01-01' } };
+  const app = boot({ profiles: [pool, vessel, legacy] });
+  await settle();
+  const s = app.sandbox;
+  s.profilePilotAllowed = true;
+  s.mobileView = 'jobsPilot';
+  const shell = s.pilotJobsListShell();
+  app.document.parse(shell);
+  ok(!shell.includes('pj-modes') && shell.includes('pj-results'), 'Jobs opens directly on the common feed');
+  await s.loadJobsProfiles(PERSONAL_READY);
+  const list = app.document.getElementById('pj-results').innerHTML;
+  ok([pool,vessel,legacy].every(p => list.includes(p.profile_id)) && (list.match(/class="pj-card"/g)||[]).length === 3, 'standing, vessel and legacy profiles appear once each in All');
+  ok(app.state.calls.some(([cmd,args]) => cmd === 'fetch_published_profiles' && args.includeSearchMode === true), 'pilot requests the optional mode');
+  s.mobileView = 'jobsPilotDetail';
+  for (const p of [pool,vessel,legacy]) {
+    s.pilotJobsId = p.profile_id;
+    s.pilotJobsPaintDetail();
+    const detail = app.document.getElementById('jobs-profiles-host').innerHTML;
+    ok(detail.includes('jobs-req-group') && detail.includes('jobs-profile-respond'), p.profile_id+' retains full requirements and response flow');
+    ok(detail.includes('jobs-profile-card') === (p !== vessel), p.profile_id+' uses the expected detail layout');
+    ok(detail.includes('data-pj-preview') === (p === legacy), 'manual layout preview only for unclassified profiles: '+p.profile_id);
+  }
+}
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));
