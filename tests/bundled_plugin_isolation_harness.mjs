@@ -6300,7 +6300,7 @@ async function bootA5Experience({ work = A5_WORK, lang = 'en' } = {}) {
   ok(/sortWorkEntries\(/.test(fnSource('renderMobileExperience')), '(7a) call site 1: renderMobileExperience');
   ok(/sortWorkEntries\(/.test(cvFnSource('renderMobileCv')), '(7c) call site 2: renderMobileCv (the A4 form on the phone) sorts before it hands the rows over');
   ok(/sortWorkEntries\(/.test(fnSource('mobileCvWorkRows')), '(7c) call site 3: mobileCvWorkRows sorts the rows it draws');
-  ok((HTML.match(/sortWorkEntries\(/g) || []).length === 5 && /sortWorkEntries\(/.test(fnSource('expShipGroups')), 'exactly five sortWorkEntries occurrences in dist: the definition, the three mobile call sites and the grouping into ships (tasks/044)');
+  ok((HTML.match(/sortWorkEntries\(/g) || []).length === 6 && /sortWorkEntries\(/.test(fnSource('expShipGroups')) && HTML.includes('sea:sortWorkEntries(work||[])'), 'all five consumers, including the pilot vault profile, use the shared sea-service ordering (tasks/044)');
   ok(/ORDER BY COALESCE\(wh\.sign_on, wh\.created_at\) DESC/.test(fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'db.rs'), 'utf8')), 'PRESERVE: the Rust ORDER BY is untouched — the fix is dist-only');
 }
 
