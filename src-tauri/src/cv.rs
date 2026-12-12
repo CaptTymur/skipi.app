@@ -126,7 +126,9 @@ fn work_entry_days(w: &CvWorkEntry) -> i64 {
 ///   - "none"     — no file and no valid_to set
 ///   - "expired"  — valid_to < today
 ///   - "warning"  — valid_to within 90 days
-///   - "valid"    — valid_to > 90 days away or no expiry on a filled doc
+///   - "valid"    — valid_to > 90 days away, or a permanent document that is filled in
+///   - "undated"  — filled in, not permanent, no expiry date entered: nothing is
+///                  claimed about its validity (case 664, item 6)
 fn classify_status(valid_to: Option<&str>, has_payload: bool, is_permanent: bool) -> String {
     use chrono::{Duration, NaiveDate, Utc};
     if is_permanent {
@@ -146,7 +148,7 @@ fn classify_status(valid_to: Option<&str>, has_payload: bool, is_permanent: bool
                 "valid".to_string()
             }
         }
-        None => "valid".to_string(),
+        None => "undated".to_string(),
     }
 }
 
@@ -551,8 +553,8 @@ pub fn render_cv_docx(data: &CvData, path: &Path) -> Result<(), String> {
 // `add_line`) and `Polygon { rings, mode, winding_order }` (fill or
 // stroke, via `add_polygon`).
 use printpdf::{
-    BuiltinFont, Color, Image, ImageTransform, IndirectFontRef, Line, Mm, PdfDocument,
-    PdfDocumentReference, PdfLayerReference, Point, Polygon, Rgb,
+    Actions, BorderArray, BuiltinFont, Color, Image, ImageTransform, IndirectFontRef, Line,
+    LinkAnnotation, Mm, PdfDocument, PdfDocumentReference, PdfLayerReference, Point, Polygon, Rgb,
 };
 // PaintMode + WindingOrder live under the `path` module in printpdf 0.7.
 use printpdf::path::{PaintMode, WindingOrder};
@@ -1480,6 +1482,13 @@ fn redact_cv_data(data: &CvData) -> CvData {
 ///
 /// The PDF title/author metadata is explicitly cleared so no PII leaks
 /// through document properties either.
+/// The words of the masked CV about itself. They promise only what the file holds: one link, at
+/// the bottom, and dates exactly as the seafarer entered them (case 664, items 6 and 7).
+const REDACTED_CV_NOTE: &str =
+    "Personal details are masked. Dates are as entered by the seafarer, not verified by Skipi.";
+const REDACTED_CV_CONTACT: &str = "Interested? Ask for the full profile through Skipi: https://skipi.app";
+const REDACTED_CV_LINK: &str = "https://skipi.app";
+
 pub fn render_redacted_cv_pdf(
     data: &CvData,
     extras: &RedactedExtras,
@@ -1534,7 +1543,7 @@ pub fn render_redacted_cv_pdf(
     cursor_y -= 5.0;
     pdf_text(
         &layer,
-        "Personal details masked. Request full profile via links below.",
+        REDACTED_CV_NOTE,
         margin + 4.0,
         cursor_y + 1.5,
         7.5,
@@ -1817,6 +1826,8 @@ pub fn render_redacted_cv_pdf(
             "valid" => ("Valid", green.clone()),
             "warning" => ("Expiring", Color::Rgb(Rgb::new(0.85, 0.55, 0.10, None))),
             "expired" => ("Expired", Color::Rgb(Rgb::new(0.80, 0.20, 0.20, None))),
+            // Case 664, item 6: a document without an expiry date is not called valid.
+            "undated" => ("No expiry date", subtle.clone()),
             _ => ("—", subtle.clone()),
         };
         pdf_text(
@@ -1993,13 +2004,26 @@ pub fn render_redacted_cv_pdf(
     );
     pdf_text(
         &layer,
-        "Interested? Request full profile at skipi.app",
+        REDACTED_CV_CONTACT,
         margin,
         margin + 5.0,
         8.0,
         &bold,
         accent.clone(),
     );
+    // Case 664, item 7: the line is a real link, not only words about one.
+    layer.add_link_annotation(LinkAnnotation::new(
+        printpdf::Rect::new(
+            Mm(margin as f32),
+            Mm((margin + 3.5) as f32),
+            Mm((margin + 110.0) as f32),
+            Mm((margin + 9.0) as f32),
+        ),
+        Some(BorderArray::Solid([0.0, 0.0, 0.0])),
+        None,
+        Actions::uri(REDACTED_CV_LINK.to_string()),
+        None,
+    ));
     pdf_text(
         &layer,
         "Skipi — Privacy-first maritime document management",
@@ -2074,5 +2098,41 @@ mod tests {
 
         drop(conn);
         let _ = fs::remove_dir_all(&vault_path);
+    }
+
+    /// Case 664, item 6: every certificate of a masked CV read «Valid» while no expiry date stood
+    /// behind it. A filled document without a date claims nothing; a dated or permanent one does.
+    #[test]
+    fn a_document_without_an_expiry_date_is_not_called_valid() {
+        assert_eq!(classify_status(None, true, false), "undated");
+        assert_eq!(classify_status(None, true, true), "valid");
+        assert_eq!(classify_status(Some("2099-01-01"), true, false), "valid");
+        assert_eq!(classify_status(Some("2000-01-01"), true, false), "expired");
+        assert_eq!(classify_status(None, false, false), "none");
+    }
+
+    /// Case 664, item 7: the masked CV said «via links below» and carried no link at all.
+    #[test]
+    fn the_masked_cv_promises_one_link_and_carries_it() {
+        assert!(!REDACTED_CV_NOTE.contains("links below"));
+        assert!(REDACTED_CV_CONTACT.contains(REDACTED_CV_LINK));
+        let dir = env::temp_dir().join(format!("skipi-cv-masked-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let conn = db::open_db(&dir).unwrap();
+        db::set_vault_info(&conn, "account_type", "seafarer").unwrap();
+        db::set_vault_info(&conn, "name", "Test Seafarer").unwrap();
+        let mut undated = test_doc("undated", "Certificate without a date");
+        undated.doc_number = Some("ABC-123".to_string());
+        db::insert_doc(&conn, &undated).unwrap();
+        let data = build_cv_data(&conn).unwrap();
+        assert_eq!(data.certificates[0].status, "undated");
+        let out = dir.join("masked.pdf");
+        render_redacted_cv_pdf(&data, &build_redacted_extras(&conn), &out).unwrap();
+        let bytes = fs::read(&out).unwrap();
+        let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
+        assert!(has(b"/URI"), "the file holds a link annotation");
+        assert!(has(b"https://skipi.app"), "and it leads to Skipi");
+        drop(conn);
+        let _ = fs::remove_dir_all(&dir);
     }
 }
