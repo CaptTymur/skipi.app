@@ -13697,7 +13697,7 @@ var ROLE_MODULES={
     crewing:[
         {k:'crewflow',live:'crewflow',ru:'Crew Flow',en:'Crew Flow'},
         {k:'compliance',live:'compliance',ru:'Профиль соответствия',en:'Compliance Profile',from:'Skipi Crewing'},
-        {k:'seafarers',ru:'База моряков',en:'Seafarers DB',from:'Skipi Crewing'},
+        {k:'seafarers',live:'seafarers',ru:'База моряков',en:'Seafarers DB',from:'Skipi Crewing'},
         {k:'vessels',view:'vessels',ru:'База судов',en:'Vessel DB'}
     ],
     // tasks/031 (owner 27.11.2026): the chartering workplace is the module @skipi/chartering —
@@ -16495,17 +16495,16 @@ function crewFlowActionsHtml(intakeId) {
     // path the button is green while the chip stays grey: a known, deliberate
     // asymmetry, not drift. Sixth argument = the green class; see the note on btn().
     +   (crewFlowRecordInDb(read)
-          ? btn('save', crewFlowTr('save_again'), !native || noName, "crewFlowSaveToSeafarers('" + id + "')", true, 'cf-save-done')
-          : btn('save', crewFlowTr('save'), !native || noName, "crewFlowSaveToSeafarers('" + id + "')", true))
+          ? btn('save', crewFlowTr('save_again'), noName, "crewFlowSaveToSeafarers('" + id + "')", true, 'cf-save-done')
+          : btn('save', crewFlowTr('save'), noName, "crewFlowSaveToSeafarers('" + id + "')", true))
     +   btn('email', mobile ? crewFlowTr('share') : crewFlowTr('email'), false, "crewFlowWriteEmail('" + id + "','reply')", false)
     +   btn('request_docs', crewFlowTr('request_docs'), false, "crewFlowWriteEmail('" + id + "','docs')", false)
     +   btn('match', crewFlowTr('match'), false, "crewFlowMatchToProfile('" + id + "')", false)
     +   btn('ignore', crewFlowTr('ignore'), false, "crewFlowIgnoreSignal('" + id + "')", false)
     +   btn('later', crewFlowTr('later'), false, "crewFlowKeepForLater('" + id + "')", false)
     + '</div>'
-    + (native ? '' : '<div class="sub" data-qa="crew-flow-save-hint" style="margin-top:7px;">' + escapeHtml(crewFlowTr('save_web_note')) + '</div>')
-    + (native && identity.kind === 'intake' ? '<div class="sub" data-qa="crew-flow-person-hint" style="margin-top:7px;">' + escapeHtml(crewFlowTr('person_unknown')) + '</div>' : '')
-    + (native && noName ? '<div class="sub" data-qa="crew-flow-name-hint" style="margin-top:5px;">' + escapeHtml(crewFlowTr('save_no_name')) + '</div>' : '')
+    + (identity.kind === 'intake' ? '<div class="sub" data-qa="crew-flow-person-hint" style="margin-top:7px;">' + escapeHtml(crewFlowTr('person_unknown')) + '</div>' : '')
+    + (noName ? '<div class="sub" data-qa="crew-flow-name-hint" style="margin-top:5px;">' + escapeHtml(crewFlowTr('save_no_name')) + '</div>' : '')
     + (hintKey ? '<div class="sub" data-qa="crew-flow-' + (hintKey === 'email_missing' ? 'email-hint' : (hintKey === 'email_not_usable' ? 'email-not-usable' : 'email-unknown')) + '" style="margin-top:5px;">' + escapeHtml(crewFlowTr(hintKey)) + '</div>' : '')
     + (mobile ? '<div class="sub" data-qa="crew-flow-share-hint" style="margin-top:5px;">' + escapeHtml(crewFlowTr('share_note')) + '</div>' : '')
     + '<div class="sub" data-qa="crew-flow-local-note" style="margin-top:7px;">' + escapeHtml(crewFlowTr('local_decision')) + '</div>'
@@ -16719,9 +16718,39 @@ async function crewFlowFetchDocuments(intakeId, card, context, docPlan) {
 // refused out loud BEFORE the question when it cannot be the save of a person:
 // no loaded card (unknown key), or no name at all (the receiver falls back to
 // the id for display_name and would rename the person into «PR-…»).
-// NOT CARRIED OVER YET: the pilot saves the candidate into Seafarers DB here (its files first,
-// then save_seafarer_from_bundle). That module is moved after Crew Flow and Compliance Profile.
-async function crewFlowSaveToSeafarers(intakeId) { crewNotCarriedOver(); }
+// Case 237, slice 1: the card goes to the company's Seafarers DB on the accounts server (the
+// device is a cache). The person, his details and the last contract travel; his files do not -
+// the CV stays on the response, his documents open by his permission.
+function crewFlowSeafarerCard(intakeId, card, contact) {
+  var who = crewFlowApplicantSummary(intakeId, card, contact);
+  var rs = (card && card.response_summary && typeof card.response_summary === 'object') ? card.response_summary : {};
+  var summary = {};
+  ['age_years', 'experience_days', 'experience_rank', 'last_vessel_name', 'last_vessel_type', 'last_vessel_rank',
+   'last_vessel_sign_off', 'last_vessel_size', 'last_vessel_size_unit'].forEach(function (k) {
+    if (typeof rs[k] === 'number' || (typeof rs[k] === 'string' && rs[k].replace(/\s+/g, ''))) summary[k] = rs[k];
+  });
+  if (typeof rs.rank === 'string' && rs.rank.replace(/\s+/g, '')) summary.responded_to = rs.rank;
+  return { person_key: crewFlowPersonIdentity(card, intakeId).id, intake_id: String(intakeId), name: who.name,
+           rank: who.rank, nationality: who.nationality, email: who.email, summary: summary };
+}
+async function crewFlowSaveToSeafarers(intakeId) {
+  var card = crewFlowLoadedCard(intakeId);
+  if (!card) { showToast(crewFlowTr('save_card_not_loaded'), 'error'); return; }
+  var body = crewFlowSeafarerCard(intakeId, card, crewFlowDeliveredContact(intakeId));
+  if (!body.name) { showToast(crewFlowTr('save_no_name'), 'error'); return; }
+  try {
+    var answer = await invoke('crewing_seafarers_save', { card: body });
+    crewFlowMarkRead(intakeId, 'saved_to_db', { saved_to_db: true });
+    sfDbRemember(answer && answer.item);
+    showToast(answer && answer.created === false
+      ? crewMT('Updated in Seafarers DB.', 'Обновлено в базе моряков.')
+      : crewMT('Saved to Seafarers DB.', 'Сохранено в базу моряков.'), 'success');
+    crewFlowRerender();
+  } catch (e) {
+    logError('crewing_seafarers_save', e);
+    showToast(crewFlowTr('save_failed') + ' ' + sfDbErrorText(e), 'error');
+  }
+}
 // K2.1 (OWNER (739) п.3–4): there is no mail module to route into any more. The
 // draft is written ON the candidate card and leaves through the operator's own
 // mail client (desktop) or the clipboard (phone); the review state is written
@@ -21339,14 +21368,155 @@ async function crewComplianceMount(){
 function crewModuleMount(){
     if(shouldUseMobileShell())return crewMobileMount(roleCurrentKey);
     if(roleCurrentKey==='compliance')return crewComplianceMount();
+    if(roleCurrentKey==='seafarers')return sfDbMount();
     return crewFlowMount();
+}
+// ===== Seafarers DB (case 237, slice 1) ==================================================
+// The crewing company's own card index: who was saved from Crew Flow, with the operator's status,
+// the «ex-crew» mark and notes. It lives on the accounts server; this page keeps what it last read.
+var SFDB_STATUSES=[['prospect','Prospect','Кандидат'],['active','On contract','В рейсе'],['standby','Standby','В резерве'],['not_available','Not available','Недоступен'],['blacklist','Do not hire','Не нанимать']];
+function sfDbStatusLabel(k){ for(var i=0;i<SFDB_STATUSES.length;i++)if(SFDB_STATUSES[i][0]===k)return crewMT(SFDB_STATUSES[i][1],SFDB_STATUSES[i][2]); return String(k||''); }
+function sfDbErrorText(e){
+    var code=String((e&&(e.code||e.message))||e||'');
+    var map={sign_in:['Sign in to Skipi again.','Войдите в Skipi снова.'],not_crewing:['This account is not a crewing workplace.','Этот аккаунт — не рабочее место крюинга.'],
+      no_workspace:['No crewing workspace is open for this account yet.','Для этого аккаунта ещё не открыто рабочее место крюинга.'],
+      trial_expired:['The trial of this workplace has ended.','Пробный срок рабочего места закончился.'],
+      too_many:['The Seafarers DB is full.','База моряков заполнена.'],not_found:['This card is no longer in the Seafarers DB.','Этой карточки больше нет в базе моряков.'],
+      offline:['No connection to the Skipi server. Check the internet and retry.','Нет связи с сервером Skipi. Проверьте интернет и повторите.']};
+    var pair=map[code]||['The Skipi server did not answer. Try again.','Сервер Skipi не ответил. Попробуйте ещё раз.'];
+    return crewMT(pair[0],pair[1]);
+}
+function sfDbMobile(){ return crewState.view==='mobile-seafarers'; }
+function sfDbRemember(item){
+    if(!item||!item.id||!crewState.seafarersLoaded)return;
+    var rows=(crewState.seafarers||[]).filter(function(r){ return r.id!==item.id; });
+    rows.unshift(item); crewState.seafarers=rows;
+}
+function sfDbFind(id){ var rows=crewState.seafarers||[]; for(var i=0;i<rows.length;i++)if(rows[i].id===id)return rows[i]; return null; }
+async function sfDbMount(){
+    if(pilotIsHostView(crewState.view))pilotLeave();
+    crewState.view='seafarers';
+    if(!(await crewShellReady('seafarers'))||crewState.view!=='seafarers')return;
+    sfDbRender();
+}
+async function sfDbLoad(force){
+    if(crewState.seafarersLoaded&&!force)return;
+    if(crewState.seafarersLoading)return;
+    crewState.seafarersLoading=true; crewState.seafarersError='';
+    try{
+        var answer=await invoke('crewing_seafarers_list');
+        crewState.seafarers=(answer&&Array.isArray(answer.items))?answer.items:[];
+        crewState.seafarersLoaded=true;
+    }catch(e){ logError('crewing_seafarers_list',e); crewState.seafarersError=sfDbErrorText(e); }
+    crewState.seafarersLoading=false;
+    if(crewState.view==='seafarers'||sfDbMobile())sfDbRender();
+}
+function sfDbShown(){
+    var q=String(crewState.seafarerSearch||'').toLowerCase().replace(/^\s+|\s+$/g,'');
+    return (crewState.seafarers||[]).filter(function(r){
+        if(!q)return true;
+        return [r.name,r.rank,r.nationality,r.email,r.notes,sfDbStatusLabel(r.status)].join(' ').toLowerCase().indexOf(q)>=0;
+    });
+}
+function sfDbRowMeta(r){ return [r.rank,r.nationality].filter(function(v){ return !!v; }).join(' · '); }
+function sfDbListHtml(){
+    if(crewState.seafarersError)return '<div class="empty-state" data-qa="seafarers-error"><div>'+escapeHtml(crewState.seafarersError)+'</div><div style="margin-top:10px;"><button type="button" onclick="sfDbLoad(true)">'+escapeHtml(crewMT('Retry','Повторить'))+'</button></div></div>';
+    if(!crewState.seafarersLoaded)return '<div class="empty-state">'+escapeHtml(crewMT('Loading…','Загрузка…'))+'</div>';
+    var all=crewState.seafarers||[], rows=sfDbShown();
+    if(!all.length)return '<div class="empty-state" data-qa="seafarers-empty">'+escapeHtml(crewMT('No seafarers saved yet. Open a response in Crew Flow and press «Save to Seafarers DB».','Пока никого нет. Откройте отклик в Crew Flow и нажмите «Save to Seafarers DB».'))+'</div>';
+    if(!rows.length)return '<div class="empty-state">'+escapeHtml(crewMT('Nobody matches the search.','По запросу никого нет.'))+'</div>';
+    return rows.map(function(r){
+        var id=escapeAttr(escapeJsString(r.id)), meta=sfDbRowMeta(r);
+        return '<div class="tree-item ti-stack'+(crewState.selectedSeafarer===r.id?' active':'')+'" data-qa="seafarers-row" tabindex="0" onclick="sfDbOpen(\''+id+'\')">'
+          +'<div class="cf-row-top"><strong class="cf-row-name">'+(r.ex_crew?'★ ':'')+escapeHtml(r.name)+'</strong></div>'
+          +(meta?'<div class="cf-row-sub">'+escapeHtml(meta)+'</div>':'')
+          +'<div class="cf-row-sub" data-qa="seafarers-row-status">'+escapeHtml(sfDbStatusLabel(r.status))+'</div></div>';
+    }).join('');
+}
+function sfDbDays(days){
+    var d=Number(days); if(!isFinite(d)||d<=0)return '';
+    var m=Math.round(d/30.44), y=Math.floor(m/12), rest=m%12;
+    if(!y)return m+' '+crewMT('mo','мес.');
+    return y+' '+crewMT('y','г.')+(rest?' '+rest+' '+crewMT('mo','мес.'):'');
+}
+function sfDbFacts(r){
+    var s=(r&&r.summary)||{}, out=[];
+    var add=function(label,value){ if(value!==undefined&&value!==null&&String(value).replace(/\s+/g,''))out.push([label,String(value)]); };
+    add(crewMT('Rank','Должность'),r.rank);
+    add(crewMT('Citizenship','Гражданство'),r.nationality);
+    add(crewMT('Age','Возраст'),s.age_years);
+    add(crewMT('Email','Почта'),r.email);
+    add(crewMT('Sea service','Стаж'),sfDbDays(s.experience_days)+(s.experience_rank&&sfDbDays(s.experience_days)?' · '+s.experience_rank:''));
+    add(crewMT('Last contract','Последний контракт'),[s.last_vessel_rank,s.last_vessel_name,s.last_vessel_type,s.last_vessel_sign_off?crewMT('signed off ','списан ')+s.last_vessel_sign_off:''].filter(function(v){ return !!v; }).join(' · '));
+    add(crewMT('Responded to','Откликнулся на'),s.responded_to);
+    add(crewMT('Saved','Сохранён'),crewFlowRowWhenText(r.saved_at));
+    return out;
+}
+function sfDbCardHtml(r){
+    if(!r)return '<div class="empty-state" data-qa="seafarers-none">'+escapeHtml(crewMT('Choose a seafarer on the left.','Выберите моряка слева.'))+'</div>';
+    var id=escapeAttr(escapeJsString(r.id));
+    return '<div class="card" data-qa="seafarers-card">'
+      +'<h2 data-qa="seafarers-card-name" style="margin:0 0 10px;">'+(r.ex_crew?'★ ':'')+escapeHtml(r.name)+'</h2>'
+      +'<div data-qa="seafarers-card-facts">'+sfDbFacts(r).map(function(f){ return '<div style="display:flex;gap:10px;padding:3px 0;"><span class="sub" style="flex:0 0 130px;">'+escapeHtml(f[0])+'</span><span style="overflow-wrap:anywhere;">'+escapeHtml(f[1])+'</span></div>'; }).join('')+'</div>'
+      +'</div><div class="card">'
+      +'<label for="sf-status">'+escapeHtml(crewMT('Status','Статус'))+'</label>'
+      +'<select id="sf-status" data-qa="seafarers-status" onchange="sfDbUpdate(\''+id+'\',{status:this.value})" style="margin:6px 0 12px;">'
+      +SFDB_STATUSES.map(function(x){ return '<option value="'+x[0]+'"'+(r.status===x[0]?' selected':'')+'>'+escapeHtml(crewMT(x[1],x[2]))+'</option>'; }).join('')+'</select>'
+      +'<label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="sf-excrew" data-qa="seafarers-excrew"'+(r.ex_crew?' checked':'')+' onchange="sfDbUpdate(\''+id+'\',{ex_crew:this.checked})" style="width:auto;"> '+escapeHtml(crewMT('Sailed with us before (shown first)','Работал у нас раньше (показывать первым)'))+'</label>'
+      +'<label for="sf-notes" style="display:block;margin-top:14px;">'+escapeHtml(crewMT('Notes of your company','Заметки вашей компании'))+'</label>'
+      +'<textarea id="sf-notes" data-qa="seafarers-notes" maxlength="4000" style="width:100%;margin-top:6px;" placeholder="'+escapeAttr(crewMT('Only your company sees these notes.','Эти заметки видит только ваша компания.'))+'">'+escapeHtml(r.notes||'')+'</textarea>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">'
+      +'<button type="button" data-qa="seafarers-notes-save" onclick="sfDbUpdate(\''+id+'\',{notes:document.getElementById(\'sf-notes\').value})">'+escapeHtml(crewMT('Save notes','Сохранить заметки'))+'</button>'
+      +'<button type="button" class="ghost" data-qa="seafarers-remove" onclick="sfDbRemove(\''+id+'\')">'+escapeHtml(crewMT('Remove from Seafarers DB','Убрать из базы моряков'))+'</button>'
+      +'</div></div>';
+}
+function sfDbToolbarHtml(){
+    return '<div class="panel-header" style="flex-wrap:wrap;row-gap:6px;"><span class="title">'+escapeHtml(crewMT('Seafarers DB','База моряков'))+'</span>'
+      +'<span class="actions"><button data-qa="seafarers-refresh" onclick="sfDbLoad(true)" style="padding:4px 10px;font-size:11px;">'+escapeHtml(crewMT('Refresh','Обновить'))+'</button></span></div>'
+      +'<div class="panel-search"><input type="text" id="seafarer-search" data-qa="seafarers-search" value="'+escapeAttr(crewState.seafarerSearch||'')+'" placeholder="'+escapeAttr(crewTr('common.search'))+'" oninput="crewState.seafarerSearch=this.value;sfDbPaintList();"></div>';
+}
+function sfDbPaintList(){ var tree=document.getElementById('seafarers-tree'); if(tree)tree.innerHTML=sfDbListHtml(); }
+function sfDbRender(){
+    if(sfDbMobile()){
+        var open=crewState.selectedSeafarer?sfDbFind(crewState.selectedSeafarer):null;
+        if(open){ crewMobileNav(crewMT('Seafarers DB','База моряков'),'sfDbOpen(\'\')'); crewMobileMain(sfDbCardHtml(open)); }
+        else { crewState.selectedSeafarer=null; crewMobileNav('',''); crewMobileMain(sfDbToolbarHtml()+'<div class="panel-tree" id="seafarers-tree">'+sfDbListHtml()+'</div>'); }
+    } else {
+        if(crewState.view!=='seafarers')return;
+        var lp=document.getElementById('crew-left-panel'), main=document.getElementById('crew-main');
+        if(!lp||!main)return;
+        lp.innerHTML=sfDbToolbarHtml()+'<div class="panel-tree" id="seafarers-tree">'+sfDbListHtml()+'</div>';
+        main.innerHTML=sfDbCardHtml(crewState.selectedSeafarer?sfDbFind(crewState.selectedSeafarer):null);
+    }
+    if(!crewState.seafarersLoaded&&!crewState.seafarersError)sfDbLoad(false);
+}
+function sfDbOpen(id){ crewState.selectedSeafarer=id||null; sfDbRender(); }
+async function sfDbUpdate(id,patch){
+    try{
+        var answer=await invoke('crewing_seafarers_update',{cardId:id,patch:patch});
+        if(answer&&answer.item){ crewState.seafarers=(crewState.seafarers||[]).map(function(r){ return r.id===id?answer.item:r; }); }
+        showToast(crewMT('Saved.','Сохранено.'),'success');
+    }catch(e){ logError('crewing_seafarers_update',e); showToast(sfDbErrorText(e),'error'); }
+    sfDbRender();
+}
+async function sfDbRemove(id){
+    var r=sfDbFind(id); if(!r)return;
+    var ok=await inAppConfirm(crewMT('Remove '+r.name+' from the Seafarers DB? Your status and notes on this seafarer will be deleted.','Убрать '+r.name+' из базы моряков? Ваш статус и заметки по этому моряку будут удалены.'),{danger:true});
+    if(!ok)return;
+    try{
+        await invoke('crewing_seafarers_remove',{cardId:id});
+        crewState.seafarers=(crewState.seafarers||[]).filter(function(x){ return x.id!==id; });
+        if(crewState.selectedSeafarer===id)crewState.selectedSeafarer=null;
+        showToast(crewMT('Removed.','Убрано.'),'success');
+    }catch(e){ logError('crewing_seafarers_remove',e); showToast(sfDbErrorText(e),'error'); }
+    sfDbRender();
 }
 // Leaving Crew Flow (another tab, sign-out, another account): loads in flight are dropped.
 function crewFlowLeave(forget){
     if(pilotIsHostView(crewState.view))pilotLeave();
     crewState.view='';
     var ed=document.querySelector('.editor.crew-host'); if(ed)ed.classList.remove('crew-host');
-    if(forget){ crewState.settings=null; crewState.selectedCrewFlowSignal=null; crewState.complianceProfiles=[]; crewState.complianceProfilesLoaded=false; crewState.selectedComplianceProfile=null; }
+    if(forget){ crewState.seafarers=[]; crewState.seafarersLoaded=false; crewState.selectedSeafarer=null; crewState.settings=null; crewState.selectedCrewFlowSignal=null; crewState.complianceProfiles=[]; crewState.complianceProfilesLoaded=false; crewState.selectedComplianceProfile=null; }
 }
 // ===== CREWING PILOT MODULES END =======================================================
 // What a role module without an existing view shows: its live screen, or the honest stub.
@@ -21366,12 +21536,12 @@ function crewMobileNav(label,js){
 }
 function crewMobileMain(html){ var m=document.getElementById('crew-mobile-main'); if(m)m.innerHTML=html; }
 async function crewMobileMount(key){
-    var v=key==='compliance'?'mobile-compliance':'mobile-crew_flow';
-    if(key==='compliance'&&pilotIsHostView(crewState.view))pilotLeave();
+    var v=key==='compliance'?'mobile-compliance':(key==='seafarers'?'mobile-seafarers':'mobile-crew_flow');
+    if(key!=='crewflow'&&pilotIsHostView(crewState.view))pilotLeave();
     crewState.view=v;
     crewMobileNav('','');
     if(!(await crewConnect(key))||crewState.view!==v)return;
-    if(key==='compliance')crewMobileCompliance(); else mobileRenderCrewFlow();
+    if(key==='compliance')crewMobileCompliance(); else if(key==='seafarers')sfDbRender(); else mobileRenderCrewFlow();
 }
 // Crew Flow: the queue, or the card of the opened candidate with the operator actions above it.
 function mobileRenderCrewFlow(){

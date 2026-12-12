@@ -685,4 +685,83 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(/cardSavedFileRemember\(d\.intakeId, ordinal/.test(cut('pilotAttachmentDownload')) && /cardSavedFileForget\(d\.intakeId, ordinal\)/.test(cut('pilotAttachmentOpenSaved')),
     'the download remembers the copy; an open that fails forgets it and leaves «Download»');
 }
+// Case 237, slice 1 (owner 01.12.2026): Seafarers DB is the crewing company's card index on the accounts server.
+// «Save to Seafarers DB» on a Crew Flow card writes there (on a computer, a phone and in the web alike), and the tab is a
+// screen - list, card, status, «ex-crew» mark, notes - not a stub.
+{
+  const cut = (name) => { let at = html.indexOf('\nfunction ' + name + '('); if (at < 0) at = html.indexOf('\nasync function ' + name + '('); assert.ok(at >= 0, name + ' exists'); return html.slice(at, html.indexOf('\n}\n', at) + 3); };
+  const seafarers = ctx.ROLE_MODULES.crewing.find((x) => x.k === 'seafarers');
+  assert.equal(seafarers.live, 'seafarers', 'the Seafarers DB tab is a live screen');
+  assert.ok(/if\(roleCurrentKey==='seafarers'\)return sfDbMount\(\);/.test(cut('crewModuleMount')) && /key==='seafarers'\)sfDbRender\(\)/.test(cut('crewMobileMount')),
+    'the tab mounts the screen on a computer and on a phone');
+  const libRs = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const intakeRs = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_intake.rs', import.meta.url), 'utf8');
+  for (const c of ['list', 'save', 'update', 'remove']) {
+    assert.ok(libRs.includes('commands::crewing_intake::crewing_seafarers_' + c + ','), 'crewing_seafarers_' + c + ' is registered');
+    assert.ok(html.includes("invoke('crewing_seafarers_" + c + "'"), 'and the page calls crewing_seafarers_' + c);
+  }
+  assert.ok(/const SEAFARERS_DB: &str = "\/api\/app\/crewing\/seafarers";/.test(intakeRs) && /fn seafarer_card_path/.test(intakeRs),
+    'the commands go to the accounts server; a card id is checked before it reaches the path');
+  const actions = cut('crewFlowActionsHtml');
+  assert.ok(!/!native \|\| noName/.test(actions) && !/save_web_note/.test(actions), 'the save button is not switched off in the web any more');
+  assert.ok(!/crewNotCarriedOver/.test(cut('crewFlowSaveToSeafarers')), 'the save is not a stub');
+
+  const calls = [], toasts = [], marks = [];
+  const card = { person_ref: 'PR-0123456789abcdef', response_summary: { rank: 'Master', experience_rank: 'Chief Officer', citizenship: 'Ukrainian',
+    experience_days: 900, age_years: 41, last_vessel_name: 'MV Test', last_vessel_type: 'Bulk Carrier', last_vessel_rank: 'Chief Officer', last_vessel_sign_off: '2026-08-01' } };
+  const box = {
+    console, calls, toasts, marks, card, lang: 'en', answer: { item: { id: 'c1', name: 'Ivan Petrenko', status: 'prospect' }, created: true },
+    invoke: async (cmd, args) => { calls.push([cmd, args]); if (box.fail) throw box.fail; return box.answer; },
+    showToast: (text, kind) => toasts.push([text, kind]), logError: () => {}, crewFlowRerender: () => {},
+    crewFlowMarkRead: (id, action, extra) => marks.push([id, action, extra]),
+    crewFlowTr: (k) => k, getUiLang: () => box.lang, crewTr: (k) => k,
+    crewFlowFactsFor: () => ({ 'contact:email': 'ivan@test.invalid' }), pilotCardResolvedName: () => ({ name: 'Ivan Petrenko' }),
+    crewFlowLoadedCard: (id) => (id === 'i-1' ? box.card : null), crewFlowDeliveredContact: () => null,
+    crewState: { seafarers: [], seafarersLoaded: true, seafarerSearch: '', selectedSeafarer: null, view: 'seafarers' },
+    escapeHtml: (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    escapeAttr: (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), escapeJsString: (v) => String(v),
+    crewFlowRowWhenText: (v) => (v ? '12 Dec' : ''),
+  };
+  vm.runInNewContext("var CREW_FLOW_PERSON_REF = /^PR-[0-9a-f]{16}$/;\n" + html.slice(html.indexOf('var SFDB_STATUSES='), html.indexOf('\nfunction sfDbStatusLabel('))
+    + ['crewMT', 'crewFlowPersonIdentity', 'crewFlowApplicantSummary', 'crewFlowSeafarerCard', 'crewFlowSaveToSeafarers', 'sfDbStatusLabel', 'sfDbErrorText', 'sfDbMobile',
+       'sfDbRemember', 'sfDbFind', 'sfDbShown', 'sfDbRowMeta', 'sfDbListHtml', 'sfDbDays', 'sfDbFacts', 'sfDbCardHtml'].map(cut).join('\n'), box);
+  await vm.runInNewContext("crewFlowSaveToSeafarers('i-1')", box);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'crewing_seafarers_save');
+  const sent = JSON.parse(JSON.stringify(calls[0][1].card));
+  assert.deepEqual([sent.person_key, sent.intake_id, sent.name, sent.rank, sent.nationality, sent.email],
+    ['PR-0123456789abcdef', 'i-1', 'Ivan Petrenko', 'Chief Officer', 'Ukrainian', 'ivan@test.invalid'],
+    'the person travels under the stable key, with the rank HE named - not the rank of the vacancy');
+  assert.deepEqual([sent.summary.responded_to, sent.summary.last_vessel_name, sent.summary.experience_days, sent.summary.age_years], ['Master', 'MV Test', 900, 41],
+    'the vacancy answered and the last contract go along as the summary');
+  assert.deepEqual(JSON.parse(JSON.stringify(marks)), [['i-1', 'saved_to_db', { saved_to_db: true }]], 'the response is marked saved only after the server took it');
+  assert.deepEqual(toasts.pop(), ['Saved to Seafarers DB.', 'success']);
+  assert.equal(vm.runInNewContext('crewState.seafarers.length', box), 1, 'a loaded list learns the new card without a reload');
+  box.fail = 'no_workspace';
+  await vm.runInNewContext("crewFlowSaveToSeafarers('i-1')", box);
+  assert.equal(marks.length, 1, 'a refused save marks nothing');
+  assert.ok(/save_failed/.test(toasts.pop()[0]), 'and says so');
+  box.fail = null;
+  await vm.runInNewContext("crewFlowSaveToSeafarers('i-other')", box);
+  assert.equal(calls.length, 2, 'a card that has not arrived is not saved under a guess');
+
+  box.crewState.seafarers = [
+    { id: 'a'.repeat(32), name: 'Ivan <Petrenko>', rank: 'Chief Officer', nationality: 'Ukrainian', email: 'ivan@test.invalid', status: 'standby', ex_crew: true, notes: 'good hand',
+      summary: { experience_days: 900, last_vessel_name: 'MV Test', responded_to: 'Master' }, saved_at: '2026-12-12T10:00:00' },
+    { id: 'b'.repeat(32), name: 'Petro Sydorenko', rank: 'Master', nationality: '', email: '', status: 'prospect', ex_crew: false, notes: '', summary: {}, saved_at: '2026-12-12T10:00:00' }];
+  const list = vm.runInNewContext('sfDbListHtml()', box);
+  assert.equal((list.match(/data-qa="seafarers-row"/g) || []).length, 2);
+  assert.ok(list.includes('★ Ivan &lt;Petrenko&gt;') && list.includes('Chief Officer · Ukrainian') && list.includes('>Standby<'), 'a row: name (escaped), rank, citizenship, status; ex-crew is starred: ' + list);
+  box.crewState.seafarerSearch = 'sydor';
+  assert.equal((vm.runInNewContext('sfDbListHtml()', box).match(/data-qa="seafarers-row"/g) || []).length, 1, 'the search narrows the list');
+  box.crewState.seafarerSearch = ''; box.crewState.seafarers.length = 0;
+  assert.ok(/data-qa="seafarers-empty"/.test(vm.runInNewContext('sfDbListHtml()', box)) && /Save to Seafarers DB/.test(vm.runInNewContext('sfDbListHtml()', box)), 'an empty base says how a seafarer gets into it');
+  const shown = vm.runInNewContext("sfDbCardHtml({ id: 'a'.repeat(32), name: 'Ivan Petrenko', rank: 'Chief Officer', nationality: 'Ukrainian', email: '', status: 'standby', ex_crew: true, notes: 'good <hand>',"
+    + " summary: { experience_days: 900, experience_rank: 'Chief Officer', last_vessel_name: 'MV Test', last_vessel_rank: 'Chief Officer', responded_to: 'Master' }, saved_at: '2026-12-12T10:00:00' })", box);
+  for (const qa of ['seafarers-card-name', 'seafarers-status', 'seafarers-excrew', 'seafarers-notes', 'seafarers-notes-save', 'seafarers-remove']) assert.ok(shown.includes('data-qa="' + qa + '"'), 'the card has ' + qa);
+  assert.ok(/<option value="standby" selected>/.test(shown) && /data-qa="seafarers-excrew" checked/.test(shown) && shown.includes('good &lt;hand&gt;'), 'the card shows the operator\'s own marks');
+  assert.ok(shown.includes('2 y 6 mo · Chief Officer') && shown.includes('Chief Officer · MV Test') && shown.includes('>Master<'), 'and the sea service, the last contract and the vacancy answered: ' + shown);
+  box.lang = 'ru';
+  assert.ok(/В резерве/.test(vm.runInNewContext("sfDbStatusLabel('standby')", box)) && /рабочее место крюинга/.test(vm.runInNewContext("sfDbErrorText('no_workspace')", box)), 'Russian interface has its words');
+}
 console.log('role_modules_harness: ok');

@@ -1514,6 +1514,58 @@ pub(crate) async fn crewing_seafarer_document_save(
         .map_err(|_| "failed".to_string())
 }
 
+/// Seafarers DB (case 237): the crewing company's own card index lives on the accounts server;
+/// this device only shows it. The operator's account key names him, the server names the company.
+const SEAFARERS_DB: &str = "/api/app/crewing/seafarers";
+
+/// A card id is exactly what the server issues (32 hex digits) - nothing else may reach the path.
+fn seafarer_card_path(card_id: &str) -> Result<String, String> {
+    if card_id.len() == 32 && card_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        Ok(format!("{}/{}", SEAFARERS_DB, card_id))
+    } else {
+        Err("not_found".to_string())
+    }
+}
+
+/// `{items: [...], statuses: [...]}` - the cards of the operator's company.
+#[tauri::command]
+pub(crate) async fn crewing_seafarers_list(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    use crate::commands::plugin_reviews::{run, session_token, Call};
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(SEAFARERS_DB.to_string(), Call::Get, Some(token)).await
+}
+
+/// Save a Crew Flow candidate: `{person_key, intake_id, name, rank, nationality, email, summary}`.
+/// The same person saved again is the same card. `{item, created}`.
+#[tauri::command]
+pub(crate) async fn crewing_seafarers_save(card: Value, state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    use crate::commands::plugin_reviews::{run, session_token, Call};
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(SEAFARERS_DB.to_string(), Call::Post(card), Some(token)).await
+}
+
+/// The operator's own marks on a card: `{status?, ex_crew?, notes?}`. `{item}`.
+#[tauri::command]
+pub(crate) async fn crewing_seafarers_update(
+    card_id: String,
+    patch: Value,
+    state: tauri::State<'_, AppState>,
+) -> Result<Value, String> {
+    use crate::commands::plugin_reviews::{run, session_token, Call};
+    let path = seafarer_card_path(&card_id)?;
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(path, Call::Patch(patch), Some(token)).await
+}
+
+/// Take a card out of the company's index.
+#[tauri::command]
+pub(crate) async fn crewing_seafarers_remove(card_id: String, state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    use crate::commands::plugin_reviews::{run, session_token, Call};
+    let path = seafarer_card_path(&card_id)?;
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(path, Call::Delete, Some(token)).await
+}
+
 #[tauri::command]
 pub(crate) async fn crewing_intake_shortlist_confirm(
     expected_context: PilotExpectedContext,
@@ -2586,6 +2638,17 @@ mod tests {
     }
 
     /// Case 734: the card shows the last contract in full - the post held, the vessel type and her size.
+    #[test]
+    fn only_a_server_issued_card_id_reaches_the_seafarers_db_path() {
+        assert_eq!(
+            seafarer_card_path("0123456789abcdef0123456789abcdef").unwrap(),
+            "/api/app/crewing/seafarers/0123456789abcdef0123456789abcdef"
+        );
+        for bad in ["", "abc", "0123456789ABCDEF0123456789ABCDEF", "../../../app/login/0000000000000", "0123456789abcdef0123456789abcde/"] {
+            assert_eq!(seafarer_card_path(bad).unwrap_err(), "not_found", "{bad}");
+        }
+    }
+
     #[test]
     fn the_card_summary_carries_the_last_contract_in_full() {
         let s: CandidateResponseSummary = serde_json::from_str(
