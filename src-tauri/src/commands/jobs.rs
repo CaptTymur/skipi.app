@@ -181,7 +181,7 @@ pub struct PublishedProfileRequirement {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublishedProfile {
     #[serde(default)]
-    pub vessel_specific: bool,
+    pub vessel_specific: Option<bool>,
     pub profile_id: String,
     #[serde(default)]
     pub crewing_id: Option<String>,
