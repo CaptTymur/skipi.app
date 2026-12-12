@@ -4770,6 +4770,11 @@ section('TX. the response states the experience the profile asks about (case 414
   ok(f(P, null) === null && f({ rank: 'Second Officer' }, work) === null, 'TX2 unreadable sea service, or a profile without a vessel type, states nothing');
   const none = f(P, []);
   ok(none && none.contracts === 0 && none.days === 0, 'TX3 readable sea service with no such contract is a stated zero');
+  // Case 734 (664, item 5): «0 contracts» was sent while the CV listed contracts - an unknown is not a proven zero.
+  ok(f(P, [{ position: 'Second Officer', vessel_type: '' }]) === null, 'TX3a a contract in this rank with no vessel type named is not «zero contracts»: nothing is stated');
+  ok(f(P, [{ position: '', vessel_type: 'Bulk Carrier' }, ...work.slice(0, 2)]) === null, 'TX3b nor is a lower bound sent as the count when a contract of this type names no rank');
+  const ruledOut = f(P, [{ position: 'Third Officer', vessel_type: '' }, { position: '', vessel_type: 'Tanker (Chemical)' }]);
+  ok(ruledOut && ruledOut.contracts === 0 && ruledOut.days === 0, `TX3c a contract ruled out by the rank or the type it does name leaves the zero measured (got ${JSON.stringify(ruledOut)})`);
   const respond = fnBody(html, 'jobsRespondToProfile');
   ok(/typeExp=jobsTypeExperience\(jobsProfileById\(pid\), respWork\)/.test(respond) && /respWork=await invoke\('get_work_history'\)/.test(respond)
     && /typeExperienceContracts:typeExp\?typeExp\.contracts:null/.test(respond) && /typeExperienceDays:typeExp\?typeExp\.days:null/.test(respond),
