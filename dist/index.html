@@ -7032,9 +7032,13 @@ const PilotProfileData = (() => {
             ['first_name','First name','Имя'],['surname','Last name','Фамилия'],['location','Current location','Местонахождение'],
             ['home_address','Address','Адрес'],['date_of_birth','Date of birth','Дата рождения','date'],
             ['place_of_birth','Place of birth','Место рождения'],['nationality','Nationality','Гражданство'],
-            ['marital_status','Family status','Семейное положение'],['nearest_airport','Preferred airports','Предпочитаемые аэропорты']
+            ['marital_status','Family status','Семейное положение',['Single','Married','Divorced','Widowed']],['nearest_airport','Preferred airports','Предпочитаемые аэропорты','airport']
         ],
-        language:[['language','Language','Язык'],['level','Level','Уровень',['A1','A2','B1','B2','C1','C2','Native']]],
+        // Owner 13.12.2026: the language is chosen from a list, and every level code says what it means.
+        language:[['language','Language','Язык',['English','Arabic','Bengali','Bulgarian','Burmese','Chinese','Croatian','Dutch','Estonian','Filipino (Tagalog)','French','Georgian','German','Greek','Hindi','Indonesian','Italian','Japanese','Korean','Latvian','Lithuanian','Norwegian','Polish','Portuguese','Romanian','Russian','Spanish','Turkish','Ukrainian','Vietnamese']],
+            ['level','Level','Уровень',[['A1','A1 · Beginner: single words and phrases','A1 · Начальный: отдельные слова и фразы'],['A2','A2 · Elementary: simple everyday talk','A2 · Элементарный: простые бытовые разговоры'],
+                ['B1','B1 · Intermediate: work routine and standard orders','B1 · Средний: рабочая рутина и стандартные команды'],['B2','B2 · Upper-intermediate: confident at work, reports and letters','B2 · Выше среднего: уверенно в работе, отчёты и письма'],
+                ['C1','C1 · Advanced: fluent, complex subjects','C1 · Продвинутый: свободно, сложные темы'],['C2','C2 · Proficient: close to a native speaker','C2 · В совершенстве: почти как носитель'],['Native','Native language','Родной язык']]]],
         skills:[['summary','Professional summary','Профессиональное резюме','textarea']],
         sea:[['company','Owners / managing company','Судовладелец / оператор'],['position','Rank','Должность'],
             ['sign_on','Sign on','Начало контракта','date'],['sign_off','Sign off','Окончание контракта','date'],
@@ -7113,7 +7117,9 @@ const SeafarerPilot = (() => {
     const here=()=>desk?desk.view:mobileView;
     const show=v=>{if(desk){desk.trail.push(desk.view);desk.view=v;render();}else mobileShow(v);};
     const back=()=>{if(desk){desk.view=desk.trail.pop()||root;render();}else mobileNavBack();};
-    const paint=html=>{if(desk){const el=document.getElementById('scr-content');el.innerHTML='<div class="sp-desk">'+html+'</div>';}else mobileMainHtml(html);};
+    const paint=html=>{if(desk){const el=document.getElementById('scr-content');el.innerHTML='<div class="sp-desk">'+html+'</div>';}else mobileMainHtml(html);
+        // Owner 13.12.2026: the airport is chosen from the same list as in the old form, not typed.
+        document.querySelectorAll('input[data-sp-airport]').forEach(el=>attachClosedCombobox(el,workFormListWithCurrent(AIRPORT_HUBS,el.value||'')));};
     const top=()=>{if(desk){const el=document.getElementById('scr-content');if(el)el.scrollTop=0;}else mobileScrollMainTop();};
     const elsewhere=v=>{stale=true;if(desk)showView({add:'files',doc:'files',experience:'experience',packages:'packages',dispatch:'dispatch',cv:'cv'}[v]||'files');else mobileShow(v);};
     const active=()=>seafarerProfileOpen()&&(desk?currentView==='profile':true)&&isView(here());
@@ -7143,9 +7149,12 @@ const SeafarerPilot = (() => {
                     '<label><input type="checkbox" '+(!selected.includes(v)&&selected.length>=5?'disabled ':'')+'name="'+name+'" value="'+escAttr(v)+'" '+(selected.includes(v)?'checked':'')+'>'+e(v)+'</label>').join('')+'</fieldset>';
             }
             if(Array.isArray(type)){
-                const opts=[...new Set(['',...type,value])];
-                input='<select name="'+name+'">'+opts.map(v=>'<option value="'+escAttr(v)+'" '+(v===value?'selected':'')+'>'+e(v||'—')+'</option>').join('')+'</select>';
-            }else if(type==='textarea')input='<textarea name="'+name+'">'+e(value)+'</textarea>';
+                // An option is a value, or [value, English label, Russian label].
+                const said=new Map(type.filter(Array.isArray).map(o=>[o[0],t(o[1],o[2])]));
+                const opts=[...new Set(['',...type.map(o=>Array.isArray(o)?o[0]:o),value])];
+                input='<select name="'+name+'">'+opts.map(v=>'<option value="'+escAttr(v)+'" '+(v===value?'selected':'')+'>'+e(said.get(v)||v||'—')+'</option>').join('')+'</select>';
+            }else if(type==='airport')input='<input name="'+name+'" type="text" data-sp-airport placeholder="'+t('Choose from the list','Выберите из списка')+'" value="'+escAttr(value)+'">';
+            else if(type==='textarea')input='<textarea name="'+name+'">'+e(value)+'</textarea>';
             else input='<input name="'+name+'" type="'+(type||'text')+'" value="'+escAttr(value)+'">';
             return '<label class="sp-input">'+e(t(en,ru))+input+'</label>';
         }).join('');
@@ -7166,7 +7175,7 @@ const SeafarerPilot = (() => {
         if(k==='education')return [v.field,v.degree,v.start,v.end].filter(Boolean).join(' · ');
         if(k==='doc')return [v.file_name,v.valid_to].filter(Boolean).join(' · ');
         if(k==='access')return [v.scope,v.until].filter(Boolean).join(' · ');
-        if(k==='language')return v.level||'';
+        if(k==='language'){const said=fields.language[1][3].find(o=>o[0]===v.level);return said?t(said[1],said[2]):v.level||'';}
         return [v.vessel_name,v.sign_on,v.sign_off].filter(Boolean).join(' · ');
     }
     function list(k){
