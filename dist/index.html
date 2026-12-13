@@ -7069,11 +7069,11 @@ const SeafarerPilot = (() => {
     // On a phone the module lives in the mobile shell. On a computer there is no shell around it: the same
     // views are drawn into the desktop panel, with their own short history for «Back».
     let desk=null;
-    const here=()=>desk?desk.view:here();
+    const here=()=>desk?desk.view:mobileView;
     const show=v=>{if(desk){desk.trail.push(desk.view);desk.view=v;render();}else mobileShow(v);};
-    const back=()=>{if(desk){desk.view=desk.trail.pop()||root;render();}else back();};
-    const paint=html=>{if(desk){const el=document.getElementById('scr-content');el.innerHTML='<div class="sp-desk">'+html+'</div>';}else paint(html);};
-    const top=()=>{if(desk){const el=document.getElementById('scr-content');if(el)el.scrollTop=0;}else top();};
+    const back=()=>{if(desk){desk.view=desk.trail.pop()||root;render();}else mobileNavBack();};
+    const paint=html=>{if(desk){const el=document.getElementById('scr-content');el.innerHTML='<div class="sp-desk">'+html+'</div>';}else mobileMainHtml(html);};
+    const top=()=>{if(desk){const el=document.getElementById('scr-content');if(el)el.scrollTop=0;}else mobileScrollMainTop();};
     const elsewhere=v=>{stale=true;if(desk)showView({add:'files',doc:'files',experience:'experience',packages:'packages',dispatch:'dispatch',cv:'cv'}[v]||'files');else mobileShow(v);};
     const active=()=>seafarerProfileOpen()&&(desk?currentView==='profile':true)&&isView(here());
     function isView(view){return view===root||String(view).startsWith(root+'/');}
