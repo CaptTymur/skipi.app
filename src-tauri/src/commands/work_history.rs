@@ -51,6 +51,9 @@ pub fn add_work_history(
     technical_manager_imo: Option<String>,
     commercial_manager: Option<String>,
     crewing_agency: Option<String>,
+    gt: Option<String>,
+    engine: Option<String>,
+    power_kw: Option<String>,
 ) -> Result<String, String> {
     let company_imo = normalize_company_imo(technical_manager_imo)?;
     let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
@@ -84,6 +87,8 @@ pub fn add_work_history(
         ],
     )
     .map_err(|e| e.to_string())?;
+    db::set_work_entry_particulars(conn, &id, [gt.as_deref(), engine.as_deref(), power_kw.as_deref()])
+        .map_err(|e| e.to_string())?;
     Ok(id)
 }
 
@@ -106,6 +111,9 @@ pub fn update_work_history(
     technical_manager_imo: Option<String>,
     commercial_manager: Option<String>,
     crewing_agency: Option<String>,
+    gt: Option<String>,
+    engine: Option<String>,
+    power_kw: Option<String>,
 
     expected_revision: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
@@ -158,6 +166,8 @@ pub fn update_work_history(
         ],
     )
     .map_err(|e| e.to_string())?;
+    db::set_work_entry_particulars(conn, &id, [gt.as_deref(), engine.as_deref(), power_kw.as_deref()])
+        .map_err(|e| e.to_string())?;
     super::account_sync::vault_sync::edit_result(conn, "experience", &id)
 }
 

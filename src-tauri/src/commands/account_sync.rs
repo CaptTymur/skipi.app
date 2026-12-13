@@ -66,6 +66,23 @@ pub(crate) const PROFILE_WIRE_KEYS: [&str; 38] = [
     "personal_preferred_messenger",
 ];
 
+/// tasks/097: sections of the single seafarer profile (webapp/seafarer_profile.py `DEPTH_KEYS`).
+/// Outside the 38-key contract: the account server shows them only to a client that says
+/// `profile2` in `x-skipi-sync-fields`, and each is present in the entity only when filled.
+pub(crate) const PROFILE_DEPTH_KEYS: [&str; 11] = [
+    "personal_location",
+    "personal_next_of_kin_address",
+    "personal_status",
+    "personal_summary",
+    "profile_show_rank",
+    "profile_avatar_kind",
+    "profile_avatar_stripes",
+    "profile_avatar_loop",
+    "personal_language_levels",
+    "shore_jobs",
+    "education",
+];
+
 /// Base URL for assistant.skipi.app with a test/dev override, mirroring the
 /// SKIPI_API_BASE pattern of api.rs (single base — no fallback chain here:
 /// the profile lives on exactly one host).
@@ -173,6 +190,7 @@ pub mod vault_sync {
                 for k in PROFILE_WIRE_KEYS
                     .iter()
                     .chain(EXTRA_PROFILE.iter())
+                    .chain(PROFILE_DEPTH_KEYS.iter())
                     .chain(["personal_photo_path", "sync_photo_edit_counter"].iter())
                 {
                     // A value that was never written and an empty one are the same to the person;
@@ -388,7 +406,7 @@ pub mod vault_sync {
             .default_headers(
                 [(
                     reqwest::header::HeaderName::from_static(ROLE_FIELDS_HEADER),
-                    reqwest::header::HeaderValue::from_static("roles"),
+                    reqwest::header::HeaderValue::from_static("roles, profile2"),
                 )]
                 .into_iter()
                 .collect(),
@@ -856,6 +874,11 @@ pub mod vault_sync {
                 .unwrap_or(Value::Null),
             );
         }
+        for k in PROFILE_DEPTH_KEYS {
+            if let Some(v) = db::get_vault_info_value(conn, k).filter(|s| !s.is_empty()) {
+                profile.insert(k.into(), Value::String(v));
+            }
+        }
         let p = entity("profile", "main", Value::Object(profile), Value::Null);
         out.insert(key("profile", "main"), p);
         if let Some(rel) =
@@ -909,7 +932,7 @@ pub mod vault_sync {
                 data.insert(k.into(), w[k].clone());
             }
             // Present only when filled: a record without roles keeps the shape it always had.
-            for k in db::WORK_ROLE_KEYS {
+            for k in db::WORK_ROLE_KEYS.iter().chain(db::WORK_DEPTH_KEYS.iter()).copied() {
                 if w[k].as_str().is_some_and(|v| !v.is_empty()) {
                     data.insert(k.into(), w[k].clone());
                 }
@@ -996,6 +1019,10 @@ pub mod vault_sync {
                 "technical_manager_imo",
                 "commercial_manager",
                 "crewing_agency",
+                // tasks/097, the same rule under the word `profile2`.
+                "gt",
+                "engine",
+                "power_kw",
             ],
             "experience_file" => &["entry_id", "kind", "created_at"],
             _ => &[
@@ -1018,7 +1045,9 @@ pub mod vault_sync {
         };
         for (k, v) in data {
             let allowed = if kind == "profile" {
-                PROFILE_WIRE_KEYS.contains(&k.as_str()) || EXTRA_PROFILE.contains(&k.as_str())
+                PROFILE_WIRE_KEYS.contains(&k.as_str())
+                    || EXTRA_PROFILE.contains(&k.as_str())
+                    || PROFILE_DEPTH_KEYS.contains(&k.as_str())
             } else {
                 fields.contains(&k.as_str())
             };
@@ -1248,7 +1277,7 @@ pub mod vault_sync {
         if e["deleted"] == true {
             match kind {
                 "profile" => {
-                    for k in PROFILE_WIRE_KEYS.iter().chain(EXTRA_PROFILE.iter()) {
+                    for k in PROFILE_WIRE_KEYS.iter().chain(EXTRA_PROFILE.iter()).chain(PROFILE_DEPTH_KEYS.iter()) {
                         db::set_vault_info(conn, k, "").map_err(err)?;
                     }
                 }
@@ -1273,7 +1302,7 @@ pub mod vault_sync {
                     text(d, "personal_ready_for_offers"),
                 )
                 .map_err(err)?;
-                for k in PROFILE_WIRE_KEYS.iter().chain(EXTRA_PROFILE.iter()) {
+                for k in PROFILE_WIRE_KEYS.iter().chain(EXTRA_PROFILE.iter()).chain(PROFILE_DEPTH_KEYS.iter()) {
                     db::set_vault_info(conn, k, text(d, k)).map_err(err)?;
                 }
                 super::super::profile::sync_seafarer_document_framework(conn, root, &json!({}))?;
@@ -1323,6 +1352,7 @@ pub mod vault_sync {
                 }
                 conn.execute("INSERT INTO work_history(id,vessel_name,imo,vessel_type,flag,company,position,sign_on,sign_off,dwt,teu,notes,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(id) DO UPDATE SET vessel_name=excluded.vessel_name,imo=excluded.imo,vessel_type=excluded.vessel_type,flag=excluded.flag,company=excluded.company,position=excluded.position,sign_on=excluded.sign_on,sign_off=excluded.sign_off,dwt=excluded.dwt,teu=excluded.teu,notes=excluded.notes",params![id,text(d,"vessel_name"),d["imo"].as_str(),d["vessel_type"].as_str(),d["flag"].as_str(),d["company"].as_str(),text(d,"position"),d["sign_on"].as_str(),d["sign_off"].as_str(),d["dwt"].as_str(),d["teu"].as_str(),d["notes"].as_str(),d["created_at"].as_str().unwrap_or("1970-01-01T00:00:00Z")]).map_err(err)?;
                 db::set_work_entry_roles(conn, id, db::WORK_ROLE_KEYS.map(|k| Some(d[k].as_str().unwrap_or("")))).map_err(err)?;
+                db::set_work_entry_particulars(conn, id, db::WORK_DEPTH_KEYS.map(|k| Some(d[k].as_str().unwrap_or("")))).map_err(err)?;
             }
             "experience_file" => {
                 conn.execute("INSERT INTO work_history_files(id,entry_id,file_name,kind) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET entry_id=excluded.entry_id,file_name=excluded.file_name,kind=excluded.kind",params![id,text(d,"entry_id"),file.ok_or("Missing staged evidence")?,d["kind"].as_str()]).map_err(err)?;
@@ -3192,6 +3222,52 @@ pub mod vault_sync {
             let all = scan(&conn, &root, "A").unwrap();
             assert_eq!(all["experience:legacy"]["data"]["imo"], Value::Null);
             assert_eq!(all["experience:legacy"]["data"]["notes"], "historic entry");
+            drop(conn);
+            fs::remove_dir_all(root).unwrap();
+        }
+        #[test]
+        fn profile_sections_and_vessel_particulars_round_trip_and_stay_out_of_an_empty_entity() {
+            // tasks/097: the single seafarer profile keeps its sections in the account.
+            let (root, conn) = fixture();
+            let before = scan(&conn, &root, "A").unwrap();
+            let empty = before["profile:main"]["data"].as_object().unwrap();
+            assert!(PROFILE_DEPTH_KEYS.iter().all(|k| !empty.contains_key(*k)), "an unfilled section is not sent");
+            let opened = edit_revision(&conn, "profile", "main").unwrap();
+            let shore = r#"[{"company":"Demo Maritime Academy","position":"Training Coordinator"}]"#;
+            let mut profile = entity(
+                "profile",
+                "main",
+                json!({"personal_first_name":"Tymur","personal_location":"London","profile_avatar_kind":"officer",
+                       "profile_avatar_stripes":"4","shore_jobs":shore}),
+                Value::Null,
+            );
+            profile["revision"] = json!(1);
+            validate_entity(&profile).unwrap();
+            apply_entity(&conn, &root, &profile, None).unwrap();
+            let all = scan(&conn, &root, "A").unwrap();
+            let seen = all["profile:main"]["data"].as_object().unwrap();
+            assert_eq!(seen["personal_location"], "London");
+            assert_eq!(seen["shore_jobs"], shore);
+            assert!(!seen.contains_key("education"));
+            assert_ne!(edit_revision(&conn, "profile", "main").unwrap(), opened, "a section is part of the edited profile");
+            let mut ship = entity(
+                "experience",
+                "ship",
+                json!({"vessel_name":"MV Demo","position":"Master","imo":"9876543","gt":"30000","power_kw":"9480"}),
+                Value::Null,
+            );
+            ship["revision"] = json!(1);
+            validate_entity(&ship).unwrap();
+            apply_entity(&conn, &root, &ship, None).unwrap();
+            let all = scan(&conn, &root, "A").unwrap();
+            let seen = all["experience:ship"]["data"].as_object().unwrap();
+            assert_eq!((seen["gt"].as_str(), seen["power_kw"].as_str()), (Some("30000"), Some("9480")));
+            assert!(!seen.contains_key("engine"));
+            ship["data"].as_object_mut().unwrap().remove("gt");
+            apply_entity(&conn, &root, &ship, None).unwrap();
+            let listed = db::get_work_history(&conn).unwrap();
+            let row = listed.iter().find(|w| w["id"] == "ship").unwrap();
+            assert_eq!((row["gt"].as_str(), row["power_kw"].as_str()), (None, Some("9480")));
             drop(conn);
             fs::remove_dir_all(root).unwrap();
         }

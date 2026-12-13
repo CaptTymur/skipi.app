@@ -296,6 +296,12 @@ fn migrations() -> Vec<(u32, &'static str)> {
             ALTER TABLE work_history ADD COLUMN commercial_manager TEXT;
             ALTER TABLE work_history ADD COLUMN crewing_agency TEXT;
         "#),
+        // tasks/097: vessel particulars of a contract shown by the single seafarer profile.
+        (13, r#"
+            ALTER TABLE work_history ADD COLUMN gt TEXT;
+            ALTER TABLE work_history ADD COLUMN engine TEXT;
+            ALTER TABLE work_history ADD COLUMN power_kw TEXT;
+        "#),
     ]
 }
 
@@ -870,7 +876,8 @@ mod tests {
             id TEXT PRIMARY KEY, vessel_name TEXT NOT NULL, vessel_type TEXT, imo TEXT,
             flag TEXT, company TEXT, position TEXT, sign_on TEXT, sign_off TEXT, notes TEXT,
             created_at TEXT NOT NULL, evidence_folder TEXT, dwt TEXT, teu TEXT,
-            technical_manager TEXT, technical_manager_imo TEXT, commercial_manager TEXT, crewing_agency TEXT);
+            technical_manager TEXT, technical_manager_imo TEXT, commercial_manager TEXT, crewing_agency TEXT,
+            gt TEXT, engine TEXT, power_kw TEXT);
             CREATE TABLE vessel_review_receipts (work_history_id TEXT, overall_rating REAL,
             summary_json TEXT, submitted_at TEXT, lock_until TEXT);",
             )
@@ -1921,6 +1928,22 @@ pub fn set_work_entry_roles(conn: &Connection, id: &str, roles: [Option<&str>; 4
     Ok(())
 }
 
+/// tasks/097: vessel particulars of a contract, in this order; the same `None` / empty rule as the roles.
+pub const WORK_DEPTH_KEYS: [&str; 3] = ["gt", "engine", "power_kw"];
+
+pub fn set_work_entry_particulars(conn: &Connection, id: &str, values: [Option<&str>; 3]) -> Result<()> {
+    let v = values.map(|v| v.map(str::trim));
+    conn.execute(
+        "UPDATE work_history SET
+             gt = CASE WHEN ?2 IS NULL THEN gt ELSE NULLIF(?2, '') END,
+             engine = CASE WHEN ?3 IS NULL THEN engine ELSE NULLIF(?3, '') END,
+             power_kw = CASE WHEN ?4 IS NULL THEN power_kw ELSE NULLIF(?4, '') END
+         WHERE id = ?1",
+        params![id, v[0], v[1], v[2]],
+    )?;
+    Ok(())
+}
+
 pub fn update_work_entry(
     conn: &Connection,
     id: &str,
@@ -1976,7 +1999,8 @@ pub fn get_work_history(conn: &Connection) -> Result<Vec<serde_json::Value>> {
         "SELECT wh.id, wh.vessel_name, wh.vessel_type, wh.imo, wh.flag, wh.company, wh.position,
                 wh.sign_on, wh.sign_off, wh.notes, wh.created_at, wh.evidence_folder, wh.dwt, wh.teu,
                 vr.overall_rating, vr.summary_json, vr.submitted_at, vr.lock_until,
-                wh.technical_manager, wh.technical_manager_imo, wh.commercial_manager, wh.crewing_agency
+                wh.technical_manager, wh.technical_manager_imo, wh.commercial_manager, wh.crewing_agency,
+                wh.gt, wh.engine, wh.power_kw
          FROM work_history wh
          LEFT JOIN vessel_review_receipts vr ON vr.work_history_id = wh.id
          ORDER BY COALESCE(wh.sign_on, wh.created_at) DESC"
@@ -2018,6 +2042,9 @@ pub fn get_work_history(conn: &Connection) -> Result<Vec<serde_json::Value>> {
                 "technical_manager_imo": row.get::<_, Option<String>>(19)?,
                 "commercial_manager": row.get::<_, Option<String>>(20)?,
                 "crewing_agency": row.get::<_, Option<String>>(21)?,
+                "gt": row.get::<_, Option<String>>(22)?,
+                "engine": row.get::<_, Option<String>>(23)?,
+                "power_kw": row.get::<_, Option<String>>(24)?,
                 "local_review": local_review,
             }))
         })?

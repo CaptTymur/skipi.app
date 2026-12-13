@@ -1229,6 +1229,71 @@ pub fn get_jobs_readiness_status(state: State<AppState>) -> Result<serde_json::V
 
 // ========== SEAFARER PERSONAL DETAILS ============================
 
+/// tasks/097: the name a screen uses for each section of the single seafarer profile and its vault key.
+const PROFILE_DEPTH_FIELDS: [(&str, &str); 11] = [
+    ("location", "personal_location"),
+    ("kin_address", "personal_next_of_kin_address"),
+    ("status", "personal_status"),
+    ("summary", "personal_summary"),
+    ("show_rank", "profile_show_rank"),
+    ("avatar_kind", "profile_avatar_kind"),
+    ("avatar_stripes", "profile_avatar_stripes"),
+    ("avatar_loop", "profile_avatar_loop"),
+    ("language_levels", "personal_language_levels"),
+    ("shore_jobs", "shore_jobs"),
+    ("education", "education"),
+];
+
+/// The account refuses a malformed section (webapp/seafarer_profile.py `depth_value`), and a refused
+/// profile stops syncing. The same limits are applied here, where the person can still correct the form.
+fn check_profile_section(key: &str, value: &str) -> Result<(), String> {
+    let long = |limit: usize| value.chars().count() > limit;
+    let ok = match key {
+        "personal_location" | "personal_next_of_kin_address" => !long(300),
+        "personal_status" => !long(60),
+        "personal_summary" => !long(2000),
+        "profile_show_rank" => ["0", "1"].contains(&value),
+        "profile_avatar_kind" => ["photo", "officer", "anchor", "propeller"].contains(&value),
+        "profile_avatar_stripes" => ["1", "2", "3", "4"].contains(&value),
+        "profile_avatar_loop" => ["round", "diamond", "cross"].contains(&value),
+        _ => {
+            let (fields, limit): (&[&str], usize) = match key {
+                "personal_language_levels" => (&["language", "level"], 20),
+                "shore_jobs" => (&["company", "position", "sign_on", "sign_off", "notes"], 30),
+                _ => (&["degree", "institution", "field", "start", "end"], 20),
+            };
+            let date = |cell: &str, len: usize| {
+                cell.len() == len
+                    && cell.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
+            };
+            value.len() <= 16384
+                && serde_json::from_str::<Vec<serde_json::Map<String, serde_json::Value>>>(value).is_ok_and(|rows| {
+                    rows.len() <= limit
+                        && rows.iter().all(|row| {
+                            row.iter().all(|(name, cell)| {
+                                let cell = cell.as_str().map(str::trim);
+                                fields.contains(&name.as_str())
+                                    && cell.is_some_and(|c| {
+                                        c.chars().count() <= if name == "notes" { 2000 } else { 300 }
+                                            && (c.is_empty()
+                                                || match name.as_str() {
+                                                    "sign_on" | "sign_off" => date(c, 10),
+                                                    "start" | "end" => date(c, 7),
+                                                    _ => true,
+                                                })
+                                    })
+                            })
+                        })
+                })
+        }
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("This section cannot be saved as entered ({key}): shorten the text or correct the dates."))
+    }
+}
+
 #[tauri::command]
 pub fn get_seafarer_personal(state: State<AppState>) -> Result<serde_json::Value, String> {
     let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
@@ -1236,7 +1301,7 @@ pub fn get_seafarer_personal(state: State<AppState>) -> Result<serde_json::Value
     let g = |k: &str| db::get_vault_info_value(conn, k);
     let rank = g("personal_rank").or_else(|| g("rank"));
     let preferred_vessel_types = g("preferred_vessel_types").or_else(|| g("vessel_category"));
-    Ok(serde_json::json!({
+    let mut out = serde_json::json!({
         "sync_revision":super::account_sync::vault_sync::edit_revision(conn,"profile","main")?,
         "rank": rank,
         "available_from": g("personal_available_from"),
@@ -1279,7 +1344,12 @@ pub fn get_seafarer_personal(state: State<AppState>) -> Result<serde_json::Value
         "preferred_vessel_types": preferred_vessel_types,
         "ready_for_offers": g("personal_ready_for_offers"),
         "preferred_messenger": g("personal_preferred_messenger"),
-    }))
+    });
+    // tasks/097: sections of the single seafarer profile.
+    for (name, key) in PROFILE_DEPTH_FIELDS {
+        out[name] = serde_json::json!(g(key));
+    }
+    Ok(out)
 }
 
 #[tauri::command]
@@ -1342,6 +1412,7 @@ pub fn set_seafarer_personal(
         ("ready_for_offers", "personal_ready_for_offers"),
         ("preferred_messenger", "personal_preferred_messenger"),
     ];
+    let allowed: Vec<(&str, &str)> = allowed.into_iter().chain(PROFILE_DEPTH_FIELDS).collect();
     if requested_ready_for_offers(&fields) {
         let missing = seafarer_ready_profile_missing(conn, &fields);
         if !missing.is_empty() {
@@ -1358,6 +1429,16 @@ pub fn set_seafarer_personal(
                 serde_json::Value::Null => String::new(),
                 serde_json::Value::String(s) => s.clone(),
                 other => other.to_string(),
+            };
+            // The account stores these trimmed; an untrimmed local copy would read as an edit.
+            let s = if super::account_sync::PROFILE_DEPTH_KEYS.contains(db_key) {
+                let s = s.trim().to_string();
+                if !s.is_empty() {
+                    check_profile_section(db_key, &s)?;
+                }
+                s
+            } else {
+                s
             };
             if *db_key == "personal_ready_for_offers" {
                 db::set_vault_info(conn, "sync_ready_preference", &s).map_err(|e| e.to_string())?;
@@ -1702,6 +1783,19 @@ pub fn get_profile_status(state: State<AppState>) -> Result<serde_json::Value, S
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_profile_section_the_account_would_refuse_is_stopped_at_the_form() {
+        // tasks/097
+        assert!(super::check_profile_section("personal_summary", &"x".repeat(2000)).is_ok());
+        assert!(super::check_profile_section("personal_summary", &"x".repeat(2001)).is_err());
+        assert!(super::check_profile_section("profile_avatar_kind", "pirate").is_err());
+        assert!(super::check_profile_section("shore_jobs", r#"[{"company":"A","sign_on":"2022-09-01"}]"#).is_ok());
+        assert!(super::check_profile_section("shore_jobs", r#"[{"company":"A","sign_on":"01.09.2022"}]"#).is_err());
+        assert!(super::check_profile_section("shore_jobs", r#"[{"company":"A","salary":"1"}]"#).is_err());
+        assert!(super::check_profile_section("education", r#"[{"degree":"BSc","start":"2003-09"}]"#).is_ok());
+        assert!(super::check_profile_section("education", "not json").is_err());
+    }
+
     use super::*;
     use std::collections::HashSet;
 
