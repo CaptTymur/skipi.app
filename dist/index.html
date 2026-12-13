@@ -6917,8 +6917,10 @@ function mobileSyncModuleRail(){
     setTimeout(mobileUpdateModuleRailHint,60);
 }
 function mobileSetBottomNav(showNav){
+    // Owner 13.12.2026 («не понимаю откуда у него эта нижняя рейка, мы ведь всё это упразднили»): the bottom rail
+    // is gone everywhere, not only in the phone apps — Skipi web on a phone has the same home grid and no rail.
     var nav=document.getElementById('mobile-bottom-nav');
-    if(nav)nav.style.display=showNav?'flex':'none';
+    if(nav)nav.style.display='none';
     var topHome=document.getElementById('mobile-top-home');
     if(topHome){
         topHome.classList.toggle('active',mobileView==='home');
@@ -10984,8 +10986,9 @@ function renderMobileHome(){
     // the 01.09/05.09 assistant home is retired and Assistant is an ordinary tile on the grid.
     // Kept from 05.09 (DECISIONS 249) / ONB1: a demo vault's way out — «Create my profile» / «Sign in» —
     // stays on the FIRST screen, as the same banner above the grid (one markup source with the chat).
-    // Non-native mobile shells (web-Моряк ≤720px, harnesses) keep the family home below.
-    if(isNativeMobile()){
+    // Owner 13.12.2026: Skipi web on a phone shows the same grid — with the profile and the academy tiles — and
+    // no bottom rail; the family home with its hero is retired for every mobile shell.
+    if(shouldUseMobileShell()){
         mobileDemoFlagSelfCheck();
         renderMobileMenu();
         var main=document.getElementById('mobile-main');
