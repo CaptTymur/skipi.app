@@ -7024,9 +7024,14 @@ const PilotProfileData = (() => {
             invoke('get_seafarer_personal'),invoke('get_work_history'),invoke('get_documents'),invoke('get_profile_photo_data_url'),invoke('get_packages')
         ]);
         const data=example();
-        Object.assign(data,{person:person||{},sea:sortWorkEntries(work||[]),shore:[],education:[],docs:docs||[],photo:photo||'',status:'',language:[]});
+        // Opening the profile is opening its editor: later saves are checked against what is shown here.
+        oneAccountCapture('profile',person,true);(work||[]).forEach(w=>oneAccountCapture('experience',w,true));
+        const rows=text=>{try{const v=JSON.parse(text||'[]');return Array.isArray(v)?v:[];}catch(_){return [];}};
+        const p=person||{};
+        Object.assign(data,{person:p,sea:sortWorkEntries(work||[]).map(w=>({...w,power:w.power_kw||''})),shore:rows(p.shore_jobs),education:rows(p.education),docs:docs||[],photo:photo||'',
+            status:p.status||'',showRank:p.show_rank!=='0',avatarKind:p.avatar_kind||'',stripes:p.avatar_stripes||'',loop:p.avatar_loop||'',language:rows(p.language_levels)});
         data.vaultPackages=(packs||[]).filter(p=>!mobileIsSystemPackage(p));
-        if(person?.english_level)data.language.push({language:'English',level:person.english_level});
+        if(!data.language.length&&p.english_level)data.language.push({language:'English',level:p.english_level});
         return data;
     }
     return {sections,fields,example,fromVault};
@@ -7361,7 +7366,30 @@ const SeafarerPilot = (() => {
             (scan?.target===doc&&scan.input?row(files.get(scan.input).file.name,t('Selected original','Выбранный оригинал'))+button(t('Attach to vault and recognise','Прикрепить в хранилище и распознать'),'attachScan',[Number(k)]):'')+
             (doc.file_name?button(t('Recognise attached original','Распознать прикреплённый оригинал'),'ocr',[Number(k)]):'');
     }
-    function submit(ev){
+    // «My SKIPI data»: a saved section is written to the vault and reaches the account with the next sync.
+    // The example keeps its edits in memory only.
+    const sectionKey={language:'language_levels',shore:'shore_jobs',education:'education'};
+    const packed=(k,rows)=>{
+        const out=rows.map(r=>Object.fromEntries(fields[k].map(([f])=>[f,String(r[f]??'').trim()]).filter(([,v])=>v))).filter(r=>Object.keys(r).length);
+        return out.length?JSON.stringify(out):'';
+    };
+    async function store(k,vals,rows,old){
+        if(mode!=='vault'||k==='doc'||k==='access')return;
+        if(sectionKey[k])return invoke('set_seafarer_personal',{fields:{[sectionKey[k]]:packed(k,rows)}});
+        if(k==='sea'){
+            const v={...old,...vals},s=key=>String(v[key]??'').trim()||null;
+            const payload={vesselName:s('vessel_name')||'',vesselType:s('vessel_type'),imo:s('imo'),flag:s('flag'),company:s('company'),position:s('position')||'',
+                signOn:s('sign_on'),signOff:s('sign_off'),dwt:s('dwt'),teu:s('teu'),notes:s('notes'),gt:s('gt')||'',engine:s('engine')||'',powerKw:s('power')||''};
+            if(old?.id)await invoke('update_work_history',{...payload,id:old.id});
+            else vals.id=await invoke('add_work_history',payload);
+            return;
+        }
+        const sent={...vals};delete sent.email;
+        if(k==='preferences'&&sent.min_salary)sent.currency='USD';
+        return invoke('set_seafarer_personal',{fields:sent});
+    }
+    const failed=err=>showToast(t('Not saved: ','Не сохранено: ')+String(err),'error');
+    async function submit(ev){
         ev.preventDefault();if(!active())return;
         const form=ev.target,vals=Object.fromEntries(new FormData(form)),m=model(),k=form.dataset.edit;
         if(k){
@@ -7370,14 +7398,22 @@ const SeafarerPilot = (() => {
             const i=form.dataset.index,newRow=i==='new';
             if(lists.has(k)){
                 if(!fields[k].some(([key])=>String(vals[key]||'').trim()))return showToast(t('Enter the details first','Заполните данные'),'warn');
+                const old=newRow?null:records(k)[Number(i)];
+                try{await store(k,vals,newRow?[...records(k),vals]:records(k).map(r=>r===old?{...old,...vals}:r),old);}catch(err){return failed(err);}
                 if(newRow){
                     if(k==='doc'&&pendingDoc){Object.assign(vals,pendingDoc);pendingDoc=null;}
                     records(k).push(vals);
-                }else Object.assign(records(k)[Number(i)],vals);
-            }else Object.assign(m.person,vals);
+                }else Object.assign(old,vals);
+            }else{
+                try{await store(k,vals);}catch(err){return failed(err);}
+                Object.assign(m.person,vals);
+            }
             mobileNavBack();return;
         }
-        if(form.hasAttribute('data-header')){Object.assign(m,{photo:files.get(form.dataset.photoKey)?.url||m.photo,status:vals.status,showRank:!!vals.showRank,avatarKind:vals.avatarKind,stripes:vals.stripes,loop:vals.loop});mobileNavBack();return;}
+        if(form.hasAttribute('data-header')){
+            try{await store('header',{status:vals.status||'',show_rank:vals.showRank?'1':'0',avatar_kind:vals.avatarKind||'',avatar_stripes:vals.stripes||'',avatar_loop:vals.loop||''});}catch(err){return failed(err);}
+            Object.assign(m,{photo:files.get(form.dataset.photoKey)?.url||m.photo,status:vals.status,showRank:!!vals.showRank,avatarKind:vals.avatarKind,stripes:vals.stripes,loop:vals.loop});mobileNavBack();return;
+        }
         if(form.hasAttribute('data-scan')){
             if(form.dataset.scan==='example')m.docs.push({...scan.target,...vals});
             else Object.assign(m.docs[Number(form.dataset.scan)],vals);
@@ -7390,13 +7426,24 @@ const SeafarerPilot = (() => {
             if(lists.has(key)){
                 const count=form.querySelectorAll('fieldset').length;
                 const rows=Array.from({length:count},(_,n)=>values(n+'_',schema)).filter(v=>Object.values(v).some(Boolean));
+                const match=newRow=>records(key).find(r=>recordName(key,r)===recordName(key,newRow)&&recordSub(key,r)===recordSub(key,newRow));
+                try{
+                    if(key==='sea')for(const newRow of rows)await store(key,newRow,null,match(newRow));
+                    else await store(key,null,[...records(key).map(r=>({...r,...rows.find(n=>match(n)===r)})),...rows.filter(n=>!match(n))]);
+                }catch(err){return failed(err);}
                 for(const newRow of rows){
-                    const existing=records(key).find(r=>recordName(key,r)===recordName(key,newRow)&&recordSub(key,r)===recordSub(key,newRow));
+                    const existing=match(newRow);
                     if(existing)Object.assign(existing,newRow);else records(key).push(newRow);
                 }
             }else{
-                for(const [f,v] of Object.entries(values('0_',schema)))if(v)m.person[f]=v;
-                if(key==='skills'&&src.language.length)m.language=src.language.map((v,n)=>values('lang'+n+'_',fields.language));
+                const filled=Object.fromEntries(Object.entries(values('0_',schema)).filter(([,v])=>v));
+                const spoken=key==='skills'&&src.language.length?src.language.map((v,n)=>values('lang'+n+'_',fields.language)):null;
+                try{
+                    if(Object.keys(filled).length)await store(key,filled);
+                    if(spoken)await store('language',null,spoken);
+                }catch(err){return failed(err);}
+                Object.assign(m.person,filled);
+                if(spoken)m.language=spoken;
             }
             imports.i++;imports.saved++;render();mobileScrollMainTop();return;
         }
@@ -7464,7 +7511,14 @@ const SeafarerPilot = (() => {
         case 'sampleImport':startImport(null,true);break;
         case 'skipReview':imports.i++;render();mobileScrollMainTop();break;
         case 'finishImport':doneImport();break;
-        case 'remove':records(k).splice(Number(i),1);mobileNavBack();break;
+        case 'remove':{
+            const gone=records(k)[Number(i)];
+            try{
+                if(mode==='vault'&&k==='sea'&&gone?.id)await invoke('delete_work_entry',{id:gone.id});
+                else if(k!=='sea')await store(k,null,records(k).filter(r=>r!==gone));
+            }catch(err){failed(err);break;}
+            records(k).splice(Number(i),1);mobileNavBack();break;
+        }
         case 'scan':go('scan',k);break;
         case 'operation':mobileShow(k==='packages'?'packages':'dispatch');break;
         case 'sampleScan':{
