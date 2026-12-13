@@ -1579,6 +1579,7 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .sp-top select,.sp-input select {max-width:100%;font:inherit;color:inherit;background:var(--pbg);border:1px solid var(--pline);border-radius:8px;padding:8px}
 .sp-note,.sp-empty,.sp-muted,.sp-pilot small {font-size:13px;color:var(--text2);line-height:1.42}
 .sp-note {padding:10px 12px;background:var(--pbg);border-radius:8px;margin-bottom:14px!important}
+.sp-link {font-size:13px;word-break:break-all;user-select:all;-webkit-user-select:all;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin:0 0 12px}
 .sp-identity {padding:12px 0 19px}
 .sp-avatar,.sp-logo {display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#194657;color:white;font-weight:700;flex:none}
 .sp-view-toggle {display:flex;gap:6px;margin:10px 0}
@@ -7170,7 +7171,7 @@ const SeafarerPilot = (() => {
             h+='<h4>'+t('Document requests','Запросы документов')+'</h4>';
             h+=requests==null?note(t('Requests unavailable','Не удалось загрузить запросы')):requests.filter(a=>a.state==='requested').map(a=>row(a.crewing_name,t('Requests access to your documents','Запрашивает доступ к документам'),mode==='vault'?'notifications':null)).join('')||empty();
         }
-        if(tab==='access')h+=button(title('download'),'go',['download'],'sp-btn outline sp-wide');
+        if(tab==='access')h+=links()+button(title('download'),'go',['download'],'sp-btn outline sp-wide');
         if(tab==='education'||tab==='access')return h+add(tab==='access'?t('Grant access','Предоставить доступ'):t('Add education','Добавить образование'),'go',['edit',tab,'new'])+(list(tab)||empty());
         return h+dataRows(fields[tab],model().person);
     }
@@ -7309,8 +7310,25 @@ const SeafarerPilot = (() => {
             '<button class="sp-action">'+title('download')+'</button></form>'+(m.download?downloadResult(m.download):'');
     }
     function downloadResult(d){
-        return '<section data-result>'+note(t('This pilot link opens on this device during this session.','В пилоте ссылка открывается на этом устройстве во время сеанса.'))+
+        if(d.link)return '<section data-result>'+note(t('Anyone with this link downloads these documents without signing in. It works until you switch it off in Access. The address is shown only now — copy it.','По этой ссылке документы скачиваются без входа в Skipi. Она действует, пока вы не отключите её во вкладке «Доступ». Адрес показывается только сейчас — скопируйте его.'))+
+            '<p class="sp-link">'+e(d.url)+'</p>'+button(t('Copy link','Скопировать ссылку'),'copyLink',[],'sp-btn')+' <span class="sp-note">'+e(t('Documents','Документов'))+': '+d.count+'</span></section>';
+        return '<section data-result>'+note(t('This example link opens on this device during this session.','В примере ссылка открывается на этом устройстве во время сеанса.'))+
             '<a class="sp-btn" href="'+escAttr(d.url)+'" download="SKIPI-documents.zip">'+e(t('Download ZIP','Скачать ZIP'))+' · '+d.count+'</a></section>';
+    }
+    // «My SKIPI data»: the link is made by the account server from the documents the account holds.
+    const linkRefused={no_documents:['These documents have not reached your account yet. Turn on account sync and try again.','Эти документы ещё не дошли до аккаунта. Включите синхронизацию и повторите.'],
+        bad_documents:['These documents have not reached your account yet. Turn on account sync and try again.','Эти документы ещё не дошли до аккаунта. Включите синхронизацию и повторите.'],
+        too_many_links:['You have 20 active links. Switch one off in Access first.','У вас 20 действующих ссылок. Сначала отключите одну во вкладке «Доступ».'],
+        sign_in:['Sign in to your Skipi account first.','Сначала войдите в аккаунт Skipi.']};
+    const linkError=err=>{const known=Object.keys(linkRefused).find(code=>String(err).includes(code));return known?t(...linkRefused[known]):String(err);};
+    function links(){
+        const all=model().links;
+        if(mode!=='vault')return '';
+        let h='<h4>'+t('Download links','Ссылки на скачивание')+'</h4>';
+        if(all==null)return h+note(t('Links unavailable','Не удалось загрузить ссылки'));
+        return h+(all.map(l=>'<div class="sp-row"><span class="sp-mark" aria-hidden="true">'+(l.active?'●':'○')+'</span><span class="sp-value"><strong>'+e(l.label||(l.scope==='all'?allDownloadLabel():t('Package','Пакет')))+'</strong><small>'+
+            e([String(l.created_at||'').slice(0,10),t('documents','документов')+': '+l.documents,t('downloads','скачиваний')+': '+l.opens,l.active?t('active','действует'):t('switched off','отключена')].join(' · '))+'</small></span>'+
+            (l.active?button(t('Switch off','Отключить'),'revokeLink',[l.id],'sp-btn'):'')+'</div>').join('')||empty());
     }
     async function generateDownload(form){
         const m=model(),scope=form.elements.scope.value,control=form.querySelector('button'),epoch=revision;
@@ -7319,6 +7337,21 @@ const SeafarerPilot = (() => {
         const current=()=>epoch===revision&&active()&&m===model()&&form.isConnected;
         try{
             let docs;
+            if(mode==='vault'){
+                let request={scope:'all',label:''};
+                if(scope.startsWith('v')){
+                    const pack=m.vaultPackages[Number(scope.slice(1))];
+                    request={scope:'package',label:String(pack.title||'').slice(0,80),documents:await invoke('pilot_package_document_ids',{packageId:pack.id})};
+                }else if(scope!=='all'){
+                    const pack=m.packages[Number(scope.slice(1))];
+                    request={scope:'package',label:String(pack.name||'').slice(0,80),documents:pack.indices.map(i=>m.docs[i]?.id).filter(Boolean)};
+                }
+                if(request.scope==='package'&&!request.documents.length)throw Error(t('No attached file for this selection','Для выбранных документов нет вложения'));
+                let made;
+                try{made=await invoke('document_link_create',request);}catch(err){throw Error(linkError(err));}
+                if(!current())return;
+                m.download={scope,count:made.link.documents,url:made.url,link:true};m.links=null;render();return;
+            }
             if(scope==='all')docs=m.docs.filter(attached);
             else if(scope.startsWith('v')){
                 const pack=m.vaultPackages[Number(scope.slice(1))];
@@ -7344,7 +7377,7 @@ const SeafarerPilot = (() => {
             const encoded=await invoke('pilot_documents_zip',{files:contents});
             if(!current())return;
             const data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
-            if(m.download)URL.revokeObjectURL(m.download.url);
+            if(m.download&&!m.download.link)URL.revokeObjectURL(m.download.url);
             m.download={scope,count:docs.length,url:URL.createObjectURL(new Blob([data],{type:'application/zip'}))};render();
         }catch(err){if(current())showToast(String(err),'error');}
         finally{control.disabled=false;form.elements.scope.disabled=false;}
@@ -7502,6 +7535,11 @@ const SeafarerPilot = (() => {
         const args=JSON.parse(b.dataset.args||'[]'),[k,i]=args;
         switch(b.dataset.sp){
         case 'notifications':await notifOpen();break;
+        case 'copyLink':try{await navigator.clipboard.writeText(model().download.url);showToast(t('Copied','Скопировано'),'success');}catch(err){showToast(t('Copy the address by hand','Скопируйте адрес вручную'),'warn');}break;
+        case 'revokeLink':
+            if(!await uiConfirm(t('Switch this link off? It will stop working for everyone and cannot be switched on again.','Отключить ссылку? Она перестанет работать у всех, включить её снова нельзя.')))break;
+            try{await invoke('document_link_revoke',{id:k});}catch(err){showToast(linkError(err),'error');break;}
+            render();break;
         case 'workView':model().workView=k;render();break;
         case 'tab':tab=k;render();break;
         case 'go':if(k==='intake'||(k==='edit'&&i==='doc'))pendingDoc=null;go(...args);break;
@@ -7569,6 +7607,10 @@ const SeafarerPilot = (() => {
             try{requests=(await invoke('document_access_list')).items;}catch(_){}
             if(!active()||epoch!==revision||mode!=='vault'||tab!=='access'||slug()[0])return;
             model().accessRequests=Array.isArray(requests)?requests:null;
+            let made;
+            try{made=(await invoke('document_links_list')).links;}catch(_){}
+            if(!active()||epoch!==revision||mode!=='vault'||tab!=='access'||slug()[0])return;
+            model().links=Array.isArray(made)?made:null;
         }
         const heading=p==='detail'||p==='edit'?label(k):p==='group'?k:label(p);
         const top=p?'<div class="sp-top">'+button('‹ '+t('Back','Назад'),'back')+'<h3>'+e(heading||title('docs'))+'</h3></div>':'';
