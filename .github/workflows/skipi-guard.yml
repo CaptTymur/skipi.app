@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: CaptTymur/skipi-guard
-          ref: f3372b189b019db62ccb9f41ff00d1db5a0d7b07
+          ref: 23312cde058344411596f40cc5abc40e4c56b879
           path: .skipi-guard
 
       - name: Setup Node
