@@ -1161,7 +1161,15 @@ function bootMobile(opts) {
   // 2026-12-09 (case 578, owner 07.12: «Да» — the old gear of the desktop rail becomes the line icon of the phone): ONE
   // control changed its inside, the gear #mb-gear. The pin is re-based and kept honest the same way: put ONLY the
   // old glyph back and the previous pin 969a9dff must come back byte for byte.
-  const liveNow578 = lines.slice(start, end + 1).join('\n') + '\n';
+  // 2026-12-13 (tasks/101, owner: «следующая версия будет переходная. мы добавим новый модуль, но старые модули … все
+  // оставим»; «всем морякам, везде»): the rail gained ONE tab, #mt-profile, before Documents, hidden until a seafarer
+  // vault is open. The pin is re-based and kept honest the same way: take ONLY that line out and the previous pin
+  // 124b517d must come back byte for byte.
+  const liveNow101 = lines.slice(start, end + 1).join('\n') + '\n';
+  const PROFILE_TAB_101 = "    <div class=\"mod-tab\" onclick=\"showView('profile')\" id=\"mt-profile\" title=\"Seafarer profile\" style=\"display:none;\"><span>Profile</span></div>\n";
+  ok(sha256Text(liveNow101) === '49eae92031df094845e68ee7db9d9e3ac955dd4105898dd1e84ac49d6dd3bf9d', 'desktop static markup region sha256 == the re-based pin (tasks/101: the seafarer profile tab)');
+  ok(liveNow101.split(PROFILE_TAB_101).length === 2 && /var DESKTOP_RAIL_ICONS=\{'mt-profile':/.test(HTML), 'tasks/101: the profile tab is in the rail exactly once, before Documents, and has its icon');
+  const liveNow578 = liveNow101.replace(PROFILE_TAB_101, '');
   const GEAR_578 = "<div class=\"mb-gear\" id=\"mb-gear\" onclick=\"openSettings()\" title=\"Settings\" role=\"button\" tabindex=\"0\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z\"/></svg></div>";
   ok(sha256Text(liveNow578) === '124b517d4c9e9b7daed6c8d183a0af4395176616f4474506b74c4e0fbc6baf0a', 'desktop static markup region sha256 == the re-based pin (case 578: the rail gear is a line icon)');
   ok(liveNow578.split(GEAR_578).length === 2, 'case 578: the line-icon gear is in the rail exactly once');
@@ -6300,7 +6308,7 @@ async function bootA5Experience({ work = A5_WORK, lang = 'en' } = {}) {
   ok(/sortWorkEntries\(/.test(fnSource('renderMobileExperience')), '(7a) call site 1: renderMobileExperience');
   ok(/sortWorkEntries\(/.test(cvFnSource('renderMobileCv')), '(7c) call site 2: renderMobileCv (the A4 form on the phone) sorts before it hands the rows over');
   ok(/sortWorkEntries\(/.test(fnSource('mobileCvWorkRows')), '(7c) call site 3: mobileCvWorkRows sorts the rows it draws');
-  ok((HTML.match(/sortWorkEntries\(/g) || []).length === 5 && /sortWorkEntries\(/.test(fnSource('expShipGroups')), 'exactly five sortWorkEntries occurrences in dist: the definition, the three mobile call sites and the grouping into ships (tasks/044)');
+  ok((HTML.match(/sortWorkEntries\(/g) || []).length === 6 && /sortWorkEntries\(/.test(fnSource('expShipGroups')) && HTML.includes('sea:sortWorkEntries(work||[])'), 'all five consumers, including the pilot vault profile, use the shared sea-service ordering (tasks/044)');
   ok(/ORDER BY COALESCE\(wh\.sign_on, wh\.created_at\) DESC/.test(fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'db.rs'), 'utf8')), 'PRESERVE: the Rust ORDER BY is untouched — the fix is dist-only');
 }
 
@@ -9198,7 +9206,7 @@ async function s1Boot(map, consent, opts) {
   let gate = null;
   const home = { setTimeout, getUiLang: () => 'en', mobileEsc: String, mobileIsDemo: false, mobileProfileEmpty: false, allDocs: [],
     isNativeMobile: () => true, mobileDemoFlagSelfCheck() {}, mobileCompletenessPercent: () => 0, mobileMenuIconTile: () => '',
-    mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {}, TRUST_SCORE_ICON: '', trustScoreRefreshTile() {},
+    profilePilotAllowed: false, seafarerProfileOpen() { return false; }, mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {}, TRUST_SCORE_ICON: '', trustScoreRefreshTile() {},
     document: { getElementById: (id) => (/^mhb-(docs|experience)-meter$/.test(id) ? node(id) : null) } };
   home.invoke = async (cmd) => {
     if (cmd === 'get_profile_status') return { completeness_pct: 40 };
@@ -9674,6 +9682,40 @@ ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Se
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
   && (HTML.match(/'welcome\.subtitle':'Skipi - Online Maritime Workspace'/g) || []).length === 5,
   'tagline: title, welcome line and all five languages say «Skipi - Online Maritime Workspace»');
+
+// The TestFlight pilot reads the signed-in session, never contact data entered into a CV.
+{
+  const { sandbox: s, doc } = bootApp({ platform: 'ios' });
+  await efSettle();
+  const owner = { logged_in: true, pending: false, role: 'seafarer', email: 'tymur.rudov@icloud.com' };
+  s.hostPlatform = 'ios';
+  s.currentAccountType = 'seafarer';
+  for (const [label, session, allowed] of [
+    ['owner', owner, true],
+    ['other account', { ...owner, email: 'colleague@example.com' }, false],
+    ['signed out', { ...owner, logged_in: false }, false],
+    ['pending vault', { ...owner, pending: true }, false],
+    ['other role', { ...owner, role: 'crewing' }, false]
+  ]) {
+    s.resetProfilePilot();
+    s.mobileIsDemo = false;
+    s.invoke = async () => session;
+    await s.checkProfilePilot(s.profilePilotEpoch);
+    s.renderMobileMenu();
+    const menu = doc.getElementById('mobile-main').innerHTML;
+    ok(s.profilePilotAllowed === allowed && menu.includes("mobileShow('jobsPilot')") === allowed, 'iOS Jobs pilot entry: ' + label);
+    // tasks/101: the profile module itself is open to every seafarer vault; only the pilots stay with the named account.
+    ok(menu.includes('SeafarerPilot.open()'), 'seafarer profile module entry is shown to every seafarer: ' + label);
+    s.mobileIsDemo = true; s.renderMobileMenu();
+    ok(!doc.getElementById('mobile-main').innerHTML.includes('SeafarerPilot.open()'), 'the demo vault has no profile module entry: ' + label);
+    s.mobileIsDemo = false;
+  }
+  let unlock;
+  s.invoke = () => new Promise(resolve => { unlock = resolve; });
+  const oldCheck = s.checkProfilePilot(s.profilePilotEpoch);
+  s.resetProfilePilot(); unlock(owner); await oldCheck;
+  ok(!s.profilePilotAllowed, 'switching vaults discards a late allow response');
+}
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
