@@ -5230,6 +5230,12 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
   await s.loadJobsProfiles(PERSONAL_READY);
   const list = app.document.getElementById('pj-results').innerHTML;
   ok([pool,vessel,legacy].every(p => list.includes(p.profile_id)) && (list.match(/class="pj-card"/g)||[]).length === 3, 'standing, vessel and legacy profiles appear once each in All');
+  ok((list.match(/data-kind="vessel"/g)||[]).length === 2 && (list.match(/data-kind="standing"/g)||[]).length === 1 && list.includes('Start at Jan 1'), 'each card says its kind, and a joining date reads as the start');
+  s.pilotJobsFilters = { kind: 'standing' };
+  s.pilotJobsPaintList();
+  const standingOnly = app.document.getElementById('pj-results').innerHTML;
+  ok(standingOnly.includes(pool.profile_id) && !standingOnly.includes(vessel.profile_id) && !standingOnly.includes(legacy.profile_id), 'the kind filter leaves only standing searches');
+  s.pilotJobsFilters = {};
   ok(app.state.calls.some(([cmd,args]) => cmd === 'fetch_published_profiles' && args.includeSearchMode === true), 'pilot requests the optional mode');
   s.mobileView = 'jobsPilotDetail';
   for (const p of [pool,vessel,legacy]) {
@@ -5237,8 +5243,9 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
     s.pilotJobsPaintDetail();
     const detail = app.document.getElementById('jobs-profiles-host').innerHTML;
     ok(detail.includes('jobs-req-group') && detail.includes('jobs-profile-respond'), p.profile_id+' retains full requirements and response flow');
-    ok(detail.includes('jobs-profile-card') === (p !== vessel), p.profile_id+' uses the expected detail layout');
-    ok(detail.includes('data-pj-preview') === (p === legacy), 'manual layout preview only for unclassified profiles: '+p.profile_id);
+    ok(detail.includes('class="pj-grid"') && detail.includes('data-pj-apply') && !detail.includes('data-pj-preview'), p.profile_id+' opens in the one vacancy layout, with no manual preview');
+    ok(detail.includes('data-kind="'+(p === pool ? 'standing' : 'vessel')+'"'), p.profile_id+' says its kind: the server word, else an advertised joining date');
+    ok(p === vessel ? !detail.includes('data-cell="date"') : detail.includes('data-cell="date"') && detail.includes(p === pool ? 'Standing search' : '01-01-2027'), p.profile_id+' shows the start date it advertised, the standing search, or no invented date');
   }
 }
 if (fail > 0) {
