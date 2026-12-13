@@ -1581,6 +1581,12 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .sp-note {padding:10px 12px;background:var(--pbg);border-radius:8px;margin-bottom:14px!important}
 .sp-identity {padding:12px 0 19px}
 .sp-avatar,.sp-logo {display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#194657;color:white;font-weight:700;flex:none}
+.sp-view-toggle {display:flex;gap:6px;margin:10px 0}
+.sp-view-toggle [aria-pressed="true"] {font-weight:700;border-bottom:2px solid currentColor}
+.sp-ship-list .exp-ship {display:flex;align-items:center;text-align:left;width:100%;gap:12px;padding:6px 0}
+.sp-ship-list .exp-ship-art {width:45px;height:45px;margin:0}
+.sp-ships {border:0;padding:0}.sp-ships label {display:block;padding:6px 0}
+.sp-identity .sp-status {display:block;width:fit-content}
 .sp-avatar {width:70px;height:70px;font-size:23px}.sp-avatar img {width:100%;height:100%;object-fit:cover}
 .sp-identity>div:nth-child(2) {min-width:0;flex:1;overflow-wrap:anywhere}
 .sp-status {display:inline-block;font-size:12px;color:var(--pa);border:1px solid currentColor;border-radius:99px;padding:2px 8px;margin-top:4px}
@@ -6967,7 +6973,7 @@ const PilotProfileData = (() => {
         work:['Work experience','Опыт работы'], measurements:['Measurements','Размеры'],
         education:['Education','Образование'], preferences:['Preferences','Предпочтения'],
         contact:['Contact info','Контакты'], kin:['Next of kin','Близкий родственник'],
-        docs:['Documents','Документы'], access:['Access','Доступ']
+        docs:['Documents','Документы'], packages:['Packages','Пакеты'], mailing:['Mailing','Рассылка'], access:['Access','Доступ']
     };
     const fields = {
         personal:[
@@ -6989,8 +6995,8 @@ const PilotProfileData = (() => {
             ['start','Start date','Начало обучения','month'],['end','End date','Окончание обучения','month']],
         measurements:[['height_cm','Height (cm)','Рост (см)','number'],['weight_kg','Weight (kg)','Вес (кг)','number'],
             ['shoe_size_eu','Working shoes size (EU)','Размер обуви (EU)'],['coverall_size','Working clothes size','Размер спецодежды']],
-        preferences:[['preferred_vessel_types','Preferred ship type','Тип судна'],['min_salary','Salary expectations','Желаемая зарплата','number'],
-            ['currency','Currency','Валюта',['USD','EUR','GBP']],['rank','Desired position','Желаемая должность'],['available_from','Available from','Готов к посадке','date']],
+        preferences:[['preferred_vessel_types','Preferred ship types','Типы судов','ships'],['min_salary','Salary expectations (USD)','Желаемая зарплата (USD)','number'],
+            ['rank','Desired position','Желаемая должность'],['available_from','Available from','Готов к посадке','date']],
         contact:[['email','Work email','Рабочая почта','email'],['phones','Phone number','Телефон','tel']],
         kin:[['next_of_kin_name','Full name','Имя и фамилия'],['next_of_kin_relation','Relationship','Кем приходится'],
             ['next_of_kin_phone','Phone number','Телефон','tel'],['kin_address','Address','Адрес']],
@@ -7006,15 +7012,16 @@ const PilotProfileData = (() => {
             shore:[{company:'Demo Maritime Academy',position:'Demo Training Coordinator',sign_on:'2022-09-01',sign_off:'2022-12-01',notes:'Prepared exercises for the bridge simulator.'}],
             education:[{degree:'BSc',institution:'Demo Maritime Academy',field:'Nautical Science',start:'2003-09',end:'2007-06'}],
             docs:[{category:'Training',title:'Bridge Team Workshop',doc_number:'DEMO-BTM-001',issued_by:'Demo Maritime Academy',valid_from:'2024-01-15',valid_to:'2029-01-15',file_name:'Demo Workshop Record'},{category:'Others',title:'Seafarer CV',file_name:'Demo Seafarer CV'}],
-            access:[],status:'On vacation',showRank:true,showLocation:true,verification:false,photo:''
+            access:[],status:'On vacation',showRank:true,photo:'',packages:[]
         };
     }
     async function fromVault(){
-        const [person,work,docs,photo] = await Promise.all([
-            invoke('get_seafarer_personal'),invoke('get_work_history'),invoke('get_documents'),invoke('get_profile_photo_data_url')
+        const [person,work,docs,photo,packs] = await Promise.all([
+            invoke('get_seafarer_personal'),invoke('get_work_history'),invoke('get_documents'),invoke('get_profile_photo_data_url'),invoke('get_packages')
         ]);
         const data=example();
         Object.assign(data,{person:person||{},sea:sortWorkEntries(work||[]),shore:[],education:[],docs:docs||[],photo:photo||'',status:'',language:[]});
+        data.vaultPackages=(packs||[]).filter(p=>!mobileIsSystemPackage(p));
         if(person?.english_level)data.language.push({language:'English',level:person.english_level});
         return data;
     }
@@ -7026,7 +7033,7 @@ const SeafarerPilot = (() => {
     const root='seafarerProfile';
     const labels={
         ...sections,sea:['Sea service','Морской стаж'],shore:['Shore jobs','Работа на берегу'],language:['Languages','Языки'],
-        doc:['Document details','Данные документа'],header:['Profile header','Шапка профиля'],verify:['Profile verification','Подтверждение профиля'],
+        doc:['Document details','Данные документа'],header:['Profile header','Шапка профиля'],download:['Generate documents download link','Создать ссылку на скачивание документов'],vessel:['Sea service','Морской стаж'],
         cv:['Generate CV','Сформировать CV'],upload:['Import from CV','Импорт из CV'],review:['Review CV import','Проверка полей CV'],
         addwork:['Add work experience','Добавить опыт работы'],intake:['Add document','Добавить документ'],file:['Document preview','Просмотр документа'],
         packages:['Packages','Пакеты'],mailing:['Mailing','Рассылка'],group:['Document category','Категория документов'],scan:['Review scan','Проверка оригинала'],slots:['Document slots','Ячейки документов'],set:['Create package','Создать пакет'],compose:['Compose mailing','Подготовить письмо'],envelope:['Mailing preview','Проверка рассылки']
@@ -7038,6 +7045,7 @@ const SeafarerPilot = (() => {
     const steps=['personal','measurements','preferences','sea','shore','skills','education','contact','kin','doc'];
     let models,mode,tab,files,imports,serial,revision,loadPromise;
     function reset(){
+        for(const m of Object.values(models||{}))if(m?.download)URL.revokeObjectURL(m.download.url);
         if(files)for(const f of files.values())URL.revokeObjectURL(f.url);
         models={example:example(),vault:null};mode='example';tab='personal';files=new Map();imports=null;serial=0;revision=(revision||0)+1;loadPromise=null;
     }
@@ -7062,6 +7070,12 @@ const SeafarerPilot = (() => {
         return schema.map(([key,en,ru,type])=>{
             const value=String(obj[key]??''), name=escAttr(prefix+key);
             let input;
+            if(type==='ships'){
+                const selected=value.split(',').map(v=>v.trim()).filter(Boolean);
+                const options=[...new Set([...taxonomyLabels('vessel_types'),...selected])];
+                return '<fieldset class="sp-ships"><legend>'+e(t(en,ru))+'</legend>'+options.map(v=>
+                    '<label><input type="checkbox" name="'+name+'" value="'+escAttr(v)+'" '+(selected.includes(v)?'checked':'')+'>'+e(v)+'</label>').join('')+'</fieldset>';
+            }
             if(Array.isArray(type)){
                 const opts=[...new Set(['',...type,value])];
                 input='<select name="'+name+'">'+opts.map(v=>'<option value="'+escAttr(v)+'" '+(v===value?'selected':'')+'>'+e(v||'—')+'</option>').join('')+'</select>';
@@ -7090,27 +7104,63 @@ const SeafarerPilot = (() => {
         return rows.map((v,i)=>row(recordName(k,v),recordSub(k,v),'go',['detail',k,i])).join('');
     }
     const fullName=()=>[model().person.first_name,model().person.surname].filter(Boolean).join(' ')||t('Seafarer','Моряк');
-    function avatar(){const url=model().photo;return '<span class="sp-avatar">'+(url?'<img alt="" src="'+escAttr(url)+'">':e(fullName().split(/\s+/).slice(0,2).map(s=>s[0]).join('')))+'</span>';}
-    const headings=k=>'<div class="sp-heading"><h3>'+title(k)+'</h3>'+(!['work','docs','access','education'].includes(k)?button(t('Edit','Изменить'),'go',['edit',k],'sp-btn'):'')+'</div>';
+    function avatar(settings=model()){
+        const kind=settings.avatarKind||(settings.photo?'photo':'officer');
+        const count=Math.max(1,Math.min(4,Number(settings.stripes)||4));
+        const emblem={diamond:'<path d="m20 6 6 6-6 6-6-6z"/>',round:'<circle cx="20" cy="12" r="6"/>',cross:'<path d="m12 8 16 10m0-10L12 18"/>'};
+        const insignia=kind==='officer'?(emblem[settings.loop]||emblem.round)+Array.from({length:count},(_,i)=>'<path d="M7 '+(18+5*i)+'h26"/>').join(''):
+            kind==='anchor'?'<circle cx="20" cy="7" r="3"/><path d="M20 10v23m-6-17h12M5 22q2 10 15 12 13-2 15-12m-30 0 1 6m29-6-1 6"/>':
+            '<circle cx="20" cy="20" r="3"/>'+[0,120,240].map(n=>'<path transform="rotate('+n+' 20 20)" d="M18 17Q10 1 18 2q8 1 4 15Z"/>').join('');
+        return '<span class="sp-avatar">'+(kind==='photo'&&settings.photo?'<img alt="" src="'+escAttr(settings.photo)+'">':'<svg viewBox="0 0 40 40" aria-hidden="true" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2">'+insignia+'</svg>')+'</span>';
+    }
+    function vessels(){
+        const entries=model().sea.map((v,i)=>({...v,id:v.id||'pilot-'+i,pilotIndex:i}));
+        return expShipGroups(entries);
+    }
+    function work(){
+        const grid=model().workView!=='list', groups=vessels();
+        const buttons=[['grid',t('Ships','Кораблики')],['list',t('List','Список')]].map(([id,name])=>
+            '<button class="sp-tab" aria-pressed="'+((id==='grid')===grid)+'"'+attrs('workView',[id])+'>'+e(name)+'</button>').join('');
+        return add(title('addwork'),'go',['addwork'])+'<div class="sp-view-toggle">'+buttons+'</div>'+EXP_SHIP_DEFS+
+            '<div class="'+(grid?'exp-fleet':'sp-ship-list')+'">'+groups.map(g=>{
+                const first=g.entries[0],name=g.name||g.imo||t('Vessel','Судно');
+                const caption=grid?expShipYears(g):[first.position,first.company,first.sign_on,first.sign_off].filter(Boolean).join(' · ');
+                return '<button type="button" class="exp-ship"'+attrs('go',['vessel',g.key])+'>'+expShipArt('ship')+
+                    '<span><strong class="exp-ship-name">'+e(name)+'</strong><small>'+e(caption)+'</small></span></button>';
+            }).join('')+'</div>'+list('shore');
+    }
+    const groupOf=d=>d.category||'Others';
+    const attached=d=>!!d.fileKey||mobileDocHasAttachedFile(d);
+    let catalog=[];
+    function documentGroups(){
+        const cats=new Set([...catalog.map(d=>d.category),...Object.keys(CP_CATEGORY_STEP),'STCW','Medical','Training','Others',...model().docs.map(groupOf)].filter(Boolean));
+        return orderedCategories(Object.fromEntries([...cats].map(k=>[k,true]))).map(g=>{
+            const docs=model().docs.filter(d=>groupOf(d)===g), n=docs.filter(attached).length;
+            return row(g,n?t('Attached files','Прикреплено файлов')+' · '+n:t('No files','Нет файлов'),'go',['group',g],'▤');
+        }).join('');
+    }
+    function documentGroup(g){
+        const docs=model().docs;
+        const rows=docs.map((d,n)=>groupOf(d)===g?row(d.title,attached(d)?d.file_name||t('Attached','Прикреплён'):t('No file','Нет файла'),'go',['detail','doc',n],'▤'):'').join('');
+        const missing=catalog.filter(d=>d.category===g&&!docs.some(v=>groupOf(v)===g&&(v.template_id===d.id||v.title===d.title)));
+        return rows+missing.map(d=>row(d.title,t('No file','Нет файла'))).join('')||empty();
+    }
+    const headings=k=>'<div class="sp-heading"><h3>'+title(k)+'</h3>'+(fields[k]&&!['access','education'].includes(k)?button(t('Edit','Изменить'),'go',['edit',k],'sp-btn'):'')+'</div>';
     function content(){
         let h=headings(tab);
-        if(tab==='work')return h+add(title('addwork'),'go',['addwork'])+list('sea')+list('shore');
+        if(tab==='work')return h+work();
         if(tab==='skills')return h+list('language')+add(t('Add language','Добавить язык'),'go',['edit','language','new'])+dataRows(fields.skills,model().person);
-        if(tab==='docs'){
-            const groups=[...new Set(model().docs.map(d=>d.category||t('Other','Прочее')))];
-            return h+add(title('intake'),'go',['intake'])+groups.map(g=>row(g,String(model().docs.filter(d=>(d.category||t('Other','Прочее'))===g).length),'go',['group',g],'▤')).join('')+
-            row(title('packages'),t('Prepare document sets','Комплекты документов'),'go',['packages'],'▦')+row(title('mailing'),t('Prepare a mailing','Подготовить рассылку'),'go',['mailing'],'✉');
-        }
+        if(tab==='docs')return h+add(title('intake'),'go',['intake'])+documentGroups();
+        if(tab==='packages'||tab==='mailing')return h+extensions(tab);
+        if(tab==='access')h+=button(title('download'),'go',['download'],'sp-btn outline sp-wide');
         if(tab==='education'||tab==='access')return h+add(tab==='access'?t('Grant access','Предоставить доступ'):t('Add education','Добавить образование'),'go',['edit',tab,'new'])+(list(tab)||empty());
         return h+dataRows(fields[tab],model().person);
     }
     function home(){
         const m=model(),p=m.person;
         return '<div class="sp-top"><h2>'+t('Professional profile','Профиль моряка')+'</h2><select data-source aria-label="'+t('Profile data','Данные профиля')+'"><option value="example" '+(mode==='example'?'selected':'')+'>'+t('Pixel example','Пример с Pixel')+'</option><option value="vault" '+(mode==='vault'?'selected':'')+'>'+t('My SKIPI data','Мои данные SKIPI')+'</option></select></div>'+
-            note(t('Private preview · edits last for this session','Личный предпросмотр · изменения на время сеанса'))+
-            '<div class="sp-identity">'+avatar()+'<div><h3>'+e(fullName())+'</h3>'+(m.showRank?'<small>'+e([p.rank,m.sea[0]?.company].filter(Boolean).join(' · '))+'</small>':'')+(m.showLocation&&p.location?'<div class="sp-muted">'+e(p.location)+'</div>':'')+(m.status?'<span class="sp-status">'+e(m.status)+'</span>':'')+'</div>'+button('✎','go',['header'],'sp-icon')+'</div>'+
-            button(title('cv'),'go',['cv'],'sp-btn outline sp-wide')+
-            '<section class="sp-verify"><h3>'+title('verify')+'</h3><p class="sp-muted">'+t('Review the identity verification steps.','Посмотрите этапы подтверждения личности.')+'</p>'+button(m.verification?t('View draft','Открыть черновик'):t('Request verification','Запросить подтверждение'),'go',['verify'])+'</section>'+
+            '<div class="sp-identity">'+avatar()+'<div><h3>'+e(fullName())+'</h3>'+(m.showRank&&p.rank?'<small>'+e(p.rank)+'</small>':'')+(m.status?'<span class="sp-status">'+e(m.status)+'</span>':'')+'</div>'+button('✎','go',['header'],'sp-icon')+'</div>'+
+            button(title('cv'),'go',['cv'],'sp-btn outline sp-wide')+button(title('download'),'go',['download'],'sp-btn outline sp-wide')+
             '<nav class="sp-tabs" role="tablist">'+Object.keys(sections).map(k=>'<button role="tab" class="sp-tab" aria-selected="'+(tab===k)+'"'+attrs('tab',[k])+'>'+title(k)+'</button>').join('')+'</nav>'+
             '<div class="sp-toolbar"><strong>'+t('Seafarer experience','Опыт моряка')+'</strong>'+button(t('Upload CV','Загрузить CV'),'go',['upload'],'sp-btn outline')+'</div><section id="sp-section">'+content()+'</section>';
     }
@@ -7166,9 +7216,16 @@ const SeafarerPilot = (() => {
             (mode==='vault'?button(t('Document slots and automatic recognition','Ячейки документов и автораспознавание'),'go',['slots']):button(t('Try recognition on the sample','Пример распознавания'),'sampleScan'));
     }
     function header(){
-        const m=model();return avatar()+pick(t('Change photo','Изменить фото'),'photo','image/*')+'<form data-header><label class="sp-input">'+t('Status','Статус')+
-            '<select name="status">'+['','On board','Open to work','Employed','On vacation'].map(v=>'<option '+(m.status===v?'selected':'')+'>'+e(v)+'</option>').join('')+'</select></label>'+
-            [['showRank',t('Show rank or job title','Показывать должность')],['showLocation',t('Show location','Показывать местонахождение')]].map(([k,n])=>'<label class="sp-row"><input type="checkbox" name="'+k+'" '+(m[k]?'checked':'')+'>'+n+'</label>').join('')+'<button class="sp-action sp-wide">'+t('Save','Сохранить')+'</button></form>';
+        const m=model(),kind=m.avatarKind||(m.photo?'photo':'officer');
+        const select=(key,label,options,value)=>'<label class="sp-input">'+label+'<select name="'+key+'">'+options.map(([id,name])=>'<option value="'+id+'" '+(String(value)===id?'selected':'')+'>'+e(name)+'</option>').join('')+'</select></label>';
+        const types=[['officer',t('Officer insignia','Погон офицера')],['anchor',t('Anchor','Якорь')],['propeller',t('Propeller','Винт')]];
+        if(m.photo)types.unshift(['photo',t('Photo','Фотография')]);
+        return '<form data-header><div data-avatar-preview>'+avatar()+'</div>'+pick(t('Choose photo','Выбрать фото'),'photo','image/*')+
+            select('avatarKind',t('Avatar','Аватар'),types,kind)+'<div data-officer '+(kind==='officer'?'':'hidden')+'>'+
+            select('stripes',t('Stripes','Полоски'),['1','2','3','4'].map(n=>[n,n]),m.stripes||4)+
+            select('loop',t('Loop','Петля'),[['round',t('Round','Круглая')],['diamond',t('Diamond','Ромб')],['cross',t('Crossed','Перекрёстная')]],m.loop||'round')+'</div>'+
+            select('status',t('Status','Статус'),['','On board','Open to work','Employed','On vacation'].map(v=>[v,v||'—']),m.status)+
+            '<label class="sp-row"><input type="checkbox" name="showRank" '+(m.showRank?'checked':'')+'>'+t('Show rank','Показывать должность')+'</label><button class="sp-action sp-wide">'+t('Save','Сохранить')+'</button></form>';
     }
     function startImport(file,sample){
         imports={file,sample,source:sample?example():{person:{},sea:[],shore:[],language:[],education:[],docs:[]},i:0,saved:0};
@@ -7194,7 +7251,9 @@ const SeafarerPilot = (() => {
         case undefined:return home();
         case 'edit':return form(k,i);
         case 'detail':return detail(k,Number(i));
-        case 'group':return model().docs.map((d,n)=>(d.category||t('Other','Прочее'))===k?row(d.title,d.file_name,'go',['detail','doc',n],'▤'):'').join('');
+        case 'group':return documentGroup(k);
+        case 'vessel':return (vessels().find(g=>g.key===k)?.entries||[]).map(v=>row(recordName('sea',v),recordSub('sea',v),'go',['detail','sea',v.pilotIndex])).join('')||empty();
+        case 'download':return downloadForm();
         case 'slots':return model().docs.map((d,n)=>row(d.title,d.category,'scan',[n])).join('')||empty();
         case 'file':return fileView(Number(k));
         case 'header':return header();
@@ -7204,8 +7263,6 @@ const SeafarerPilot = (() => {
         case 'upload':return note(t('Review each section before saving it to the pilot.','Каждый раздел можно проверить перед сохранением в пилоте.'))+pick(t('Choose CV file','Выбрать файл CV'),'cv','.pdf,.docx,.txt,image/*')+
             button(t('Try the filled example','Разобрать демонстрационное CV'),'sampleImport');
         case 'review':return review();
-        case 'verify':return note(t('Verification preview. The request is stored in this session.','Предпросмотр верификации. Заявка сохраняется в этом сеансе.'))+
-            (model().verification?row(t('Draft request','Черновик заявки'),[fullName(),model().verification.method,model().verification.note].filter(Boolean).join(' · ')):'<form data-verify>'+fieldInputs([['method','Identity document','Документ',['Passport','Seaman book']],['note','Comment','Комментарий','textarea']],{})+'<button class="sp-action">'+t('Preview request','Подготовить заявку')+'</button></form>');
         case 'packages':case 'mailing':return extensions(p);
         case 'set':return packageForm();
         case 'compose':return mailingForm();
@@ -7225,6 +7282,54 @@ const SeafarerPilot = (() => {
     }
     function packageForm(){
         return '<form data-pack>'+fieldInputs([['name','Package name','Название пакета']],{})+model().docs.map((d,n)=>'<label class="sp-row"><input type="checkbox" name="docs" value="'+n+'">'+e(d.title)+'</label>').join('')+'<button class="sp-action">'+t('Save package','Сохранить пакет')+'</button></form>';
+    }
+    const allDownloadLabel=()=>t('All documents','Все документы');
+    function downloadForm(){
+        const m=model(), options=[['all',allDownloadLabel()],...(m.packages||[]).map((p,i)=>['p'+i,p.name]),...(m.vaultPackages||[]).map((p,i)=>['v'+i,p.title])];
+        return '<form data-download><label class="sp-input">'+t('Documents to include','Состав архива')+'<select name="scope">'+options.map(([id,name])=>
+            '<option value="'+id+'" '+(m.download?.scope===id?'selected':'')+'>'+e(name)+'</option>').join('')+'</select></label>'+
+            '<button class="sp-action">'+title('download')+'</button></form>'+(m.download?downloadResult(m.download):'');
+    }
+    function downloadResult(d){
+        return '<section data-result>'+note(t('This pilot link opens on this device during this session.','В пилоте ссылка открывается на этом устройстве во время сеанса.'))+
+            '<a class="sp-btn" href="'+escAttr(d.url)+'" download="SKIPI-documents.zip">'+e(t('Download ZIP','Скачать ZIP'))+' · '+d.count+'</a></section>';
+    }
+    async function generateDownload(form){
+        const m=model(),scope=form.elements.scope.value,control=form.querySelector('button'),epoch=revision;
+        if(control.disabled)return;
+        control.disabled=true;form.elements.scope.disabled=true;
+        const current=()=>epoch===revision&&active()&&m===model()&&form.isConnected;
+        try{
+            let docs;
+            if(scope==='all')docs=m.docs.filter(attached);
+            else if(scope.startsWith('v')){
+                const pack=m.vaultPackages[Number(scope.slice(1))];
+                const ids=await invoke('pilot_package_document_ids',{packageId:pack.id});
+                docs=ids.map(id=>m.docs.find(d=>d.id===id));
+            }else docs=m.packages[Number(scope.slice(1))].indices.map(i=>m.docs[i]);
+            if(!docs.length||docs.some(d=>!d||!attached(d)))throw Error(t('No attached file for this selection','Для выбранных документов нет вложения'));
+            const contents=[];
+            for(const d of docs){
+                if(!current())return;
+                let name=d.file_name||d.title, base64;
+                if(d.fileKey)base64=await mobileReadFileAsBase64(files.get(d.fileKey).file);
+                else if(mode==='vault'){
+                    [base64]=await invoke('read_file_base64',{docId:d.id});
+                }else{
+                    const sample=d.title==='Seafarer CV'?cv():dataRows(fields.doc,d);
+                    base64=await mobileReadFileAsBase64(new Blob(['<!doctype html><meta charset="utf-8"><title>'+e(name)+'</title><h1>'+e(name)+'</h1>'+sample]));
+                    name+='.html';
+                }
+                contents.push([name,base64]);
+            }
+            if(!current())return;
+            const encoded=await invoke('pilot_documents_zip',{files:contents});
+            if(!current())return;
+            const data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+            if(m.download)URL.revokeObjectURL(m.download.url);
+            m.download={scope,count:docs.length,url:URL.createObjectURL(new Blob([data],{type:'application/zip'}))};render();
+        }catch(err){if(current())showToast(String(err),'error');}
+        finally{control.disabled=false;form.elements.scope.disabled=false;}
     }
     function mailingForm(){
         return '<form data-mail>'+fieldInputs([['to','Recipient','Получатель','email'],['subject','Subject','Тема'],['body','Message','Сообщение','textarea']],model().mail||{})+
@@ -7247,6 +7352,7 @@ const SeafarerPilot = (() => {
         ev.preventDefault();if(!active())return;
         const form=ev.target,vals=Object.fromEntries(new FormData(form)),m=model(),k=form.dataset.edit;
         if(k){
+            if(k==='preferences')vals.preferred_vessel_types=new FormData(form).getAll('preferred_vessel_types').join(', ');
             const i=form.dataset.index,newRow=i==='new';
             if(lists.has(k)){
                 if(!fields[k].some(([key])=>String(vals[key]||'').trim()))return showToast(t('Enter the details first','Заполните данные'),'warn');
@@ -7257,16 +7363,16 @@ const SeafarerPilot = (() => {
             }else Object.assign(m.person,vals);
             mobileNavBack();return;
         }
-        if(form.hasAttribute('data-header')){Object.assign(m,{status:vals.status,showRank:!!vals.showRank,showLocation:!!vals.showLocation});mobileNavBack();return;}
+        if(form.hasAttribute('data-header')){Object.assign(m,{photo:files.get(form.dataset.photoKey)?.url||m.photo,status:vals.status,showRank:!!vals.showRank,avatarKind:vals.avatarKind,stripes:vals.stripes,loop:vals.loop});mobileNavBack();return;}
         if(form.hasAttribute('data-scan')){
             if(form.dataset.scan==='example')m.docs.push({...scan.target,...vals});
             else Object.assign(m.docs[Number(form.dataset.scan)],vals);
             scan=null;mobileNavBack();return;
         }
-        if(form.hasAttribute('data-verify')){m.verification={method:vals.method,note:vals.note};render();return;}
+        if(form.hasAttribute('data-download')){generateDownload(form);return;}
         if(form.hasAttribute('data-review')){
             const key=steps[imports.i],schema=fields[key],src=imports.source;
-            const values=(n,fields)=>Object.fromEntries(fields.map(([f])=>[f,vals[n+f]||'']));
+            const values=(n,fields)=>Object.fromEntries(fields.map(([f])=>[f,f==='preferred_vessel_types'?new FormData(form).getAll(n+f).join(', '):vals[n+f]||'']));
             if(lists.has(key)){
                 const count=form.querySelectorAll('fieldset').length;
                 const rows=Array.from({length:count},(_,n)=>values(n+'_',schema)).filter(v=>Object.values(v).some(Boolean));
@@ -7281,9 +7387,9 @@ const SeafarerPilot = (() => {
             imports.i++;imports.saved++;render();mobileScrollMainTop();return;
         }
         if(form.hasAttribute('data-pack')){
-            const names=new FormData(form).getAll('docs').map(i=>m.docs[Number(i)].title);
+            const indices=new FormData(form).getAll('docs').map(Number),names=indices.map(i=>m.docs[i].title);
             if(!vals.name.trim()||!names.length)return showToast(t('Enter a name and select documents','Введите название и выберите документы'),'warn');
-            (m.packages||=[]).push({name:vals.name,names});mobileNavBack();return;
+            (m.packages||=[]).push({name:vals.name,names,indices});mobileNavBack();return;
         }
         if(form.hasAttribute('data-mail')){
             if(!vals.to||!vals.subject)return showToast(t('Enter recipient and subject','Введите получателя и тему'),'warn');
@@ -7296,11 +7402,24 @@ const SeafarerPilot = (() => {
         if(input.hasAttribute('data-source')){
             mode=input.value==='vault'?'vault':'example';imports=null;pendingDoc=null;scan=null;render();return;
         }
+        if(input.closest('[data-header]')&&input.tagName==='SELECT'){
+            const f=input.form, draft={...model(),...Object.fromEntries(new FormData(f)),photo:files.get(f.dataset.photoKey)?.url||model().photo};
+            f.querySelector('[data-officer]').hidden=draft.avatarKind!=='officer';
+            f.querySelector('[data-avatar-preview]').innerHTML=avatar(draft);return;
+        }
+        if(input.name==='scope'&&input.form?.hasAttribute('data-download')){
+            input.form.parentElement.querySelector('[data-result]')?.remove();return;
+        }
         const file=input.files?.[0];if(!file)return;
         if(file.size>25*1024*1024){showToast(t('File exceeds 25 MB','Файл больше 25 МБ'),'warn');return;}
         const id=rememberFile(file);
         switch(input.dataset.pick){
-        case 'photo':model().photo=files.get(id).url;render();break;
+        case 'photo':{
+            const f=input.form, select=f.elements.avatarKind;
+            if(!select.querySelector('option[value="photo"]'))select.add(new Option(t('Photo','Фотография'),'photo'));
+            select.value='photo';f.dataset.photoKey=id;f.querySelector('[data-officer]').hidden=true;
+            f.querySelector('[data-avatar-preview]').innerHTML=avatar({avatarKind:'photo',photo:files.get(id).url});break;
+        }
         case 'cv':startImport(id,false);break;
         case 'slot':scan={target:model().docs[Number(slug()[1])],input:id};render();break;
         case 'doc':pendingDoc={fileKey:id,file_name:file.name};go('edit','doc','new');break;
@@ -7317,6 +7436,7 @@ const SeafarerPilot = (() => {
         const b=ev.target.closest('[data-sp]');if(!b||!active())return;
         const args=JSON.parse(b.dataset.args||'[]'),[k,i]=args;
         switch(b.dataset.sp){
+        case 'workView':model().workView=k;render();break;
         case 'tab':tab=k;render();break;
         case 'go':if(k==='intake'||(k==='edit'&&i==='doc'))pendingDoc=null;go(...args);break;
         case 'back':mobileNavBack();break;
@@ -7364,6 +7484,11 @@ const SeafarerPilot = (() => {
                 loadPromise=null;mobileMainHtml('<div class="sp-pilot">'+note(String(err))+button(t('Return to example','Вернуться к примеру'),'example')+'</div>');
                 document.querySelector('[data-sp="example"]').onclick=()=>{mode='example';render();};return;
             }
+        }
+        if((tab==='docs'||slug()[0]==='group')&&!catalog.length){
+            const at=mobileView, source=mode, section=tab;
+            try{catalog=await invoke('get_document_catalog')||[];}catch(_){}
+            if(!active()||epoch!==revision||at!==mobileView||source!==mode||section!==tab)return;
         }
         const parts=slug(),[p,k,i]=parts;
         const heading=p==='detail'||p==='edit'?label(k):p==='group'?k:label(p);

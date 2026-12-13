@@ -839,6 +839,40 @@ pub fn get_packages(state: State<AppState>) -> Result<Vec<serde_json::Value>, St
     Ok(out)
 }
 
+/// Build a session download from the exact originals selected in the profile.
+#[tauri::command]
+pub fn pilot_documents_zip(files: Vec<(String, String)>) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::{Cursor, Write};
+
+    if files.is_empty() {
+        return Err("No attachments selected".into());
+    }
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let mut names = HashSet::new();
+    for (name, encoded) in files {
+        let portable = name.replace(['\\', ':'], "_");
+        let base = safe_vault_file_name(&portable).ok_or("Invalid attachment name")?;
+        let bytes = STANDARD.decode(encoded).map_err(|e| e.to_string())?;
+        zip.start_file(dedupe_zip_name(&mut names, &base), zip::write::SimpleFileOptions::default())
+            .map_err(|e| e.to_string())?;
+        zip.write_all(&bytes).map_err(|e| e.to_string())?;
+    }
+    let archive = zip.finish().map_err(|e| e.to_string())?;
+    Ok(STANDARD.encode(archive.into_inner()))
+}
+
+#[tauri::command]
+pub fn pilot_package_document_ids(
+    state: State<AppState>,
+    package_id: String,
+) -> Result<Vec<String>, String> {
+    let lock = state.conn.lock().unwrap_or_else(|e| e.into_inner());
+    let conn = lock.as_ref().ok_or("No vault open")?;
+    let files = db::get_package_files(conn, &package_id).map_err(|e| e.to_string())?;
+    Ok(files.into_iter().map(|file| file.doc_id).collect())
+}
+
 #[tauri::command]
 pub fn export_package(
     state: State<AppState>,

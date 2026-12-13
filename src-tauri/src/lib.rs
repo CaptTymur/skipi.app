@@ -259,6 +259,8 @@ pub fn run() {
             packages::create_package,
             packages::ensure_all_documents_package,
             packages::get_packages,
+            packages::pilot_package_document_ids,
+            packages::pilot_documents_zip,
             packages::export_package,
             packages::dispatch_package,
             packages::get_dispatches,
