@@ -7217,6 +7217,8 @@ const SeafarerPilot = (() => {
         // A document of the vault is edited, scanned and recognised on its own card in Documents.
         if(k==='doc'&&mode==='vault')return h+(attached(v)?button(t('View document','Открыть документ'),'original',[i]):'')+(v.id?button(t('Open in Documents','Открыть в «Документах»'),'legacyDoc',[v.id]):'');
         h+=button(t('Edit','Изменить'),'go',['edit',k,i]);
+        // A contract, a shore job, an education entry or a language can be taken out of the profile.
+        if(['sea','shore','education','language'].includes(k))h+=button(t('Delete','Удалить'),'remove',[k,i],'sp-btn outline');
         if(k==='doc'){
             if(v.file_name)h+=button(t('View document','Открыть документ'),'go',['file',i]);
             if(mode==='vault'&&v.id)h+=button(t('Scan original / OCR','Фото оригинала / распознавание'),'scan',[i]);
@@ -7578,6 +7580,7 @@ const SeafarerPilot = (() => {
         case 'finishImport':doneImport();break;
         case 'remove':{
             const gone=records(k)[Number(i)];
+            if(!gone||(mode==='vault'&&k!=='access'&&!await uiConfirm(t('Delete this entry from your profile?','Удалить эту запись из профиля?'))))break;
             try{
                 if(mode==='vault'&&k==='sea'&&gone?.id)await invoke('delete_work_entry',{id:gone.id});
                 else if(k!=='sea')await store(k,null,records(k).filter(r=>r!==gone));
