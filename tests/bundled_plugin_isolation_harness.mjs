@@ -1132,7 +1132,8 @@ function bootMobile(opts) {
   for (const [where, body] of [['mobileAssistantSend', send || ''], ['mobileRenderAssistantChat', chat || '']]) {
     ok(body.length > 0 && !/\bfree\b|бесплат|left today|осталось сегодня|remaining_today|тариф|покуп|подписк|оплат/i.test(body), `${where}: no free/paid/counter wording`);
   }
-  ok(/isNativeMobile\(\)/.test(fnBody('function renderMobileHome(') || ''), 'renderMobileHome branches on isNativeMobile() (native-only assistant home)');
+  // Owner 13.12.2026: the grid home is the home of every mobile shell, Skipi web on a phone included.
+  ok(/shouldUseMobileShell\(\)/.test(fnBody('function renderMobileHome(') || ''), 'renderMobileHome gives every mobile shell the grid home (owner 13.12.2026)');
   ok(/function mobileAssistantRerender\(/.test(HTML) && !/renderMobileAssistant\(\);\s*}\s*function mobileAssistantClear/.test(HTML), 'consent/clear/send re-render through mobileAssistantRerender, not renderMobileAssistant (Supervisor Н2)');
 }
 
@@ -1261,12 +1262,13 @@ function bootMobile(opts) {
   ok(doc.body.classList.contains('mobile-mode') && !doc.body.classList.contains('mobile-native'), 'mobile-mode without mobile-native on linux');
   sandbox.mobileShow('home');
   const mm = mobileHtml(doc);
-  ok(mm.includes('data-qa="home-hero"') && (mm.match(/fam-app-tile/g) || []).length === 14, 'old home: hero + the same 14-icon grid');
-  ok(!mm.includes('data-qa="mobile-menu-btn"'), 'no ☰ on the old shell');
-  ok(doc.getElementById('mobile-bottom-nav').style.display === 'flex', 'old shell keeps the 5-slot rail visible');
+  // Owner 13.12.2026 («не понимаю откуда у него эта нижняя рейка, мы ведь всё это упразднили»): the family home with
+  // its hero and the 5-slot rail are retired for Skipi web on a phone as well; it shows the same grid as the apps.
+  ok(!mm.includes('data-qa="home-hero"') && mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 15, 'web on a phone: no family hero, the grid of the apps (14 modules + Trust rating)');
+  ok(!mm.includes('data-qa="mobile-menu-btn"'), 'no ☰ on the web shell');
+  ok(doc.getElementById('mobile-bottom-nav').style.display === 'none', 'web on a phone shows no bottom rail on the home');
   sandbox.mobileShow('assistant');
-  ok(doc.getElementById('mobile-bottom-nav').style.display === 'flex' && !mobileHtml(doc).includes('data-qa="mobile-menu-btn"'), 'old shell assistant view: rail visible, no ☰');
-}
+  ok(doc.getElementById('mobile-bottom-nav').style.display === 'none' && !mobileHtml(doc).includes('data-qa="mobile-menu-btn"'), 'web on a phone, assistant view: no rail, no ☰');}
 
 {
   section('mobile-home-assistant — sending from the Assistant section keeps mobileView=assistant, ⌂ inactive (Supervisor Н2/B10, re-based under owner 07.10)');
@@ -1990,7 +1992,8 @@ function installNavHistory(app) {
     ok((home.match(/fam-app-tile/g) || []).length === 15 && home.includes('data-qa="menu-tile-profile"') && !home.includes('data-qa="menu-tile-feedback"') && !home.includes('data-qa="mobile-menu-language"'), 'HG1a: 15 icons on the home: 14 modules + Profile');
     ok(!home.includes('id="mobile-assistant-input"') && !home.includes('data-qa="mobile-menu-btn"') && !home.includes('data-qa="home-hero"'), 'HG1a: no chat composer, no ☰ and no family hero on the native home');
     ok(doc.getElementById('mobile-bottom-nav').style.display === 'none' && doc.getElementById('mobile-top-back').style.display === 'none', 'HG1a: no bottom rail and no ‹ at the root');
-    ok(/function renderMobileHome\(\)\{[\s\S]{0,1200}?if\(isNativeMobile\(\)\)\{[\s\S]{0,200}?renderMobileMenu\(\);/.test(HTML), 'HG1a: one markup source — renderMobileHome delegates to renderMobileMenu on native (no second copy of the grid)');
+    // Owner 13.12.2026: every mobile shell takes that road now, Skipi web on a phone included.
+    ok(/function renderMobileHome\(\)\{[\s\S]{0,1400}?if\(shouldUseMobileShell\(\)\)\{[\s\S]{0,200}?renderMobileMenu\(\);/.test(HTML), 'HG1a: one markup source — renderMobileHome delegates to renderMobileMenu for every mobile shell (no second copy of the grid)');
     // Case 262 (27.11.2026): a third reader, desktopRailIcons, copies the tiles' ICONS into the desktop rail — it renders no grid.
     ok((HTML.match(/getElementById\('mobile-home-modules-tpl'\)/g) || []).length === 4 && (HTML.match(/tpl\.innerHTML\)\?tpl\.innerHTML/g) || []).length === 2, 'HG1a: the module grid is still rendered by exactly two consumers (family home + menu); the desktop rail and the role home (case 563) only copy icons from the template');
     // (b) a module → ‹ / system Back / ⌂ → the grid
@@ -2021,7 +2024,7 @@ function installNavHistory(app) {
     web.sandbox.applyMobileMode();
     web.sandbox.mobileShow('home');
     const wh = mobileHtml(web.doc);
-    ok(web.sandbox.isNativeMobile() === false && wh.includes('data-qa="home-hero"') && (wh.match(/fam-app-tile/g) || []).length === 14 && !wh.includes('data-qa="mobile-menu-screen"'), 'HG1d: web ≤720px (isNativeMobile=false) keeps the family home: hero + 14 icons, no menu wrapper');
+    ok(web.sandbox.isNativeMobile() === false && !wh.includes('data-qa="home-hero"') && (wh.match(/fam-app-tile/g) || []).length === 15 && wh.includes('data-qa="mobile-menu-screen"'), 'HG1d: web ≤720px (isNativeMobile=false) has the grid home since 13.12.2026: 15 icons in the menu wrapper, no family hero');
   } catch (e) { ok(false, 'mobile home grid (HG1) crashed before it could assert: ' + e.message); }
 }
 
@@ -9205,7 +9208,7 @@ async function s1Boot(map, consent, opts) {
   const wipe = () => { for (const k of Object.keys(made)) delete made[k]; };
   let gate = null;
   const home = { setTimeout, getUiLang: () => 'en', mobileEsc: String, mobileIsDemo: false, mobileProfileEmpty: false, allDocs: [],
-    isNativeMobile: () => true, mobileDemoFlagSelfCheck() {}, mobileCompletenessPercent: () => 0, mobileMenuIconTile: () => '',
+    isNativeMobile: () => true, shouldUseMobileShell: () => true, mobileDemoFlagSelfCheck() {}, mobileCompletenessPercent: () => 0, mobileMenuIconTile: () => '',
     profilePilotAllowed: false, seafarerProfileOpen() { return false; }, mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {}, TRUST_SCORE_ICON: '', trustScoreRefreshTile() {},
     document: { getElementById: (id) => (/^mhb-(docs|experience)-meter$/.test(id) ? node(id) : null) } };
   home.invoke = async (cmd) => {

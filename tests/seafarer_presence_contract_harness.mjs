@@ -541,8 +541,9 @@ async function assertMobileNavigation(document, sandbox, mod) {
   ok(sandbox.mobileView === nav.route, `${mod.name}: mobileView switched to ${nav.route}`);
   ok(el.classList.contains('active'), `${mod.name}: mobile rail button is active`);
   const bottomNav = document.getElementById('mobile-bottom-nav');
-  const expected = nav.hides_bottom_nav ? 'none' : 'flex';
-  ok(!!bottomNav && displayOf(bottomNav) === expected, `${mod.name}: mobile bottom nav display is ${expected}`);
+  // Owner 13.12.2026: the bottom rail is retired for every mobile shell (it was already off in the phone apps and
+  // stayed only in Skipi web on a phone). The markup of the rail is still in the page; nothing shows it.
+  ok(!!bottomNav && displayOf(bottomNav) === 'none', `${mod.name}: mobile bottom nav is not shown`);
 }
 
 assertManifestShape();
