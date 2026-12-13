@@ -260,6 +260,10 @@ pub struct PublishedProfile {
     /// Passed through as sent, the screen words it and ignores unknown shapes.
     #[serde(default)]
     pub experience: Option<serde_json::Value>,
+    /// Owner 13.12.2026: when the agency last published or extended the publication.
+    /// Absent for publications older than the rule and on a server that does not send it.
+    #[serde(default)]
+    pub refreshed_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
