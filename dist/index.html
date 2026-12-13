@@ -7117,9 +7117,7 @@ const SeafarerPilot = (() => {
     const here=()=>desk?desk.view:mobileView;
     const show=v=>{if(desk){desk.trail.push(desk.view);desk.view=v;render();}else mobileShow(v);};
     const back=()=>{if(desk){desk.view=desk.trail.pop()||root;render();}else mobileNavBack();};
-    const paint=html=>{if(desk){const el=document.getElementById('scr-content');el.innerHTML='<div class="sp-desk">'+html+'</div>';}else mobileMainHtml(html);
-        // Owner 13.12.2026: the airport is chosen from the same list as in the old form, not typed.
-        document.querySelectorAll('input[data-sp-airport]').forEach(el=>attachClosedCombobox(el,workFormListWithCurrent(AIRPORT_HUBS,el.value||'')));};
+    const paint=html=>{if(desk){const el=document.getElementById('scr-content');el.innerHTML='<div class="sp-desk">'+html+'</div>';}else mobileMainHtml(html);};
     const top=()=>{if(desk){const el=document.getElementById('scr-content');if(el)el.scrollTop=0;}else mobileScrollMainTop();};
     const elsewhere=v=>{stale=true;if(desk)showView({add:'files',doc:'files',experience:'experience',packages:'packages',dispatch:'dispatch',cv:'cv'}[v]||'files');else mobileShow(v);};
     const active=()=>seafarerProfileOpen()&&(desk?currentView==='profile':true)&&isView(here());
@@ -13482,6 +13480,14 @@ function attachAirportComboboxes(){
 // Legacy name kept for existing call sites; the implementation now attaches
 // combobox behavior instead of filling a native <datalist>.
 function populateAirportDatalist(){ attachAirportComboboxes(); }
+// Owner 13.12.2026: the airport of the seafarer profile module is chosen from the same list, not typed. The
+// field is drawn by the module; the list is attached the first time the field takes focus.
+document.addEventListener('focusin',function(ev){
+    var el=ev.target;
+    if(!el||!el.matches||!el.matches('input[data-sp-airport]')||el.dataset.comboboxReady==='1')return;
+    attachClosedCombobox(el, workFormListWithCurrent(AIRPORT_HUBS,el.value||''));
+    el.dispatchEvent(new Event('focus'));
+});
 
 var _flagsDatalistFilled=false;
 function populateFlagsDatalist(){
