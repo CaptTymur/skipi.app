@@ -7211,17 +7211,26 @@ const SeafarerPilot = (() => {
     const groupOf=d=>d.category||'Others';
     const attached=d=>!!d.fileKey||mobileDocHasAttachedFile(d);
     let catalog=[];
+    // Owner 13.12.2026: the seafarer sees the documents of HIS specialisation - the structure his profile was
+    // created with - and whatever he added himself. Other categories of the catalogue are not put in front of
+    // him; he reaches them through «Add document», by choosing the category.
+    function relevantCatalog(){
+        if(mode!=='vault')return catalog;
+        return activeTemplateIdsLoaded?catalog.filter(d=>isActiveTemplateId(d.id)):[];
+    }
+    // An empty slot kept from another specialisation is not shown; a document he filled in or attached always is.
+    const shown=d=>mode!=='vault'||!d.template_id||isActiveTemplateId(d.template_id)||attached(d)||['doc_number','valid_from','valid_to','issued_by'].some(k=>String(d[k]||'').trim());
     function documentGroups(){
-        const cats=new Set([...catalog.map(d=>d.category),...Object.keys(CP_CATEGORY_STEP),'STCW','Medical','Training','Others',...model().docs.map(groupOf)].filter(Boolean));
+        const cats=new Set([...relevantCatalog().map(d=>d.category),...model().docs.filter(shown).map(groupOf)].filter(Boolean));
         return orderedCategories(Object.fromEntries([...cats].map(k=>[k,true]))).map(g=>{
-            const docs=model().docs.filter(d=>groupOf(d)===g), n=docs.filter(attached).length;
+            const docs=model().docs.filter(d=>groupOf(d)===g&&shown(d)), n=docs.filter(attached).length;
             return row(g,n?t('Attached files','Прикреплено файлов')+' · '+n:t('No files','Нет файлов'),'go',['group',g],'▤');
         }).join('');
     }
     function documentGroup(g){
         const docs=model().docs;
-        const rows=docs.map((d,n)=>groupOf(d)===g?row(d.title,attached(d)?d.file_name||t('Attached','Прикреплён'):t('No file','Нет файла'),'go',['detail','doc',n],'▤'):'').join('');
-        const missing=catalog.filter(d=>d.category===g&&!docs.some(v=>groupOf(v)===g&&(v.template_id===d.id||v.title===d.title)));
+        const rows=docs.map((d,n)=>groupOf(d)===g&&shown(d)?row(d.title,attached(d)?d.file_name||t('Attached','Прикреплён'):t('No file','Нет файла'),'go',['detail','doc',n],'▤'):'').join('');
+        const missing=relevantCatalog().filter(d=>d.category===g&&!docs.some(v=>groupOf(v)===g&&(v.template_id===d.id||v.title===d.title)));
         return rows+missing.map(d=>row(d.title,t('No file','Нет файла'))).join('')||empty();
     }
     function vaultPackages(){
@@ -7686,6 +7695,10 @@ const SeafarerPilot = (() => {
         if((tab==='docs'||slug()[0]==='group')&&!catalog.length){
             const at=here(), source=mode, section=tab;
             try{catalog=await invoke('get_document_catalog')||[];}catch(_){}
+            if(mode==='vault'&&!activeTemplateIdsLoaded)await loadActiveTemplateIds();
+            // Adding a document outside his structure is a choice of category, not free text.
+            const all=orderedCategories(Object.fromEntries(catalog.map(d=>[d.category,true]).filter(x=>x[0])));
+            if(all.length)fields.doc[1][3]=all;
             if(!active()||epoch!==revision||at!==here()||source!==mode||section!==tab)return;
         }
         const parts=slug(),[p,k,i]=parts;
