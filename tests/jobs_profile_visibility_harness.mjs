@@ -5266,6 +5266,7 @@ section('A standing search has a shelf life: the agency extends it, the seafarer
   const expired = { ...standing, visible_to_seafarers: false, hidden_reason: 'expired' };
   ok(/data-qa="profile-extend-button"/.test(s.profilePublishButtonHtml(standing)) && /Extend 30 days/.test(s.profilePublishButtonHtml(standing)), 'SHELF-2 a published standing search offers Extend beside Unpublish');
   ok(!/profile-extend-button/.test(s.profilePublishButtonHtml(vessel)), 'SHELF-3 a hire with a joining date has nothing to extend');
+  ok(/new joining date/.test(s.profileHiddenWord({ ...vessel, visible_to_seafarers: false, hidden_reason: 'joining_passed' })), 'SHELF-5 a hire whose joining date has passed says so and asks for a new date');
   ok(!/profile-extend-button/.test(s.profilePublishButtonHtml(expired)) && /publishComplianceProfile\([^)]*,true\)/.test(s.profilePublishButtonHtml(expired)) && /30 days/.test(s.profileHiddenWord(expired)), 'SHELF-4 an expired search says why it left the feed and its button publishes it again');
 }
 if (fail > 0) {
