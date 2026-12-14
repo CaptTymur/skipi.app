@@ -933,7 +933,7 @@ function bootMobile(opts) {
   ok(mm.includes('data-qa="mobile-menu-screen"') && !mm.includes('data-qa="mobile-menu-btn"'), 'home (no consent) IS the menu screen — the grid, and no ☰ (nothing left for it to open)');
   ok(!mm.includes('id="mobile-assistant-input"'), 'home (no consent) shows no composer — consent is asked in the Assistant section, not on home');
   // tasks/105: Jobs, My Vessel, Claude and ChatGPT are tabs at the bottom now — the grid keeps 10 modules + Profile (11)
-  ok((mm.match(/fam-app-tile/g) || []).length === 11 && !mm.includes('data-qa="home-hero"'), 'home injects the 11-icon grid (10 modules + Profile; four modules are tabs) and no family hero');
+  ok((mm.match(/fam-app-tile/g) || []).length === 12 && !mm.includes('data-qa="home-hero"'), 'home injects the 12-icon grid (12 tiles; Jobs, My Vessel and Apps stand in the bottom bar) and no family hero');
   ok(doc.getElementById('mobile-bottom-nav').style.display === 'none', 'bottom rail hidden on the native home');
   const consented = bootMobile({ seed: { 'skipi-assistant-consent': '1' } });
   await settleVm();
@@ -1031,17 +1031,17 @@ function bootMobile(opts) {
   ok(sandbox.mobileView === 'menu', "mobileShow('menu') switches mobileView to 'menu'");
   const mm = mobileHtml(doc);
   ok(mm.includes('data-qa="mobile-menu-screen"'), 'menu screen wrapper renders');
-  for (const v of ['docs', 'experience', 'cv', 'packages', 'dispatch', 'information', 'vessels', 'apps', 'assistant']) {
+  for (const v of ['docs', 'experience', 'cv', 'packages', 'dispatch', 'information', 'vessels', 'assistant']) {
     ok(mm.includes(`data-mview="${v}"`) && mm.includes(`mobileShow('${v}')`), `menu grid routes '${v}' through mobileShow`);
   }
   // tasks/105: Jobs, My Vessel, Claude and ChatGPT are tabs at the bottom now — the grid keeps 10 modules + Profile (11)
-  ok(!mm.includes('data-mview="jobs"') && !mm.includes('data-mview="myvessel"') && /onclick="hoodTab\('jobs'\)"/.test(HTML) && /onclick="hoodTab\('myvessel'\)"/.test(HTML), "Jobs and My Vessel are reached through the tabs, not the grid");
+  ok(!mm.includes('data-mview="jobs"') && !mm.includes('data-mview="myvessel"') && !mm.includes('data-mview="apps"') && /onclick="hoodTab\('jobs'\)"/.test(HTML) && /onclick="hoodTab\('myvessel'\)"/.test(HTML) && /HOOD_RAIL_DEFAULT=\['jobs','myvessel','apps','profile'\]/.test(HTML), "Jobs, My Vessel and Apps are reached through the bottom bar, not the grid (owner 14.12.2026: Apps instead of Chat)");
   ok(mm.includes('id="mobile-home-packages"'), 'Packages keeps its tile id (the presence drills mount on it) and now opens the real module — see PKG1');
-  ok((mm.match(/fam-app-tile/g) || []).length === 11, 'exactly 11 icons: 10 module icons + Profile (Feedback and Language moved behind the header gear, owner 24.11 — see LANG1; four modules are tabs, tasks/105)');
+  ok((mm.match(/fam-app-tile/g) || []).length === 12, 'exactly 12 icons (Feedback and Language moved behind the header gear, owner 24.11 — see LANG1; Jobs, My Vessel and Apps stand in the bottom bar, tasks/105)');
   ok(mm.includes('data-qa="menu-tile-profile"') && mm.includes("mobileShow('profile')"), 'Profile tile routes to the profile screen (its only other entry, the rail meter, is hidden natively)');
   ok(!mm.includes('data-qa="menu-tile-feedback"') && !mm.includes('data-qa="mobile-menu-language"'), 'no Feedback and no Language tile on the menu (owner 24.11: both are behind the header gear)');
   const idx = (v) => mm.indexOf(`data-mview="${v}"`);
-  ok(idx('docs') >= 0 && idx('docs') < idx('experience') && idx('experience') < idx('cv') && ['dispatch', 'information', 'vessels', 'apps', 'assistant'].every((v) => idx(v) > idx('cv')), 'first three tiles are Documents · Experience · CV (sketch 2)');
+  ok(idx('docs') >= 0 && idx('docs') < idx('experience') && idx('experience') < idx('cv') && ['dispatch', 'information', 'vessels', 'assistant'].every((v) => idx(v) > idx('cv')), 'first three tiles are Documents · Experience · CV (sketch 2)');
   ok(!mm.includes('data-qa="mobile-menu-btn"'), 'no ☰ on the menu screen (sketch 2: no bottom panel at all)');
   ok(!mm.includes('data-qa="home-hero"'), 'no home hero on the menu');
   ok(doc.getElementById('mobile-bottom-nav').style.display === 'none', 'bottom rail hidden on the menu');
@@ -1091,7 +1091,7 @@ function bootMobile(opts) {
   sandbox.mobileShow('home');
   const mm = mobileHtml(doc);
   ok(mm.includes('data-qa="assistant-demo-banner"') && mm.includes('mobileCreateProfile()'), 'demo banner with «create my profile» renders on home (through step 0 since 06.09 — see ONB1)');
-  ok(mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 11, 'demo home keeps the full 11-icon grid under the banner (no dead end; four modules are tabs, tasks/105)');
+  ok(mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 12, 'demo home keeps the full 12-icon grid under the banner (no dead end; three modules stand in the bottom bar, tasks/105)');
   sandbox.mobileIsDemo = false;
   sandbox.mobileShow('home');
   ok(!mobileHtml(doc).includes('data-qa="assistant-demo-banner"'), 'no demo banner on a real vault');
@@ -1118,7 +1118,7 @@ function bootMobile(opts) {
   const ma = mobileHtml(off.doc);
   ok(ma.includes('data-qa="assistant-offline"') && ma.includes('data-qa="mobile-menu-btn"') && ma.includes('id="mobile-assistant-input"'), 'the Assistant section offline: honest offline banner, ☰ and composer still there');
   off.sandbox.mobileShow('menu');
-  ok((mobileHtml(off.doc).match(/fam-app-tile/g) || []).length === 11, 'menu renders all icons offline (11: four modules are tabs, tasks/105)');
+  ok((mobileHtml(off.doc).match(/fam-app-tile/g) || []).length === 12, 'menu renders all icons offline (12: three modules stand in the bottom bar, tasks/105)');
   const on = bootMobile({ seed: consent, onLine: true });
   await settleVm();
   on.sandbox.mobileShow('home');
@@ -1275,7 +1275,7 @@ function bootMobile(opts) {
   const mm = mobileHtml(doc);
   // Owner 13.12.2026 («не понимаю откуда у него эта нижняя рейка, мы ведь всё это упразднили»): the family home with
   // its hero and the 5-slot rail are retired for Skipi web on a phone as well; it shows the same grid as the apps.
-  ok(!mm.includes('data-qa="home-hero"') && mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 11, 'web on a phone: no family hero, the grid of the apps (10 modules + Trust rating; four modules are tabs, tasks/105)');
+  ok(!mm.includes('data-qa="home-hero"') && mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 12, 'web on a phone: no family hero, the grid of the apps (12 tiles; three modules stand in the bottom bar, tasks/105)');
   ok(!mm.includes('data-qa="mobile-menu-btn"'), 'no ☰ on the web shell');
   ok(doc.getElementById('mobile-bottom-nav').style.display === 'none', 'web on a phone shows no bottom rail on the home');
   sandbox.mobileShow('assistant');
@@ -1900,7 +1900,7 @@ function installNavHistory(app) {
     app.runTimers(0);
     const mm = mobileHtml(doc);
     ok(mm.includes('data-qa="mobile-menu-screen"'), 'menu screen renders');
-    ok((mm.match(/fam-app-tile/g) || []).length === 11, 'exactly 11 icons on the menu: 10 modules + Profile (four modules are tabs, tasks/105)');
+    ok((mm.match(/fam-app-tile/g) || []).length === 12, 'exactly 12 icons on the menu (three modules stand in the bottom bar, tasks/105)');
     ok(!mm.includes('fam-module-desc') && !mm.includes('fam-chip'), 'the rendered menu carries no descriptions and no status chips at all');
     const docsBtn = doc.getElementById('mhb-docs');
     const label = doc.getElementById('mhn-docs');
@@ -2000,7 +2000,7 @@ function installNavHistory(app) {
     sandbox.mobileShow('home'); app.runTimers(0);
     const home = mobileHtml(doc);
     ok(sandbox.mobileView === 'home' && home.includes('data-qa="mobile-menu-screen"'), 'HG1a: the native home renders the menu screen — the module grid');
-    ok((home.match(/fam-app-tile/g) || []).length === 11 && home.includes('data-qa="menu-tile-profile"') && !home.includes('data-qa="menu-tile-feedback"') && !home.includes('data-qa="mobile-menu-language"'), 'HG1a: 11 icons on the home: 10 modules + Profile (four modules are tabs, tasks/105)');
+    ok((home.match(/fam-app-tile/g) || []).length === 12 && home.includes('data-qa="menu-tile-profile"') && !home.includes('data-qa="menu-tile-feedback"') && !home.includes('data-qa="mobile-menu-language"'), 'HG1a: 12 icons on the home (three modules stand in the bottom bar, tasks/105)');
     ok(!home.includes('id="mobile-assistant-input"') && !home.includes('data-qa="mobile-menu-btn"') && !home.includes('data-qa="home-hero"'), 'HG1a: no chat composer, no ☰ and no family hero on the native home');
     ok(doc.getElementById('mobile-bottom-nav').style.display === 'none' && doc.getElementById('mobile-top-back').style.display === 'none', 'HG1a: no bottom rail and no ‹ at the root');
     // Owner 13.12.2026: every mobile shell takes that road now, Skipi web on a phone included.
@@ -2035,7 +2035,7 @@ function installNavHistory(app) {
     web.sandbox.applyMobileMode();
     web.sandbox.mobileShow('home');
     const wh = mobileHtml(web.doc);
-    ok(web.sandbox.isNativeMobile() === false && !wh.includes('data-qa="home-hero"') && (wh.match(/fam-app-tile/g) || []).length === 11 && wh.includes('data-qa="mobile-menu-screen"'), 'HG1d: web ≤720px (isNativeMobile=false) has the grid home since 13.12.2026: 11 icons in the menu wrapper (four modules are tabs, tasks/105), no family hero');
+    ok(web.sandbox.isNativeMobile() === false && !wh.includes('data-qa="home-hero"') && (wh.match(/fam-app-tile/g) || []).length === 12 && wh.includes('data-qa="mobile-menu-screen"'), 'HG1d: web ≤720px (isNativeMobile=false) has the grid home since 13.12.2026: 12 icons in the menu wrapper (three modules stand in the bottom bar, tasks/105), no family hero');
   } catch (e) { ok(false, 'mobile home grid (HG1) crashed before it could assert: ' + e.message); }
 }
 
@@ -2407,7 +2407,7 @@ const appsTileTag = (h, id) => {
     const { sandbox, doc } = app;
     sandbox.mobileShow('menu'); app.runTimers(0);
     const mm = mobileHtml(doc);
-    ok((mm.match(/fam-app-tile/g) || []).length === 11, 'menu still shows 11 icons: 10 modules + Profile, four are tabs (got ' + (mm.match(/fam-app-tile/g) || []).length + ')');
+    ok((mm.match(/fam-app-tile/g) || []).length === 12, 'menu still shows 12 icons, three stand in the bottom bar (got ' + (mm.match(/fam-app-tile/g) || []).length + ')');
     ok(tplButtons().length === 14 && !/apps-icon-tile/.test(MODULE_TPL), 'the module template itself is not touched by the Apps restyle');
     ok(mm.includes('data-qa="menu-tile-profile"'), 'Profile tile still there');
   } catch (e) { ok(false, 'AG5 crashed before it could assert: ' + e.message); }
@@ -5008,7 +5008,7 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
     ok(!mm.includes('data-qa="mobile-menu-language"') && !mm.includes('data-qa="menu-tile-feedback"'), 'LANG1 (render): neither tile is on the Menu screen');
   }
   // negative
-  const noSection = HTML.replace(', feedbackSection() ],', ' ],');
+  const noSection = HTML.replace(', feedbackSection() ].filter(Boolean),', ' ].filter(Boolean),');
   ok(noSection !== HTML && !/appSpecificSections: \[[^\]]*feedbackSection\(\)/.test(noSection),
     'NEGATIVE: dropping the Feedback section from the settings shell turns this drill red — the tile is gone, so that would leave no way to send feedback');
 }
@@ -6721,7 +6721,8 @@ for (const lang of ['en','ru']) {
     const DEF=[['docs','experience','cv','packages'],['jobs','dispatch','information'],['vessels','ports','myvessel'],['apps','profile','claude','chatgpt','assistant']];
     // tasks/105 (owner 14.12.2026, the menu by The Hood): Jobs, My Vessel, Claude and ChatGPT are tabs; under the tabs the
     // default rows close the gaps they leave — the four keys stay known at the end, the grid never draws them.
-    const HOOD=[['docs','experience','cv','packages'],['dispatch','information','vessels','ports'],['apps','profile','assistant','jobs','myvessel','claude','chatgpt']];
+    // Owner 14.12.2026: the bar is chosen in Settings (default Jobs, My Vessel, Apps, Profile) — the rest close up in rows of four.
+    const HOOD=[['docs','experience','cv','packages'],['dispatch','information','vessels','ports'],['profile','claude','chatgpt','jobs','myvessel','apps','assistant']];
     const START=sb.hoodTabsOn()?HOOD:DEF;
     ok(J(sb.mobileHomeLayoutLoad())===J(START),'tiles: the seafarer default rows are the owner\'s '+lang);
     let rows=sb.mobileHomeLayoutMove(DEF,'jobs','docs',0);
@@ -7528,8 +7529,8 @@ async function s1Boot(map, consent, opts) {
     'HA7: and the assistant view still manages the bottom rail exactly as before');
   nat.sandbox.mobileNavBack(); nat.runTimers(0);
   ok(nat.sandbox.mobileView === 'home', 'HA7: ‹ from the assistant still returns to the home grid');
-  ok((natHome.match(/fam-app-tile/g) || []).length === 11,
-    'HA8: hiding changed no count — the menu grid still renders 11 tiles (10 modules + Profile; four are tabs, tasks/105)');
+  ok((natHome.match(/fam-app-tile/g) || []).length === 12,
+    'HA8: hiding changed no count — the menu grid still renders 12 tiles (three stand in the bottom bar, tasks/105)');
   ok(/https:\/\/assistant\.skipi\.app\/register/.test(HTML),
     'HA8: the SaaS side is untouched — the register route still points at assistant.skipi.app');
   } catch (e) { ok(false, 'hide-assistant proof crashed before it could assert: ' + e.message); }
@@ -8408,7 +8409,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,shortlisted,updated,vessel_added,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,shortlisted,updated,vessel_added,vessel_notice,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -8796,7 +8797,7 @@ async function s1Boot(map, consent, opts) {
     ok(/добавило вас в шорт-лист/.test(s.notifListHtml({ items: [SL], seen_at: '' })) && /Вакансия: Second Officer · Bulk Carrier\./.test(s.notifListHtml({ items: [SL], seen_at: '' })), 'case 717: the same row in Russian');
     s.getUiLang = lang;
   }
-  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access,shortlisted";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
+  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access,shortlisted,vessel_notice";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
     'case 339: the app names the new kind to the server — a page that does not know it is not sent it');
   const opened = []; let wentTo = '';
   s.charteringGo = (id) => { wentTo = id; };
@@ -9757,7 +9758,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     return undefined;
   } });
   await efSettle(); const s = app.sandbox;
-  ok(/appSpecificSections: \[ seafarerSection\(\), syncSection\(\), accountSection\(\), aiAssistantsSection\(\), feedbackSection\(\) \]/.test(HTML)
+  ok(/appSpecificSections: \[ seafarerSection\(\), syncSection\(\), accountSection\(\), aiAssistantsSection\(\), bottomBarSection\(\), feedbackSection\(\) \]\.filter\(Boolean\)/.test(HTML)
     && /sec\.id!=='ai-assistants' \|\| currentAccountType==='broker'/.test(HTML), '105: the section stands in Settings; a crewing account does not get it (the connector does not serve crewing yet)');
   await s.aiAssistantsRefresh();
   let html = s.aiAssistantsBodyHtml();
@@ -9812,28 +9813,33 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   await efSettle();
   s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer'; s.mobileIsDemo = false;
   const bar = () => doc.getElementById('hood-tabbar');
-  const tabs = () => [...doc.querySelectorAll('.hood-tab')];
+  const tabs = () => [...doc.querySelectorAll('.hood-tab')].filter((b) => b.style.display !== 'none').sort((a, b) => Number(a.style.order) - Number(b.style.order));
   const active = () => tabs().filter((b) => b.classList.contains('active')).map((b) => b.getAttribute('data-tab'));
   const title = () => doc.getElementById('mobile-brand-title').textContent;
   s.mobileShow('home');
-  ok(bar().style.display !== 'none' && tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,chat,profile' && doc.body.classList.contains('hood-menu'),
-    '105: a seafarer on a phone has five tabs at the bottom: Home · Jobs · My Vessel · Chat · Profile');
+  ok(bar().style.display !== 'none' && tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,apps,profile' && doc.body.classList.contains('hood-menu'),
+    '105: a seafarer on a phone has five tabs at the bottom: Home · Jobs · My Vessel · Apps · Profile (owner 14.12.2026: Apps instead of Chat) — got ' + tabs().map((b) => b.getAttribute('data-tab')).join());
   ok(active().join() === 'home' && title() === 'Home' && tabs().every((b) => b.querySelector('svg')) && doc.getElementById('hood-tab-label-jobs').textContent === 'Jobs',
     '105: each tab is an icon with its name; Home is chosen and the header says Home');
   const grid = doc.getElementById('mobile-main').innerHTML;
-  ok(!/id="mhb-jobs"|id="mhb-myvessel"|id="mhb-claude"|id="mhb-chatgpt"/.test(grid) && /id="mhb-docs"/.test(grid) && /id="mhb-ports"/.test(grid) && !/Jobs · pilot|Seafarer profile/.test(grid),
-    '105: Home keeps the tiles grid without the four modules that became tabs and without the pilot cards');
+  ok(!/id="mhb-jobs"|id="mhb-myvessel"|id="mhb-apps"/.test(grid) && /id="mhb-claude"/.test(grid) && /id="mhb-chatgpt"/.test(grid) && /id="mhb-docs"/.test(grid) && /id="mhb-ports"/.test(grid) && !/Jobs · pilot|Seafarer profile/.test(grid),
+    '105: Home keeps the tiles grid without the modules standing in the bar and without their pilot cards; Claude and ChatGPT are back on Home');
   ok(/body\.hood-menu \.mobile-top-home, body\.hood-menu \.mobile-feedback-btn, body\.hood-menu \.mobile-brand-sub \{ display:none !important; \}/.test(HTML)
     && /\.hood-tab\.active \{ color:var\(--accent\); \}/.test(HTML), '105: on top only the logo, the name, the bell and the gear; the chosen tab takes the Skipi colour');
   s.mobileShow('docs');
   ok(active().join() === 'home' && title() === 'Documents', '105: a module opened from Home keeps Home chosen and names itself on top');
   s.mobileShow('myvessel');
   ok(active().join() === 'myvessel' && title() === 'My Vessel' && doc.getElementById('mobile-top-back').style.display === 'none', '105: My Vessel is a tab — a root without ‹');
+  s.mobileShow('apps');
+  ok(active().join() === 'apps' && title() === 'Apps' && doc.getElementById('mobile-top-back').style.display === 'none', '105: Apps in the bar is a tab — a root without ‹');
+  s.hoodRailApply(['jobs', 'myvessel', 'chat', 'profile']);
   await s.hoodChatRefresh(); s.mobileShow('chat'); await efSettle();
   const chat = doc.getElementById('mobile-main').innerHTML;
   ok(active().join() === 'chat' && title() === 'Chat' && /data-qa="chat-screen"/.test(chat) && /data-qa="chat-open-claude"/.test(chat) && /data-qa="chat-connect-chatgpt"/.test(chat)
     && /Connected · reads and enters data/.test(chat) && /Not connected to this account/.test(chat) && /openUnifiedSettings\('ai-assistants'\)/.test(chat),
     '105: Chat — Claude connected opens the chat, ChatGPT not connected offers Connect, reconnecting is in Settings');
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,chat,profile', '105: Chat chosen in Settings stands in the bar again');
+  s.hoodRailReset();
   const opened = []; const show = s.mobileShow; s.mobileShow = (v) => opened.push(v);
   s.profilePilotAllowed = false; s.hoodTab('jobs'); s.hoodTab('myvessel'); s.hoodTab('chat'); s.hoodTab('home');
   s.mobileShow = show;
@@ -9846,6 +9852,35 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   s.currentAccountType = 'crewing'; s.mobileShow('home');
   ok(bar().style.display === 'none' && !doc.body.classList.contains('hood-menu'), '105: crewing keeps its grid, without the seafarer tabs');
   s.currentAccountType = 'seafarer';
+
+  // Owner 14.12.2026 (notes on Pixel 7): the bar stays; Settings chooses which modules stand in it; Home is always
+  // in the bar and nowhere else.
+  s.mobileShow('home');
+  const rows = () => [...s.hoodRailSettingsHtml().matchAll(/data-qa="rail-item-([a-z]+)"[^>]*><input type="checkbox" style="[^"]*"( checked)?( disabled)?/g)].map((m) => ({ id: m[1], on: !!m[2], off: !!m[3] }));
+  const sett = s.hoodRailSettingsHtml();
+  ok(/data-qa="rail-home"/.test(sett) && !/data-qa="rail-item-home"/.test(sett) && rows().filter((r) => r.on).map((r) => r.id).sort().join() === 'apps,jobs,myvessel,profile' && rows().length === 13,
+    '105 bar: Settings → Bottom bar shows Home as always there (not a choice) and the four chosen modules ticked among 13');
+  ok(rows().filter((r) => !r.on).every((r) => r.off), '105 bar: four chosen — the rest wait until one is taken out');
+  s.hoodRailToggle('apps', false);
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,profile' && /id="mhb-apps"/.test(doc.getElementById('mobile-main').innerHTML),
+    '105 bar: a module taken out of the bar leaves it and returns to the Home grid');
+  s.hoodRailToggle('docs', true);
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,profile,docs' && !/id="mhb-docs"/.test(doc.getElementById('mobile-main').innerHTML)
+    && /data-tab="docs"[^>]*><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7/.test(HTML) && doc.getElementById('hood-tab-label-docs').textContent === 'Documents',
+    '105 bar: a module ticked in Settings stands last in the bar with its Home icon and name, and leaves the Home grid');
+  ok(JSON.stringify(s.mobileHomeLayoutLoad().slice(0, 2)) === JSON.stringify([['experience', 'cv', 'packages', 'dispatch'], ['information', 'vessels', 'ports', 'apps']]),
+    '105 bar: the Home grid closes up in rows of four when a module of the first row goes to the bar — got ' + JSON.stringify(s.mobileHomeLayoutLoad()));
+  s.hoodRailToggle('cv', true);
+  ok(tabs().length === 5, '105 bar: no more than four modules besides Home');
+  s.mobileShow('docs');
+  ok(active().join() === 'docs' && doc.getElementById('mobile-top-back').style.display === 'none', '105 bar: Documents in the bar is its own tab, a root without ‹');
+  s.hoodRailApply([]);
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home', '105 bar: Home stays in the bar even when nothing else is chosen');
+  s.localStorage && s.localStorage.setItem('skipi-hood-rail-v1', '["home","nonsense","jobs","jobs"]');
+  ok(s.hoodRail().join() === 'jobs', '105 bar: a saved list keeps only known modules, once each; Home is never a choice');
+  s.hoodRailReset();
+  ok(s.hoodRail().join() === 'jobs,myvessel,apps,profile', '105 bar: «Default» brings back Jobs, My Vessel, Apps, Profile');
+  ok(/bottomBarSection\(\)\{\s*if\(!\(typeof hoodTabsOn==='function'&&hoodTabsOn\(\)\)\)return null;/.test(HTML), '105 bar: the section is only where the bar is (a seafarer on a phone)');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
