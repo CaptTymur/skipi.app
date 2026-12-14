@@ -19,7 +19,8 @@ const keys = (role) => Array.from(ctx.ROLE_MODULES[role], (x) => x.k);
 assert.deepEqual(Array.from(Object.keys(ctx.ROLE_MODULES)), ['crewing', 'broker'], 'seafarer keeps its own shell');
 // Owner 25.11.2026: crewing is Crew Flow, Compliance Profile, Seafarers DB for now; Vessel DB stays;
 // Documents is not a tab (a viewer opened from inside), Port DB is not built yet.
-assert.deepEqual(keys('crewing'), ['crewflow', 'compliance', 'seafarers', 'vessels']);
+// tasks/106 (owner 14.12.2026): the workplace opens on its dashboard, before any module is clicked.
+assert.deepEqual(keys('crewing'), ['dashboard', 'crewflow', 'compliance', 'seafarers', 'vessels']);
 // tasks/031: the chartering workplace is the module @skipi/chartering (Bazar lives inside it).
 // Case 562 (owner 05.12.2026): «Counterparties» is a screen of the home that stands among the chartering tiles.
 // Case 565 (owner 05.12.2026): «Map», carried over from the old Skipi Broker.
@@ -577,9 +578,10 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     'an empty text sends nothing');
   assert.ok(/status === 409\) key = 'no_address'/.test(send) && /status === 429\) key = 'too_many'/.test(send) && /key = 'unknown'/.test(send),
     'no address, the daily limit and an unknown outcome are told apart');
-  assert.ok(/pilotCardFold\('pilot-section-message-fold', pilotMessageT\('title'\), pilotCardMessageHtml\(\)\)/.test(html) && /pilotResponseContactLoad\(\); pilotResponseMessagesLoad\(\); pilotSeafarerDocsLoad\(\); \}/.test(html)
-    && html.indexOf("pilotCardFold('pilot-section-message-fold'") < html.indexOf("pilotCardFold('crew-flow-actions-fold'"),
-    'writing to the seafarer is a fold of its own, the first under the answer, and its list is loaded with the card');
+  // tasks/106 (concept A): writing to the seafarer lives in the «Contact» card beside his documents, under the answer.
+  assert.ok(/'<div data-qa="pilot-section-message-fold">' \+ message \+ '<\/div>'/.test(html) && /pilotResponseContactLoad\(\); pilotResponseMessagesLoad\(\); pilotSeafarerDocsLoad\(\); \}/.test(html)
+    && html.indexOf("crewCardContactHtml() + '</section>'") > -1 && html.indexOf("crewCardContactHtml() + '</section>'") < html.indexOf("pilotCardFold('crew-flow-actions-fold'"),
+    'writing to the seafarer is in the Contact card under the answer, before the actions, and its list is loaded with the card');
 }
 // tasks/084 (owner 10.12.2026): the operator asks for access to the seafarer's documents and, once he allows, sees and saves them.
 {
@@ -620,8 +622,10 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(draw({ ...base, docs: { state: 'granted', documents: [] } }, 'en', {}).includes('data-qa="pilot-docs-empty"'), 'an allowed access with no documents says so');
   const ask = cut('pilotSeafarerDocsAsk');
   assert.ok(/invoke\('crewing_intake_document_access_request'/.test(ask) && /err\.status === 409\) \? 'no_account' : 'failed'/.test(ask), 'a seafarer without an account and a request that did not leave are told apart');
-  assert.ok(html.indexOf("pilotCardFold('pilot-section-seafarer-docs-fold'") > html.indexOf("pilotCardFold('pilot-section-message-fold'")
-    && html.indexOf("pilotCardFold('pilot-section-seafarer-docs-fold'") < html.indexOf("pilotCardFold('crew-flow-actions-fold'"), 'the section stands right after «Write to the seafarer»');
+  // tasks/106 (concept A): his documents and «Contact» stand side by side under the answer, before the actions.
+  const docsAt = html.indexOf('data-qa="pilot-section-seafarer-docs-fold"><h2>');
+  assert.ok(docsAt > -1 && docsAt < html.indexOf("crewCardContactHtml() + '</section>'")
+    && html.indexOf("crewCardContactHtml() + '</section>'") < html.indexOf("pilotCardFold('crew-flow-actions-fold'"), 'the documents stand beside «Contact», under the answer and before the actions');
 }
 // Cases 734 and 414 (owner 11.12.2026): the first live response «дошёл не полностью», six responses read as one line,
 // and the card was «слишком перегруженный». The queue row names the vacancy answered and the time; the card of a
