@@ -7032,9 +7032,13 @@ const PilotProfileData = (() => {
             ['first_name','First name','Имя'],['surname','Last name','Фамилия'],['location','Current location','Местонахождение'],
             ['home_address','Address','Адрес'],['date_of_birth','Date of birth','Дата рождения','date'],
             ['place_of_birth','Place of birth','Место рождения'],['nationality','Nationality','Гражданство'],
-            ['marital_status','Family status','Семейное положение'],['nearest_airport','Preferred airports','Предпочитаемые аэропорты']
+            ['marital_status','Family status','Семейное положение',['Single','Married','Divorced','Widowed']],['nearest_airport','Preferred airports','Предпочитаемые аэропорты','airport']
         ],
-        language:[['language','Language','Язык'],['level','Level','Уровень',['A1','A2','B1','B2','C1','C2','Native']]],
+        // Owner 13.12.2026: the language is chosen from a list, and every level code says what it means.
+        language:[['language','Language','Язык',['English','Arabic','Bengali','Bulgarian','Burmese','Chinese','Croatian','Dutch','Estonian','Filipino (Tagalog)','French','Georgian','German','Greek','Hindi','Indonesian','Italian','Japanese','Korean','Latvian','Lithuanian','Norwegian','Polish','Portuguese','Romanian','Russian','Spanish','Turkish','Ukrainian','Vietnamese']],
+            ['level','Level','Уровень',[['A1','A1 · Beginner: single words and phrases','A1 · Начальный: отдельные слова и фразы'],['A2','A2 · Elementary: simple everyday talk','A2 · Элементарный: простые бытовые разговоры'],
+                ['B1','B1 · Intermediate: work routine and standard orders','B1 · Средний: рабочая рутина и стандартные команды'],['B2','B2 · Upper-intermediate: confident at work, reports and letters','B2 · Выше среднего: уверенно в работе, отчёты и письма'],
+                ['C1','C1 · Advanced: fluent, complex subjects','C1 · Продвинутый: свободно, сложные темы'],['C2','C2 · Proficient: close to a native speaker','C2 · В совершенстве: почти как носитель'],['Native','Native language','Родной язык']]]],
         skills:[['summary','Professional summary','Профессиональное резюме','textarea']],
         sea:[['company','Owners / managing company','Судовладелец / оператор'],['position','Rank','Должность'],
             ['sign_on','Sign on','Начало контракта','date'],['sign_off','Sign off','Окончание контракта','date'],
@@ -7143,9 +7147,12 @@ const SeafarerPilot = (() => {
                     '<label><input type="checkbox" '+(!selected.includes(v)&&selected.length>=5?'disabled ':'')+'name="'+name+'" value="'+escAttr(v)+'" '+(selected.includes(v)?'checked':'')+'>'+e(v)+'</label>').join('')+'</fieldset>';
             }
             if(Array.isArray(type)){
-                const opts=[...new Set(['',...type,value])];
-                input='<select name="'+name+'">'+opts.map(v=>'<option value="'+escAttr(v)+'" '+(v===value?'selected':'')+'>'+e(v||'—')+'</option>').join('')+'</select>';
-            }else if(type==='textarea')input='<textarea name="'+name+'">'+e(value)+'</textarea>';
+                // An option is a value, or [value, English label, Russian label].
+                const said=new Map(type.filter(Array.isArray).map(o=>[o[0],t(o[1],o[2])]));
+                const opts=[...new Set(['',...type.map(o=>Array.isArray(o)?o[0]:o),value])];
+                input='<select name="'+name+'">'+opts.map(v=>'<option value="'+escAttr(v)+'" '+(v===value?'selected':'')+'>'+e(said.get(v)||v||'—')+'</option>').join('')+'</select>';
+            }else if(type==='airport')input='<input name="'+name+'" type="text" data-sp-airport placeholder="'+t('Choose from the list','Выберите из списка')+'" value="'+escAttr(value)+'">';
+            else if(type==='textarea')input='<textarea name="'+name+'">'+e(value)+'</textarea>';
             else input='<input name="'+name+'" type="'+(type||'text')+'" value="'+escAttr(value)+'">';
             return '<label class="sp-input">'+e(t(en,ru))+input+'</label>';
         }).join('');
@@ -7166,7 +7173,7 @@ const SeafarerPilot = (() => {
         if(k==='education')return [v.field,v.degree,v.start,v.end].filter(Boolean).join(' · ');
         if(k==='doc')return [v.file_name,v.valid_to].filter(Boolean).join(' · ');
         if(k==='access')return [v.scope,v.until].filter(Boolean).join(' · ');
-        if(k==='language')return v.level||'';
+        if(k==='language'){const said=fields.language[1][3].find(o=>o[0]===v.level);return said?t(said[1],said[2]):v.level||'';}
         return [v.vessel_name,v.sign_on,v.sign_off].filter(Boolean).join(' · ');
     }
     function list(k){
@@ -7202,17 +7209,26 @@ const SeafarerPilot = (() => {
     const groupOf=d=>d.category||'Others';
     const attached=d=>!!d.fileKey||mobileDocHasAttachedFile(d);
     let catalog=[];
+    // Owner 13.12.2026: the seafarer sees the documents of HIS specialisation - the structure his profile was
+    // created with - and whatever he added himself. Other categories of the catalogue are not put in front of
+    // him; he reaches them through «Add document», by choosing the category.
+    function relevantCatalog(){
+        if(mode!=='vault')return catalog;
+        return activeTemplateIdsLoaded?catalog.filter(d=>isActiveTemplateId(d.id)):[];
+    }
+    // An empty slot kept from another specialisation is not shown; a document he filled in or attached always is.
+    const shown=d=>mode!=='vault'||!d.template_id||isActiveTemplateId(d.template_id)||attached(d)||['doc_number','valid_from','valid_to','issued_by'].some(k=>String(d[k]||'').trim());
     function documentGroups(){
-        const cats=new Set([...catalog.map(d=>d.category),...Object.keys(CP_CATEGORY_STEP),'STCW','Medical','Training','Others',...model().docs.map(groupOf)].filter(Boolean));
+        const cats=new Set([...relevantCatalog().map(d=>d.category),...model().docs.filter(shown).map(groupOf)].filter(Boolean));
         return orderedCategories(Object.fromEntries([...cats].map(k=>[k,true]))).map(g=>{
-            const docs=model().docs.filter(d=>groupOf(d)===g), n=docs.filter(attached).length;
+            const docs=model().docs.filter(d=>groupOf(d)===g&&shown(d)), n=docs.filter(attached).length;
             return row(g,n?t('Attached files','Прикреплено файлов')+' · '+n:t('No files','Нет файлов'),'go',['group',g],'▤');
         }).join('');
     }
     function documentGroup(g){
         const docs=model().docs;
-        const rows=docs.map((d,n)=>groupOf(d)===g?row(d.title,attached(d)?d.file_name||t('Attached','Прикреплён'):t('No file','Нет файла'),'go',['detail','doc',n],'▤'):'').join('');
-        const missing=catalog.filter(d=>d.category===g&&!docs.some(v=>groupOf(v)===g&&(v.template_id===d.id||v.title===d.title)));
+        const rows=docs.map((d,n)=>groupOf(d)===g&&shown(d)?row(d.title,attached(d)?d.file_name||t('Attached','Прикреплён'):t('No file','Нет файла'),'go',['detail','doc',n],'▤'):'').join('');
+        const missing=relevantCatalog().filter(d=>d.category===g&&!docs.some(v=>groupOf(v)===g&&(v.template_id===d.id||v.title===d.title)));
         return rows+missing.map(d=>row(d.title,t('No file','Нет файла'))).join('')||empty();
     }
     function vaultPackages(){
@@ -7677,6 +7693,10 @@ const SeafarerPilot = (() => {
         if((tab==='docs'||slug()[0]==='group')&&!catalog.length){
             const at=here(), source=mode, section=tab;
             try{catalog=await invoke('get_document_catalog')||[];}catch(_){}
+            if(mode==='vault'&&!activeTemplateIdsLoaded)await loadActiveTemplateIds();
+            // Adding a document outside his structure is a choice of category, not free text.
+            const all=orderedCategories(Object.fromEntries(catalog.map(d=>[d.category,true]).filter(x=>x[0])));
+            if(all.length)fields.doc[1][3]=all;
             if(!active()||epoch!==revision||at!==here()||source!==mode||section!==tab)return;
         }
         const parts=slug(),[p,k,i]=parts;
@@ -8853,8 +8873,6 @@ function mobileCaptureManualRecipientHint(){
 /* Mobile Mailings v2: keep the first screen as a clean three-choice wizard. */
 function mobileCaptureDispatchWizardInputs(){
     mobileCaptureManualRecipientHint();
-    var cv=document.querySelector('input[name="mobile-disp-cv-mode"]:checked');
-    if(cv)dispatchCvMode=cv.value||'redacted';
     var doc=document.querySelector('input[name="mobile-disp-doc-mode"]:checked');
     if(doc)dispatchDocMode=doc.value||'none';
     var docs=document.getElementById('mobile-disp-include-docs');
@@ -8947,7 +8965,7 @@ function mobileDispatchScenarioTitle(tab){
 }
 function mobileDispatchCvTitle(){
     var ru=getUiLang()==='ru';
-    return dispatchCvMode==='full'?(ru?'Полное CV':'Full CV'):(ru?'Безопасное CV':'Safe CV');
+    return ru?'Ваше актуальное CV':'Your current CV';
 }
 function mobileDispatchCvSub(){
     var ru=getUiLang()==='ru';
@@ -8968,17 +8986,17 @@ function mobileDispatchDocsSub(sendGate,pkgs){
     var ru=getUiLang()==='ru';
     if(dispatchDocMode==='all')return ru?((sendGate.docs||[]).length+' файлов будут упакованы автоматически'):((sendGate.docs||[]).length+' files will be packaged automatically');
     if(dispatchDocMode==='package')return mobileDispatchDocModeTitle(pkgs);
-    return ru?'Сначала отправляем только CV.':'Send CV only first.';
+    return ru?'Всегда прикладывается к письму.':'Always attached to the letter.';
 }
 function mobileDispatchOptionSummary(pkgs){
     var ru=getUiLang()==='ru';
-    var cv=dispatchCvMode==='full'?(ru?'полное CV':'full CV'):(ru?'безопасное CV':'safe CV');
+    var cv=ru?'актуальное CV':'current CV';
     return cv+' / '+mobileDispatchDocModeTitle(pkgs||[]);
 }
 function mobileDispatchStepLabel(){
     var ru=getUiLang()==='ru';
     if(mobileDispatchStep==='done')return ru?'Готово':'Done';
-    var order={choose:1,method:2,address:2,content:3,cv_mode:3,docs:3,review:4};
+    var order={choose:1,method:2,address:2,content:3,docs:3,review:4};
     var n=order[mobileDispatchStep]||1;
     return ru?('Шаг '+n+' из 5'):('Step '+n+' of 5');
 }
@@ -8997,7 +9015,7 @@ function mobileDispatchBackStep(){
         if(dispatchTab==='manual')return mobileDispatchManualTrack==='email'?'address':'method';
         return 'choose';
     }
-    if(mobileDispatchStep==='cv_mode'||mobileDispatchStep==='docs'||mobileDispatchStep==='review')return 'content';
+    if(mobileDispatchStep==='docs'||mobileDispatchStep==='review')return 'content';
     return 'choose';
 }
 function mobileDispatchBack(){
@@ -9112,22 +9130,10 @@ function mobileDispatchContentHtml(sendGate,sp,pkgs){
     ensureDispatchPackageChoice(pkgs);
     var h=mobileDispatchHeader(ru?'Что отправить?':'What do we send?','');
     h+=mobileDispatchSourceInfoHtml(sp);
-    h+='<div class="mobile-summary-row"><div><strong>'+mobileEsc(mobileDispatchCvTitle())+'</strong><span>'+mobileEsc(mobileDispatchCvSub())+'</span></div><button class="btn btn-outline btn-sm" type="button" onclick="mobileDispatchSetStep(\'cv_mode\')">'+mobileEsc(ru?'Изменить':'Change')+'</button></div>';
+    h+='<div class="mobile-summary-row"><div><strong>'+mobileEsc(mobileDispatchCvTitle())+'</strong><span>'+mobileEsc(mobileDispatchCvSub())+'</span></div></div>';
     h+='<div class="mobile-summary-row"><div><strong>'+mobileEsc(mobileDispatchDocsTitle(pkgs))+'</strong><span>'+mobileEsc(mobileDispatchDocsSub(sendGate,pkgs))+'</span></div><button class="btn btn-outline btn-sm" type="button" onclick="mobileDispatchSetStep(\'docs\')">'+mobileEsc(ru?'Изменить':'Change')+'</button></div>';
     h+='<div class="mobile-wizard-actions"><button class="btn btn-outline" type="button" onclick="mobileDispatchBack()">'+mobileEsc(ru?'Назад':'Back')+'</button><button class="btn btn-accent" type="button" onclick="mobileGoDispatchReview()">'+mobileEsc(ru?'Далее':'Next')+'</button></div>';
     return h;
-}
-function mobileDispatchCvModeHtml(){
-    var ru=getUiLang()==='ru';
-    var h=mobileDispatchHeader(ru?'Какое CV отправить?':'Which CV do we send?','');
-    h+=mobileDispatchChooseButton(dispatchCvMode==='redacted',ru?'Безопасное CV':'Safe CV',ru?'Рекомендуется. Скрывает контакты и чувствительные номера.':'Recommended. Hides contacts and sensitive numbers.',"mobileSetDispatchCvMode('redacted')",'✓');
-    h+=mobileDispatchChooseButton(dispatchCvMode==='full',ru?'Полное CV':'Full CV',ru?'Только для адресатов, которым вы доверяете.':'Only for recipients you trust.',"mobileSetDispatchCvMode('full')",'');
-    h+='<div class="mobile-wizard-actions"><button class="btn btn-outline" type="button" onclick="mobileDispatchSetStep(\'content\')">'+mobileEsc(ru?'Назад':'Back')+'</button></div>';
-    return h;
-}
-function mobileSetDispatchCvMode(mode){
-    dispatchCvMode=mode==='full'?'full':'redacted';
-    mobileDispatchSetStep('content');
 }
 function mobileDispatchDocsHtml(sendGate,pkgs){
     var ru=getUiLang()==='ru';
@@ -9249,7 +9255,7 @@ async function mobileRunDispatchWizard(){
         var attachments=await invoke('prepare_dispatch_attachments',{
             packageId:pkgId,
             includeCv:true,
-            redactedCv:dispatchCvMode==='redacted',
+            redactedCv:false,
         });
         if(!attachments||!attachments.length){showToast(ru?'Не удалось подготовить вложения':'Could not prepare attachments','error');return;}
         if(hostPlatform==='ios'){
@@ -9307,7 +9313,7 @@ async function renderMobileDispatch(){
         var sendGate=await dispatchSendableGate();
         if(mobileView!=='dispatch')return;
         if(['manual','agency_db','crewing_requests'].indexOf(dispatchTab)===-1)dispatchTab='manual';
-        if(['choose','method','address','content','cv_mode','docs','review','done'].indexOf(mobileDispatchStep)===-1)mobileDispatchStep='choose';
+        if(['choose','method','address','content','docs','review','done'].indexOf(mobileDispatchStep)===-1)mobileDispatchStep='choose';
         var ru=getUiLang()==='ru';
         var sp={};try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
         var pkgs=[];try{pkgs=await invoke('get_packages');}catch(e){pkgs=[];}
@@ -9321,8 +9327,6 @@ async function renderMobileDispatch(){
             h+=mobileDispatchAddressHtml();
         }else if(mobileDispatchStep==='content'){
             h+=mobileDispatchContentHtml(sendGate,sp,pkgs);
-        }else if(mobileDispatchStep==='cv_mode'){
-            h+=mobileDispatchCvModeHtml();
         }else if(mobileDispatchStep==='docs'){
             h+=mobileDispatchDocsHtml(sendGate,pkgs);
         }else if(mobileDispatchStep==='done'){
@@ -13476,6 +13480,14 @@ function attachAirportComboboxes(){
 // Legacy name kept for existing call sites; the implementation now attaches
 // combobox behavior instead of filling a native <datalist>.
 function populateAirportDatalist(){ attachAirportComboboxes(); }
+// Owner 13.12.2026: the airport of the seafarer profile module is chosen from the same list, not typed. The
+// field is drawn by the module; the list is attached the first time the field takes focus.
+document.addEventListener('focusin',function(ev){
+    var el=ev.target;
+    if(!el||!el.matches||!el.matches('input[data-sp-airport]')||el.dataset.comboboxReady==='1')return;
+    attachClosedCombobox(el, workFormListWithCurrent(AIRPORT_HUBS,el.value||''));
+    el.dispatchEvent(new Event('focus'));
+});
 
 var _flagsDatalistFilled=false;
 function populateFlagsDatalist(){
@@ -15709,10 +15721,6 @@ function profileTermsFromForm() {
 function profileIsStanding(p) {
   return !profileTermsOf(p).joining_date;
 }
-function profileExtendButtonHtml(p) {
-  if (!(profileIsPublished(p) && !profileIsHidden(p) && profileIsStanding(p))) return '';
-  return '<button data-qa="profile-extend-button" title="'+escapeAttr(crewTr('profile.standing_note'))+'" onclick="extendComplianceProfile(\''+escapeAttr(escapeJsString(p.id))+'\')">'+escapeHtml(crewTr('profile.extend'))+'</button>';
-}
 async function extendComplianceProfile(profileId) {
   var context = pilotContextSnapshot();
   if (!pilotContextReady(context)) { showToast(crewTr('profile.publish_not_connected'), 'error'); return; }
@@ -15727,7 +15735,12 @@ async function extendComplianceProfile(profileId) {
 function profilePublishButtonHtml(p) {
   var published = profileIsPublished(p) && !profileIsHidden(p);
   var label = published ? crewTr('profile.unpublish') : crewTr('profile.publish');
-  return profileExtendButtonHtml(p) + '<button data-qa="profile-publish-button"'+(published ? ' class="ghost"' : '')
+  // Self-contained on purpose: a published standing search (no advertised joining date) gets Extend beside Unpublish.
+  var snap = p && p.published_snapshot, advertised = snap && typeof snap === 'object' ? snap.public_terms : null;
+  var extend = published && !(advertised && advertised.joining_date)
+    ? '<button data-qa="profile-extend-button" title="'+escapeAttr(crewTr('profile.standing_note'))+'" onclick="extendComplianceProfile(\''+escapeAttr(escapeJsString(p.id))+'\')">'+escapeHtml(crewTr('profile.extend'))+'</button>'
+    : '';
+  return extend + '<button data-qa="profile-publish-button"'+(published ? ' class="ghost"' : '')
     + ' onclick="publishComplianceProfile(\''+escapeAttr(escapeJsString(p.id))+'\','+(published ? 'false' : 'true')+')">'
     + escapeHtml(label)+'</button>';
 }
@@ -29753,7 +29766,7 @@ async function respondWithDocs(vacancyId) {
         return;
     }
 
-    showToast('Generating redacted CV…', 'info');
+    showToast('Generating CV…', 'info');
     var attachPath = '';
     var fname = '';
     try {
@@ -29762,9 +29775,9 @@ async function respondWithDocs(vacancyId) {
         var ts = (new Date()).toISOString().slice(0,10);
         var rankSafe = (sp.rank||'CV').replace(/[^A-Za-z0-9_-]/g,'_');
         var dl = await invoke('get_downloads_dir');
-        fname = 'Skipi-redacted-CV_'+rankSafe+'_'+ts+'.pdf';
+        fname = 'Skipi-CV_'+rankSafe+'_'+ts+'.pdf';
         attachPath = (dl.endsWith('/')?dl:dl+'/') + fname;
-        await invoke('export_redacted_cv_pdf', { outputPath: attachPath });
+        await invoke('export_cv_pdf', { outputPath: attachPath });
     } catch (e) {
         showToast('Could not generate CV: '+e, 'error');
         return;
@@ -30902,7 +30915,7 @@ async function _jobsApplyProceed(vacancyId, replyTo, title){
             });
             showToast('Application sent 🔒  attaching CV…', 'info');
 
-            // Attach a redacted CV PDF as an encrypted file in the same
+            // Attach the CV PDF as an encrypted file in the same
             // thread so the crewing can review the candidate immediately,
             // not just the summary text. Best-effort: failing this leaves
             // the application landed but without the file tile.
@@ -30921,9 +30934,9 @@ async function _jobsApplyProceed(vacancyId, replyTo, title){
                 var ts = (new Date()).toISOString().slice(0,10);
                 var rankSafe = (sp.rank || v.rank || 'CV').replace(/[^A-Za-z0-9_-]/g,'_');
                 var dl = await invoke('get_downloads_dir');
-                var fname = 'Skipi-redacted-CV_'+rankSafe+'_'+ts+'.pdf';
+                var fname = 'Skipi-CV_'+rankSafe+'_'+ts+'.pdf';
                 var attachPath = (dl.endsWith('/')?dl:dl+'/') + fname;
-                await invoke('export_redacted_cv_pdf', { outputPath: attachPath });
+                await invoke('export_cv_pdf', { outputPath: attachPath });
                 var meta = await invoke('upload_encrypted_attachment', {
                     applicationId: applicationId,
                     toUserId: v.crewing_user_id,
@@ -30940,7 +30953,7 @@ async function _jobsApplyProceed(vacancyId, replyTo, title){
                     toUserId: v.crewing_user_id,
                     plaintext: marker,
                 });
-                showToast('Application + redacted CV sent — encrypted 🔒', 'success');
+                showToast('Application + CV sent — encrypted 🔒', 'success');
             } catch (cvErr) {
                 showToast('Application sent. CV attach failed: '+cvErr, 'warn');
             }
@@ -30984,7 +30997,7 @@ async function _jobsApplyProceed(vacancyId, replyTo, title){
     if (sp.nationality) bodyLines.push('- Citizenship: '+sp.nationality);
     if (sp.min_salary) bodyLines.push('- Minimum salary expected: '+sp.min_salary+' '+(sp.min_salary_currency||'USD')+'/month');
     bodyLines.push('');
-    bodyLines.push('Redacted CV with full credentials is attached.');
+    bodyLines.push('My CV is attached.');
     bodyLines.push('');
     bodyLines.push('Sent via Skipi (https://skipi.app) — local-first document handling for seafarers.');
     bodyLines.push('');
@@ -30992,17 +31005,17 @@ async function _jobsApplyProceed(vacancyId, replyTo, title){
     bodyLines.push(initials);
     var body = bodyLines.join('\n');
 
-    // Generate redacted CV PDF in ~/Downloads.
+    // Generate the CV PDF in ~/Downloads.
     var attachPath = '';
     try {
         var ts = (new Date()).toISOString().slice(0,10);
         var rankSafe = (sp.rank||'CV').replace(/[^A-Za-z0-9_-]/g,'_');
         var dl = await invoke('get_downloads_dir');
-        var fname = 'Skipi-redacted-CV_'+rankSafe+'_'+ts+'.pdf';
+        var fname = 'Skipi-CV_'+rankSafe+'_'+ts+'.pdf';
         attachPath = (dl.endsWith('/')?dl:dl+'/') + fname;
-        await invoke('export_redacted_cv_pdf', { outputPath: attachPath });
+        await invoke('export_cv_pdf', { outputPath: attachPath });
     } catch(e) {
-        showToast('Could not generate redacted CV ('+e+'). Opening mail without attachment.', 'warn');
+        showToast('Could not generate CV ('+e+'). Opening mail without attachment.', 'warn');
         attachPath = '';
     }
 
@@ -31206,7 +31219,9 @@ var dispatchTab='manual';
 var dispatchWizardStep='choose';
 var dispatchWizardPreview='';
 var dispatchRecipientsDraft='';
-var dispatchCvMode='redacted';
+// Owner 13.12.2026: the safe (redacted) CV is gone as an entity. A mailing always carries the real, current CV;
+// a generated documents package is the optional addition.
+var dispatchCvMode='full';
 var dispatchDocMode='none';
 var dispatchPackageId='';
 var lastAgencyDbRecipients=[];
@@ -31220,8 +31235,6 @@ function captureDispatchRecipients(){
     if(ta)dispatchRecipientsDraft=ta.value||'';
 }
 function captureDispatchContent(){
-    var cv=document.querySelector('input[name="disp-cv-mode"]:checked');
-    if(cv)dispatchCvMode=cv.value||'redacted';
     var doc=document.querySelector('input[name="disp-doc-mode"]:checked');
     if(doc)dispatchDocMode=doc.value||'none';
     var pkg=document.getElementById('disp-pkg');
@@ -31684,10 +31697,7 @@ async function showDispatch(){
             h+='<div class="field"><label>'+esc(dispatchRecipientsLabel())+'</label><textarea id="disp-to" rows="4" oninput="dispatchRecipientsDraft=this.value" style="width:100%;font-family:var(--font-mono);font-size:12px;" placeholder="crewing@example.com&#10;manager@example.com">'+esc(dispatchRecipientsDraft)+'</textarea></div>';
         }
         h+='<div style="font-size:13px;font-weight:800;margin:12px 0 6px;">'+esc(ru?'Резюме':'CV')+'</div>';
-        h+='<div class="dispatch-option-grid">';
-        h+='<label class="dispatch-option"><input type="radio" name="disp-cv-mode" value="redacted" '+(dispatchCvMode==='redacted'?'checked ':'')+'onchange="dispatchCvMode=this.value"><span><span class="dispatch-option-title">'+esc(ru?'Обрезанное CV':'Privacy-protected CV')+'</span><span style="color:var(--green);font-size:11px;margin-left:4px;">'+esc(ru?'рекомендуется':'recommended')+'</span><div class="dispatch-option-desc">'+esc(ru?'Без контактов, полного имени и чувствительных номеров документов.':'Contacts, full name and sensitive document numbers are hidden.')+'</div></span></label>';
-        h+='<label class="dispatch-option"><input type="radio" name="disp-cv-mode" value="full" '+(dispatchCvMode==='full'?'checked ':'')+'onchange="dispatchCvMode=this.value"><span><span class="dispatch-option-title">'+esc(ru?'Полное CV':'Full CV')+'</span><div class="dispatch-option-desc">'+esc(ru?'Все личные данные включены. Используйте только для доверенных адресатов.':'All personal details included. Use only for trusted recipients.')+'</div></span></label>';
-        h+='</div>';
+        h+='<div class="dispatch-option-desc" data-qa="dispatch-cv-always">'+esc(ru?'Ваше актуальное CV всегда прикладывается к письму.':'Your current CV is always attached to the letter.')+'</div>';
         h+='<div style="font-size:13px;font-weight:800;margin:12px 0 6px;">'+esc(ru?'Документы':'Documents')+'</div>';
         h+='<div class="dispatch-option-grid">';
         h+='<label class="dispatch-option"><input type="radio" name="disp-doc-mode" value="none" '+(dispatchDocMode==='none'?'checked ':'')+'onchange="onDispatchDocModeChange(this.value)"><span><span class="dispatch-option-title">'+esc(ru?'Только CV':'CV only')+'</span><div class="dispatch-option-desc">'+esc(ru?'Без ZIP-вложения документов.':'No document ZIP attached.')+'</div></span></label>';
@@ -31717,7 +31727,7 @@ async function showDispatch(){
     var parsed=currentDispatchRecipients();
     h+='<div class="dispatch-wizard-head"><div><div class="dispatch-step">'+esc(ru?'Шаг 3 из 3':'Step 3 of 3')+'</div><div style="font-size:15px;font-weight:800;">'+esc(ru?'Проверка адресов':'Review recipients')+'</div></div><button class="btn btn-outline btn-sm" onclick="backToDispatchContents()">'+esc(ru?'Назад':'Back')+'</button></div>';
     h+='<div style="padding:14px;">';
-    h+='<div class="dispatch-compose-summary"><div><div style="font-size:13px;font-weight:800;">'+esc(dispatchScenarioTitle(dispatchTab))+'</div><div style="font-size:11px;color:var(--text2);margin-top:3px;">'+esc((ru?'CV: ':'CV: ')+(dispatchCvMode==='redacted'?(ru?'обрезанное':'privacy-protected'):(ru?'полное':'full'))+' · '+dispatchDocModeTitle(pkgs))+'</div></div><div style="font-size:13px;font-weight:800;color:var(--accent);"><span id="disp-review-count">'+parsed.recipients.length+'</span> '+esc(ru?'адресов':'addresses')+'</div></div>';
+    h+='<div class="dispatch-compose-summary"><div><div style="font-size:13px;font-weight:800;">'+esc(dispatchScenarioTitle(dispatchTab))+'</div><div style="font-size:11px;color:var(--text2);margin-top:3px;">'+esc((ru?'CV: ':'CV: ')+(ru?'актуальное':'current')+' · '+dispatchDocModeTitle(pkgs))+'</div></div><div style="font-size:13px;font-weight:800;color:var(--accent);"><span id="disp-review-count">'+parsed.recipients.length+'</span> '+esc(ru?'адресов':'addresses')+'</div></div>';
     if(parsed.invalid.length)h+='<div style="border:1px solid var(--orange);border-radius:8px;padding:10px 12px;margin-bottom:10px;color:var(--text2);font-size:12px;">'+esc(ru?'Некорректные адреса пропущены: ':'Invalid addresses skipped: ')+esc(parsed.invalid.slice(0,5).join(', '))+'</div>';
     h+='<div class="dispatch-review-list">';
     parsed.recipients.forEach(function(e){
@@ -31808,23 +31818,18 @@ function onToggleDispatchDocs(){
     if(row)row.style.display=(cb&&cb.checked)?'block':'none';
 }
 
-// Prepare files: generate CV (redacted or full) + optional docs ZIP into
+// Prepare files: generate the CV + optional docs ZIP into
 // ~/Downloads/Skipi/ and open the folder so user can drag-drop into any
 // email client. This is the universal fallback that works on 100% of platforms.
 async function doDispatchPrepare(){
     var gate=await dispatchSendableGate();
     if(!gate.ok){showNoSendableContent();return;}
     captureDispatchContent();
-    var cvMode=dispatchCvMode||'redacted';
     try{
         var dispDir=await invoke('get_dispatch_dir');
         lastPreparedDispatchDir=dispDir;
-        if(cvMode==='redacted'){
-            await invoke('export_redacted_cv_pdf',{outputPath:joinFolderPath(dispDir,'Skipi_Privacy_Protected_CV.pdf')});
-        }else{
-            await invoke('export_cv_pdf',{outputPath:joinFolderPath(dispDir,'Skipi_Full_CV.pdf')});
-        }
-        var files=[cvMode==='redacted'?'Skipi_Privacy_Protected_CV.pdf':'Skipi_Full_CV.pdf'];
+        await invoke('export_cv_pdf',{outputPath:joinFolderPath(dispDir,'Skipi_Full_CV.pdf')});
+        var files=['Skipi_Full_CV.pdf'];
         if(dispatchDocMode!=='none'){
             var pkgId=await resolveDispatchPackageId(gate);
             await invoke('export_package',{packageId:pkgId,destPath:joinFolderPath(dispDir,'documents.zip')});
@@ -31853,8 +31858,8 @@ async function doDispatchUnified(){
     if(!gate.ok){showNoSendableContent();return;}
     captureDispatchRecipients();
     captureDispatchContent();
-    var cvMode=dispatchCvMode||'redacted';
-    var includeCv=true; // CV is always sent (mode determines redacted vs full)
+    var cvMode='full';
+    var includeCv=true; // the CV is always sent
 
     // Validate recipients once (same dedupe + invalid rules as old flow).
     var parsed=currentDispatchRecipients();
@@ -31907,7 +31912,7 @@ async function doDispatchUnified(){
             var atts=await invoke('prepare_dispatch_attachments',{
                 packageId:pkgId,
                 includeCv:includeCv,
-                redactedCv:cvMode==='redacted',
+                redactedCv:false,
             });
             var msg=await invoke('send_email_smtp',{req:{
                 recipients:recipients,
@@ -31945,7 +31950,7 @@ async function doDispatchUnified(){
             subject:draft.subject,
             body:draft.body,
             includeCv:includeCv,
-            redactedCv:cvMode==='redacted',
+            redactedCv:false,
             mailClient:localStorage.getItem('skipi-preferred-mail-client')||null,
         });
         showToast('Dispatch draft opened. Attachments staged in ~/Downloads/Skipi/','success');
@@ -31961,8 +31966,7 @@ async function buildDispatchDraft(kind){
     var sp;try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
     var name=((sp.first_name||'')+' '+(sp.surname||'')).trim()||'Seafarer';
     var initials=[sp.first_name,sp.surname].filter(function(x){return String(x||'').trim();}).map(function(x){return String(x).trim().charAt(0).toUpperCase()+'.';}).join(' ')||'Seafarer';
-    var privacy=(dispatchCvMode||'redacted')==='redacted';
-    var senderName=privacy?initials:name;
+    var senderName=name;
     var rank=sp.rank||'';
     var avail=sp.available_from||'';
     var phone=sp.phones||'';
@@ -31981,8 +31985,8 @@ async function buildDispatchDraft(kind){
         '\n\nI would appreciate the opportunity to discuss any suitable vacancies.\n\n'+
         'Kind regards,\n'+senderName+
         (rank?'\n'+rank:'')+
-        (!privacy&&phone?'\nTel: '+phone:'')+
-        (!privacy&&email?'\nEmail: '+email:'')+
+        (phone?'\nTel: '+phone:'')+
+        (email?'\nEmail: '+email:'')+
         SKIPI_EMAIL_FOOTER;
     return {subject:subject,body:body};
 }
