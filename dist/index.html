@@ -632,6 +632,102 @@ body.lp-resizing { cursor: col-resize; user-select: none; }
 .crew-shell .mobile-detail-actions { display:grid; grid-template-columns:1fr; gap:8px; }
 .crew-shell .mobile-detail-actions button { width:100%; }
 /* ===== CREWING PILOT MODULES CSS END ===== */
+/* ===== tasks/106 CREWING WORKPLACE CSS START — the dashboard, «Find a seafarer», the side menu and the Crew Flow card (concept A) ===== */
+.modules-bar .mb-brand { display:none; }
+body.crew-role:not(.mobile-mode) .modules-bar { width:220px; align-items:stretch; padding:16px 12px 10px; gap:2px; }
+body.crew-role:not(.mobile-mode) #modules-bar:not([style*="none"]) ~ .app { margin-left:220px; }
+body.crew-role:not(.mobile-mode) .modules-bar .mb-brand { display:flex; align-items:center; gap:10px; padding:0 6px 16px; }
+.mb-brand img { width:40px; height:40px; border-radius:10px; flex:0 0 auto; }
+.mb-brand b { display:block; font-size:15px; color:var(--text); }
+.mb-brand span { display:block; font-size:12px; color:var(--text2); }
+body.crew-role:not(.mobile-mode) .modules-bar .mod-tab { justify-content:flex-start; gap:10px; width:100%; padding:5px 6px; border-radius:10px; }
+body.crew-role:not(.mobile-mode) .modules-bar .mod-tab > span { display:inline; font-size:14px; font-weight:500; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body.crew-role:not(.mobile-mode) .modules-bar .mod-tab:hover { background:var(--hover); }
+body.crew-role:not(.mobile-mode) .modules-bar .mod-tab.active { background:var(--accent-bg); }
+body.crew-role:not(.mobile-mode) .modules-bar .mod-tab.active > span { color:var(--text); font-weight:600; }
+body.crew-role:not(.mobile-mode) .modules-bar .mod-tab .mod-ico { width:32px; height:32px; border-radius:9px; }
+.crew-find { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:48px; padding:0 22px; border:0; border-radius:12px; background:#1a7a4c; color:#fff; font:600 15px/1 inherit; font-family:inherit; cursor:pointer; box-shadow:0 2px 0 #11583a; white-space:nowrap; }
+.crew-find:hover { background:#156a41; }
+.crew-find:focus-visible { outline:3px solid #e0a23a; outline-offset:2px; }
+.crew-find.block { width:100%; }
+.crew-shell button.crew-find { background:#1a7a4c; color:#fff; border-radius:12px; padding:0 22px; font-size:15px; min-height:48px; }
+.crew-shell button.crew-find:hover { background:#156a41; }
+/* The dashboard */
+.crew-dash { max-width:1180px; margin:0 auto; padding:28px 32px 40px; display:flex; flex-direction:column; gap:18px; box-sizing:border-box; color:var(--text); }
+.crew-dash-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.crew-dash-head h1 { margin:0; font-size:26px; }
+.crew-dash-note { color:var(--text2); font-size:14px; }
+.crew-dash-note.error { color:var(--err,#b04a37); }
+.crew-dash-hero { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:22px 24px; border-radius:14px; background:#004564; color:#fff; }
+.crew-dash-hero-title { font-size:26px; font-weight:600; }
+.crew-dash-hero-sub { color:#cfe2ea; font-size:14px; margin-top:4px; }
+.crew-dash-hero-go { min-height:46px; padding:0 20px; border-radius:10px; border:0; background:#fff; color:#004564; font:600 14px inherit; font-family:inherit; cursor:pointer; }
+.crew-dash-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr)); gap:18px; }
+.crew-dash-card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:20px 22px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+.crew-dash-card h2 { margin:0; font-size:16px; }
+.crew-dash-card h2 small { color:var(--text2); font-weight:500; font-size:14px; margin-left:6px; }
+.crew-dash-ringrow { display:flex; flex-wrap:wrap; align-items:center; gap:28px; }
+.crew-dash-ring-n { font-size:9px; font-weight:600; fill:var(--text); }
+.crew-dash-legs { display:flex; flex-direction:column; gap:10px; font-size:14px; }
+.crew-dash-leg { display:flex; align-items:center; gap:8px; }
+.crew-dash-leg span { width:10px; height:10px; border-radius:50%; }
+.crew-dash-line { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 14px; border:1px solid var(--border); border-radius:10px; }
+.crew-dash-line > div { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.crew-dash-line span { color:var(--text2); font-size:13px; }
+.crew-dash-line strong { font-size:20px; }
+.crew-dash-line strong.soon { color:#9a5d00; }
+.crew-dash-stages { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:12px; }
+.crew-dash-stage { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:14px 16px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--text); font-family:inherit; text-align:left; }
+.crew-dash-stage span { color:var(--text2); font-size:13px; }
+.crew-dash-stage b { font-size:28px; font-weight:600; }
+.crew-dash-stage.go { cursor:pointer; background:var(--accent-bg); border-color:var(--accent); }
+.crew-dash-list { gap:0; padding-top:6px; padding-bottom:6px; }
+.crew-dash-row { display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding:13px 0; border-bottom:1px solid var(--border); }
+.crew-dash-row-name { flex:1 1 240px; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.crew-dash-row-name span { color:var(--text2); font-size:13px; }
+.crew-dash-bar { flex:1 1 200px; display:flex; height:8px; border-radius:4px; overflow:hidden; background:var(--border); }
+.crew-dash-row button { min-height:38px; padding:0 14px; border-radius:9px; font:600 13px inherit; font-family:inherit; cursor:pointer; }
+.crew-dash-row button.ghost { background:transparent; color:var(--accent); border:1px solid var(--border); }
+.crew-dash-new { background:var(--accent); color:#fff; border:0; }
+.crew-dash-legend { display:flex; flex-wrap:wrap; gap:16px; padding:10px 0 6px; color:var(--text2); font-size:12px; }
+.crew-dash-legend span { display:flex; align-items:center; gap:6px; }
+.crew-dash-legend i { width:10px; height:10px; border-radius:2px; display:inline-block; }
+.v-fits { background:#1d6b4f; } .v-almost { background:#e0b25c; } .v-nofit { background:#b04a37; }
+.crew-dash-mobile { padding:14px 14px 6px; gap:12px; }
+.crew-dash-mobile .crew-dash-head h1 { font-size:20px; }
+.crew-dash-mobile .crew-find { width:100%; }
+.crew-dash-mobile .crew-dash-hero { padding:16px; }
+.crew-dash-mobile .crew-dash-hero-title { font-size:20px; }
+.crew-dash-mobile .crew-dash-hero-go { width:100%; }
+/* Crew Flow — the queue */
+.crew-shell .cf-find { padding:10px 12px 4px; }
+.crew-shell .cf-chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 12px 10px; }
+.crew-shell .cf-chips .cf-chip { padding:6px 11px; min-height:32px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text); font-weight:500; font-size:13px; }
+.crew-shell .cf-chips .cf-chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+/* Crew Flow — the card (concept A): the answer, then documents and contact side by side, the rest under «More» */
+.crew-shell .cfa-hero { border:1px solid var(--border); border-radius:14px; background:var(--panel); padding:22px 24px; margin-bottom:16px; display:flex; flex-direction:column; gap:14px; }
+.crew-shell .cfa-hero .pilot-card { border:0; padding:0; margin:0; background:none; }
+.crew-shell .cfa-top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:14px; }
+.crew-shell .cfa-top-actions { display:flex; gap:8px; }
+.crew-shell .cfa-hero .cf-answer-word { font-size:34px; line-height:1.05; }
+.crew-shell .cfa-chips { display:flex; flex-wrap:wrap; gap:8px; }
+.crew-shell .cfa-hero .cf-resp { display:flex; flex-wrap:wrap; gap:4px 18px; }
+.crew-shell .cfa-hero .cf-resp-k { color:var(--text2); }
+.crew-shell .cfa-chip { display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border-radius:9px; font-size:13px; font-weight:500; }
+.crew-shell .cfa-chip.met { background:rgba(29,107,79,.14); color:#1d6b4f; }
+.crew-shell .cfa-chip.miss { background:rgba(176,74,55,.13); color:#a23b2a; }
+.crew-shell .cfa-chip.unc { background:rgba(224,178,92,.2); color:#7a4f00; }
+[data-theme="dark"] .crew-shell .cfa-chip.met { color:#7fd9b3; } [data-theme="dark"] .crew-shell .cfa-chip.miss { color:#f0a594; } [data-theme="dark"] .crew-shell .cfa-chip.unc { color:#f0c77a; }
+.crew-shell .cfa-decide { display:flex; flex-wrap:wrap; gap:10px; padding-top:14px; border-top:1px solid var(--border); }
+.crew-shell .cfa-decide button { min-height:44px; padding:0 22px; border-radius:10px; font-size:14px; }
+.crew-shell .cfa-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:16px; margin-bottom:16px; align-items:start; }
+.crew-shell .cfa-card { border:1px solid var(--border); border-radius:14px; background:var(--panel); padding:18px 20px; min-width:0; }
+.crew-shell .cfa-card > h2 { margin:0 0 10px; font-size:16px; }
+.crew-shell .cfa-phone { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+.crew-shell .cfa-link { display:flex; align-items:center; min-height:42px; padding:0 14px; border:1px solid var(--border); border-radius:10px; color:var(--accent); font-weight:600; text-decoration:none; }
+.crew-shell .cfa-more > summary h2 { font-size:15px; }
+@media (max-width: 720px) { .crew-shell .cfa-hero { padding:16px; } .crew-shell .cfa-hero .cf-answer-word { font-size:28px; } }
+/* ===== tasks/106 CREWING WORKPLACE CSS END ===== */
 .modules-bar .mb-spacer { flex:1; }
 /* case 262: left rail */
 /* Icons only, like the reference the owner gave; the tab's name is its tooltip (title). */
@@ -15503,9 +15599,11 @@ var ROLE_MODULES={
     // Owner 25.11.2026 (after the first sign-in): for now crewing is three modules — Crew Flow,
     // Compliance Profile, Seafarers DB — and Vessel DB stays. Documents is a viewer of a
     // seafarer's documents opened from inside those modules, not a tab; Port DB is not built yet.
+    // tasks/106 (owner 14.12.2026): the workplace opens on its dashboard; «compliance profiles» stand where vacancies would.
     crewing:[
+        {k:'dashboard',live:'dashboard',ru:'Дашборд',en:'Dashboard'},
         {k:'crewflow',live:'crewflow',ru:'Crew Flow',en:'Crew Flow'},
-        {k:'compliance',live:'compliance',ru:'Профиль соответствия',en:'Compliance Profile',from:'Skipi Crewing'},
+        {k:'compliance',live:'compliance',ru:'Профили соответствия',en:'Compliance profiles',from:'Skipi Crewing'},
         {k:'seafarers',live:'seafarers',ru:'База моряков',en:'Seafarers DB',from:'Skipi Crewing'},
         {k:'vessels',view:'vessels',ru:'База судов',en:'Vessel DB'}
     ],
@@ -15524,6 +15622,7 @@ var ROLE_MODULES={
 };
 // Own icons of the role modules that have no seafarer tab to borrow one from (case 236).
 var ROLE_MODULE_ICONS={
+    dashboard:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
     crewflow:'<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="15" r="3"/><path d="M20.2 17.2 22 19"/>',
     compliance:'<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
     map:'<path d="M9 4.500l-6 2v13l6-2 6 2 6-2v-13l-6 2z"/><path d="M9 4.500v13M15 6.500v13"/>',
@@ -18020,7 +18119,11 @@ function crewFlowLiveTreeHtml(mode) {
   var rows = kept;
   if (!rows.length) return intakeDoor + '<div class="tree-empty" data-qa="crew-flow-empty">' + escapeHtml(crewFlowTr('empty_live')) + '</div>';
   var selected = (crewState.intakePilot && crewState.intakePilot.detail) ? crewState.intakePilot.detail.intakeId : null;
-  return intakeDoor + crewFlowProfileSelectHtml('desktop') + crewFlowQueueStatusHtml() + rows.map(function(item){
+  // tasks/106: New · Fits · All over the list; the vacancy line is said once, by the picker, when it is that profile.
+  var chosen = crewFlowSelectedProfileId();
+  rows = crewFlowFilterRows(kept);
+  var shown = rows.length ? '' : '<div class="tree-empty" data-qa="crew-flow-filter-empty">' + escapeHtml(crewMT('Nobody here. Choose «All».', 'Здесь никого. Выберите «Все».')) + '</div>';
+  return crewFlowProfileSelectHtml('desktop') + crewFlowFilterHtml(kept) + shown + rows.map(function(item){
     // A row is a control, so it answers to the keyboard like one: reachable by
     // Tab, triggered by Enter or Space, and announced as selected rather than
     // merely tinted. The blue selection bar is deliberately a DIFFERENT channel
@@ -18033,11 +18136,11 @@ function crewFlowLiveTreeHtml(mode) {
       // Case 414, item 6: who, his post, and the answer. Time, channel chips and the
       // arithmetic are on the card, not in the line an operator scans.
       +   '<div class="cf-row-top"><strong class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</strong>' + crewFlowRowFitHtml(item) + '</div>'
-      +   crewFlowRowVacancyHtml(item)
+      +   (chosen && String(item.primary_profile_id || '') === chosen ? '' : crewFlowRowVacancyHtml(item))
       +   (crewFlowRowSubtitle(item) ? '<div class="cf-row-sub">' + escapeHtml(crewFlowRowSubtitle(item)) + '</div>' : '')
       +   crewFlowRowLastContractHtml(item)
       + '</div>';
-  }).join('');
+  }).join('') + crewFlowQueueStatusHtml() + intakeDoor;
 }
 // No.714 (OWNER 10.10): the head carries no action buttons any more. The
 // duplicate refresh left (the operator keeps the one on the LEFT, in the panel
@@ -18224,6 +18327,7 @@ function crewFlowLiveMainHtml(mode) {
 }
 function crewFlowLiveMobileHtml(mode) {
   var head = '<div class="mobile-card" data-qa="crew-flow-view">' + '<div class="mobile-detail-head"><h1>Crew Flow</h1></div>'
+    + '<div style="margin:6px 0 10px;">' + crewFindSeafarerHtml('block') + '</div>'
     + '<div class="mobile-muted">' + escapeHtml(crewFlowTr('subtitle')) + '</div>'
     + '<div class="mobile-actions" style="margin-top:10px;">'
     + (mode === 'live' ? '<button class="mobile-secondary" data-qa="crew-flow-refresh" onclick="crewFlowRefreshQueue()">' + escapeHtml(crewFlowTr('refresh')) + '</button>' : '')
@@ -18237,7 +18341,8 @@ function crewFlowLiveMobileHtml(mode) {
   if (p.queueLoading && !rows.length) return head + '<div class="mobile-empty">' + escapeHtml(crewFlowTr('loading')) + '</div>';
   if (p.queueError && !rows.length) return head + '<div class="mobile-empty" data-qa="crew-flow-queue-error">' + escapeHtml(pilotErrorMessage(p.queueError)) + '</div>';
   if (!rows.length) return head + '<div class="mobile-empty" data-qa="crew-flow-empty">' + escapeHtml(crewFlowTr('empty_live')) + '</div>';
-  return head + crewFlowProfileSelectHtml('mobile') + crewFlowQueueStatusHtml() + '<div data-qa="crew-flow-live">' + rows.map(function(item){
+  var all = rows; rows = crewFlowFilterRows(all); // tasks/106
+  return head + crewFlowProfileSelectHtml('mobile') + crewFlowFilterHtml(all) + crewFlowQueueStatusHtml() + '<div data-qa="crew-flow-live">' + rows.map(function(item){
     return '<button class="mobile-list-item cf-row" data-qa="crew-flow-row" data-intake="' + escapeAttr(item.intake_id) + '"'
       + ' onclick="crewFlowOpenCandidate(\'' + escapeAttr(escapeJsString(item.intake_id)) + '\')">'
       +   '<div class="cf-row-top"><span class="cf-row-name">' + crewFlowRowTitleHtml(item) + '</span>' + crewFlowRowFitHtml(item) + '</div>'
@@ -18950,6 +19055,7 @@ function renderCrewFlowTree() {
     + '<span class="actions"><button id="crew-flow-panel-refresh" data-qa="crew-flow-panel-refresh" onclick="crewFlowRefreshFromPanel()"'
     + (busy ? ' disabled' : '') + ' style="padding:4px 10px;font-size:11px;">'
     + escapeHtml(crewFlowTr('refresh_list')) + '</button></span></div>'
+    + '<div class="cf-find">' + crewFindSeafarerHtml('block') + '</div>'
     + '<div class="panel-search"><input type="text" id="crew-flow-search" placeholder="' + escapeAttr(crewTr('common.search')) + '" oninput="crewState.crewFlowSearch=this.value.toLowerCase();renderCrewFlowTreeBody();"></div>'
     + '<div class="panel-tree" id="crew-flow-tree"></div>';
   renderCrewFlowTreeBody();
@@ -21880,6 +21986,7 @@ function pilotCardVerdictModel(items, profileId, withheld) {
     out.counted = true; out.met = counts.met; out.total = counts.total;
     out.missing = g.missing.map(pilotCardRequirementLabel);
     out.unconfirmed = g.unconfirmed.map(pilotCardRequirementLabel);
+    out.metLabels = g.met.map(pilotCardRequirementLabel); // tasks/106: what IS met is named too, as a chip
   }
   return out;
 }
@@ -21910,8 +22017,12 @@ function pilotCardVerdictHtml() {
     + '</div>';
   var why = '';
   if (m.counted) {
-    why = m.missing.map(function(x){ return '<div class="cf-answer-miss" data-qa="crew-flow-answer-missing">✗ ' + escapeHtml(x) + '</div>'; }).join('')
-      + m.unconfirmed.map(function(x){ return '<div class="cf-answer-unc" data-qa="crew-flow-answer-unconfirmed">? ' + escapeHtml(x) + ' — ' + escapeHtml(T('not confirmed yet', 'пока не подтверждено')) + '</div>'; }).join('');
+    // tasks/106 (concept A): every requirement is one chip - met, missing or not confirmed yet - in one row under the answer.
+    why = '<div class="cfa-chips">'
+      + (m.metLabels || []).map(function(x){ return '<span class="cfa-chip met" data-qa="crew-flow-answer-met">✓ ' + escapeHtml(x) + '</span>'; }).join('')
+      + m.missing.map(function(x){ return '<span class="cfa-chip miss cf-answer-miss" data-qa="crew-flow-answer-missing">✗ ' + escapeHtml(x) + '</span>'; }).join('')
+      + m.unconfirmed.map(function(x){ return '<span class="cfa-chip unc cf-answer-unc" data-qa="crew-flow-answer-unconfirmed" title="' + escapeAttr(T('not confirmed yet', 'пока не подтверждено')) + '">? ' + escapeHtml(x) + '</span>'; }).join('')
+      + '</div>';
   } else if (m.rank) {
     why = '<div class="cf-answer-note">' + escapeHtml(cardShareWord({ reason: m.reason })) + '</div>';
   } else if (m.key === 'nofit') {
@@ -21921,15 +22032,13 @@ function pilotCardVerdictHtml() {
   }
   // Case 414 (owner 11.12.2026): «слишком перегруженный» - the answer and the count stay on the screen, the
   // list of requirements behind them opens on request once it is longer than two lines.
-  var whyRows = m.counted ? (m.missing.length + m.unconfirmed.length) : 0;
-  var whyHtml = '';
-  if (why) {
-    whyHtml = whyRows > 2
-      ? '<details class="cf-brk cf-answer-why" data-qa="crew-flow-answer-why-fold"><summary>'
-          + escapeHtml(T('Which requirements are open: ', 'Какие требования не закрыты: ') + whyRows) + '</summary>' + why + '</details>'
-      : '<div class="cf-answer-why">' + why + '</div>';
+  var whyHtml = why ? '<div class="cf-answer-why">' + why + '</div>' : '';
+  // tasks/106: the decision sits under the answer - Shortlist, or «Not a fit» (kept on this device for now).
+  var read = (typeof crewFlowReadInfo === 'function' && d.intakeId) ? crewFlowReadInfo(d.intakeId) : null;
+  if (pilotCrewFlowHost() && d.intakeId && !(read && read.action === 'ignored')) {
+    act += '<button class="ghost" data-qa="crew-flow-answer-notafit" onclick="crewFlowNotAFit(\'' + escapeAttr(escapeJsString(d.intakeId)) + '\')">' + escapeHtml(T('Not a fit', 'Не подходит')) + '</button>';
   }
-  return box(m.key, head + whyHtml + (act ? '<div class="cf-answer-act">' + act + '</div>' : ''));
+  return box(m.key, head + whyHtml + (act ? '<div class="cf-answer-act cfa-decide">' + act + '</div>' : ''));
 }
 // Case 734 + case 414 (owner 11.12.2026): the first screen of a response. Who answered WHICH vacancy and when,
 // what he sent about himself, and the two things an operator does next - read the CV, write to the seafarer.
@@ -22022,21 +22131,31 @@ function pilotCardFoldToggle(el) {
 function pilotRenderCard(main, afterHeroHtml) {
   var d = pilotDetail();
   var T = function(en, ru){ return getUiLang() === 'ru' ? ru : en; };
-  main.innerHTML = '<div class="pilot-shell" data-qa="crewing-intake-card-view" data-intake="'+escapeAttr(d.intakeId)+'">'
+  // tasks/106 (owner 14.12.2026, concept A): «сначала даем сжато все необходимое чтобы сделать вывод и дальше
+  // работать с кандидатом (смотреть его доки), связаться с ним.. и все». One card with who and the answer, then
+  // his documents and the ways to reach him side by side; everything else is one fold below, whole.
+  var docsHtml = pilotCardSeafarerDocsHtml();
+  main.innerHTML = '<div class="pilot-shell cfa" data-qa="crewing-intake-card-view" data-intake="'+escapeAttr(d.intakeId)+'">'
+    + '<section class="cfa-hero" data-qa="crew-card-hero">'
     // 1. WHO.
-    + '<div class="pilot-hero">'+pilotCardIdentityHtml()+'<div class="pilot-actions"><button class="ghost" data-qa="pilot-card-refresh" onclick="pilotCardRefreshAll()">'+escapeHtml(cardT('refresh'))+'</button><button data-qa="pilot-card-back" onclick="pilotCloseCard()">'+escapeHtml(cardT('back'))+'</button></div></div>'
+    + '<div class="pilot-hero cfa-top">'+pilotCardIdentityHtml()+'<div class="pilot-actions cfa-top-actions"><button class="ghost" data-qa="pilot-card-refresh" onclick="pilotCardRefreshAll()">'+escapeHtml(cardT('refresh'))+'</button><button data-qa="pilot-card-back" onclick="pilotCloseCard()">'+escapeHtml(cardT('back'))+'</button></div></div>'
     // 2. THE ANSWER (case 414, item 6): fits or not, and how much, for the chosen profile.
     + pilotCardFirstScreenHtml()
     + pilotCardVerdictHtml()
+    + '</section>'
     + pilotCardAttemptsHtml()
     + pilotDraftHtml()
+    // 3. His documents and the ways to reach him.
+    + '<div class="cfa-grid">'
+    + (docsHtml ? '<section class="cfa-card" data-qa="pilot-section-seafarer-docs-fold"><h2>' + escapeHtml(T('Documents', 'Документы')) + '</h2>' + docsHtml + '</section>' : '')
+    + '<section class="cfa-card" data-qa="crew-card-contact"><h2>' + escapeHtml(T('Contact', 'Связаться')) + '</h2>' + crewCardContactHtml() + '</section>'
+    + '</div>'
+    // 4. Everything else, in one fold.
+    + pilotCardFold('crew-card-more', T('More: actions, facts, files, history', 'Ещё: действия, сведения, файлы, история'), ''
     // 3. Everything else opens on request (owner 04.12.2026: «детали разворачивались
     //    по мере запроса»). Each section keeps its data-qa and its whole content.
     // tasks/084 (owner 10.12.2026): writing to the seafarer is the first thing offered under the answer, in a fold of
     // its own - not inside «Letter and contacts», where an operator would not look for it.
-    + (pilotCardMessageHtml() ? pilotCardFold('pilot-section-message-fold', pilotMessageT('title'), pilotCardMessageHtml()) : '')
-    // ... and beside it the seafarer's documents: ask, see his answer, and - once he allows - the documents themselves.
-    + (pilotCardSeafarerDocsHtml() ? pilotCardFold('pilot-section-seafarer-docs-fold', pilotDocsT('title'), pilotCardSeafarerDocsHtml()) : '')
     + (afterHeroHtml ? pilotCardFold('crew-flow-actions-fold', T('Actions', 'Действия'), afterHeroHtml) : '')
     // Case 734: the summary of the response moved to the first screen; a load error is still said here.
     + pilotCardFold('pilot-section-facts', T('Recorded facts', 'Записанные сведения'), (pilotCardFirstScreenHtml() ? pilotCardResponseErrorHtml() : pilotCardResponseBlockHtml()) + pilotCardFactsHtml() + pilotCardFactFormHtml())
@@ -22050,7 +22169,7 @@ function pilotRenderCard(main, afterHeroHtml) {
         + '<div data-qa="pilot-section-contacts" style="margin-top:12px;"><h3>'+escapeHtml(cardT('section_contacts'))+'</h3>'+pilotCardContactsHtml()+'</div>')
     + pilotCardFold('pilot-section-ranks', cardT('section_ranks'), '<div class="pilot-card-head"><span class="pilot-note">'+escapeHtml(cardT('rank_note'))+'</span><button data-qa="pilot-rank-now" onclick="pilotRankNow()" '+(d.pending?'disabled':'')+'>'+escapeHtml(cardT('rank_now'))+'</button></div>'+pilotCardRanksHtml())
     + pilotCardFold('pilot-section-history', T('History', 'История'), pilotCardHistoryHtml()
-        + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>'))
+        + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>')))
     + '</div>';
 }
 function pilotCardKeydown(ev) {
@@ -23197,10 +23316,280 @@ async function crewComplianceMount(){
 }
 function crewModuleMount(){
     if(shouldUseMobileShell())return crewMobileMount(roleCurrentKey);
+    if(roleCurrentKey==='dashboard')return crewDashMount();
     if(roleCurrentKey==='compliance')return crewComplianceMount();
     if(roleCurrentKey==='seafarers')return sfDbMount();
     return crewFlowMount();
 }
+// ===== tasks/106 CREWING WORKPLACE START ===============================================
+// Owner 14.12.2026 (tasks/106, concept A on the Claude Design canvas): «разгружаем когнитивную нагрузку на
+// крю менеджера... сначала даем сжато все необходимое чтобы сделать вывод и дальше работать с кандидатом
+// (смотреть его доки), связаться с ним.. и все.. минимум»; «когда открывается рабочее место, пока
+// пользователь не кликнул на один из модулей - ему нужно показать дашборд, что у него по вакансиям»;
+// «compliance profile мы используем вместо вакансии»; «большая зеленая кнопка "найти моряка"» with a
+// binocular - it starts the wizard of a new compliance profile. Every figure on the dashboard is read from
+// what the server already answers (the profiles, the queue with its stored comparisons, the shortlist
+// counts); the only figure kept on this device is «Not a fit» (owner 14.12.2026: «А» - local for now).
+var CREW_LOGO_SRC = 'data:image/webp;base64,UklGRnYEAABXRUJQVlA4IGoEAACQFgCdASpQAFAAPj0ei0QiIaET3ATYIAPEtgBcx+Ymi2wdDv0R4Kw4PSTyofSA8wH6q/srwgH9l/2nWAfpX7AH6zep3/mv2b+A/9gf2T+AL9V/+XSb/yGyiXIG/j2QrfK9Esx/rMx8/+wJ+n//E9Vz1zfqr7Hf7gFVZ7lqPGGMZvsdl6Gm55u357MaezsPigrsbGyIx438xseYKTIjb1B9+lLA9bKvurkBkQM9inspkzDaGVmM+dj3cZhIHxQA/vuT92FNP5/+emfwSf4JLS3/5gnifcPgmFMzlT2t7i5VkuSR5hJqBmPXHDweJ7xzqdf0l3ZAfOrCCqZeNXn5xXgIa2RT/zv//80+GRI+noREV304f32ngCtX8P0n/Cv+x9fhhr8S7x33PmOYn+VZ90h0KyRDJGh/6wh0CvVcW4tkf9rgQLKB6e7OInqQNdtf6JA0kQscjsQtxhscvjEGtsS/blQ/y/CjYhxOaVOLK3ojHl3PiJ5MeoTq9sz1KREOLCOcVSB1b/RL2NVcLrwVll8hvjwnHAsaCMg/Qjv0WZql6c/bh1+/073dklzE4ZrrTaDQhoXBf5RgujloNCwv6dAbIyxCeGkaVIra7Ly4R9toDmzMzeX5W9Kix2Y1xGulpz+xfQ+79LtZjSqGws7mvEnXPh4b0R3oCnrrMIqMJWq/avw17IDYHFTF4ignes0gZUVIn67xthBk+rtmXbBs5aW9wQPT8dz3IXBRY/tL1C/9R18WJGaGQPYJtBIbN/OJZCY1ADyHp9KJSeQ/DL/kE8K94oo6sMqj/f/MZOd8sEe8iehJ8d4TfX0TP9CTzIXfD8EnOWz4MTFX8QXfEgafVVivkSIgQt098jGLrtt6ox1IqMCAhVyiKz3xRl7vpj563xyUJYihJ4yfg/U7D4dK42a+hexy7S934xkCCich88SzCx94Kyr/xVboMp6XhPH3wgRikbASwgCsZ32p3iWjd33uh7NjB7QV9hMq+lCCKtNffZ/FoyTisci5s6VorUNcZFuAEOHzpjqZxB4PV9TS4x4G+B1adbDkcUQH+tk0zJV4QxwqVAj5JguTnU9Gcf/ogDPu2GQIAeIQ7x16p4nV/+kGN502MQ+B9wsl/s6+R3oX+bVGha3U0ZWjlTttX3K3EbqmYIqYNJIBoAnIs7aguoVU6b/d4zR3k36kc7McSxmbZkUWl+o5Cihets/85j1g2aOjuc+ncomEn1Xll17EG4rP9YD4ff5dhteXjg0Fmp1tNEHA63zPV2H4Y/21iNp3uLrRloL+Q360Zm6VCYS97JZ4AAGpn3BLrIXvn0glydYAkOirDvfI7pzP8BotWLVf0ZiIxd3Le4dBIgoeGlFP4p/ezB5vdnqJ9yGxvW9bq7XHugBc8r9Q7EINc/uxO8DhzGBdr8t/8TD9u/X+5EfhNWsNo4L/5NKuTd2EfIcsZIqcDJUlPAvK05D+rWO3mRBm+h8cvqw3PnhKOl5ArYdy6rhSBVqdZ0PMEgAAAA==';
+var CREW_BINOCULARS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M10 16h4"/><path d="M2.5 15 6 5h3l1 8.5"/><path d="M21.5 15 18 5h-3l-1 8.5"/></svg>';
+function crewFindSeafarerHtml(extraClass) {
+  return '<button type="button" class="crew-find' + (extraClass ? ' ' + extraClass : '') + '" data-qa="crew-find-seafarer" onclick="crewFindSeafarer()">'
+    + CREW_BINOCULARS_SVG + '<span>' + escapeHtml(crewMT('Find a seafarer', 'Найти моряка')) + '</span></button>';
+}
+// «Find a seafarer» opens the wizard of a new compliance profile - the way a search starts in this product.
+function crewFindSeafarer() {
+  if (shouldUseMobileShell()) { crewState.mobileNewProfile = true; roleShowModule('compliance'); return; }
+  crewShowView('new_profile');
+}
+// ---- The dashboard -------------------------------------------------------------------
+var crewDash = { loading: false, error: '', shortlist: {}, generation: 0 };
+function crewDashHost() { return document.getElementById('crew-dash'); }
+function crewDashHtml(mobile) {
+  return '<div class="crew-dash' + (mobile ? ' crew-dash-mobile' : '') + '" id="crew-dash" data-qa="crew-dashboard"></div>';
+}
+async function crewDashMount() {
+  if (pilotIsHostView(crewState.view)) pilotLeave();
+  crewState.view = 'dashboard';
+  var host = document.getElementById('scr-content');
+  if (!host) return;
+  host.innerHTML = crewDashHtml(false);
+  if (host.parentElement) host.parentElement.classList.add('crew-host');
+  crewDashPaint();
+  if (!(await crewConnect('dashboard')) || crewState.view !== 'dashboard') { crewDashPaint(); return; }
+  crewDashLoad();
+}
+// The phone: the dashboard is the home screen of the crewing workplace, above the module tiles.
+async function crewDashHomeMount() {
+  crewState.view = 'mobile-dashboard';
+  crewDashPaint();
+  if (!(await crewConnect(roleCurrentKey)) || crewState.view !== 'mobile-dashboard') { crewDashPaint(); return; }
+  crewDashLoad();
+}
+function crewDashActive() { return crewState.view === 'dashboard' || crewState.view === 'mobile-dashboard'; }
+// The queue is read here the way Crew Flow reads it (same command, same page of 50, same cache of the stored
+// comparisons), and kept in the same place, so opening Crew Flow afterwards shows it without a second wait.
+async function crewDashLoad() {
+  var generation = ++crewDash.generation;
+  crewDash.loading = true; crewDash.error = '';
+  crewDashPaint();
+  var context = pilotContextSnapshot();
+  var p = crewState.intakePilot;
+  if (p && p.contextKey !== pilotContextKey(context)) pilotFreshStateForContext(context);
+  try {
+    await refreshComplianceProfiles(true);
+    if (pilotContextReady(context) && !crewDemoMode) {
+      var result = await invoke('crewing_intake_candidate_list', Object.assign(pilotExpected(context), { limit: 50, offset: 0 }));
+      if (generation !== crewDash.generation) return;
+      p = crewState.intakePilot;
+      p.queue = { items: Array.isArray(result.items) ? result.items : [], limit: Number(result.limit), offset: Number(result.offset), total: Number(result.total) };
+      p.queue.items.forEach(function(item){
+        if (item && item.summary && Array.isArray(item.summary.profile_ranks)) crewFlowCacheRankSummary(item.intake_id, item.summary.profile_ranks);
+      });
+      p.queueLastUpdated = new Date().toISOString(); p.queueError = null;
+      // The shortlist counts are the server's own (the same three numbers the profile screen shows).
+      var active = activeComplianceProfiles();
+      await Promise.all(active.map(function(profile){
+        return invoke('crewing_intake_profile_shortlist', Object.assign(pilotExpected(context), { profileId: String(profile.id) }))
+          .then(function(r){ crewDash.shortlist[profile.id] = (r && r.counts && typeof r.counts.selected === 'number') ? r.counts.selected : null; })
+          .catch(function(){ crewDash.shortlist[profile.id] = null; });
+      }));
+    }
+  } catch (e) {
+    logError('crew_dashboard', e);
+    if (generation !== crewDash.generation) return;
+    crewDash.error = crewFlowErrorText(e);
+  }
+  if (generation !== crewDash.generation) return;
+  crewDash.loading = false;
+  crewDashPaint();
+}
+// One candidate against one profile, from the comparison the server stored: fits / almost / nofit / unchecked.
+function crewDashVerdictFor(item, profileId) {
+  var cached = crewFlowRankCache()[String(item && item.intake_id || '')];
+  if (!Array.isArray(cached)) return 'unchecked';
+  var row = null;
+  cached.forEach(function(r){
+    if (!r || String(r.profile_id) !== String(profileId)) return;
+    if (!row || Number(r.profile_version) > Number(row.profile_version)) row = r;
+  });
+  return row ? crewFlowVerdict(crewFlowMatchShare(row), row) : 'unchecked';
+}
+// «New» = nothing decided about him yet: not shortlisted from this screen, not set aside as «Not a fit», not saved.
+function crewDashIsNew(item) { return !crewFlowReadInfo(item.intake_id); }
+function crewDashNotAFit(item) { var r = crewFlowReadInfo(item.intake_id); return !!(r && r.action === 'ignored'); }
+function crewDashJoining(profile) {
+  var t = profile && profile.published_snapshot && profile.published_snapshot.public_terms;
+  var raw = (t && t.joining_date) || (profile && profile.embarkation_date) || '';
+  var d = raw ? new Date(String(raw).slice(0, 10) + 'T00:00:00Z') : null;
+  return (d && !isNaN(d.getTime())) ? d : null;
+}
+function crewDashDays(date) {
+  var today = new Date(); today = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  return Math.round((date.getTime() - today) / 86400000);
+}
+function crewDashDateText(date) {
+  try { return date.toLocaleDateString(getUiLang() === 'ru' ? 'ru-RU' : 'en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' }); }
+  catch (_) { return date.toISOString().slice(0, 10); }
+}
+function crewDashShowing(profile) {
+  if (!profile || profile.status !== 'active') return 'closed';
+  return profile.visible_to_seafarers ? 'showing' : 'hidden';
+}
+function crewDashModel() {
+  var items = crewFlowQueueItems().filter(function(i){ return i && i.intake_id; });
+  var profiles = crewState.complianceProfiles || [];
+  var active = profiles.filter(function(p){ return p.status === 'active'; });
+  var model = { items: items, total: items.length, fresh: 0, notAFit: 0, shortlisted: 0, shortlistKnown: true,
+    showing: 0, hidden: 0, closed: 0, rows: [], freshBy: {} };
+  items.forEach(function(item){
+    if (crewDashNotAFit(item)) { model.notAFit++; return; }
+    if (crewDashIsNew(item)) {
+      model.fresh++;
+      var pid = String(item.primary_profile_id || '');
+      if (pid) model.freshBy[pid] = (model.freshBy[pid] || 0) + 1;
+    }
+  });
+  profiles.forEach(function(p){ model[crewDashShowing(p)]++; });
+  active.forEach(function(p){
+    var counts = { fits: 0, almost: 0, nofit: 0 }, responses = 0, fresh = 0;
+    items.forEach(function(item){
+      if (String(item.primary_profile_id || '') === String(p.id)) {
+        responses++;
+        if (crewDashIsNew(item)) fresh++;
+      }
+      if (crewDashNotAFit(item)) return;
+      var v = crewDashVerdictFor(item, p.id);
+      if (counts[v] != null) counts[v]++;
+    });
+    var sl = crewDash.shortlist[p.id];
+    if (typeof sl === 'number') model.shortlisted += sl; else model.shortlistKnown = false;
+    model.rows.push({ profile: p, responses: responses, fresh: fresh, counts: counts, shortlisted: sl, joining: crewDashJoining(p), showing: crewDashShowing(p) });
+  });
+  model.rows.sort(function(a, b){ return (b.fresh - a.fresh) || (b.responses - a.responses) || String(a.profile.name || '').localeCompare(String(b.profile.name || '')); });
+  return model;
+}
+function crewDashPaint() {
+  var host = crewDashHost();
+  if (!host || !crewDashActive()) return;
+  var T = crewMT;
+  var head = '<div class="crew-dash-head"><h1>' + escapeHtml(T('Dashboard', 'Дашборд')) + '</h1>' + crewFindSeafarerHtml() + '</div>';
+  if (!crewState.settings) { host.innerHTML = head + '<div class="crew-dash-note">' + escapeHtml(T('Connecting to the workspace…', 'Подключаюсь к рабочему месту…')) + '</div>'; return; }
+  if (crewDash.loading && !crewState.complianceProfilesLoaded) { host.innerHTML = head + '<div class="crew-dash-note">' + escapeHtml(T('Loading…', 'Загрузка…')) + '</div>'; return; }
+  var m = crewDashModel();
+  var out = head;
+  if (crewDash.error) out += '<div class="crew-dash-note error" data-qa="crew-dash-error">' + escapeHtml(crewDash.error) + ' <button type="button" class="ghost" onclick="crewDashLoad()">' + escapeHtml(T('Retry', 'Повторить')) + '</button></div>';
+  // 1. What waits for the operator.
+  var byProfile = m.rows.filter(function(r){ return r.fresh > 0; }).map(function(r){ return r.fresh + ' ' + T('for', 'на') + ' ' + cardSafeText(r.profile.name || ''); });
+  out += '<section class="crew-dash-hero" data-qa="crew-dash-hero"><div><div class="crew-dash-hero-title">'
+    + escapeHtml(m.fresh ? (m.fresh + ' ' + (m.fresh === 1 ? T('new response waits for you', 'новый отклик ждёт вас') : T('new responses wait for you', 'новых откликов ждут вас'))) : T('No new responses', 'Новых откликов нет'))
+    + '</div><div class="crew-dash-hero-sub">' + escapeHtml(byProfile.length ? byProfile.join(' · ') : T('Everything that came in has been looked at.', 'Всё пришедшее просмотрено.')) + '</div></div>'
+    + '<button type="button" class="crew-dash-hero-go" data-qa="crew-dash-review" onclick="roleShowModule(\'crewflow\')">' + escapeHtml(m.fresh ? T('Review new responses', 'Разобрать новые отклики') : T('Open Crew Flow', 'Открыть Crew Flow')) + '</button></section>';
+  // 2. The profiles at a glance, and who joins soonest.
+  var all = m.showing + m.hidden + m.closed;
+  var seg = function(n){ return all ? (n / all * 100) : 0; };
+  var a1 = seg(m.showing), a2 = seg(m.hidden), a3 = seg(m.closed);
+  var ring = '<svg class="crew-dash-ring" width="132" height="132" viewBox="0 0 42 42" role="img" aria-label="' + escapeAttr(all + ' ' + T('compliance profiles', 'профилей соответствия')) + '">'
+    + '<circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" stroke-width="5"/>'
+    + (a1 ? '<circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--accent)" stroke-width="5" stroke-dasharray="' + a1 + ' ' + (100 - a1) + '" stroke-dashoffset="25"/>' : '')
+    + (a2 ? '<circle cx="21" cy="21" r="15.9" fill="none" stroke="#d08a1e" stroke-width="5" stroke-dasharray="' + a2 + ' ' + (100 - a2) + '" stroke-dashoffset="' + (25 - a1) + '"/>' : '')
+    + (a3 ? '<circle cx="21" cy="21" r="15.9" fill="none" stroke="#9fb3bb" stroke-width="5" stroke-dasharray="' + a3 + ' ' + (100 - a3) + '" stroke-dashoffset="' + (25 - a1 - a2) + '"/>' : '')
+    + '<text x="21" y="23" text-anchor="middle" class="crew-dash-ring-n">' + all + '</text></svg>';
+  var legend = function(color, n, word){ return '<div class="crew-dash-leg"><span style="background:' + color + '"></span><b>' + n + '</b> ' + escapeHtml(word) + '</div>'; };
+  var soon = m.rows.filter(function(r){ return r.joining && crewDashDays(r.joining) >= 0; })
+    .sort(function(a, b){ return a.joining - b.joining; }).slice(0, 3);
+  out += '<div class="crew-dash-grid">'
+    + '<section class="crew-dash-card" data-qa="crew-dash-profiles"><h2>' + escapeHtml(T('Compliance profiles', 'Профили соответствия')) + '</h2>'
+    + (all ? '<div class="crew-dash-ringrow">' + ring + '<div class="crew-dash-legs">'
+        + legend('var(--accent)', m.showing, T('showing to seafarers', 'видны морякам'))
+        + legend('#d08a1e', m.hidden, T('active, not showing', 'активны, не видны'))
+        + legend('#9fb3bb', m.closed, T('archived', 'в архиве')) + '</div></div>'
+      : '<div class="crew-dash-note">' + escapeHtml(T('No compliance profiles yet. «Find a seafarer» creates the first one.', 'Профилей соответствия пока нет. «Найти моряка» создаст первый.')) + '</div>')
+    + '</section>'
+    + '<section class="crew-dash-card" data-qa="crew-dash-joining"><h2>' + escapeHtml(T('Joining soonest', 'Ближайшая посадка')) + '</h2>'
+    + (soon.length ? soon.map(function(r){
+        var days = crewDashDays(r.joining);
+        var sl = typeof r.shortlisted === 'number' ? r.shortlisted + ' ' + T('shortlisted', 'в шортлисте') : '';
+        return '<div class="crew-dash-line"><div><b>' + escapeHtml(cardSafeText(r.profile.name || '')) + '</b><span>' + escapeHtml([T('joins', 'посадка') + ' ' + crewDashDateText(r.joining), sl].filter(Boolean).join(' · ')) + '</span></div>'
+          + '<strong class="' + (days <= 14 ? 'soon' : '') + '">' + days + ' ' + escapeHtml(T('d', 'дн')) + '</strong></div>';
+      }).join('') : '<div class="crew-dash-note">' + escapeHtml(T('No joining dates ahead in the active profiles.', 'В активных профилях нет предстоящих дат посадки.')) + '</div>')
+    + '</section></div>';
+  // 3. The candidates, as the stages this workplace really knows.
+  var tile = function(word, n, go){ return (go ? '<button type="button" class="crew-dash-stage go" onclick="roleShowModule(\'crewflow\')">' : '<div class="crew-dash-stage">')
+    + '<span>' + escapeHtml(word) + '</span><b>' + (n == null ? '—' : n) + '</b>' + (go ? '</button>' : '</div>'); };
+  out += '<section class="crew-dash-card" data-qa="crew-dash-candidates"><h2>' + escapeHtml(T('Candidates', 'Кандидаты')) + ' <small>' + m.total + '</small></h2><div class="crew-dash-stages">'
+    + tile(T('New', 'Новые'), m.fresh, true)
+    + tile(T('Shortlisted', 'В шортлисте'), m.shortlistKnown ? m.shortlisted : null)
+    + tile(T('Not a fit', 'Не подходят'), m.notAFit)
+    + '</div></section>';
+  // 4. Every active profile in one line: responses, the comparison, and the way in.
+  if (m.rows.length) {
+    out += '<section class="crew-dash-card crew-dash-list" data-qa="crew-dash-rows">' + m.rows.map(function(r){
+      var c = r.counts, n = c.fits + c.almost + c.nofit;
+      var pct = function(x){ return n ? (x / n * 100).toFixed(1) : 0; };
+      var showing = r.showing === 'showing' ? T('showing to seafarers', 'видна морякам') : T('not showing', 'не видна');
+      var meta = [r.responses + ' ' + T('responses', 'откликов'), r.joining ? T('joins', 'посадка') + ' ' + crewDashDateText(r.joining) : '', showing].filter(Boolean).join(' · ');
+      return '<div class="crew-dash-row"><div class="crew-dash-row-name"><b>' + escapeHtml(cardSafeText(r.profile.name || '')) + '</b><span>' + escapeHtml(meta) + '</span></div>'
+        + '<div class="crew-dash-bar" role="img" aria-label="' + escapeAttr(c.fits + ' ' + crewFlowVerdictWord('fits') + ', ' + c.almost + ' ' + crewFlowVerdictWord('almost') + ', ' + c.nofit + ' ' + crewFlowVerdictWord('nofit')) + '">'
+        + (n ? '<span class="v-fits" style="width:' + pct(c.fits) + '%"></span><span class="v-almost" style="width:' + pct(c.almost) + '%"></span><span class="v-nofit" style="width:' + pct(c.nofit) + '%"></span>' : '') + '</div>'
+        + '<button type="button" class="' + (r.fresh ? 'crew-dash-new' : 'ghost') + '" onclick="crewDashOpenProfile(\'' + escapeAttr(escapeJsString(String(r.profile.id))) + '\')">'
+        + escapeHtml(r.fresh ? r.fresh + ' ' + T('new', 'новых') : T('Open', 'Открыть')) + '</button></div>';
+    }).join('')
+    + '<div class="crew-dash-legend">'
+    + ['fits', 'almost', 'nofit'].map(function(k){ return '<span><i class="v-' + k + '"></i>' + escapeHtml(crewFlowVerdictWord(k)) + '</span>'; }).join('')
+    + '</div></section>';
+  }
+  host.innerHTML = out;
+}
+// A profile row opens Crew Flow compared against that profile.
+function crewDashOpenProfile(profileId) {
+  try { crewFlowSelectProfile(profileId); } catch (_) {}
+  crewState.crewFlowFilter = 'new';
+  roleShowModule('crewflow');
+}
+// ---- Crew Flow: the queue filter and «Not a fit» --------------------------------------
+function crewFlowFilterKey() { var f = crewState.crewFlowFilter; return (f === 'new' || f === 'fits') ? f : 'all'; }
+function crewFlowSetFilter(f) { crewState.crewFlowFilter = f; renderCrewFlowTreeBody(); }
+function crewFlowFilterRows(rows) {
+  var f = crewFlowFilterKey(), pid = crewFlowSelectedProfileId();
+  if (f === 'new') return rows.filter(function(i){ return !crewFlowReadInfo(i.intake_id); });
+  if (f === 'fits') return rows.filter(function(i){ return pid && crewDashVerdictFor(i, pid) === 'fits'; });
+  return rows;
+}
+function crewFlowFilterHtml(rows) {
+  var f = crewFlowFilterKey(), pid = crewFlowSelectedProfileId();
+  var n = { 'new': rows.filter(function(i){ return !crewFlowReadInfo(i.intake_id); }).length,
+    fits: pid ? rows.filter(function(i){ return crewDashVerdictFor(i, pid) === 'fits'; }).length : 0, all: rows.length };
+  var chip = function(k, word){ return '<button type="button" class="cf-chip' + (f === k ? ' on' : '') + '" data-qa="crew-flow-filter-' + k + '" aria-pressed="' + (f === k) + '" onclick="crewFlowSetFilter(\'' + k + '\')">' + escapeHtml(word) + ' ' + n[k] + '</button>'; };
+  return '<div class="cf-chips" role="group" aria-label="' + escapeAttr(crewMT('Show', 'Показать')) + '">' + chip('new', crewMT('New', 'Новые')) + chip('fits', crewMT('Fits', 'Подходят')) + chip('all', crewMT('All', 'Все')) + '</div>';
+}
+// «Not a fit» is kept on this device for now (owner 14.12.2026), like the «Ignore» it replaces: the row leaves
+// the queue, and «Show hidden» in Actions brings it back.
+function crewFlowNotAFit(intakeId) {
+  crewFlowMarkRead(intakeId, 'ignored');
+  showToast(crewMT('Marked «Not a fit» on this device.', 'Отмечен «Не подходит» на этом устройстве.'), 'info');
+  if (typeof pilotCloseCard === 'function') pilotCloseCard();
+  crewFlowRerender();
+}
+// ---- The contact block of the card -----------------------------------------------------
+function crewCardPhone() {
+  var d = pilotDetail(); if (!d || typeof cardContactFactsFrom !== 'function') return '';
+  var c = cardContactFactsFrom(Array.isArray(d.facts) ? d.facts : []);
+  return String((c && c.phone) || '').replace(/^\s+|\s+$/g, '');
+}
+function crewCardContactHtml() {
+  var phone = crewCardPhone(), digits = phone.replace(/[^\d+]/g, ''), wa = digits.replace(/^\+/, '');
+  var message = (typeof pilotCardMessageHtml === 'function') ? pilotCardMessageHtml() : '';
+  var out = message ? '<div data-qa="pilot-section-message-fold">' + message + '</div>' : '';
+  if (digits.length >= 6) {
+    out += '<div class="cfa-phone" data-qa="crew-card-phone">'
+      + '<a class="cfa-link" href="https://wa.me/' + escapeAttr(wa) + '" target="_blank" rel="noopener">WhatsApp · ' + escapeHtml(cardSafeText(phone)) + '</a>'
+      + '<a class="cfa-link" href="tel:' + escapeAttr(digits) + '">' + escapeHtml(crewMT('Call', 'Позвонить')) + ' · ' + escapeHtml(cardSafeText(phone)) + '</a></div>';
+  } else {
+    out += '<div class="pilot-note" data-qa="crew-card-no-phone">' + escapeHtml(crewMT('No phone number recorded. Once you know it, add it under More → Original letter and contacts.', 'Телефон не записан. Когда узнаете, добавьте его в «Ещё → Исходное письмо и контакты».')) + '</div>';
+  }
+  return out;
+}
+// ===== tasks/106 CREWING WORKPLACE END =================================================
 // ===== Seafarers DB (case 237, slice 1) ==================================================
 // The crewing company's own card index: who was saved from Crew Flow, with the operator's status,
 // the «ex-crew» mark and notes. It lives on the accounts server; this page keeps what it last read.
@@ -23366,12 +23755,15 @@ function crewMobileNav(label,js){
 }
 function crewMobileMain(html){ var m=document.getElementById('crew-mobile-main'); if(m)m.innerHTML=html; }
 async function crewMobileMount(key){
+    if(key==='dashboard'){ crewMobileMain(crewDashHtml(true)); return crewDashHomeMount(); }
     var v=key==='compliance'?'mobile-compliance':(key==='seafarers'?'mobile-seafarers':'mobile-crew_flow');
     if(key!=='crewflow'&&pilotIsHostView(crewState.view))pilotLeave();
     crewState.view=v;
     crewMobileNav('','');
     if(!(await crewConnect(key))||crewState.view!==v)return;
-    if(key==='compliance')crewMobileCompliance(); else if(key==='seafarers')sfDbRender(); else mobileRenderCrewFlow();
+    // tasks/106: «Find a seafarer» on the phone lands straight in the wizard of a new compliance profile.
+    if(key==='compliance'&&crewState.mobileNewProfile){ crewState.mobileNewProfile=false; crewMobileProfileForm(null); }
+    else if(key==='compliance')crewMobileCompliance(); else if(key==='seafarers')sfDbRender(); else mobileRenderCrewFlow();
 }
 // Crew Flow: the queue, or the card of the opened candidate with the operator actions above it.
 function mobileRenderCrewFlow(){
@@ -23398,7 +23790,7 @@ function crewMobileCompliance(){
     crewState.view='mobile-compliance';
     crewMobileNav('','');
     crewMobileMain('<div class="mobile-card">'
-      +'<div class="mobile-toolbar"><span class="mobile-status ok">'+escapeHtml(crewMT('Compliance Profile','Профиль соответствия'))+'</span>'
+      +'<div class="mobile-toolbar"><span class="mobile-status ok">'+escapeHtml(crewMT('Compliance profiles','Профили соответствия'))+'</span>'
       +'<button class="mobile-primary" data-qa="crew-mobile-profile-new" onclick="crewMobileProfileForm(null)">'+escapeHtml(crewMT('+ New','+ Новый'))+'</button></div>'
       +'<div class="mobile-muted">'+escapeHtml(crewMT('Requirements a candidate is compared against.','Требования, с которыми сравнивается кандидат.'))+'</div></div>'
       +'<div id="mobile-compliance-list"><div class="mobile-empty">'+escapeHtml(crewMT('Loading…','Загрузка…'))+'</div></div>');
@@ -23511,7 +23903,17 @@ function roleShellApply(){
     bar.querySelectorAll('.mod-tab-role').forEach(function(el){ el.remove(); });
     var mods=roleModules();
     bar.classList.toggle('role-shell',!!mods);
+    // tasks/106: the crewing workplace has a side menu with the Skipi mark above the modules (owner 14.12.2026).
+    var crewRole=!!mods&&currentAccountType==='crewing';
+    if(document.body&&document.body.classList)document.body.classList.toggle('crew-role',crewRole);
     if(!mods)return;
+    if(crewRole){
+        var brand=document.createElement('div');
+        brand.className='mb-brand mod-tab-role';
+        brand.setAttribute('data-qa','crew-brand');
+        brand.innerHTML='<img src="'+CREW_LOGO_SRC+'" alt="Skipi"><div><b>Skipi</b><span>Crewing</span></div>';
+        bar.insertBefore(brand,bar.firstChild);
+    }
     var spacer=bar.querySelector('.mb-spacer');
     mods.forEach(function(m){
         if(m.among)return;
@@ -23574,9 +23976,11 @@ function roleOpenDefault(){
     roleShowModule(mods[0].k);
 }
 function renderMobileRoleMenu(){
-    var h='<div class="mobile-menu" data-qa="mobile-role-menu"><div class="fam-app-grid">';
+    var crewHome=currentAccountType==='crewing'; // tasks/106: the crewing home screen is its dashboard, the tiles below it
+    var h=(crewHome?crewDashHtml(true):'')+'<div class="mobile-menu" data-qa="mobile-role-menu"><div class="fam-app-grid">';
     roleModules().forEach(function(m){
         if(m.among)return;
+        if(crewHome&&m.k==='dashboard')return;
         var sections=m.k==='chartering'?charteringRailSections():[];
         if(sections.length){ // owner 29.11.2026: the sections of the chartering workplace are the tiles of the home screen
             sections.forEach(function(x){
@@ -23588,6 +23992,7 @@ function renderMobileRoleMenu(){
     });
     h+='</div></div>';
     mobileMainHtml(h);
+    if(crewHome)crewDashHomeMount();
 }
 function renderMobileRoleStub(){
     var m=roleModule(roleStubKey);
