@@ -2,7 +2,7 @@
 .svm-wrap{max-width:640px;margin:0 auto;padding:24px 18px 40px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;width:100%;color:var(--text);}
 .svm-mobile .svm-wrap{max-width:none;padding:12px 12px 28px;}
 .svm-card{border:1px solid var(--border);border-radius:12px;padding:16px;background:var(--bg);display:flex;flex-direction:column;gap:10px;min-width:0;}
-.svm-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
+.svm-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:6px 10px;}
 .svm-title{font-size:22px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;}
 .svm-sub{font-size:14px;color:var(--text2);line-height:1.45;}
 .svm-label{font-size:13px;font-weight:600;}

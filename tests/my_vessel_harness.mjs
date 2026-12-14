@@ -31,6 +31,8 @@ ok(sha('skipi-vessel.js') === pin.sha256, 'dist/skipi-vessel.js matches the VESS
 ok(sha('skipi-vessel.css') === pin['css-sha256'], 'dist/skipi-vessel.css matches the VESSEL_VERSION pin');
 ok(moduleJs.includes("var VERSION = '" + pinLines[0] + "'"), 'and the pinned version is the one the module reports (' + pinLines[0] + ')');
 ok(!/token|Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module holds no account token, makes no network calls and knows nothing of Tauri');
+// 0.2.1 (owner 14.12.2026, tasks/105): the pill next to the vessel's name says «I am active crew member», not «Checked in»
+ok(pinLines[0] === '0.2.1' && moduleJs.includes("t('I am active crew member', 'Я в действующем экипаже')") && !moduleJs.includes("t('Checked in'"), '0.2.1: the pill says «I am active crew member»');
 
 // ---- the home loads and shows it ------------------------------------------
 const html = read('dist', 'index.html');

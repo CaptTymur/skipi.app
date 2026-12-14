@@ -18,7 +18,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.2.0';
+  var VERSION = '0.2.1';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
   var CASE_TEXT_MAX = 4000;
@@ -401,7 +401,7 @@
   function inHtml() {
     var sp = state.space, v = sp.vessel;
     var h = '<div class="svm-card" data-qa="vessel-space"><div class="svm-head"><div class="svm-title">' + esc(v.name || 'IMO ' + v.imo) + '</div>'
-      + '<span class="svm-pill">' + esc(t('Checked in', 'На борту')) + '</span></div>'
+      + '<span class="svm-pill">' + esc(t('I am active crew member', 'Я в действующем экипаже')) + '</span></div>'
       + '<div class="svm-vessel-meta">IMO ' + esc(v.imo) + (sp.since ? ' · ' + esc(t('since ', 'с ') + whenText(sp.since)) : '') + ' · ' + esc(t('aboard: ', 'на борту: ') + (sp.crew || []).length) + '</div>'
       + '<div class="svm-actions">';
     h += state.leaving
