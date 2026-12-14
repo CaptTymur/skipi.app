@@ -30,7 +30,7 @@ Shape (every key is optional; leave out whatever the CV does not state):
 
 Rules:
 - Copy only what is written in the CV. Never guess, never fill a gap, never translate a name.
-- All values are strings. Dates are YYYY-MM-DD (education: YYYY-MM); a date with no day keeps what is known (YYYY-MM).
+- All values are strings, never lists: several phone numbers are one string, separated by commas. Dates are YYYY-MM-DD (education: YYYY-MM); a date with no day keeps what is known (YYYY-MM).
 - "rank" is the current or last rank. "position" is the rank held on that vessel.
 - "marital_status" is one of Single, Married, Divorced, Widowed - or left out.
 - "level" is one of A1, A2, B1, B2, C1, C2, Native when the CV says it that way; otherwise the CV's own word.
