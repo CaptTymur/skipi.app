@@ -12,6 +12,7 @@
 use serde_json::{json, Value};
 use tauri::State;
 
+use crate::commands::account_sync::assistant_api_base;
 use crate::commands::plugin_reviews::{
     cap, run, session_token, Call, MAX_REASON_CHARS, MAX_TEXT_CHARS,
 };
@@ -150,9 +151,365 @@ pub async fn vessel_notice_report(
     .await
 }
 
+// ── 0.2.0 (tasks/105): cases, handover notes and files of the vessel ─────────────────────────────
+//
+// Owner, 14.12.2026: «кейсы, которые заводит один моряк на судне, ведёт его, и другие видят, и кейс остаётся в
+// истории»; «загрузить ship particulars … не об одном файле»; «кейс может содержать файлы как приложения»; case 743 —
+// a handover note with files for the next crews, the uploader anonymous to everyone, a handshake −3…+3 on every file.
+// The accounts server keeps them (`webapp/vessel_materials.py`); every call needs the signed-in account.
+
+const MAX_CASE_TEXT_CHARS: usize = 4000;
+const MAX_TITLE_CHARS: usize = 120;
+const MAX_SECTION_CHARS: usize = 40;
+/// A file travels as base64 inside JSON; the server takes up to 11 MB of file.
+const MAX_FILE_BASE64: usize = 11 * 1024 * 1024 * 4 / 3 + 8;
+
+fn case_path(case_id: u64, tail: &str) -> String {
+    format!("/api/app/vessel/cases/{}{}", case_id, tail)
+}
+
+fn file_path(file_id: u64, tail: &str) -> String {
+    format!("/api/app/vessel/files/{}{}", file_id, tail)
+}
+
+/// An upload is read on the server before it answers (a PDF or a photo — by the recognition service, up to about three
+/// minutes) and a download may be 11 MB over a ship's link: these two go with a long wait, the rest as usual.
+fn send_long(path: String, body: Option<Value>, token: String) -> Result<Value, String> {
+    let client = reqwest::blocking::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(200))
+        .connect_timeout(std::time::Duration::from_secs(6))
+        .build()
+        .map_err(|_| "offline".to_string())?;
+    let url = format!("{}{}", assistant_api_base(), path);
+    let request = match body {
+        Some(body) => client.post(&url).json(&body),
+        None => client.get(&url),
+    };
+    let response = request
+        .bearer_auth(token)
+        .send()
+        .map_err(|_| "offline".to_string())?;
+    let status = response.status().as_u16();
+    let body: Value = response.json().unwrap_or(Value::Null);
+    match status {
+        200..=299 => Ok(body),
+        401 | 403 => Err("sign_in".to_string()),
+        404 => Err("not_found".to_string()),
+        413 => Err("file_too_large".to_string()),
+        _ => Err(body
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("failed")
+            .to_string()),
+    }
+}
+
+async fn run_long(path: String, body: Option<Value>, token: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || send_long(path, body, token))
+        .await
+        .map_err(|_| "failed".to_string())?
+}
+
+/// `{cases: [...]}` — open cases first, then closed ones and handover notes: the vessel's history.
+#[tauri::command]
+pub async fn vessel_cases_list(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run("/api/app/vessel/cases".to_string(), Call::Get, Some(token)).await
+}
+
+/// `{case}` with its dated updates and their files.
+#[tauri::command]
+pub async fn vessel_case_get(state: State<'_, AppState>, case_id: u64) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(case_path(case_id, ""), Call::Get, Some(token)).await
+}
+
+/// Open a case (`kind` = case) or leave a handover note (`kind` = handover). `{id, case}`.
+#[tauri::command]
+pub async fn vessel_case_open(
+    state: State<'_, AppState>,
+    kind: String,
+    title: Option<String>,
+    text: String,
+) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    let kind = if kind == "handover" { "handover" } else { "case" };
+    run(
+        "/api/app/vessel/cases".to_string(),
+        Call::Post(json!({
+            "kind": kind,
+            "title": cap(title, MAX_TITLE_CHARS),
+            "text": cap(Some(text), MAX_CASE_TEXT_CHARS),
+        })),
+        Some(token),
+    )
+    .await
+}
+
+/// An update of the seafarer's own case. `{case}`.
+#[tauri::command]
+pub async fn vessel_case_add(
+    state: State<'_, AppState>,
+    case_id: u64,
+    text: String,
+) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(
+        case_path(case_id, "/entries"),
+        Call::Post(json!({ "text": cap(Some(text), MAX_CASE_TEXT_CHARS) })),
+        Some(token),
+    )
+    .await
+}
+
+/// Close or reopen the seafarer's own case. `{case}`.
+#[tauri::command]
+pub async fn vessel_case_status(
+    state: State<'_, AppState>,
+    case_id: u64,
+    status: String,
+) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    let status = if status == "closed" { "closed" } else { "open" };
+    run(
+        case_path(case_id, "/status"),
+        Call::Post(json!({ "status": status })),
+        Some(token),
+    )
+    .await
+}
+
+/// Take back one's own case on its first day.
+#[tauri::command]
+pub async fn vessel_case_delete(state: State<'_, AppState>, case_id: u64) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(case_path(case_id, ""), Call::Delete, Some(token)).await
+}
+
+#[tauri::command]
+pub async fn vessel_case_report(
+    state: State<'_, AppState>,
+    case_id: u64,
+    reason: Option<String>,
+) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(
+        case_path(case_id, "/report"),
+        Call::Post(json!({ "reason": cap(reason, MAX_REASON_CHARS) })),
+        Some(token),
+    )
+    .await
+}
+
+/// `{files, sections}` — the vessel's files (not those of cases), the latest revision of each.
+#[tauri::command]
+pub async fn vessel_files_list(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run("/api/app/vessel/files".to_string(), Call::Get, Some(token)).await
+}
+
+/// One file picked by the seafarer: `{name, title, section, docDate, dataBase64, rights, caseId?, entryId?,
+/// revisionOf?}`. The page reads the file; this command only carries it to the server. `{file}`.
+#[tauri::command]
+pub async fn vessel_file_upload(state: State<'_, AppState>, body: Value) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    let text = |key: &str, limit: usize| {
+        cap(
+            body.get(key).and_then(Value::as_str).map(str::to_string),
+            limit,
+        )
+    };
+    let data = body
+        .get("dataBase64")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if data.is_empty() {
+        return Err("bad_request".to_string());
+    }
+    if data.len() > MAX_FILE_BASE64 {
+        return Err("file_too_large".to_string());
+    }
+    let id = |key: &str| body.get(key).and_then(Value::as_u64);
+    let mut out = json!({
+        "name": text("name", 200),
+        "title": text("title", MAX_TITLE_CHARS),
+        "section": text("section", MAX_SECTION_CHARS),
+        "doc_date": body.get("docDate").and_then(Value::as_str),
+        "data_base64": data,
+        "rights": body.get("rights").and_then(Value::as_bool) == Some(true),
+    });
+    for (from, to) in [
+        ("caseId", "case_id"),
+        ("entryId", "entry_id"),
+        ("revisionOf", "revision_of"),
+    ] {
+        if let Some(value) = id(from) {
+            out[to] = json!(value);
+        }
+    }
+    run_long("/api/app/vessel/files".to_string(), Some(out), token).await
+}
+
+/// The uploader saw his surname in the file and passes it to the crew all the same. `{file}`.
+#[tauri::command]
+pub async fn vessel_file_publish(state: State<'_, AppState>, file_id: u64) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(file_path(file_id, "/publish"), Call::Post(json!({})), Some(token)).await
+}
+
+/// Remove one's own file.
+#[tauri::command]
+pub async fn vessel_file_remove(state: State<'_, AppState>, file_id: u64) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(file_path(file_id, ""), Call::Delete, Some(token)).await
+}
+
+/// `{name, mime, data_base64}` — the file itself, named by its title.
+#[tauri::command]
+pub async fn vessel_file_content(state: State<'_, AppState>, file_id: u64) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run_long(file_path(file_id, "/content"), None, token).await
+}
+
+/// `{title, section, doc_date, part, parts, text, ...}` — the text Skipi read from the file.
+#[tauri::command]
+pub async fn vessel_file_text(
+    state: State<'_, AppState>,
+    file_id: u64,
+    part: Option<u32>,
+) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(
+        file_path(file_id, &format!("/text/{}", part.unwrap_or(1).max(1))),
+        Call::Get,
+        Some(token),
+    )
+    .await
+}
+
+/// The seafarer's handshake on one file: −3…+3, 0 takes it back. `{trust}`.
+#[tauri::command]
+pub async fn vessel_file_rate(
+    state: State<'_, AppState>,
+    file_id: u64,
+    score: i8,
+    comment: Option<String>,
+) -> Result<Value, String> {
+    if !(-3..=3).contains(&score) {
+        return Err("bad_score".to_string());
+    }
+    let token = token_or_err(&state)?;
+    run(
+        file_path(file_id, "/rating"),
+        Call::Put(json!({ "score": score, "comment": cap(comment, MAX_REASON_CHARS) })),
+        Some(token),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn vessel_file_report(
+    state: State<'_, AppState>,
+    file_id: u64,
+    reason: Option<String>,
+) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(
+        file_path(file_id, "/report"),
+        Call::Post(json!({ "reason": cap(reason, MAX_REASON_CHARS) })),
+        Some(token),
+    )
+    .await
+}
+
+/// A name that is safe as a file name in the app's cache: the title the server gave, without path characters.
+fn cache_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c })
+        .collect();
+    let cleaned = cleaned
+        .trim_start_matches(|c: char| c == '.' || c.is_whitespace())
+        .trim_end()
+        .to_string();
+    if cleaned.is_empty() {
+        "file".to_string()
+    } else {
+        cleaned.chars().take(120).collect()
+    }
+}
+
+/// On a computer the file opens in the system's own program: it is fetched, written to the app's cache and handed to
+/// the system. The phone apps cannot hand a file to another app yet — the page shows it there (`not_supported` here).
+#[tauri::command]
+pub async fn vessel_file_open(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    file_id: u64,
+) -> Result<(), String> {
+    use base64::Engine;
+    use tauri::Manager;
+    let token = token_or_err(&state)?;
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return Err("not_supported".to_string());
+    }
+    let file = run_long(file_path(file_id, "/content"), None, token).await?;
+    let name = cache_file_name(file.get("name").and_then(Value::as_str).unwrap_or("file"));
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(
+            file.get("data_base64")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .as_bytes(),
+        )
+        .map_err(|_| "file_unreadable".to_string())?;
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|_| "failed".to_string())?
+        .join("skipi-vessel");
+    std::fs::create_dir_all(&dir).map_err(|_| "failed".to_string())?;
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).map_err(|_| "failed".to_string())?;
+    open_in_system(&path)
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn open_in_system(_path: &std::path::Path) -> Result<(), String> {
+    Err("not_supported".to_string())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn open_in_system(path: &std::path::Path) -> Result<(), String> {
+    let path = path.to_string_lossy().to_string();
+    #[cfg(target_os = "linux")]
+    let opener = std::process::Command::new("xdg-open").arg(&path).spawn();
+    #[cfg(target_os = "macos")]
+    let opener = std::process::Command::new("open").arg(&path).spawn();
+    #[cfg(target_os = "windows")]
+    let opener = {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd")
+            .creation_flags(0x08000000)
+            .args(["/C", "start", "", &path])
+            .spawn()
+    };
+    opener.map(|_| ()).map_err(|_| "failed".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cached_file_keeps_its_title_and_loses_path_characters() {
+        assert_eq!(cache_file_name("Ship particulars.pdf"), "Ship particulars.pdf");
+        assert_eq!(cache_file_name("../../etc/passwd"), "etc passwd");
+        assert_eq!(cache_file_name("..\\x:y.xlsx"), "x y.xlsx");
+        assert_eq!(cache_file_name("   "), "file");
+        assert!(!cache_file_name("a/b\\c").contains(['/', '\\']));
+    }
 
     #[test]
     fn only_an_imo_number_reaches_a_url() {

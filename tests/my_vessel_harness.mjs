@@ -44,7 +44,12 @@ ok(!/showView\('myvessel'[^)]*\)[^;]*showMyVessel|v==='myvessel'\)showMyVessel|m
 const lib = read('src-tauri', 'src', 'lib.rs');
 const COMMANDS = ['vessel_space_me', 'vessel_space_lookup', 'vessel_space_checkin', 'vessel_space_leave',
   'vessel_notices_list', 'vessel_notice_post', 'vessel_notice_delete', 'vessel_notice_report'];
-ok(COMMANDS.every((c) => lib.includes('vessel_space::' + c)), 'every vessel command is registered natively');
+// 0.2.0 (tasks/105): cases, handover notes and files of the vessel
+const COMMANDS_2 = ['vessel_cases_list', 'vessel_case_get', 'vessel_case_open', 'vessel_case_add', 'vessel_case_status',
+  'vessel_case_delete', 'vessel_case_report', 'vessel_files_list', 'vessel_file_upload', 'vessel_file_publish',
+  'vessel_file_remove', 'vessel_file_rate', 'vessel_file_report'];
+const READS_2 = ['vessel_file_content', 'vessel_file_text'];
+ok(COMMANDS.concat(COMMANDS_2, READS_2, ['vessel_file_open']).every((c) => lib.includes('vessel_space::' + c + ',')), 'every vessel command is registered natively');
 
 const start = html.indexOf('function vesselSpaceDeps(){');
 const end = html.indexOf('function showMyVessel(){');
@@ -79,8 +84,34 @@ ok(JSON.stringify(sent.map((c) => c[0])) === JSON.stringify(COMMANDS.slice(1)), 
 ok(JSON.stringify(sent.map((c) => c[1])) === JSON.stringify([{ imo: '9074729' }, { imo: '9074729', name: 'TRADER' }, undefined, { offset: 50 },
   { text: 'hello' }, { noticeId: 7 }, { noticeId: 8, reason: '' }]), 'with the arguments the commands expect');
 const rs = read('src-tauri', 'src', 'commands', 'vessel_space.rs');
-ok(COMMANDS.every((c) => rs.includes('pub async fn ' + c + '(')) && (rs.match(/token_or_err\(&state\)\?/g) || []).length === COMMANDS.length,
+const ALL = COMMANDS.concat(COMMANDS_2, READS_2, ['vessel_file_open']);
+ok(ALL.every((c) => rs.includes('pub async fn ' + c + '(')) && (rs.match(/token_or_err\(&state\)\?/g) || []).length === ALL.length,
   'and every command refuses without the signed-in account before it talks to the server');
+
+// ---- 0.2.0: cases and files go through their own commands ------------------
+calls.length = 0;
+await api.cases(); await api.caseGet(4); await api.caseOpen('handover', '', 'note'); await api.caseAdd(4, 'upd');
+await api.caseStatus(4, 'closed'); await api.caseDelete(4); await api.caseReport(5);
+await api.files(); await api.fileUpload({ name: 'a.pdf', dataBase64: 'JVBE', rights: true }); await api.filePublish(9);
+await api.fileRemove(9); await api.fileRate(9, -3, 'wrong row'); await api.fileReport(10);
+ok(JSON.stringify(calls.map((c) => c[0])) === JSON.stringify(COMMANDS_2), '0.2.0: each new method of the module maps to its own command');
+ok(JSON.stringify(calls.map((c) => c[1])) === JSON.stringify([undefined, { caseId: 4 }, { kind: 'handover', title: '', text: 'note' },
+  { caseId: 4, text: 'upd' }, { caseId: 4, status: 'closed' }, { caseId: 4 }, { caseId: 5, reason: '' }, undefined,
+  { body: { name: 'a.pdf', dataBase64: 'JVBE', rights: true } }, { fileId: 9 }, { fileId: 9 }, { fileId: 9, score: -3, comment: 'wrong row' },
+  { fileId: 10, reason: '' }]), '0.2.0: with the arguments the commands expect');
+ok(/fn send_long\(/.test(rs) && /run_long\("\/api\/app\/vessel\/files"\.to_string\(\), Some\(out\), token\)/.test(rs) && /Duration::from_secs\(200\)/.test(rs),
+  '0.2.0: an upload waits long enough for the server to read a PDF (the usual requests keep their 15 s)');
+ok(/if data\.len\(\) > MAX_FILE_BASE64 \{/.test(rs) && /\(-3\.\.=3\)\.contains\(&score\)/.test(rs), '0.2.0: a file over 11 MB and a rating outside −3…+3 stop before the network');
+// opening a file: Skipi web — the browser; a computer — the system's program; a phone — the app shows it
+for (const [platform, mobile, expected] of [['web', false, ['vessel_file_open']], ['linux', false, ['vessel_file_open']]]) {
+  calls.length = 0;
+  sandbox.hostPlatform = platform; sandbox.isNativeMobile = () => mobile;
+  sandbox.invoke = (cmd, args) => { calls.push([cmd, args]); return Promise.resolve(cmd === 'vessel_file_content' ? { name: 'FO.xlsx', mime: 'x', data_base64: 'UEsD' } : {}); };
+  await sandbox.vesselSpaceDeps().api.fileOpen(9);
+  ok(JSON.stringify(calls.map((c) => c[0])) === JSON.stringify(expected), '0.2.0: a file opens on ' + platform + ' through ' + expected.join(' + '));
+}
+ok(/async function vesselFileOpen\(id\)\{\s*if\(isNativeMobile\(\)\)return vesselFileView\(id,1\);/.test(html) && /function vesselFileView\(id,part\)\{/.test(html) && /\/\^\(jpg\|jpeg\|png\|webp\)\$\/i\.test\(String\(head\.ext/.test(html) && /<pre class="vfv-text">/.test(html),
+  '0.2.0: on a phone a photo is shown as it is and a document by the text Skipi read from it');
 
 // a home whose module file did not load does not throw on the tab
 const bare = { console, getUiLang: () => 'en', showToast() {}, show() {}, mobileMainHtml() {}, invoke() {}, document: sandbox.document };

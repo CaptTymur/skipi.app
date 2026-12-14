@@ -4555,8 +4555,11 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   ok(/ov\.id='academy-overlay';[\s\S]{0,400}?position:fixed;inset:0;z-index:9000;[^']*env\(safe-area-inset-top,0px\)[^']*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the Academy window is a full-screen layer below the toasts, clear of the notch and the home bar');
   // Case 577: the «Connect Skipi» sheet of the Claude / ChatGPT tiles was the 16th for one build; the owner's second review
   // of 08.12 took it away (the tile opens the chat at once), so the count is 15 again.
-  ok(fullScreen.length === 15,
-    'exactly the 15 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
+  // tasks/105: the 16th is the phone's view of a vessel file (.vessel-file-view) — z-index 9000, below the toast layer,
+  // clear of the notch and the home bar.
+  ok(/\.vessel-file-view \{ position:fixed; inset:0; z-index:9000;[^}]*env\(safe-area-inset-top,0px\)[^}]*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the view of a vessel file is a full-screen layer below the toasts, clear of the notch and the home bar');
+  ok(fullScreen.length === 16,
+    'exactly the 16 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
     + fullScreen.length + ': ' + JSON.stringify(fullScreen.map((f) => f.where)) + ')');
   ok(fullScreen.every((f) => Number.isFinite(f.z)),
     'every one of them declares a z-index (an implicit one cannot be compared): ' + JSON.stringify(fullScreen.filter((f) => !Number.isFinite(f.z)).map((f) => f.where)));
