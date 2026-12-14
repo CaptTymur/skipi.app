@@ -29,6 +29,7 @@ pub mod port_reviews;
 pub mod profile;
 pub mod review;
 pub mod document_links;
+pub mod cv_import;
 pub mod salary_survey;
 pub mod store;
 pub mod vault;

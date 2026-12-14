@@ -7018,6 +7018,45 @@ function mobileSetBottomNav(showNav){
         setTimeout(mobileRefreshProfileMeter,0);
     }
 }
+// Owner 14.12.2026 (tasks/104): «Upload CV» reads the seafarer's own CV through the recognition service. What
+// comes back is only a proposal: it is cut down to the fields the review forms have, as plain strings, and the
+// seafarer confirms every section before anything is saved.
+var CV_IMPORT_FIELDS={
+    person:['first_name','surname','middle_name','date_of_birth','place_of_birth','nationality','marital_status','home_address','location','phones','email','rank','summary','height_cm','weight_kg','shoe_size_eu','coverall_size','next_of_kin_name','next_of_kin_relation','next_of_kin_phone','kin_address'],
+    language:['language','level'],
+    education:['degree','institution','field','start','end'],
+    sea:['company','position','sign_on','sign_off','vessel_name','imo','vessel_type','flag','dwt','gt','engine','power'],
+    shore:['company','position','sign_on','sign_off','notes']
+};
+function cvImportSource(answer){
+    var pick=function(raw,keys){
+        var out={};
+        if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
+        keys.forEach(function(k){
+            var v=raw[k];
+            if(typeof v==='number'&&isFinite(v))v=String(v);
+            if(typeof v==='string'&&v.trim())out[k]=v.trim().slice(0,k==='summary'||k==='notes'?2000:300);
+        });
+        return out;
+    };
+    var rows=function(raw,keys){
+        return (Array.isArray(raw)?raw:[]).slice(0,80).map(function(r){return pick(r,keys);}).filter(function(r){return Object.keys(r).length;});
+    };
+    answer=answer&&typeof answer==='object'&&!Array.isArray(answer)?answer:{};
+    var source={person:pick(answer.person,CV_IMPORT_FIELDS.person),docs:[]};
+    ['language','education','sea','shore'].forEach(function(k){source[k]=rows(answer[k],CV_IMPORT_FIELDS[k]);});
+    source.read=Object.keys(source.person).length+source.language.length+source.education.length+source.sea.length+source.shore.length;
+    return source;
+}
+// The words the seafarer hears when his CV could not be read by itself; the sections stay open for typing.
+function cvImportRefusalWord(error){
+    var t=mobileSetupText, word=String(error&&error.message||error||'');
+    if(word==='unsupported_file')return t('This kind of file cannot be read: choose a PDF or a photo of the CV.','Такой файл прочитать нельзя: выберите PDF или фото CV.');
+    if(word==='file_too_large')return t('The file is too large to be read (about 6 MB at most).','Файл слишком большой для чтения (не больше примерно 6 МБ).');
+    if(/recognition_paused|HTTP 503/.test(word))return t('Reading is switched off for now. Fill the sections by hand or try later.','Чтение сейчас выключено. Заполните разделы вручную или попробуйте позже.');
+    if(/HTTP 429/.test(word))return t('The daily limit of readings is used up. Fill the sections by hand or try tomorrow.','Дневной лимит чтений исчерпан. Заполните разделы вручную или попробуйте завтра.');
+    return t('The CV could not be read automatically. Fill the sections by hand.','Прочитать CV автоматически не удалось. Заполните разделы вручную.');
+}
 // English and Russian labels live together so the review can be run in either language.
 const PilotProfileData = (() => {
     const sections = {
@@ -7327,9 +7366,25 @@ const SeafarerPilot = (() => {
             select('status',t('Status','Статус'),['','On board','Open to work','Employed','On vacation'].map(v=>[v,v||'—']),m.status)+
             '<label class="sp-row"><input type="checkbox" name="showRank" '+(m.showRank?'checked':'')+'>'+t('Show rank','Показывать должность')+'</label><button class="sp-action sp-wide">'+t('Save','Сохранить')+'</button></form>';
     }
-    function startImport(file,sample){
-        imports={file,sample,source:sample?example():{person:{},sea:[],shore:[],language:[],education:[],docs:[]},i:0,saved:0};
+    function startImport(file,sample,read){
+        imports={file,sample,read:read||null,source:sample?example():(read||{person:{},sea:[],shore:[],language:[],education:[],docs:[]}),i:0,saved:0};
         go('review');
+    }
+    // The seafarer's own file: read through the recognition service, then the same review, section by section.
+    // The example profile never sends a file anywhere.
+    async function importFromFile(id){
+        if(mode!=='vault')return startImport(id,false);
+        const at=here(), was=revision;
+        showToast(t('Reading your CV… this can take a minute','Читаю ваше CV… это может занять минуту'),'info');
+        let read=null;
+        try{
+            const original=files.get(id).file;
+            const answer=await invoke('cv_import_recognize',{fileName:original.name,dataBase64:await docIntakeReadBase64(original)});
+            read=cvImportSource(answer);
+            if(!read.read)throw 'cv_not_read';
+        }catch(error){read=null;showToast(cvImportRefusalWord(error),'warn');}
+        if(!active()||was!==revision||at!==here())return;
+        startImport(id,false,read);
     }
     function review(){
         if(!imports)return empty();
@@ -7340,7 +7395,7 @@ const SeafarerPilot = (() => {
         const original=imports.file?files.get(imports.file):null;
         const preview=original?'<details><summary>'+e(original.file.name)+'</summary>'+(original.file.type==='application/pdf'?'<iframe class="sp-doc-preview" title="CV" src="'+escAttr(original.url)+'"></iframe>':original.file.type.startsWith('image/')?'<img class="sp-doc-preview" alt="CV" src="'+escAttr(original.url)+'">':'')+'</details>':'';
         return preview+'<progress class="sp-progress" value="'+(i+1)+'" max="10"></progress><small>'+(i+1)+' / 10</small><h2>'+title(key)+'</h2>'+
-            note(sample?t('Review the fields from the sample CV.','Проверьте поля демонстрационного CV.'):t('Local manual review. Enter the fields from your file.','Ручная проверка на устройстве. Введите поля из вашего файла.'))+
+            note(sample?t('Review the fields from the sample CV.','Проверьте поля демонстрационного CV.'):imports.read?t('Read from your CV. Check and correct every section before it is saved.','Прочитано из вашего CV. Проверьте и поправьте каждый раздел перед сохранением.'):t('Local manual review. Enter the fields from your file.','Ручная проверка на устройстве. Введите поля из вашего файла.'))+
             '<form data-review>'+entries.map((v,n)=>'<fieldset><legend>'+e(ls?(recordName(key,v)||title(key)):title(key))+'</legend>'+fieldInputs(fields[key],v,n+'_')+'</fieldset>').join('')+
             (key==='skills'?source.language.map((v,n)=>fieldInputs(fields.language,v,'lang'+n+'_')).join(''):'')+
             '<div class="sp-actions">'+button(t('Skip section','Пропустить'),'skipReview')+'<button class="sp-action">'+t('Save & continue','Сохранить и далее')+'</button></div></form>';
@@ -7360,7 +7415,7 @@ const SeafarerPilot = (() => {
         case 'addwork':return row(title('sea'),t('Contract on a vessel','Контракт на судне'),'go',['edit','sea','new'])+row(title('shore'),t('Position ashore','Береговая должность'),'go',['edit','shore','new']);
         case 'cv':return (mode==='vault'?button(t('Make the CV file for sending','Сформировать файл CV для отправки'),'legacy',['cv'],'sp-btn outline sp-wide'):button(t('Print / save PDF','Печать / сохранить PDF'),'print',[], 'sp-btn outline sp-wide'))+cv();
         case 'intake':return intake();
-        case 'upload':return mode==='vault'?note(t('Open your CV beside the form and fill the profile section by section; each section is saved as you confirm it.','Откройте своё CV рядом с формой и заполните профиль по разделам; каждый раздел сохраняется, когда вы его подтверждаете.'))+pick(t('Choose CV file','Выбрать файл CV'),'cv','.pdf,image/*')
+        case 'upload':return mode==='vault'?note(t('Choose the CV you already have - a PDF or a photo. Skipi reads it and fills the sections; each section is saved only after you check and confirm it.','Выберите CV, которое у вас уже есть, — PDF или фото. Skipi прочитает его и заполнит разделы; каждый раздел сохраняется только после вашей проверки.'))+pick(t('Choose CV file','Выбрать файл CV'),'cv','.pdf,image/*')
             :note(t('Review each section before saving it to the pilot.','Каждый раздел можно проверить перед сохранением в пилоте.'))+pick(t('Choose CV file','Выбрать файл CV'),'cv','.pdf,.docx,.txt,image/*')+
             button(t('Try the filled example','Разобрать демонстрационное CV'),'sampleImport');
         case 'review':return review();
@@ -7606,7 +7661,7 @@ const SeafarerPilot = (() => {
             select.value='photo';f.dataset.photoKey=id;f.querySelector('[data-officer]').hidden=true;
             f.querySelector('[data-avatar-preview]').innerHTML=avatar({avatarKind:'photo',photo:files.get(id).url});break;
         }
-        case 'cv':startImport(id,false);break;
+        case 'cv':importFromFile(id);break;
         case 'slot':scan={target:model().docs[Number(slug()[1])],input:id};render();break;
         case 'doc':pendingDoc={fileKey:id,file_name:file.name};go('edit','doc','new');break;
         }
