@@ -5230,6 +5230,12 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
   await s.loadJobsProfiles(PERSONAL_READY);
   const list = app.document.getElementById('pj-results').innerHTML;
   ok([pool,vessel,legacy].every(p => list.includes(p.profile_id)) && (list.match(/class="pj-card"/g)||[]).length === 3, 'standing, vessel and legacy profiles appear once each in All');
+  ok((list.match(/data-kind="vessel"/g)||[]).length === 2 && (list.match(/data-kind="standing"/g)||[]).length === 1 && list.includes('Start at Jan 1'), 'each card says its kind, and a joining date reads as the start');
+  s.pilotJobsFilters = { kind: 'standing' };
+  s.pilotJobsPaintList();
+  const standingOnly = app.document.getElementById('pj-results').innerHTML;
+  ok(standingOnly.includes(pool.profile_id) && !standingOnly.includes(vessel.profile_id) && !standingOnly.includes(legacy.profile_id), 'the kind filter leaves only standing searches');
+  s.pilotJobsFilters = {};
   ok(app.state.calls.some(([cmd,args]) => cmd === 'fetch_published_profiles' && args.includeSearchMode === true), 'pilot requests the optional mode');
   s.mobileView = 'jobsPilotDetail';
   for (const p of [pool,vessel,legacy]) {
@@ -5237,9 +5243,31 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
     s.pilotJobsPaintDetail();
     const detail = app.document.getElementById('jobs-profiles-host').innerHTML;
     ok(detail.includes('jobs-req-group') && detail.includes('jobs-profile-respond'), p.profile_id+' retains full requirements and response flow');
-    ok(detail.includes('jobs-profile-card') === (p !== vessel), p.profile_id+' uses the expected detail layout');
-    ok(detail.includes('data-pj-preview') === (p === legacy), 'manual layout preview only for unclassified profiles: '+p.profile_id);
+    ok(detail.includes('class="pj-grid"') && detail.includes('data-pj-apply') && !detail.includes('data-pj-preview'), p.profile_id+' opens in the one vacancy layout, with no manual preview');
+    ok(detail.includes('data-kind="'+(p === pool ? 'standing' : 'vessel')+'"'), p.profile_id+' says its kind: the server word, else an advertised joining date');
+    ok(p === vessel ? !detail.includes('data-cell="date"') : detail.includes('data-cell="date"') && detail.includes(p === pool ? 'Standing search' : '01-01-2027'), p.profile_id+' shows the start date it advertised, the standing search, or no invented date');
   }
+}
+section('A standing search has a shelf life: the agency extends it, the seafarer sees how fresh it is (owner 13.12.2026)');
+{
+  const fresh = { ...PROFILE_MATCH, profile_id: 'fresh-job', refreshed_at: new Date(Date.now() - 5 * 86400000).toISOString() };
+  const old = { ...PROFILE_MATCH, profile_id: 'old-job' };
+  const app = boot({ profiles: [fresh, old] });
+  await settle();
+  const s = app.sandbox;
+  s.profilePilotAllowed = true;
+  s.mobileView = 'jobsPilot';
+  app.document.parse(s.pilotJobsListShell());
+  await s.loadJobsProfiles(PERSONAL_READY);
+  const list = app.document.getElementById('pj-results').innerHTML;
+  ok((list.match(/Updated 5 d ago/g) || []).length === 1, 'SHELF-1 the card says when the publication was last published or extended, and nothing for one older than the rule');
+  const standing = { id: 'cp-1', publication_state: 'published', visible_to_seafarers: true, published_snapshot: { version: 1, public_terms: { wage_from: 5000, wage_currency: 'USD' } } };
+  const vessel = { ...standing, published_snapshot: { version: 1, public_terms: { joining_date: '2027-03-01' } } };
+  const expired = { ...standing, visible_to_seafarers: false, hidden_reason: 'expired' };
+  ok(/data-qa="profile-extend-button"/.test(s.profilePublishButtonHtml(standing)) && /Extend 30 days/.test(s.profilePublishButtonHtml(standing)), 'SHELF-2 a published standing search offers Extend beside Unpublish');
+  ok(!/profile-extend-button/.test(s.profilePublishButtonHtml(vessel)), 'SHELF-3 a hire with a joining date has nothing to extend');
+  ok(/new joining date/.test(s.profileHiddenWord({ ...vessel, visible_to_seafarers: false, hidden_reason: 'joining_passed' })), 'SHELF-5 a hire whose joining date has passed says so and asks for a new date');
+  ok(!/profile-extend-button/.test(s.profilePublishButtonHtml(expired)) && /publishComplianceProfile\([^)]*,true\)/.test(s.profilePublishButtonHtml(expired)) && /30 days/.test(s.profileHiddenWord(expired)), 'SHELF-4 an expired search says why it left the feed and its button publishes it again');
 }
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
