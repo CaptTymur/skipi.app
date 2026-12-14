@@ -7035,6 +7035,8 @@ function cvImportSource(answer){
         keys.forEach(function(k){
             var v=raw[k];
             if(typeof v==='number'&&isFinite(v))v=String(v);
+            // A list of plain values (two phone numbers) is one line of the form.
+            if(Array.isArray(v))v=v.filter(function(x){return typeof x==='string'||typeof x==='number';}).join(', ');
             if(typeof v==='string'&&v.trim())out[k]=v.trim().slice(0,k==='summary'||k==='notes'?2000:300);
         });
         return out;

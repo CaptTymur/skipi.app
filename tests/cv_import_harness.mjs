@@ -44,6 +44,7 @@ section('the answer is cut down to the fields of the review forms');
   ok(read.sea.length === 1 && read.sea[0].dwt === '52000' && read.sea[0].vessel_name === 'MV TEST' && !('crew' in read.sea[0]), 'sea service: the contract with its known fields; a row of unknown keys is not a contract');
   ok(read.education.length === 1 && read.education[0].institution === 'Odesa Maritime Academy', 'education row is kept');
   ok(read.shore.length === 1 && read.shore[0].notes.length === 2000, 'shore job is kept and a long text is cut to the form limit');
+  ok(box.cvImportSource({ person: { phones: ['+44 1', '+44 2', { x: 1 }] } }).person.phones === '+44 1, +44 2', 'a list of phone numbers becomes one line (seen on the live service 14.12.2026)');
   ok(Array.isArray(read.docs) && read.docs.length === 0, 'documents never come from the CV - they come from scans');
   ok(read.read === 8, 'the count of what was read: 4 personal fields + 1 language + 1 education + 1 contract + 1 shore job');
 }
