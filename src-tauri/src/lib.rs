@@ -369,7 +369,6 @@ pub fn run() {
             cv_commands::get_cv_data,
             cv_commands::export_cv_docx,
             cv_commands::export_cv_pdf,
-            cv_commands::export_redacted_cv_pdf,
             // Work history
             work_history::add_work_history,
             work_history::update_work_history,
