@@ -5248,6 +5248,40 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
     ok(p === vessel ? !detail.includes('data-cell="date"') : detail.includes('data-cell="date"') && detail.includes(p === pool ? 'Standing search' : '01-01-2027'), p.profile_id+' shows the start date it advertised, the standing search, or no invented date');
   }
 }
+section('The pilot feed opens on the seafarer\'s own vessel types, and the pills say so (owner 14.12.2026)');
+{
+  const bulk = { ...PROFILE_MATCH, profile_id: 'type-bulk' };
+  const tanker = { ...PROFILE_MATCH, profile_id: 'type-tanker', vessel_type: 'Oil Tanker' };
+  const container = { ...PROFILE_MATCH, profile_id: 'type-container', vessel_type: 'Container' };
+  const app = boot({ profiles: [bulk, tanker, container] });
+  await settle();
+  const s = app.sandbox;
+  s.profilePilotAllowed = true;
+  s.mobileView = 'jobsPilot';
+  app.document.parse(s.pilotJobsListShell());
+  await s.loadJobsProfiles({ ...PERSONAL_READY, preferred_vessel_types: 'Bulk Carrier, Oil Tanker' });
+  const list = () => app.document.getElementById('pj-results').innerHTML;
+  const pills = () => app.document.getElementById('pj-types').innerHTML;
+  const on = () => (pills().match(/<button[^>]*aria-pressed="true"[^>]*>[^<]*/g) || []).map((b) => b.replace(/^.*>/, '')).join(' + ');
+  const key = (label) => new RegExp('data-type="([^"]*)"[^>]*>' + label + '<').exec(pills())[1];
+  ok(list().includes(bulk.profile_id) && list().includes(tanker.profile_id) && !list().includes(container.profile_id),
+    'TYPES-1 by default the feed shows his vessel types and hides another type');
+  ok(on() === s.jobsVesselTypeLabel('Bulk Carrier') + ' + ' + s.jobsVesselTypeLabel('Oil Tanker') && pills().includes('>' + s.jobsVesselTypeLabel('Container') + '<') && />All</.test(pills()),
+    `TYPES-2 his types are the pressed pills; «All» and the other type on the board are offered unpressed (pressed: «${on()}»)`);
+  s.pilotJobsTypeToggle('');
+  ok(on() === 'All' && [bulk, tanker, container].every((p) => list().includes(p.profile_id)), 'TYPES-3 «All» shows every publication and is the one pressed pill');
+  s.pilotJobsTypeToggle(key(s.jobsVesselTypeLabel('Container')));
+  ok(on() === s.jobsVesselTypeLabel('Container') && list().includes(container.profile_id) && !list().includes(bulk.profile_id) && !list().includes(tanker.profile_id),
+    'TYPES-4 from «All», one other type narrows the feed to that type');
+  s.pilotJobsTypeToggle(key(s.jobsVesselTypeLabel('Container')));
+  ok(on() === 'All' && list().includes(bulk.profile_id), 'TYPES-5 releasing the last pill is «All» again');
+  s.pilotJobsTab = 'saved';
+  s.pilotJobsPaintList();
+  ok(app.document.getElementById('pj-types').hidden === true, 'TYPES-6 saved jobs are not narrowed: the pills are for the common feed');
+  s.pilotJobsTab = 'all';
+  s.resetProfilePilot();
+  ok(s.pilotJobsTypes === null, 'TYPES-7 another account starts from its own types again');
+}
 section('A standing search has a shelf life: the agency extends it, the seafarer sees how fresh it is (owner 13.12.2026)');
 {
   const fresh = { ...PROFILE_MATCH, profile_id: 'fresh-job', refreshed_at: new Date(Date.now() - 5 * 86400000).toISOString() };
