@@ -67,7 +67,7 @@ ok(start > 0 && end > start, 'the wiring block was located in dist/index.html');
 const calls = [];
 const shown = [];
 const tile = () => { const on = new Set(); return { on, classList: { add: (c) => on.add(c), remove: (c) => on.delete(c) } }; };
-const tiles = { 'mt-role-chartering-bazar': tile(), 'mt-role-chartering-docs': tile() };
+const tiles = { 'mt-role-chartering-bazar': tile(), 'mt-role-chartering-circ': tile() };
 let access = 'trial', mobile = false, offer = { product: null }, purchase = () => Promise.reject('cancelled');
 const el = { innerHTML: '', isConnected: true, className: '', classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], clientWidth: 1200, offsetWidth: 1200 };
@@ -108,16 +108,16 @@ ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections(
   const railDeps = sandbox.charteringDeps(); await tick();
   ok(railDeps.rail === false && typeof railDeps.onSection === 'function', 'on a computer the module is mounted without its own strip and reports its section to the home');
   const ids = sandbox.charteringRailSections().map((x) => x.id);
-  ok(same(ids, ['bazar', 'mails', 'counterparties', 'circ', 'docs']), 'the home rail gets the sections of the workplace in the module\'s order, without «Settings», without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 — and without «Voyages», «Calculator» and «Markets», case 568; «Contacts» is «Counterparties», case 562; «Cargo» is «My Circulations» of module 1.4.0, cases 566 / 567 (' + ids.join(', ') + ')');
+  ok(same(ids, ['bazar', 'counterparties', 'circ']), 'case 753: «Mail» and «Documents» are out of the menu for now; the home rail gets the sections of the workplace in the module\'s order, without «Settings», without «Fleet» and «Ports» — ships live in Vessel DB, ports in Port DB, tasks/039 and 040 — and without «Voyages», «Calculator» and «Markets», case 568; «Contacts» is «Counterparties», case 562; «Cargo» is «My Circulations» of module 1.4.0, cases 566 / 567 (' + ids.join(', ') + ')');
   ok(sandbox.charteringRailSections().every((x) => x.label && /^<svg viewBox="0 0 24 24"/.test(x.icon)), 'each with its label and the module\'s own mark');
-  railDeps.onSection('docs');
-  ok(tiles['mt-role-chartering-docs'].on.has('active') && !tiles['mt-role-chartering-bazar'].on.has('active'), 'the tile of the open section is the active one');
+  railDeps.onSection('circ');
+  ok(tiles['mt-role-chartering-circ'].on.has('active') && !tiles['mt-role-chartering-bazar'].on.has('active'), 'the tile of the open section is the active one');
   // a click before the workplace is on screen opens the workplace first, then the section
   el.querySelector = () => null; shown.length = 0;
-  sandbox.charteringGo('docs');
-  ok(same(shown, ['chartering']) && sandbox.SkipiChartering.section() !== 'docs', 'a tile clicked from another module opens the workplace');
+  sandbox.charteringGo('circ');
+  ok(same(shown, ['chartering']) && sandbox.SkipiChartering.section() !== 'circ', 'a tile clicked from another module opens the workplace');
   sandbox.charteringMount(); await tick(); await tick(); await tick();
-  ok(sandbox.SkipiChartering.section() === 'docs' && tiles['mt-role-chartering-docs'].on.has('active'), 'and then the section that was asked for');
+  ok(sandbox.SkipiChartering.section() === 'circ' && tiles['mt-role-chartering-circ'].on.has('active'), 'and then the section that was asked for');
   // with the workplace on screen the click goes straight to the module
   el.querySelector = (q) => (q === '.scm-shell' ? {} : null); shown.length = 0;
   sandbox.charteringGo('bazar');
@@ -128,7 +128,7 @@ ok(el.innerHTML.includes('Базар') && same(sandbox.SkipiChartering.sections(
   sandbox.charteringGo('bazar'); el.querySelector = () => null;
   mobile = true;
   const phoneDeps = sandbox.charteringDeps(); await tick();
-  ok(phoneDeps.rail === false && sandbox.charteringRailSections().length === 5, 'on a phone the module draws no strip either: its sections are the tiles of the home screen');
+  ok(phoneDeps.rail === false && sandbox.charteringRailSections().length === 3, 'on a phone the module draws no strip either: its sections are the tiles of the home screen');
   mobile = false;
 }
 ok(html.includes("if(currentAccountType==='broker'&&charteringHomeRail()){") && html.includes('data-qa="settings-chartering" onclick="charteringOpenSettings()"'), 'the settings window of a chartering account carries the entry');
