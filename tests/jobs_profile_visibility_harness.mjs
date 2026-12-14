@@ -5248,12 +5248,14 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
     ok(p === vessel ? !detail.includes('data-cell="date"') : detail.includes('data-cell="date"') && detail.includes(p === pool ? 'Standing search' : '01-01-2027'), p.profile_id+' shows the start date it advertised, the standing search, or no invented date');
   }
 }
-section('The pilot feed opens on the seafarer\'s own vessel types, and the pills say so (owner 14.12.2026)');
+section('The pilot feed opens on the seafarer\'s own rank and vessel types, and the pills say so (owner 14.12.2026)');
 {
   const bulk = { ...PROFILE_MATCH, profile_id: 'type-bulk' };
   const tanker = { ...PROFILE_MATCH, profile_id: 'type-tanker', vessel_type: 'Oil Tanker' };
   const container = { ...PROFILE_MATCH, profile_id: 'type-container', vessel_type: 'Container' };
-  const app = boot({ profiles: [bulk, tanker, container] });
+  const master = { ...PROFILE_MATCH, profile_id: 'rank-master', rank: 'Master' };
+  const all = [bulk, tanker, container, master];
+  const app = boot({ profiles: all });
   await settle();
   const s = app.sandbox;
   s.profilePilotAllowed = true;
@@ -5261,26 +5263,36 @@ section('The pilot feed opens on the seafarer\'s own vessel types, and the pills
   app.document.parse(s.pilotJobsListShell());
   await s.loadJobsProfiles({ ...PERSONAL_READY, preferred_vessel_types: 'Bulk Carrier, Oil Tanker' });
   const list = () => app.document.getElementById('pj-results').innerHTML;
-  const pills = () => app.document.getElementById('pj-types').innerHTML;
-  const on = () => (pills().match(/<button[^>]*aria-pressed="true"[^>]*>[^<]*/g) || []).map((b) => b.replace(/^.*>/, '')).join(' + ');
-  const key = (label) => new RegExp('data-type="([^"]*)"[^>]*>' + label + '<').exec(pills())[1];
-  ok(list().includes(bulk.profile_id) && list().includes(tanker.profile_id) && !list().includes(container.profile_id),
-    'TYPES-1 by default the feed shows his vessel types and hides another type');
-  ok(on() === s.jobsVesselTypeLabel('Bulk Carrier') + ' + ' + s.jobsVesselTypeLabel('Oil Tanker') && pills().includes('>' + s.jobsVesselTypeLabel('Container') + '<') && />All</.test(pills()),
-    `TYPES-2 his types are the pressed pills; «All» and the other type on the board are offered unpressed (pressed: «${on()}»)`);
-  s.pilotJobsTypeToggle('');
-  ok(on() === 'All' && [bulk, tanker, container].every((p) => list().includes(p.profile_id)), 'TYPES-3 «All» shows every publication and is the one pressed pill');
-  s.pilotJobsTypeToggle(key(s.jobsVesselTypeLabel('Container')));
-  ok(on() === s.jobsVesselTypeLabel('Container') && list().includes(container.profile_id) && !list().includes(bulk.profile_id) && !list().includes(tanker.profile_id),
-    'TYPES-4 from «All», one other type narrows the feed to that type');
-  s.pilotJobsTypeToggle(key(s.jobsVesselTypeLabel('Container')));
-  ok(on() === 'All' && list().includes(bulk.profile_id), 'TYPES-5 releasing the last pill is «All» again');
+  const has = (...ps) => all.every((p) => list().includes(p.profile_id) === ps.includes(p));
+  const pills = (axis) => app.document.getElementById('pj-pick-' + axis).innerHTML;
+  const on = (axis) => (pills(axis).match(/<button[^>]*aria-pressed="true"[^>]*>[^<]*/g) || []).map((b) => b.replace(/^.*>/, '')).join(' + ');
+  const key = (axis, label) => new RegExp('data-pick="([^"]*)"[^>]*>' + label + '<').exec(pills(axis))[1];
+  const label = (v) => s.jobsVesselTypeLabel(v);
+  ok(has(bulk, tanker), 'PICK-1 by default the feed shows his rank on his vessel types, and hides another rank and another type');
+  ok(on('type') === label('Bulk Carrier') + ' + ' + label('Oil Tanker') && pills('type').includes('>' + label('Container') + '<') && />All vessel types</.test(pills('type')),
+    `PICK-2 his types are the pressed pills; «All vessel types» and the other type on the board are offered unpressed (pressed: «${on('type')}»)`);
+  ok(on('rank') === 'Second Officer' && pills('rank').includes('>Master<') && />All ranks</.test(pills('rank')),
+    `PICK-3 his rank is the pressed pill; «All ranks» and the other rank on the board are offered unpressed (pressed: «${on('rank')}»)`);
+  s.pilotJobsPickToggle('type', '');
+  ok(on('type') === 'All vessel types' && on('rank') === 'Second Officer' && has(bulk, tanker, container), 'PICK-4 «All vessel types» opens every type and leaves the rank as it was');
+  s.pilotJobsPickToggle('type', key('type', label('Container')));
+  ok(on('type') === label('Container') && has(container), 'PICK-5 from «All», one other type narrows the feed to that type');
+  s.pilotJobsPickToggle('type', key('type', label('Container')));
+  ok(on('type') === 'All vessel types' && has(bulk, tanker, container), 'PICK-6 releasing the last pill is «All» again');
+  s.pilotJobsPickToggle('rank', '');
+  ok(on('rank') === 'All ranks' && has(...all), 'PICK-7 «All ranks» with «All vessel types» shows every publication');
+  s.pilotJobsPickToggle('rank', key('rank', 'Master'));
+  ok(on('rank') === 'Master' && has(master), 'PICK-8 another rank narrows the feed to that rank');
+  s.pilotJobsPickToggle('type', key('type', label('Container')));
+  ok(/data-pj-all/.test(list()) && !/class="pj-card"/.test(list()), 'PICK-9 a choice with nothing on the board says so and offers everything');
+  s.pilotJobsPickAll();
+  ok(has(...all), 'PICK-10 «Show all jobs» releases both rows');
   s.pilotJobsTab = 'saved';
   s.pilotJobsPaintList();
-  ok(app.document.getElementById('pj-types').hidden === true, 'TYPES-6 saved jobs are not narrowed: the pills are for the common feed');
+  ok(app.document.getElementById('pj-pick-type').hidden === true && app.document.getElementById('pj-pick-rank').hidden === true, 'PICK-11 saved jobs are not narrowed: the pills are for the common feed');
   s.pilotJobsTab = 'all';
   s.resetProfilePilot();
-  ok(s.pilotJobsTypes === null, 'TYPES-7 another account starts from its own types again');
+  ok(s.pilotJobsPick.rank === null && s.pilotJobsPick.type === null, 'PICK-12 another account starts from its own rank and types again');
 }
 section('A standing search has a shelf life: the agency extends it, the seafarer sees how fresh it is (owner 13.12.2026)');
 {
