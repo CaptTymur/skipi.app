@@ -1548,6 +1548,7 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .mobile-review-meta { display:block; font-size:11px; color:var(--text2); line-height:1.35; margin-top:2px; }
 .mobile-primary-action { display:flex; align-items:center; gap:12px; text-align:left; width:100%; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); padding:14px; margin-bottom:10px; }
 .mobile-primary-action:active { transform:translateY(1px); }
+.mobile-menu-pilots { display:grid; grid-auto-rows:1fr; gap:10px; margin-bottom:10px; }.mobile-menu-pilots .mobile-primary-action { margin:0; }
 .mobile-action-icon { width:42px; height:42px; border-radius:8px; background:var(--accent-bg); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:22px; flex:0 0 auto; }
 .mobile-action-copy { min-width:0; flex:1; }
 .mobile-action-title { display:block; font-size:15px; font-weight:800; line-height:1.2; }
@@ -1641,19 +1642,19 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 /* Jobs pilot: feed, vacancy, company and filters in one layout for both kinds of publication (owner 13.12.2026). */
 .pj .pj-title {margin:2px 0 14px;font-size:26px}.pj svg {width:22px;height:22px;flex:none}
 .pj .pj-tabs {gap:8px;margin-bottom:14px;overflow-x:auto;scrollbar-width:none}.pj .pj-tabs button {min-height:38px;padding:6px 16px;font-size:14px;white-space:nowrap}
-.pj .pj-tools {align-items:center;gap:10px;margin-bottom:16px}
+.pj .pj-tools {align-items:center;gap:10px;margin-bottom:6px}
 .pj-search {flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;border:1px solid var(--pline);border-radius:24px;background:var(--pbg);color:var(--text2)}
 .pj .pj-search input {border:0;padding:0;background:transparent;outline:0;border-radius:0;font-size:15px}
 .pj .pj-tools .pj-round {position:relative;display:grid;place-items:center;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;color:var(--text2);flex:none}
 .pj-round i {position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;border-radius:9px;background:var(--pa);color:#fff;font:600 11px/18px inherit;text-align:center}
-.pj .pj-card {position:relative;padding:14px 16px 12px;border-radius:16px;margin-bottom:14px}.pj .pj-card[data-kind=vessel] {border-color:color-mix(in srgb,var(--pa) 45%,var(--pline))}
-.pj-card-top {display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pj .pj-card {position:relative;padding:10px 14px 6px;border-radius:16px;margin-bottom:10px}.pj .pj-card[data-kind=vessel] {border-color:color-mix(in srgb,var(--pa) 45%,var(--pline))}
+.pj-card-top {display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 .pj-kind {display:inline-block;padding:3px 10px;border:1px solid var(--pline);border-radius:99px;font-size:12px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.03em}
 .pj-kind.vessel {color:var(--pa);border-color:var(--pa);background:color-mix(in srgb,var(--pa) 8%,transparent)}
-.pj .pj-open {width:100%;gap:7px;padding:0}.pj .pj-open strong {font-size:20px;font-weight:600;line-height:1.25}
+.pj .pj-open {width:100%;gap:3px;padding:0}.pj .pj-open strong {font-size:18px;font-weight:600;line-height:1.25}
 .pj-company {display:flex;align-items:center;gap:10px;font-size:15px}.pj-company b {min-width:0;overflow-wrap:anywhere}
-.pj-line {display:block;color:var(--text2);font-size:14px;line-height:1.5}.pj-line em {font-style:normal;color:var(--pa)}
-.pj-card-foot {display:flex;align-items:center;gap:2px;margin-top:10px;min-height:44px}.pj-grow {flex:1}
+.pj-line {display:block;color:var(--text2);font-size:14px;line-height:1.4}.pj-line em {font-style:normal;color:var(--pa)}
+.pj-card-foot {display:flex;align-items:center;gap:2px;margin-top:4px;min-height:44px}.pj-grow {flex:1}
 .pj-wage {display:inline-block;padding:6px 14px;border-radius:99px;background:color-mix(in srgb,var(--text) 7%,transparent);font-size:15px;color:var(--text2)}.pj-wage b {color:var(--text)}
 .pj .pj-ic {float:none;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--text)}
 .pj .pj-bookmark[aria-pressed=true] {color:var(--pa)}
@@ -1671,6 +1672,9 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .pj-chips {display:flex;flex-wrap:wrap;gap:8px}.pj-sheet .pj-chips label {display:block;margin:0}.pj-chips input {position:absolute;opacity:0;width:1px}
 .pj-chips span {display:block;padding:8px 16px;border-radius:99px;background:color-mix(in srgb,var(--text) 7%,transparent);font-size:14px}.pj-chips input:checked+span {background:var(--pa);color:#fff}
 .pj-chips input:focus-visible+span {outline:2px solid var(--accent);outline-offset:2px}
+.pj-types {display:flex;gap:8px;overflow-x:auto;margin:6px 0 0;padding-bottom:4px;scrollbar-width:none}.pj-types::-webkit-scrollbar {display:none}.pj-types[hidden] {display:none}.pj-types+#pj-results {margin-top:10px}
+.pj .pj-types button {flex:none;min-height:36px;padding:8px 16px;border:0;border-radius:99px;background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--text);font:inherit;font-size:14px;white-space:nowrap}
+.pj .pj-types button[aria-pressed=true] {background:var(--pa);color:#fff}
 .pj-filters details {border-top:1px solid var(--pline);margin-top:16px;padding-top:4px}.pj-filters summary {padding:12px 0;font-weight:600;cursor:pointer;min-height:44px}
 .pj-range {display:grid;grid-template-columns:1fr 1fr;gap:12px}.pj-range label {margin:0 0 12px}
 .pj-filters .pj-actions {position:sticky;bottom:0;background:var(--surface);padding:10px 0 max(16px,env(safe-area-inset-bottom));margin-top:10px}.pj-filters .pj-actions>* {flex:1}
@@ -7934,7 +7938,7 @@ function resetProfilePilot(){
     profilePilotAllowed=false;
     if(typeof SeafarerPilot!=='undefined')SeafarerPilot.reset();
     if(typeof JobsReview!=='undefined')JobsReview.reset();
-    pilotJobsTab='all';pilotJobsQuery='';pilotJobsId='';pilotJobsFilters={};
+    pilotJobsTab='all';pilotJobsQuery='';pilotJobsId='';pilotJobsFilters={};pilotJobsPick={rank:null,type:null};
     pilotJobsBoard=null;pilotJobsResponses=null;pilotJobsResponsesError=false;
     ++profilePilotEpoch;
 }
@@ -10508,6 +10512,8 @@ async function mobileSubmitAssessment(){
     }
 }
 var pilotJobsTab='all', pilotJobsQuery='', pilotJobsId='', pilotJobsFilters={};
+// Ranks and vessel types the feed is narrowed to: null - the seafarer's own (the default), [] - all, else his choice.
+var pilotJobsPick={rank:null,type:null};
 var pilotJobsCompanyTab='overview';
 var pilotJobsBoard=null, pilotJobsResponses=null, pilotJobsResponsesError=false;
 var PILOT_JOBS_SAVED='skipi-jobs-pilot:tymur.rudov@icloud.com:saved-v1';
@@ -10647,6 +10653,8 @@ function pilotJobsListShell(){
         return '<button data-pj-tab="'+pair[0]+'" aria-pressed="'+(pilotJobsTab===pair[0])+'" onclick="pilotJobsSetTab(this.dataset.pjTab)">'+pair[1]+'</button>';
     }).join('')+'</nav><div class="pj-tools"><label class="pj-search">'+pjIcon('search')+'<input type="search" aria-label="'+t('Search jobs','Поиск вакансий')+'" placeholder="'+t('Search','Поиск')+'" value="'+escAttr(pilotJobsQuery)+'" oninput="pilotJobsQuery=this.value;pilotJobsPaintList()"></label>'
         +'<button type="button" id="pj-filter" class="pj-round" aria-label="'+t('Filters','Фильтры')+'" '+(pilotJobsTab==='applied'?'hidden':'')+' onclick="pilotJobsFilterOpen()">'+pjIcon('filter')+'<i id="pj-filter-n" hidden></i></button></div>'
+        +'<div id="pj-pick-rank" class="pj-types" role="group" aria-label="'+t('Rank','Должность')+'" hidden></div>'
+        +'<div id="pj-pick-type" class="pj-types" role="group" aria-label="'+t('Vessel type','Тип судна')+'" hidden></div>'
         +'<div id="pj-results"></div><div id="jobs-profiles-host" hidden></div>'
         +'<button type="button" class="pj-link" onclick="JobsReview.open()">'+t('Interface preview','Пример интерфейса')+'</button></section>';
 }
@@ -10669,6 +10677,44 @@ function pilotJobsCard(p,live,saved){
         +'<div class="pj-card-foot">'+pilotJobsWageHtml(p)+'<span class="pj-grow"></span>'+pilotJobsShareButton(p)+pilotJobsBookmark(p,saved)+'</div></article>';
 }
 function pilotJobsEmpty(text){return '<p class="jr-empty">'+text+'</p>';}
+// Owner 14.12.2026: the feed opens on the seafarer's own rank and vessel types, and two rows of pills say
+// so; «All» or any other rank or type on the board is one tap away. His own stand first, the rest in A-Z order.
+function pilotJobsPickKey(axis,value){
+    return axis==='rank'?jobsFilterKey('rank',value):jobsNormText(jobsVesselTypeLabel(value));
+}
+function pilotJobsPickOptions(axis){
+    var board=pilotJobsBoard||{items:[]}, own=board.own||{}, seen={}, out=[];
+    var add=function(value,mine){
+        var label=axis==='rank'?String(value||'').trim():jobsVesselTypeLabel(value), key=pilotJobsPickKey(axis,value);
+        if(!key||seen[key])return;
+        seen[key]=true;out.push({label:label,key:key,mine:mine});
+    };
+    (axis==='rank'?[own.rank]:(own.types||[own.type])).forEach(function(v){add(v,true);});
+    board.items.map(function(p){return axis==='rank'?String(p.rank||'').trim():jobsVesselTypeLabel(p.vessel_type);})
+        .sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:a.toLowerCase()>b.toLowerCase()?1:0;}).forEach(function(v){add(v,false);});
+    return out;
+}
+function pilotJobsPickChosen(axis,options){
+    return pilotJobsPick[axis]||options.filter(function(o){return o.mine;}).map(function(o){return o.key;});
+}
+function pilotJobsPickToggle(axis,key){
+    if(!pilotJobsBoard)return;
+    var now=key?pilotJobsPickChosen(axis,pilotJobsPickOptions(axis)).slice():[], at=now.indexOf(key);
+    if(key){if(at>=0)now.splice(at,1);else now.push(key);}
+    pilotJobsPick[axis]=now;
+    pilotJobsPaintList();
+}
+function pilotJobsPickAll(){pilotJobsPick={rank:[],type:[]};pilotJobsPaintList();}
+function pilotJobsPaintPick(axis,options,chosen){
+    var el=document.getElementById('pj-pick-'+axis);
+    if(!el)return;
+    el.hidden=pilotJobsTab!=='all'||!options.length;
+    if(el.hidden)return;
+    var all=axis==='rank'?mobileSetupText('All ranks','Все должности'):mobileSetupText('All vessel types','Все типы судов');
+    var left=el.scrollLeft, pill=function(key,label,on){return '<button type="button" data-axis="'+axis+'" data-pick="'+escAttr(key)+'" aria-pressed="'+on+'" onclick="pilotJobsPickToggle(this.dataset.axis,this.dataset.pick)">'+esc(label)+'</button>';};
+    el.innerHTML=pill('',all,!chosen.length)+options.map(function(o){return pill(o.key,o.label,chosen.indexOf(o.key)>=0);}).join('');
+    el.scrollLeft=left;
+}
 function pilotJobsPaintList(){
     var host=document.getElementById('pj-results');
     if(!host||!profilePilotAllowed||mobileView!=='jobsPilot')return;
@@ -10687,18 +10733,32 @@ function pilotJobsPaintList(){
     if(n){n.hidden=!Object.keys(f).length;n.textContent=Object.keys(f).length;}
     var feed=document.getElementById('jobs-profiles-host');
     var error=feed&&feed.querySelector('[data-qa="jobs-feed-error"]');
+    var picked={};
+    ['rank','type'].forEach(function(axis){
+        var options=pilotJobsBoard?pilotJobsPickOptions(axis):[];
+        picked[axis]=pilotJobsTab==='all'?pilotJobsPickChosen(axis,options):[];
+        pilotJobsPaintPick(axis,options,picked[axis]);
+    });
     if(!pilotJobsBoard&&pilotJobsTab==='all'){host.innerHTML=error?jobsFeedErrorHtml():jobsFeedLoadingHtml();return;}
     shown=shown.filter(function(p){
         var terms=p.public_terms||{}, date=pilotJobsJoining(p);
         var low=Number(terms.wage_from), high=Number(terms.wage_to||terms.wage_from);
         return (!f.kind||pilotJobsKind(p)===f.kind)&&(!f.currency||f.currency===terms.wage_currency)&&(!f.salary||high>=Number(f.salary))&&(!f.max||low>0&&low<=Number(f.max))
-            &&pilotJobsMatches(p)&&(!f.rank||jobsFilterKey('rank',p.rank)===jobsFilterKey('rank',f.rank))
-            &&(!f.type||jobsVesselTypeLabel(p.vessel_type)===f.type)
+            &&pilotJobsMatches(p)
             &&(!f.company||jobsProfileRecipientName(p)===f.company)
             &&(!f.cit||jobsProfileAcceptsCitizenship(p,f.cit))
             &&(!f.from||date&&date>=f.from)&&(!f.to||date&&date<=f.to);
     });
-    host.innerHTML=shown.map(function(p){return pilotJobsCard(p,live.has(p.profile_id),ids.has(p.profile_id));}).join('')||pilotJobsEmpty(t('No jobs yet','Предложений пока нет'));
+    // A publication that names no rank is not known to be another rank: it stays.
+    var mine=shown.filter(function(p){
+        return ['rank','type'].every(function(axis){
+            var key=pilotJobsPickKey(axis,axis==='rank'?p.rank:p.vessel_type);
+            return !picked[axis].length||!key||picked[axis].indexOf(key)>=0;
+        });
+    });
+    host.innerHTML=mine.map(function(p){return pilotJobsCard(p,live.has(p.profile_id),ids.has(p.profile_id));}).join('')
+        ||(shown.length?pilotJobsEmpty(t('No jobs for this rank and vessel type yet','Для этой должности и типа судна предложений пока нет'))+'<button type="button" class="pj-link" data-pj-all onclick="pilotJobsPickAll()">'+t('Show all jobs','Показать все')+'</button>'
+        :pilotJobsEmpty(t('No jobs yet','Предложений пока нет')));
 }
 async function pilotJobsLoadResponses(){
     var marker=document.getElementById('pj-results'), epoch=profilePilotEpoch;
@@ -10728,12 +10788,10 @@ function pilotJobsFilterOpen(){
         +'<h3>'+t('Job type','Вид публикации')+'</h3><div class="pj-chips">'+kinds.map(function(k){return '<label><input type="radio" name="kind" value="'+k[0]+'" '+((f.kind||'')===k[0]?'checked':'')+'><span>'+k[1]+'</span></label>';}).join('')+'</div>'
         +'<details open><summary>'+t('Job details','О вакансии')+'</summary>'
         +select(['company',t('Company name','Компания'),Array.from(new Set(items.map(jobsProfileRecipientName).filter(Boolean))).sort()])
-        +select(['rank',t('Rank','Должность'),jobsFilterOptions('rank',items,own)])
         +select(['cit',t('Preferred nationality','Гражданство'),jobsFilterOptions('cit',items,own)])
         +input(['from',t('Start date from','Посадка с'),'date'])+input(['to',t('Start date to','Посадка по'),'date'])
         +'<h3>'+t('Salary range','Зарплата')+'</h3><div class="pj-range">'+input(['salary',t('Min','От'),'number'])+input(['max',t('Max','До'),'number'])+'</div>'
         +select(['currency',t('Currency','Валюта'),currencies])+'</details>'
-        +'<details '+(f.type?'open':'')+'><summary>'+t('Vessel details','О судне')+'</summary>'+select(['type',t('Vessel type','Тип судна'),jobsFilterOptions('type',items,own)])+'</details>'
         +'<div class="pj-actions"><button type="button" data-clear>'+t('Clear all','Очистить')+'</button><button class="sp-action">'+t('Apply','Применить')+'</button></div></form>';
     var form=dialog.firstChild;
     form.elements.to.min=form.elements.from.value;
@@ -11255,6 +11313,8 @@ function renderMobileMenu(){
     var tpl=document.getElementById('mobile-home-modules-tpl');
     var entry=seafarerProfileOpen()?mobileHomeActionHtml('⚓',ru?'Профиль моряка':'Seafarer profile',ru?'Анкета, стаж, документы, CV и рассылка':'Personal details, sea service, documents, CV and mailing',"SeafarerPilot.open()"):'';
     if(profilePilotAllowed&&!mobileIsDemo)entry+=mobileHomeActionHtml('⚓',ru?'Работа · пилот':'Jobs · pilot',ru?'На конкретное судно и постоянный подбор':'Vessel openings and standing searches',"mobileShow('jobsPilot')");
+    // Owner 14.12.2026: the two pilot tiles are one height, whatever their second line takes.
+    if(entry)entry='<div class="mobile-menu-pilots">'+entry+'</div>';
     var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+((tpl&&tpl.innerHTML)?tpl.innerHTML:'');
     var pct=0; try{pct=mobileCompletenessPercent();}catch(e){}
     // Same icon language as the module grid (owner 06.09) — the completeness
@@ -29279,7 +29339,8 @@ async function loadJobsProfiles(sp){
             profileIds:visible.map(function(p){ return String((p&&p.profile_id)||''); })
         });
     }catch(e){ receipts=null; }
-    var own={rank:jobsProfilesOwnRank(sp),type:jobsProfilesOwnVesselType(sp),cit:String((sp&&sp.nationality)||'').trim()};
+    var own={rank:jobsProfilesOwnRank(sp),type:jobsProfilesOwnVesselType(sp),cit:String((sp&&sp.nationality)||'').trim(),
+        types:String((sp&&sp.preferred_vessel_types)||'').split(',')};
     if(host!==document.getElementById('jobs-profiles-host'))return [];
     jobsProfilesLastRender={items:visible,docs:docs,docsKnown:docsKnown,endpoint:endpoint,receipts:receipts,cvMissing:identity.cvMissing,identity:identity,own:own};
     if(pilot){
