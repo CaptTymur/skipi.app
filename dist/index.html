@@ -1417,6 +1417,17 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .mobile-brand-sub { font-size:10px; color:var(--text2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:58vw; margin-top:2px; }
 .mobile-icon-btn { width:40px; height:40px; display:flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:18px; }
 .mobile-main { flex:1; overflow:auto; -webkit-overflow-scrolling:touch; padding:14px; padding-bottom:16px; }
+/* tasks/105: a vessel file on a phone — a photo as it is, a document by its text */
+.vessel-file-view { position:fixed; inset:0; z-index:9000; display:none; align-items:stretch; justify-content:center; background:rgba(0,0,0,.45); padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px)); }
+.vfv-card { background:var(--bg); color:var(--text); border-radius:14px; width:100%; max-width:760px; display:flex; flex-direction:column; overflow:hidden; }
+.vfv-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:12px 14px; border-bottom:1px solid var(--border); }
+.vfv-sub { font-size:12px; color:var(--text2); margin-top:2px; }
+.vfv-close { border:0; background:none; color:var(--text); font-size:18px; padding:4px 8px; cursor:pointer; }
+.vfv-text { flex:1; overflow:auto; margin:0; padding:12px 14px; font-size:12px; line-height:1.45; white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,Menlo,Consolas,monospace; }
+.vfv-img { flex:1; min-height:0; object-fit:contain; width:100%; background:#000; }
+.vfv-note { padding:16px 14px; color:var(--text2); font-size:14px; }
+.vfv-pager { display:flex; align-items:center; justify-content:center; gap:16px; padding:8px; border-top:1px solid var(--border); }
+.vfv-pager button { border:1px solid var(--border); background:var(--bg); color:var(--text); border-radius:8px; padding:4px 14px; font-size:16px; }
 /* tasks/105: the menu by The Hood — five tabs at the bottom, the screen's name on top */
 .hood-tabbar { flex-shrink:0; display:flex; align-items:stretch; justify-content:space-around; gap:2px; padding:6px 4px calc(4px + env(safe-area-inset-bottom,0px)); border-top:1px solid var(--border); background:var(--surface); }
 .hood-tab { flex:1 1 0; min-width:0; min-height:50px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:2px; border:0; border-radius:10px; background:none; color:var(--text2); font-size:11px; font-weight:600; line-height:1.1; cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -24939,9 +24950,55 @@ function vesselSpaceDeps(){
         notices: function(offset){ return invoke('vessel_notices_list', { offset: offset }); },
         post: function(text){ return invoke('vessel_notice_post', { text: text }); },
         remove: function(id){ return invoke('vessel_notice_delete', { noticeId: id }); },
-        report: function(id){ return invoke('vessel_notice_report', { noticeId: id, reason: '' }); }
+        report: function(id){ return invoke('vessel_notice_report', { noticeId: id, reason: '' }); },
+        // @skipi/vessel 0.2.0 (tasks/105): cases, handover notes and files of the vessel
+        cases: function(){ return invoke('vessel_cases_list'); },
+        caseGet: function(id){ return invoke('vessel_case_get', { caseId: id }); },
+        caseOpen: function(kind, title, text){ return invoke('vessel_case_open', { kind: kind, title: title, text: text }); },
+        caseAdd: function(id, text){ return invoke('vessel_case_add', { caseId: id, text: text }); },
+        caseStatus: function(id, status){ return invoke('vessel_case_status', { caseId: id, status: status }); },
+        caseDelete: function(id){ return invoke('vessel_case_delete', { caseId: id }); },
+        caseReport: function(id){ return invoke('vessel_case_report', { caseId: id, reason: '' }); },
+        files: function(){ return invoke('vessel_files_list'); },
+        fileUpload: function(body){ return invoke('vessel_file_upload', { body: body }); },
+        filePublish: function(id){ return invoke('vessel_file_publish', { fileId: id }); },
+        fileRemove: function(id){ return invoke('vessel_file_remove', { fileId: id }); },
+        fileOpen: function(id){ return vesselFileOpen(id); },
+        fileRate: function(id, score, comment){ return invoke('vessel_file_rate', { fileId: id, score: score, comment: comment }); },
+        fileReport: function(id){ return invoke('vessel_file_report', { fileId: id, reason: '' }); }
     } };
 }
+// tasks/105: a file of the vessel. Skipi web hands it to the browser; a computer opens it in the system's own program;
+// on a phone the app shows it — a photo as it is, a document by the text Skipi read from it (the phone apps cannot hand
+// a file to another app yet).
+async function vesselFileOpen(id){
+    if(isNativeMobile())return vesselFileView(id,1);
+    return invoke('vessel_file_open',{fileId:id});
+}
+async function vesselFileView(id,part){
+    var ru=getUiLang()==='ru';
+    var box=document.getElementById('vessel-file-view');
+    if(!box){box=document.createElement('div');box.id='vessel-file-view';box.className='vessel-file-view';document.body.appendChild(box);}
+    box.innerHTML='<div class="vfv-card"><div class="vfv-head"><b>'+esc(ru?'Загружаю…':'Loading…')+'</b><button type="button" class="vfv-close" onclick="vesselFileViewClose()" aria-label="Close">✕</button></div></div>';
+    box.style.display='flex';
+    try{
+        var head=await invoke('vessel_file_text',{fileId:id,part:part||1});
+        var body='';
+        if(/^(jpg|jpeg|png|webp)$/i.test(String(head.ext||''))){
+            var f=await invoke('vessel_file_content',{fileId:id});
+            if(/^image\//.test(f.mime))body='<img class="vfv-img" alt="" src="data:'+esc(f.mime)+';base64,'+f.data_base64+'">';
+        }
+        if(!body)body=head.text?'<pre class="vfv-text">'+esc(head.text)+'</pre>':'<div class="vfv-note">'+esc(ru?'Текст этого файла не прочитан. Откройте его на компьютере или в Skipi веб.':'The text of this file was not read. Open it on a computer or in Skipi web.')+'</div>';
+        var pager=head.parts>1?'<div class="vfv-pager">'+(head.part>1?'<button type="button" onclick="vesselFileView('+Number(id)+','+(head.part-1)+')">‹</button>':'')
+            +'<span>'+esc(head.part+' / '+head.parts)+'</span>'+(head.part<head.parts?'<button type="button" onclick="vesselFileView('+Number(id)+','+(head.part+1)+')">›</button>':'')+'</div>':'';
+        box.innerHTML='<div class="vfv-card"><div class="vfv-head"><div><b>'+esc(head.title)+'</b><div class="vfv-sub">'+esc([head.section,head.doc_date||'',head.revision>1?(ru?'редакция ':'revision ')+head.revision:''].filter(Boolean).join(' · '))+'</div></div>'
+            +'<button type="button" class="vfv-close" onclick="vesselFileViewClose()" aria-label="Close">✕</button></div>'+body+pager+'</div>';
+    }catch(e){
+        vesselFileViewClose();
+        throw e;
+    }
+}
+function vesselFileViewClose(){var box=document.getElementById('vessel-file-view');if(box){box.style.display='none';box.innerHTML='';}}
 function vesselSpaceMount(){
     var el=document.getElementById('vessel-space-root');
     if(el&&window.SkipiVessel)window.SkipiVessel.mount(el, vesselSpaceDeps());

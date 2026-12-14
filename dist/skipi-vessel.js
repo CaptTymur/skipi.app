@@ -1,6 +1,12 @@
 // @skipi/vessel — «Моё судно»: check in on a vessel by its IMO number; the vessel is the shared
 // space of the people checked in on it — they see each other and a notice board.
 //
+// 0.2.0 (tasks/105, owner 14.12.2026): «кейсы, которые заводит один моряк на судне, ведёт его, и другие видят, и
+// кейс остаётся в истории»; «загрузить ship particulars … не об одном файле»; «кейс может содержать файлы как
+// приложения»; case 743 — «Оставить handover»: a dated note with files for the next crews; the uploader is
+// anonymous to everyone; every file has its own handshake −3…+3. The vessel screen has four tabs: Crew · Cases ·
+// Files · Board. Nobody's name stands on a case or a file — only «yours» to its author.
+//
 // Owner, 27.11.2026 (case 265): «моряк может зачекиниться на судне. и судно становится общим
 // пространством для тех кто на нем зачекинен … если ты зачекинен на судне то ты виден остальным»;
 // «судно будет только одно по имо номеру. и один моряк будет зарегистрирован на одном судне»;
@@ -12,9 +18,18 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.1.0';
+  var VERSION = '0.2.0';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
+  var CASE_TEXT_MAX = 4000;
+  var TITLE_MAX = 120;
+  var SECTION_MAX = 40;
+  var FILE_MAX = 11 * 1024 * 1024;
+  var ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.xlsx,.docx,.csv,.txt';
+  var SECTIONS = ['Ship particulars', 'Tank capacities', 'Drawings', 'Certificates', 'Cargo', 'Engine & machinery', 'Safety', 'Other'];
+  var TABS = ['crew', 'cases', 'files', 'board'];
+  // the handshake of the trust rating (case 253) — the same drawing as the app's «Trust rating» tile
+  var HANDSHAKE = '<svg class="svm-shake" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/></svg>';
 
   var root = null;
   var deps = {};
@@ -22,7 +37,11 @@
   var state = {
     view: 'loading', busy: false,
     imo: '', imoError: '', found: null, name: '',
-    space: null, text: '', leaving: false, reported: {}, extra: [], more: false
+    space: null, text: '', leaving: false, reported: {}, extra: [], more: false,
+    // 0.2.0: tabs, cases, files
+    tab: 'crew', cases: null, current: null, composer: null, update: null,
+    files: null, sections: [], staged: null, stageFor: null, rights: false, uploading: '',
+    rating: null, confirm: null, reportedItems: {}
   };
 
   function ru() { try { return deps.lang && deps.lang() === 'ru'; } catch (e) { return false; } }
@@ -62,10 +81,41 @@
   }
   function errCode(err) { return String((err && err.message) || err || 'failed'); }
   function setSpace(res) {
+    var before = state.space && state.space.vessel ? state.space.vessel.imo : null;
     state.space = res && res.vessel ? res : null;
     state.view = state.space ? 'in' : 'out';
     state.extra = []; state.more = !!(res && res.more); state.leaving = false;
+    if (!state.space || state.space.vessel.imo !== before) {
+      // another vessel (or none): nothing of the previous one stays on the screen
+      state.cases = null; state.current = null; state.composer = null; state.update = null;
+      state.files = null; state.staged = null; state.stageFor = null; state.rating = null; state.confirm = null;
+      if (!state.space) state.tab = 'crew';
+    }
+    if (state.space && state.tab === 'cases' && state.cases === null) loadCases();
+    if (state.space && state.tab === 'files' && state.files === null) loadFiles();
   }
+  function loadCases() {
+    api('cases').then(function (res) { state.cases = (res && res.cases) || []; rerender(); }, function (err) { state.cases = []; fail(err); rerender(); });
+  }
+  function loadFiles() {
+    api('files').then(function (res) { state.files = (res && res.files) || []; state.sections = (res && res.sections) || []; rerender(); },
+      function (err) { state.files = []; fail(err); rerender(); });
+  }
+  function setCase(res) {
+    if (res && res.case) state.current = res.case;
+    state.cases = null; loadCases();
+  }
+  // A picked file → {name, size, title, section, docDate, dataBase64}. A test hands objects with dataBase64 already.
+  function readFile(file) {
+    if (file && typeof file.dataBase64 === 'string') return Promise.resolve(file.dataBase64);
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { var s = String(reader.result || ''); resolve(s.slice(s.indexOf(',') + 1)); };
+      reader.onerror = function () { reject('file_unreadable'); };
+      reader.readAsDataURL(file);
+    });
+  }
+  function stemOf(name) { return String(name || '').replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').slice(0, TITLE_MAX); }
   function load() {
     state.busy = true;
     api('me').then(function (res) {
@@ -85,7 +135,17 @@
     else if (code === 'bad_imo') toast(t('This IMO number is not valid.', 'Номер ИМО неверный.'), 'warn');
     else if (code === 'name_required') toast(t('Enter the vessel name.', 'Введите название судна.'), 'warn');
     else if (code === 'bad_text') toast(t('Write the notice text first.', 'Сначала напишите текст объявления.'), 'warn');
-    else if (code === 'own_notice') toast(t('This is your own notice.', 'Это ваше собственное объявление.'), 'warn');
+    else if (code === 'own_notice' || code === 'own_item') toast(t('This is your own.', 'Это ваше собственное.'), 'warn');
+    else if (code === 'not_author') toast(t('Only the seafarer who opened the case can do this.', 'Это может только тот, кто открыл кейс.'), 'warn');
+    else if (code === 'not_latest') toast(t('A newer revision of this file is already there.', 'У этого файла уже есть более новая редакция.'), 'warn');
+    else if (code === 'rights_required') toast(t('Tick that you may pass the files to the next crews.', 'Отметьте, что вправе передать файлы следующим экипажам.'), 'warn');
+    else if (code === 'file_type_unsupported') toast(t('This type of file is not taken: PDF, photo, Excel, Word, CSV or text.', 'Такой файл не принимается: PDF, фото, Excel, Word, CSV или текст.'), 'warn');
+    else if (code === 'file_too_large') toast(t('The file is too large: up to 11 MB.', 'Файл слишком большой: до 11 МБ.'), 'warn');
+    else if (code === 'file_unreadable') toast(t('The file could not be read — is it damaged?', 'Файл не читается — возможно, он повреждён.'), 'warn');
+    else if (code === 'vessel_full') toast(t('The vessel has too many files. Remove old ones first.', 'У судна слишком много файлов. Сначала уберите старые.'), 'warn');
+    else if (code === 'case_is_history') toast(t('A case older than a day stays in the vessel\'s history.', 'Кейс старше суток остаётся в истории судна.'), 'warn');
+    else if (code === 'bad_title') toast(t('Write a short title.', 'Напишите короткий заголовок.'), 'warn');
+    else if (code === 'not_found') { toast(t('It is no longer there.', 'Этого уже нет.'), 'warn'); }
     else toast(t('Could not complete. Try again.', 'Не получилось. Повторите.'), 'error');
   }
   function call(method, args, done) {
@@ -170,18 +230,191 @@
     if (state.more) h += '<div class="svm-actions">' + btn(t('Show earlier', 'Показать ранее'), 'more()', { qa: 'vessel-more' }) + '</div>';
     return h + '</div>';
   }
+  // ---- 0.2.0: cases, handover notes, files ----------------------------------
+  function dateText(iso) { return String(iso || '').slice(0, 10); }
+  function sizeText(n) { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function tabLabel(id) {
+    return { crew: t('Crew', 'Экипаж'), cases: t('Cases', 'Кейсы'), files: t('Files', 'Файлы'), board: t('Board', 'Доска') }[id];
+  }
+  function tabsHtml() {
+    return '<div class="svm-tabs" role="tablist" data-qa="vessel-tabs">' + TABS.map(function (id) {
+      return '<button type="button" role="tab" class="svm-tab' + (state.tab === id ? ' svm-tab-on' : '') + '" data-qa="vessel-tab-' + id + '"'
+        + ' aria-selected="' + (state.tab === id) + '" onclick="SkipiVessel.tab(\'' + id + '\')">' + esc(tabLabel(id)) + '</button>';
+    }).join('') + '</div>';
+  }
+  function rightsHtml() {
+    return '<label class="svm-check" data-qa="vessel-rights"><input type="checkbox"' + (state.rights ? ' checked' : '') + ' onchange="SkipiVessel.rights(this.checked)"> <span>'
+      + esc(t('I may pass these files to the next crews of this vessel and I am responsible for what I upload. Nobody sees who uploaded them — the crew, the company or an AI assistant; Skipi reads their text so they can be asked about.',
+        'Я вправе передать эти файлы следующим экипажам судна и отвечаю за то, что загружаю. Кто загрузил, не увидит никто — ни экипаж, ни компания, ни ИИ-ассистент; Skipi читает их текст, чтобы о них можно было спросить.'))
+      + '</span></label>';
+  }
+  // Files picked for a new case, an update, the vessel's Files or a new revision: name, title, section, date.
+  function stagedHtml(forFiles) {
+    var list = state.staged || [];
+    if (!list.length) return '';
+    var h = '<div class="svm-staged" data-qa="vessel-staged">';
+    list.forEach(function (f, i) {
+      h += '<div class="svm-stage"><div class="svm-stage-name">' + esc(f.name) + ' · ' + esc(sizeText(f.size)) + '</div>'
+        + '<input class="svm-input" data-qa="vessel-stage-title" maxlength="' + TITLE_MAX + '" value="' + esc(f.title) + '" placeholder="' + esc(t('Title', 'Заголовок')) + '" oninput="SkipiVessel.stage(' + i + ',\'title\',this.value)">';
+      if (forFiles && !state.revisionOf) {
+        h += '<div class="svm-row"><input class="svm-input" list="svm-sections" data-qa="vessel-stage-section" maxlength="' + SECTION_MAX + '" value="' + esc(f.section) + '" placeholder="' + esc(t('Section', 'Раздел')) + '" oninput="SkipiVessel.stage(' + i + ',\'section\',this.value)">'
+          + '<input class="svm-input" type="date" data-qa="vessel-stage-date" value="' + esc(f.docDate) + '" title="' + esc(t('Date of the document', 'Дата документа')) + '" onchange="SkipiVessel.stage(' + i + ',\'docDate\',this.value)"></div>';
+      }
+      h += '<button type="button" class="svm-link" onclick="SkipiVessel.unstage(' + i + ')">' + esc(t('Take out', 'Убрать')) + '</button></div>';
+    });
+    var names = SECTIONS.concat(state.sections || []).filter(function (s, i, a) { return a.indexOf(s) === i; });
+    return h + '<datalist id="svm-sections">' + names.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' + rightsHtml() + '</div>';
+  }
+  function pickButton(target, label) {
+    return '<button type="button" class="svm-btn" data-qa="vessel-pick-' + target + '"' + (state.busy ? ' disabled' : '') + ' onclick="SkipiVessel.pick(\'' + target + '\')">' + esc(label) + '</button>';
+  }
+  function trustHtml(f) {
+    var tr = f.trust || { sum: 0, count: 0, mine: 0, notes: [] };
+    var h = '<span class="svm-trust' + (tr.sum < 0 ? ' svm-trust-low' : tr.sum > 0 ? ' svm-trust-high' : '') + '" data-qa="vessel-trust-' + f.id + '" title="' + esc(t('Crew trust in this file', 'Доверие экипажа к файлу')) + '">'
+      + HANDSHAKE + (tr.sum > 0 ? '+' : '') + esc(tr.sum) + (tr.count ? ' · ' + esc(tr.count) : '') + '</span>';
+    return h;
+  }
+  function ratingHtml(f) {
+    var r = state.rating;
+    if (!r || r.id !== f.id) return '';
+    var h = '<div class="svm-rate" data-qa="vessel-rate"><div class="svm-hint">' + esc(t('How far can the crew trust this file? −3: wrong, do not rely on it · +3: checked and correct · 0: no rating.',
+      'Насколько экипаж может доверять этому файлу? −3: неверно, не опираться · +3: проверено, верно · 0: без оценки.')) + '</div><div class="svm-scale">';
+    [-3, -2, -1, 0, 1, 2, 3].forEach(function (s) {
+      h += '<button type="button" class="svm-score' + (r.score === s ? ' svm-score-on' : '') + '" data-qa="vessel-score-' + s + '" onclick="SkipiVessel.score(' + s + ')">' + (s > 0 ? '+' : s < 0 ? '−' : '') + Math.abs(s) + '</button>';
+    });
+    h += '</div><input class="svm-input" data-qa="vessel-rate-comment" maxlength="500" value="' + esc(r.comment) + '" placeholder="'
+      + esc(r.score === 3 || r.score === -3 ? t('Why? Say what is wrong or what you checked', 'Почему? Что неверно или что вы проверили') : t('A note (optional)', 'Пояснение (необязательно)'))
+      + '" oninput="SkipiVessel.comment(this.value)"><div class="svm-actions">' + btn(t('Save', 'Сохранить'), 'saveRating()', { primary: true, qa: 'vessel-rate-save' })
+      + btn(t('Cancel', 'Отмена'), 'rate(null)', { qa: 'vessel-rate-cancel' }) + '</div></div>';
+    return h;
+  }
+  function fileHtml(f, inCase) {
+    var meta = [String(f.ext || '').toUpperCase(), f.doc_date ? t('dated ', 'от ') + f.doc_date : t('uploaded ', 'загружен ') + dateText(f.uploaded_at), sizeText(f.size)];
+    if (f.revision > 1) meta.push(t('revision ', 'редакция ') + f.revision);
+    if (f.text_state === 'failed') meta.push(t('text not read', 'текст не прочитан'));
+    var h = '<div class="svm-file" data-qa="vessel-file-' + f.id + '"><div class="svm-file-head"><button type="button" class="svm-file-title" onclick="SkipiVessel.open(' + Number(f.id) + ')">' + esc(f.title) + '</button>'
+      + (f.mine ? '<span class="svm-you">' + esc(t('yours', 'ваш')) + '</span>' : '') + trustHtml(f) + '</div>'
+      + '<div class="svm-file-meta">' + esc(meta.join(' · ')) + '</div>';
+    if (f.pending) {
+      h += '<div class="svm-warn" data-qa="vessel-file-pending">' + esc(t('Your surname is in this file, so the crew does not see it yet:', 'В файле есть ваша фамилия, поэтому экипаж его пока не видит:'))
+        + (f.author_hint ? ' «' + esc(f.author_hint) + '»' : '') + '</div><div class="svm-actions">' + btn(t('Pass it anyway', 'Всё равно передать'), 'publish(' + Number(f.id) + ')', { qa: 'vessel-file-publish' })
+        + btn(t('Remove', 'Убрать'), 'removeFile(' + Number(f.id) + ')', { qa: 'vessel-file-remove' }) + '</div>';
+      return h + '</div>';
+    }
+    var notes = (f.trust && f.trust.notes) || [];
+    notes.slice(0, 2).forEach(function (n) { h += '<div class="svm-hint">' + (n.score > 0 ? '+' : '−') + Math.abs(n.score) + ' · ' + esc(n.comment) + '</div>'; });
+    h += '<div class="svm-file-actions"><button type="button" class="svm-link" data-qa="vessel-file-open" onclick="SkipiVessel.open(' + Number(f.id) + ')">' + esc(t('Open', 'Открыть')) + '</button>'
+      + '<button type="button" class="svm-link" data-qa="vessel-file-rate" onclick="SkipiVessel.rate(' + Number(f.id) + ')">' + esc(t('Rate', 'Оценить')) + '</button>';
+    if (!inCase) h += '<button type="button" class="svm-link" data-qa="vessel-file-revise" onclick="SkipiVessel.pick(\'revision\',' + Number(f.id) + ')">' + esc(t('New revision', 'Новая редакция')) + '</button>';
+    if (f.mine) {
+      h += state.confirm === 'file' + f.id
+        ? '<button type="button" class="svm-link svm-danger" data-qa="vessel-file-remove-yes" onclick="SkipiVessel.removeFile(' + Number(f.id) + ')">' + esc(t('Yes, remove', 'Да, убрать')) + '</button>'
+        : '<button type="button" class="svm-link" data-qa="vessel-file-remove" onclick="SkipiVessel.ask(\'file' + Number(f.id) + '\')">' + esc(t('Remove', 'Убрать')) + '</button>';
+    } else if (state.reportedItems['file' + f.id]) {
+      h += '<span class="svm-hint">' + esc(t('Reported. Thank you.', 'Жалоба отправлена. Спасибо.')) + '</span>';
+    } else {
+      h += '<button type="button" class="svm-link" data-qa="vessel-file-report" onclick="SkipiVessel.reportItem(\'file\',' + Number(f.id) + ')">' + esc(t('Report', 'Пожаловаться')) + '</button>';
+    }
+    return h + '</div>' + ratingHtml(f) + '</div>';
+  }
+  function filesHtml() {
+    var h = '<div class="svm-card" data-qa="vessel-files"><div class="svm-block-title">' + esc(t('Files of the vessel', 'Файлы судна')) + '</div>'
+      + '<div class="svm-sub">' + esc(t('Ship particulars, capacity tables, drawings, certificates — for everyone checked in on this vessel, now and later. Claude and ChatGPT with Skipi read them for you.',
+        'Ship particulars, таблицы вместимости, чертежи, сертификаты — для всех, кто зачекинен на этом судне, сейчас и потом. Claude и ChatGPT со Skipi читают их для вас.')) + '</div>';
+    if (state.stageFor === 'files' || state.stageFor === 'revision') {
+      h += (state.stageFor === 'revision' ? '<div class="svm-hint">' + esc(t('The new revision replaces the file in the list; the earlier one stays in its history.', 'Новая редакция заменит файл в списке, прежняя останется в его истории.')) + '</div>' : '')
+        + stagedHtml(true) + '<div class="svm-actions">' + btn(state.uploading ? t('Uploading ', 'Загружаю ') + state.uploading : t('Upload', 'Загрузить'), 'upload()', { primary: true, qa: 'vessel-upload-go', disabled: !(state.staged || []).length })
+        + btn(t('Cancel', 'Отмена'), 'cancelStage()', { qa: 'vessel-upload-cancel' }) + '</div>'
+        + (state.uploading ? '<div class="svm-hint">' + esc(t('PDF and photos are read for the assistant — up to a few minutes each.', 'PDF и фото читаются для ассистента — до нескольких минут каждый.')) + '</div>' : '');
+    } else {
+      h += '<div class="svm-actions">' + pickButton('files', t('Upload files', 'Загрузить файлы')) + '</div>';
+    }
+    if (state.files === null) return h + '<div class="svm-note">' + esc(t('Loading…', 'Загружаю…')) + '</div></div>';
+    if (!state.files.length) return h + '<div class="svm-note" data-qa="vessel-files-empty">' + esc(t('No files yet. The first ship particulars you upload stay with the vessel for every next crew.', 'Файлов пока нет. Первые ship particulars, которые вы загрузите, останутся судну для каждого следующего экипажа.')) + '</div></div>';
+    var section = null;
+    state.files.forEach(function (f) {
+      if (f.section !== section) { section = f.section; h += '<div class="svm-section" data-qa="vessel-section">' + esc(section) + '</div>'; }
+      h += fileHtml(f, false);
+    });
+    return h + '</div>';
+  }
+  function caseRowHtml(c) {
+    var pill = c.kind === 'handover' ? t('Handover', 'Handover') : c.status === 'closed' ? t('Closed', 'Закрыт') : t('Open', 'Открыт');
+    return '<button type="button" class="svm-case" data-qa="vessel-case-' + c.id + '" onclick="SkipiVessel.openCase(' + Number(c.id) + ')">'
+      + '<span class="svm-case-head"><span class="svm-case-title">' + esc(c.title) + '</span><span class="svm-tag svm-tag-' + esc(c.kind === 'handover' ? 'handover' : c.status) + '">' + esc(pill) + '</span></span>'
+      + '<span class="svm-file-meta">' + esc([t('opened ', 'открыт ') + dateText(c.opened_at), c.entries > 1 ? t('updates: ', 'обновлений: ') + (c.entries - 1) : '', c.files ? t('files: ', 'файлов: ') + c.files : '', c.mine ? t('yours', 'ваш') : ''].filter(Boolean).join(' · ')) + '</span></button>';
+  }
+  function composerHtml() {
+    var c = state.composer, handover = c.kind === 'handover';
+    return '<div class="svm-compose" data-qa="vessel-compose">'
+      + (handover ? '<div class="svm-sub">' + esc(t('The state of things and the known problems on the handover date — for the next crew. Attach tables, drawings, anything that helps.', 'Состояние дел и известные проблемы на дату передачи — для следующего экипажа. Приложите таблицы, чертежи, всё, что поможет.')) + '</div>'
+        : '<input id="svm-case-title" class="svm-input" data-qa="vessel-case-title" maxlength="' + TITLE_MAX + '" value="' + esc(c.title) + '" placeholder="' + esc(t('What is the problem? A short title', 'В чём проблема? Коротко')) + '" oninput="SkipiVessel.compose(\'title\',this.value)">')
+      + '<textarea class="svm-input svm-text" data-qa="vessel-case-text" rows="4" maxlength="' + CASE_TEXT_MAX + '" placeholder="' + esc(handover ? t('Handover note', 'Заметка передачи') : t('What happened, what was done, what is left', 'Что случилось, что сделано, что осталось')) + '" oninput="SkipiVessel.compose(\'text\',this.value)">' + esc(c.text) + '</textarea>'
+      + stagedHtml(false) + '<div class="svm-actions">' + btn(handover ? t('Leave the handover', 'Оставить handover') : t('Open the case', 'Открыть кейс'), 'saveCase()', { primary: true, qa: 'vessel-case-save' })
+      + pickButton('compose', t('Attach files', 'Приложить файлы')) + btn(t('Cancel', 'Отмена'), 'closeComposer()', { qa: 'vessel-case-cancel' }) + '</div>'
+      + '<div class="svm-hint">' + esc(t('The crew sees it without your name, and it stays with the vessel after you leave.', 'Экипаж видит это без вашего имени, и это остаётся судну после вашего схода.')) + '</div></div>';
+  }
+  function caseHtml(c) {
+    var handover = c.kind === 'handover';
+    var h = '<div class="svm-card" data-qa="vessel-case"><button type="button" class="svm-link" onclick="SkipiVessel.openCase(null)">‹ ' + esc(t('All cases', 'Все кейсы')) + '</button>'
+      + '<div class="svm-head"><div class="svm-title">' + esc(c.title) + '</div><span class="svm-tag svm-tag-' + esc(handover ? 'handover' : c.status) + '">'
+      + esc(handover ? 'Handover' : c.status === 'closed' ? t('Closed', 'Закрыт') : t('Open', 'Открыт')) + '</span></div>';
+    (c.entries || []).forEach(function (e) {
+      h += '<div class="svm-entry" data-qa="vessel-entry"><div class="svm-notice-head"><span class="svm-notice-date">' + esc(whenText(e.at)) + '</span>' + (e.mine ? '<span class="svm-you">' + esc(t('you', 'вы')) + '</span>' : '') + '</div>'
+        + '<div class="svm-notice-text">' + esc(e.text) + '</div>';
+      (e.files || []).forEach(function (f) { h += fileHtml(f, true); });
+      h += '</div>';
+    });
+    if (c.mine) {
+      {
+        var u = state.update || { text: '' };
+        h += '<textarea class="svm-input svm-text" data-qa="vessel-update-text" rows="3" maxlength="' + CASE_TEXT_MAX + '" placeholder="' + esc(handover ? t('Add to the note', 'Дополнить заметку') : t('An update: what was done, what changed', 'Обновление: что сделано, что изменилось')) + '" oninput="SkipiVessel.updateText(this.value)">' + esc(u.text) + '</textarea>'
+          + (state.stageFor === 'update' ? stagedHtml(false) : '')
+          + '<div class="svm-actions">' + btn(t('Add', 'Добавить'), 'addUpdate()', { primary: true, qa: 'vessel-update-save' }) + pickButton('update', t('Attach files', 'Приложить файлы'));
+        if (!handover) h += c.status === 'closed' ? btn(t('Reopen', 'Открыть снова'), 'setStatus(\'open\')', { qa: 'vessel-case-reopen' }) : btn(t('Close the case', 'Закрыть кейс'), 'setStatus(\'closed\')', { qa: 'vessel-case-close' });
+        h += '</div>';
+      }
+      if (Date.now() - new Date(/[zZ]$/.test(c.opened_at) ? c.opened_at : c.opened_at + 'Z').getTime() < 86400000) {
+        h += state.confirm === 'case' + c.id
+          ? '<div class="svm-actions">' + btn(t('Yes, take it back', 'Да, убрать'), 'deleteCase()', { qa: 'vessel-case-delete-yes' }) + btn(t('Keep', 'Оставить'), 'ask(null)', {}) + '</div>'
+          : '<button type="button" class="svm-link" data-qa="vessel-case-delete" onclick="SkipiVessel.ask(\'case' + Number(c.id) + '\')">' + esc(t('Take it back (only on the first day)', 'Убрать (только в первые сутки)')) + '</button>';
+      }
+    } else if (state.reportedItems['case' + c.id]) {
+      h += '<div class="svm-hint">' + esc(t('Reported. Thank you.', 'Жалоба отправлена. Спасибо.')) + '</div>';
+    } else {
+      h += '<button type="button" class="svm-link" data-qa="vessel-case-report" onclick="SkipiVessel.reportItem(\'case\',' + Number(c.id) + ')">' + esc(t('Report', 'Пожаловаться')) + '</button>';
+    }
+    return h + '</div>';
+  }
+  function casesHtml() {
+    if (state.current) return caseHtml(state.current);
+    var h = '<div class="svm-card" data-qa="vessel-cases"><div class="svm-block-title">' + esc(t('Cases of the vessel', 'Кейсы судна')) + '</div>'
+      + '<div class="svm-sub">' + esc(t('A problem on board — opened by one seafarer, followed up by him, seen by the whole crew. Closed cases and handover notes stay as the vessel\'s history.',
+        'Проблема на борту — её открывает и ведёт один моряк, видит весь экипаж. Закрытые кейсы и заметки передачи остаются историей судна.')) + '</div>';
+    h += state.composer ? composerHtml() : '<div class="svm-actions">' + btn(t('New case', 'Новый кейс'), 'newCase(\'case\')', { primary: true, qa: 'vessel-case-new' })
+      + btn(t('Leave a handover', 'Оставить handover'), 'newCase(\'handover\')', { qa: 'vessel-handover-new' }) + '</div>';
+    if (state.cases === null) return h + '<div class="svm-note">' + esc(t('Loading…', 'Загружаю…')) + '</div></div>';
+    if (!state.cases.length) return h + '<div class="svm-note" data-qa="vessel-cases-empty">' + esc(t('No cases yet.', 'Кейсов пока нет.')) + '</div></div>';
+    state.cases.forEach(function (c) { h += caseRowHtml(c); });
+    return h + '</div>';
+  }
   function inHtml() {
     var sp = state.space, v = sp.vessel;
-    var h = '<div class="svm-card" data-qa="vessel-space"><div class="svm-head"><div class="svm-title">' + esc(v.name) + '</div>'
+    var h = '<div class="svm-card" data-qa="vessel-space"><div class="svm-head"><div class="svm-title">' + esc(v.name || 'IMO ' + v.imo) + '</div>'
       + '<span class="svm-pill">' + esc(t('Checked in', 'На борту')) + '</span></div>'
-      + '<div class="svm-vessel-meta">IMO ' + esc(v.imo) + (sp.since ? ' · ' + esc(t('since ', 'с ') + whenText(sp.since)) : '') + '</div>'
+      + '<div class="svm-vessel-meta">IMO ' + esc(v.imo) + (sp.since ? ' · ' + esc(t('since ', 'с ') + whenText(sp.since)) : '') + ' · ' + esc(t('aboard: ', 'на борту: ') + (sp.crew || []).length) + '</div>'
       + '<div class="svm-actions">';
     h += state.leaving
       ? btn(t('Yes, leave', 'Да, сойти'), 'leave()', { primary: true, qa: 'vessel-leave-yes' }) + btn(t('Stay', 'Остаться'), 'askLeave(false)', { qa: 'vessel-leave-no' })
       : btn(t('Leave the vessel', 'Сойти с судна'), 'askLeave(true)', { qa: 'vessel-leave' });
     h += '</div>';
-    if (state.leaving) h += '<div class="svm-hint">' + esc(t('After leaving you no longer see the crew and the board. Your notices stay for the crew.', 'Сойдя с судна, вы перестанете видеть экипаж и доску. Ваши объявления останутся экипажу.')) + '</div>';
-    return h + '</div>' + crewHtml(sp.crew || []) + boardHtml(sp);
+    if (state.leaving) h += '<div class="svm-hint">' + esc(t('After leaving you no longer see the crew, the board, the cases and the files. What you left stays with the vessel.', 'Сойдя с судна, вы перестанете видеть экипаж, доску, кейсы и файлы. То, что вы оставили, остаётся судну.')) + '</div>';
+    h += '</div>' + tabsHtml();
+    if (state.tab === 'cases') h += casesHtml();
+    else if (state.tab === 'files') h += filesHtml();
+    else if (state.tab === 'board') h += boardHtml(sp);
+    else h += crewHtml(sp.crew || []);
+    return h + '<input type="file" id="svm-file-input" multiple accept="' + ACCEPT + '" style="display:none" onchange="SkipiVessel.picked(this)">';
   }
   function html() {
     var body;
@@ -252,9 +485,165 @@
       var have = state.space ? (state.space.notices || []).length + state.extra.length : 0;
       call('notices', [have], function (res) { state.extra = state.extra.concat(res.notices || []); state.more = !!res.more; });
     },
+    // ---- 0.2.0 -------------------------------------------------------------
+    tab: function (id) {
+      if (TABS.indexOf(id) < 0) return;
+      state.tab = id; state.rating = null; state.confirm = null;
+      if (id === 'cases' && state.cases === null) loadCases();
+      if (id === 'files' && state.files === null) loadFiles();
+      rerender();
+    },
+    rights: function (on) { state.rights = !!on; },
+    // target: files (the vessel's Files) | revision (a new revision of file id) | compose (a new case) | update (an update of the open case)
+    pick: function (target, id) {
+      if (state.busy) return;
+      if (state.stageFor !== target || target === 'revision') state.staged = null;
+      state.stageFor = target; state.revisionOf = target === 'revision' ? Number(id) : null;
+      var input = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('svm-file-input') : null;
+      if (input) { input.value = ''; input.multiple = target !== 'revision'; input.click(); }
+      rerender();
+    },
+    picked: function (input) {
+      var list = Array.prototype.slice.call((input && input.files) || []);
+      if (state.stageFor === 'revision') list = list.slice(0, 1);
+      var tooBig = list.filter(function (f) { return Number(f.size) > FILE_MAX; });
+      if (tooBig.length) fail('file_too_large');
+      list = list.filter(function (f) { return Number(f.size) <= FILE_MAX; });
+      if (!list.length) { rerender(); return; }
+      Promise.all(list.map(function (f) {
+        return readFile(f).then(function (b64) {
+          return { name: String(f.name || 'file'), size: Number(f.size) || 0, title: stemOf(f.name), section: 'Ship particulars', docDate: '', dataBase64: b64 };
+        });
+      })).then(function (read) {
+        state.staged = (state.staged || []).concat(read); rerender();
+      }, function (err) { fail(err); rerender(); });
+    },
+    stage: function (i, key, value) {
+      var f = (state.staged || [])[i];
+      if (f && (key === 'title' || key === 'section' || key === 'docDate')) f[key] = String(value || '').slice(0, key === 'section' ? SECTION_MAX : TITLE_MAX);
+    },
+    unstage: function (i) { if (state.staged) { state.staged.splice(i, 1); if (!state.staged.length) state.staged = null; } rerender(); },
+    cancelStage: function () { state.staged = null; state.stageFor = null; state.revisionOf = null; rerender(); },
+    // Several files go one after another: PDF and photos are read for the assistant on the server (up to minutes).
+    upload: function (extra) {
+      var list = state.staged || [];
+      if (!list.length || state.busy) return Promise.resolve([]);
+      if (!state.rights) { fail('rights_required'); return Promise.resolve([]); }
+      state.busy = true;
+      var done = [], i = 0;
+      function next() {
+        if (i >= list.length) return Promise.resolve();
+        var f = list[i];
+        state.uploading = (i + 1) + '/' + list.length; rerender();
+        var body = { name: f.name, title: f.title, section: f.section, docDate: f.docDate || null, dataBase64: f.dataBase64, rights: true };
+        if (state.revisionOf) body.revisionOf = state.revisionOf;
+        if (extra && extra.caseId) { body.caseId = extra.caseId; body.entryId = extra.entryId || null; }
+        return api('fileUpload', [body]).then(function (res) { done.push(res && res.file); i++; return next(); },
+          function (err) { fail(err); i++; return next(); });
+      }
+      return next().then(function () {
+        state.busy = false; state.uploading = ''; state.staged = null; state.rights = false;
+        var target = state.stageFor; state.stageFor = null; state.revisionOf = null;
+        if (target === 'files' || target === 'revision') { state.files = null; loadFiles(); }
+        var ok = done.filter(Boolean);
+        if (ok.length) toast(ok.some(function (f) { return f.pending; })
+          ? t('Uploaded. One file waits for you: your surname is in it.', 'Загружено. Один файл ждёт вас: в нём ваша фамилия.')
+          : t('Uploaded: ', 'Загружено: ') + ok.length, ok.some(function (f) { return f.pending; }) ? 'warn' : 'success');
+        rerender();
+        return ok;
+      });
+    },
+    open: function (id) {
+      return api('fileOpen', [Number(id)]).then(null, function (err) { fail(err); });
+    },
+    rate: function (id) {
+      if (id === null || id === undefined) { state.rating = null; rerender(); return; }
+      var f = findFile(Number(id));
+      state.rating = { id: Number(id), score: f && f.trust ? f.trust.mine || 0 : 0, comment: (f && f.trust && f.trust.mine_comment) || '' };
+      rerender();
+    },
+    score: function (s) { if (state.rating) { state.rating.score = Number(s); rerender(); } },
+    comment: function (v) { if (state.rating) state.rating.comment = String(v || '').slice(0, 500); },
+    saveRating: function () {
+      var r = state.rating;
+      if (!r) return;
+      call('fileRate', [r.id, r.score, r.comment.trim()], function (res) {
+        setTrust(r.id, res.trust); state.rating = null;
+        toast(t('Your rating is saved.', 'Ваша оценка сохранена.'), 'success');
+      });
+    },
+    publish: function (id) {
+      call('filePublish', [Number(id)], function () { state.files = null; loadFiles(); if (state.current) refreshCase(); });
+    },
+    removeFile: function (id) {
+      call('fileRemove', [Number(id)], function () { state.confirm = null; state.files = null; loadFiles(); if (state.current) refreshCase(); });
+    },
+    ask: function (key) { state.confirm = key || null; rerender(); },
+    reportItem: function (kind, id) {
+      call(kind === 'case' ? 'caseReport' : 'fileReport', [Number(id)], function () { state.reportedItems[kind + Number(id)] = true; });
+    },
+    openCase: function (id) {
+      if (id === null || id === undefined) { state.current = null; state.update = null; state.stageFor = null; state.staged = null; rerender(); return; }
+      call('caseGet', [Number(id)], function (res) { state.current = res.case || null; state.update = { text: '' }; });
+    },
+    newCase: function (kind) { state.composer = { kind: kind === 'handover' ? 'handover' : 'case', title: '', text: '' }; state.staged = null; state.stageFor = 'compose'; rerender(); },
+    compose: function (key, value) { if (state.composer && (key === 'title' || key === 'text')) state.composer[key] = String(value || '').slice(0, key === 'title' ? TITLE_MAX : CASE_TEXT_MAX); },
+    closeComposer: function () { state.composer = null; state.staged = null; state.stageFor = null; rerender(); },
+    saveCase: function () {
+      var c = state.composer;
+      if (!c || state.busy) return;
+      if (c.kind === 'case' && !c.title.trim()) { fail('bad_title'); return; }
+      if (!c.text.trim()) { fail('bad_text'); return; }
+      if ((state.staged || []).length && !state.rights) { fail('rights_required'); return; }
+      call('caseOpen', [c.kind, c.title.trim(), c.text.trim()], function (res) {
+        var made = res.case;
+        state.composer = null; state.current = made || null; state.update = { text: '' };
+        toast(c.kind === 'handover' ? t('The handover is left for the next crew.', 'Handover оставлен следующему экипажу.') : t('The case is open.', 'Кейс открыт.'), 'success');
+        if (made && (state.staged || []).length) {
+          moduleApi.upload({ caseId: made.id, entryId: made.entries && made.entries[0] && made.entries[0].id }).then(refreshCase);
+        } else { state.staged = null; state.stageFor = null; }
+        state.cases = null; loadCases();
+      });
+    },
+    updateText: function (v) { if (!state.update) state.update = { text: '' }; state.update.text = String(v || '').slice(0, CASE_TEXT_MAX); },
+    addUpdate: function () {
+      var c = state.current, u = state.update || { text: '' };
+      if (!c || state.busy) return;
+      if (!u.text.trim()) { fail('bad_text'); return; }
+      if ((state.staged || []).length && !state.rights) { fail('rights_required'); return; }
+      call('caseAdd', [c.id, u.text.trim()], function (res) {
+        state.current = res.case; state.update = { text: '' };
+        var last = (res.case.entries || []).slice(-1)[0];
+        if ((state.staged || []).length) moduleApi.upload({ caseId: c.id, entryId: last && last.id }).then(refreshCase);
+        state.cases = null; loadCases();
+      });
+    },
+    setStatus: function (status) {
+      var c = state.current;
+      if (!c) return;
+      call('caseStatus', [c.id, status === 'closed' ? 'closed' : 'open'], function (res) { state.current = res.case; state.cases = null; loadCases(); });
+    },
+    deleteCase: function () {
+      var c = state.current;
+      if (!c) return;
+      call('caseDelete', [c.id], function () { state.current = null; state.confirm = null; state.cases = null; loadCases(); });
+    },
     // for tests
     _state: state,
     _html: html
   };
+  function refreshCase() {
+    if (!state.current) return;
+    api('caseGet', [state.current.id]).then(function (res) { state.current = res.case || state.current; rerender(); }, function () {});
+  }
+  function findFile(id) {
+    var all = (state.files || []).slice();
+    if (state.current) (state.current.entries || []).forEach(function (e) { all = all.concat(e.files || []); });
+    return all.filter(function (f) { return f.id === id; })[0] || null;
+  }
+  function setTrust(id, trust) {
+    var f = findFile(id);
+    if (f && trust) f.trust = trust;
+  }
   global.SkipiVessel = moduleApi;
 })(typeof window !== 'undefined' ? window : globalThis);
