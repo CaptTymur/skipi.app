@@ -964,13 +964,6 @@ mod tests {
                 work.iter().map(|row| row["position"].as_str().unwrap()).collect::<Vec<_>>(),
                 ["Captain", "Captain", "Chief Officer", "Second Officer", "Cadet"]
             );
-            let extras = crate::cv::build_redacted_extras(&conn);
-            assert_eq!(extras.contract_count, 5);
-            // A single consecutive group preserves counts regardless of career selection order.
-            conn.execute("UPDATE work_history SET position='Captain'", []).unwrap();
-            let extras = crate::cv::build_redacted_extras(&conn);
-            assert_eq!(extras.contract_count, 5);
-            assert_eq!(extras.career_pattern.as_deref(), Some("5 contracts as Captain"));
         }
 
         #[test]
@@ -1183,29 +1176,9 @@ mod tests {
                 root.join("cv.pdf").to_str().unwrap().to_owned(),
             )
             .unwrap();
-            crate::commands::cv_commands::export_redacted_cv_pdf(
-                app.state(),
-                root.join("privacy.pdf").to_str().unwrap().to_owned(),
-            )
-            .unwrap();
-            let attachments = crate::commands::packages::prepare_dispatch_attachments(
-                app.state(),
-                None,
-                Some(true),
-                Some(false),
-            )
-            .unwrap();
-            let private_attachments = crate::commands::packages::prepare_dispatch_attachments(
-                app.state(),
-                None,
-                Some(true),
-                Some(true),
-            )
-            .unwrap();
-            assert!(attachments
-                .iter()
-                .chain(private_attachments.iter())
-                .all(|p| std::path::Path::new(p).starts_with(&root)));
+            let attachments =
+                crate::commands::packages::prepare_dispatch_attachments(app.state(), None, Some(true)).unwrap();
+            assert!(attachments.iter().all(|p| std::path::Path::new(p).starts_with(&root)));
             {
                 let state = app.state::<crate::AppState>();
                 let guard = state.conn.lock().unwrap();
@@ -1226,12 +1199,6 @@ mod tests {
                     )
                     .unwrap();
                 }
-                let extras = crate::cv::build_redacted_extras(conn);
-                std::fs::write(
-                    root.join("career-pattern.txt"),
-                    extras.career_pattern.as_deref().unwrap(),
-                )
-                .unwrap();
             }
             crate::commands::documents::export_documents_bundle(
                 app.state(),
@@ -1255,7 +1222,6 @@ mod tests {
                 "SYNTHETIC LOCAL TEST".to_owned(),
                 "No real mail".to_owned(),
                 Some(true),
-                Some(false),
                 None,
             )
             .unwrap();
