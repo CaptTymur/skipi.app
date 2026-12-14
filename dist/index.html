@@ -9313,7 +9313,6 @@ async function mobileRunDispatchWizard(){
         var attachments=await invoke('prepare_dispatch_attachments',{
             packageId:pkgId,
             includeCv:true,
-            redactedCv:false,
         });
         if(!attachments||!attachments.length){showToast(ru?'Не удалось подготовить вложения':'Could not prepare attachments','error');return;}
         if(hostPlatform==='ios'){
@@ -31972,7 +31971,6 @@ async function doDispatchUnified(){
             var atts=await invoke('prepare_dispatch_attachments',{
                 packageId:pkgId,
                 includeCv:includeCv,
-                redactedCv:false,
             });
             var msg=await invoke('send_email_smtp',{req:{
                 recipients:recipients,
@@ -32010,7 +32008,6 @@ async function doDispatchUnified(){
             subject:draft.subject,
             body:draft.body,
             includeCv:includeCv,
-            redactedCv:false,
             mailClient:localStorage.getItem('skipi-preferred-mail-client')||null,
         });
         showToast('Dispatch draft opened. Attachments staged in ~/Downloads/Skipi/','success');
