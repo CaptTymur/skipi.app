@@ -5165,7 +5165,8 @@ var AI_CHATGPT_HOME='https://chatgpt.com/';
 var aiSettings={data:null,error:'',busy:false};
 function aiT(en,ru){return getUiLang()==='ru'?ru:en;}
 function aiConnectorUrl(){return (aiSettings.data&&aiSettings.data.connector_url)||SKIPI_AI_CONNECTOR_URL;}
-function aiIconHtml(id){var box=document.querySelector('#mhb-'+id+' .fam-app-icon-box');return box?box.innerHTML:'';}
+// The icons of the Claude / ChatGPT tiles, from the same tiles template the role rail copies (case 563).
+function aiIconHtml(id){return '<svg viewBox="0 0 24 24">'+roleModuleMobileIconPaths({view:id,k:id})+'</svg>';}
 function aiDay(iso){
     var s=String(iso||'');if(!s)return '';
     var d=new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s)?s:s+'Z');
