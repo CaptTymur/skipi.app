@@ -9728,5 +9728,64 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(!s.profilePilotAllowed, 'switching vaults discards a late allow response');
 }
 
+{
+  section('tasks/105 — Settings → AI assistants: which assistant is connected to this account, connect, reconnect, disconnect');
+  const DATA = { email: 'sailor@example.com', connector_url: 'https://mcp.skipi.app/mcp', available: true, items: [
+    { id: 11, service: 'claude', name: 'Claude', access: 'read', connected_at: '2026-12-01T10:00:00', last_used_at: '2026-12-13T09:00:00' },
+    { id: 12, service: 'claude', name: 'Claude', access: 'act', connected_at: '2026-12-10T10:00:00', last_used_at: null },
+    { id: 13, service: 'other', name: 'Claude <Code>', access: 'read', connected_at: '2026-12-02T10:00:00', last_used_at: null }] };
+  const calls = []; let answer = DATA, offline = false;
+  const app = bootApp({ invokeOverride: async (cmd, args) => {
+    calls.push([cmd, args]);
+    if (cmd === 'ai_connections_list') { if (offline) throw 'offline'; return answer; }
+    if (cmd === 'ai_connection_revoke') return { ...answer, items: answer.items.filter((x) => x.id !== args.id) };
+    if (cmd === 'get_work_history') return [];
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  ok(/appSpecificSections: \[ seafarerSection\(\), syncSection\(\), accountSection\(\), aiAssistantsSection\(\), feedbackSection\(\) \]/.test(HTML)
+    && /sec\.id!=='ai-assistants' \|\| currentAccountType==='broker'/.test(HTML), '105: the section stands in Settings; a crewing account does not get it (the connector does not serve crewing yet)');
+  await s.aiAssistantsRefresh();
+  let html = s.aiAssistantsBodyHtml();
+  ok(/data-qa="ai-account"/.test(html) && /sailor@example\.com/.test(html) && /connect the assistant to this same account/.test(html), '105: the Skipi account the assistant must be connected to is named (case 639)');
+  ok(/data-qa="ai-svc-claude" data-state="act"/.test(html) && /reads and enters data/.test(html) && /data-qa="ai-reconnect-claude"/.test(html) && /data-qa="ai-disconnect-claude"/.test(html) && /data-qa="ai-open-claude"/.test(html),
+    '105: two Claude keys are one assistant: connected, enters data, with Open chat, Reconnect and Disconnect');
+  ok(/data-qa="ai-svc-chatgpt" data-state="none"/.test(html) && /Not connected to this account/.test(html) && /data-qa="ai-connect-chatgpt"/.test(html), '105: an assistant not connected to this account says so and offers Connect');
+  ok(/Claude &lt;Code&gt;/.test(html) && !/Claude <Code>/.test(html) && /data-qa="ai-other"/.test(html), '105: another client is listed by its own escaped name with Disconnect');
+  ok(/data-qa="ai-howto"/.test(html) && /Developer mode → Create app/.test(html) && /data-qa="ai-connector-url"/.test(html) && /https:\/\/mcp\.skipi\.app\/mcp/.test(html), '105: how to connect each service and the connector address');
+  answer = { ...DATA, items: [DATA.items[0]] }; await s.aiAssistantsRefresh();
+  ok(/data-state="read"/.test(s.aiAssistantsBodyHtml()) && /reads only — reconnect to let it enter data/.test(s.aiAssistantsBodyHtml()), '105: a read-only connection says Reconnect gives the right to enter data');
+  const opened = [], copied = [], toasts = [];
+  s.openExternalUrlSafe = async (u) => { opened.push(u); return true; };
+  s.writeClipboardText = async (x) => { copied.push(x); };
+  s.showToast = (m, k) => toasts.push([k, m]);
+  answer = DATA; await s.aiAssistantsRefresh(); calls.length = 0;
+  await s.aiReconnect('claude');
+  ok(JSON.stringify(calls.filter((c) => c[0] === 'ai_connection_revoke').map((c) => c[1].id)) === '[11,12]' && opened[0] === 'https://claude.ai/customize/connectors'
+    && /Skipi → Connect/.test(toasts[0][1]) && /Allow entering and changing data/.test(toasts[0][1]), '105: Reconnect closes both Claude keys here and sends to Claude to connect again with the tick');
+  opened.length = 0;
+  await s.aiConnect('claude');
+  ok(opened[0] === 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl=https%3A%2F%2Fmcp.skipi.app%2Fmcp', '105: Connect opens Claude\'s own «Add custom connector» with Skipi filled in');
+  opened.length = 0;
+  await s.aiConnect('chatgpt');
+  ok(copied.includes('https://mcp.skipi.app/mcp') && opened[0] === 'https://chatgpt.com/' && /Developer mode → Create app/.test(toasts[toasts.length - 1][1]), '105: ChatGPT — the address is copied and the way through ChatGPT settings is said');
+  s.confirm = () => false; calls.length = 0;
+  await s.aiDisconnect('claude');
+  ok(!calls.some((c) => c[0] === 'ai_connection_revoke'), '105: Disconnect asks first; «no» changes nothing');
+  s.confirm = () => true;
+  await s.aiDisconnect('claude');
+  ok(calls.filter((c) => c[0] === 'ai_connection_revoke').length === 2 && /Claude is disconnected/.test(toasts[toasts.length - 1][1]), '105: Disconnect closes every key of that assistant');
+  offline = true; await s.aiAssistantsRefresh();
+  ok(/data-qa="ai-offline"/.test(s.aiAssistantsBodyHtml()), '105: without a connection the section says the list is not available');
+  offline = false; answer = { ...DATA, available: false }; await s.aiAssistantsRefresh();
+  ok(/data-qa="ai-unavailable"/.test(s.aiAssistantsBodyHtml()), '105: an account the connector does not serve is told so');
+  const lang = s.getUiLang; s.getUiLang = () => 'ru'; answer = DATA; await s.aiAssistantsRefresh();
+  ok(/Аккаунт Skipi/.test(s.aiAssistantsBodyHtml()) && /Переподключить/.test(s.aiAssistantsBodyHtml()) && /Как подключить/.test(s.aiAssistantsBodyHtml()), '105: the same in Russian');
+  s.getUiLang = lang;
+  const NRS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/notifications.rs'), 'utf8'), NLIB = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/lib.rs'), 'utf8');
+  ok(/pub async fn ai_connections_list\(/.test(NRS) && /"\/api\/app\/ai-connections"/.test(NRS) && /pub async fn ai_connection_revoke\(/.test(NRS) && /"\/api\/app\/ai-connections\/\{\}\/revoke"/.test(NRS)
+    && /notifications::ai_connections_list,/.test(NLIB) && /notifications::ai_connection_revoke,/.test(NLIB), '105: both go to the accounts server through native commands with the account\'s own key');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);

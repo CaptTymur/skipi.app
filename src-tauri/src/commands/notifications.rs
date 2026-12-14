@@ -92,3 +92,25 @@ pub async fn vessel_review_via_account(
     )
     .await
 }
+
+/// tasks/105 (owner 14.12.2026: «в пункте настроек будут способы подключить и переподключить коннекторы»; case 742):
+/// Settings → AI assistants. Which AI assistants this account connected to Skipi, read or read-and-act, when last used.
+/// `{email, connector_url, available, items: [{id, service, name, access, connected_at, last_used_at}]}`.
+#[tauri::command]
+pub async fn ai_connections_list(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run("/api/app/ai-connections".to_string(), Call::Get, Some(token)).await
+}
+
+/// Disconnect one assistant: its key stops working at once. Answers like `ai_connections_list`. The app's own key is
+/// not an assistant and the server refuses it here (`not_found`).
+#[tauri::command]
+pub async fn ai_connection_revoke(state: State<'_, AppState>, id: u64) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(
+        format!("/api/app/ai-connections/{}/revoke", id),
+        Call::Post(json!({})),
+        Some(token),
+    )
+    .await
+}
