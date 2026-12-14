@@ -7072,7 +7072,7 @@ const PilotProfileData = (() => {
         personal:[
             ['first_name','First name','Имя'],['surname','Last name','Фамилия'],['location','Current location','Местонахождение'],
             ['home_address','Address','Адрес'],['date_of_birth','Date of birth','Дата рождения','date'],
-            ['place_of_birth','Place of birth','Место рождения'],['nationality','Nationality','Гражданство'],
+            ['place_of_birth','Place of birth','Место рождения'],['nationality','Nationality','Гражданство','nationality'],
             ['marital_status','Family status','Семейное положение',['Single','Married','Divorced','Widowed']],['nearest_airport','Preferred airports','Предпочитаемые аэропорты','airport']
         ],
         // Owner 13.12.2026: the language is chosen from a list, and every level code says what it means.
@@ -7192,7 +7192,8 @@ const SeafarerPilot = (() => {
                 const said=new Map(type.filter(Array.isArray).map(o=>[o[0],t(o[1],o[2])]));
                 const opts=[...new Set(['',...type.map(o=>Array.isArray(o)?o[0]:o),value])];
                 input='<select name="'+name+'">'+opts.map(v=>'<option value="'+escAttr(v)+'" '+(v===value?'selected':'')+'>'+e(said.get(v)||v||'—')+'</option>').join('')+'</select>';
-            }else if(type==='airport')input='<input name="'+name+'" type="text" data-sp-airport placeholder="'+t('Choose from the list','Выберите из списка')+'" value="'+escAttr(value)+'">';
+            }else if(type==='nationality')input='<input name="'+name+'" type="text" data-sp-nationality placeholder="'+t('Type the first letters','Введите первые буквы')+'" value="'+escAttr(value)+'">';
+            else if(type==='airport')input='<input name="'+name+'" type="text" data-sp-airport placeholder="'+t('Choose from the list','Выберите из списка')+'" value="'+escAttr(value)+'">';
             else if(type==='textarea')input='<textarea name="'+name+'">'+e(value)+'</textarea>';
             else input='<input name="'+name+'" type="'+(type||'text')+'" value="'+escAttr(value)+'">';
             return '<label class="sp-input">'+e(t(en,ru))+input+'</label>';
@@ -13541,8 +13542,10 @@ function populateAirportDatalist(){ attachAirportComboboxes(); }
 // field is drawn by the module; the list is attached the first time the field takes focus.
 document.addEventListener('focusin',function(ev){
     var el=ev.target;
-    if(!el||!el.matches||!el.matches('input[data-sp-airport]')||el.dataset.comboboxReady==='1')return;
-    attachClosedCombobox(el, workFormListWithCurrent(AIRPORT_HUBS,el.value||''));
+    if(!el||!el.matches||!el.dataset||!el.matches('input[data-sp-airport],input[data-sp-nationality]')||el.dataset.comboboxReady==='1')return;
+    // Nationality (owner 14.12.2026): the same list as the old form; typing the first letters brings the row up.
+    var list=el.matches('input[data-sp-nationality]')?NATIONALITIES.filter(function(n){return n!=='Other';}):AIRPORT_HUBS;
+    attachClosedCombobox(el, workFormListWithCurrent(list,el.value||''));
     el.dispatchEvent(new Event('focus'));
 });
 
