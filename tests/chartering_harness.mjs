@@ -46,6 +46,10 @@ ok(/function laycanText\(c\)/.test(moduleJs) && /last = c\.laycan_to,/.test(modu
 // Cases 626, 709 (module 1.6.2): the market is read again — on coming back to Bazar and every ten minutes while on show.
 ok(/function freshenMarket\(\)/.test(moduleJs) && /function watchMarket\(\)/.test(moduleJs) && /load\(\); watchMarket\(\);/.test(moduleJs) && /refreshMarket: function/.test(moduleJs),
   'cases 626, 709: the module reads the market again on coming back to Bazar and on a ten-minute watch');
+// Case 753 (module 1.8.1, owner 14.12.2026: «find a ship - find a cargo - reach the publisher»): the match shows what passed the checks,
+// «To confirm» and «Excluded» apart, one row per ship; the gap of the open record is said once above the list.
+ok(/function suitHtml\(rows, rowFn, kind\)/.test(moduleJs) && /function oneRowPerShip\(list\)/.test(moduleJs) && /function intakeOf\(p\)/.test(moduleJs) && /suit-own-gap-/.test(moduleJs) && /suitMore: function/.test(moduleJs),
+  'case 753: the module groups the match (checked / to confirm / excluded), one row per ship, intake and DWCC, the gap of the open record once');
 ok(!/Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module makes no network calls, sends no account credentials and knows nothing of Tauri');
 
 // ---- the home loads and shows it ------------------------------------------
