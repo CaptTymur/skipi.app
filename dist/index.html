@@ -1842,6 +1842,14 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .fam-app-tile { min-height:88px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:7px; padding:4px 2px; background:none; border:0; color:var(--text); text-align:center; cursor:pointer; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:none; text-size-adjust:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .fam-app-tile .fam-app-icon-box { width:56px; height:56px; border-radius:17px; background:rgba(255,255,255,.07); color:#bcd7e4; display:flex; align-items:center; justify-content:center; flex:0 0 auto; font-size:0; line-height:1; }
 .fam-app-tile .fam-app-icon-box svg { width:30px; height:30px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+/* tasks/105: Settings → AI assistants */
+.ai-svc .setting-label { display:flex; align-items:center; gap:8px; }
+.ai-svc-icon { display:inline-flex; width:20px; height:20px; color:var(--accent); }
+.ai-svc-icon svg { width:20px; height:20px; }
+.ai-svc-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+.ai-howto { margin:10px 0 14px; font-size:13px; color:var(--text2); }
+.ai-howto summary { cursor:pointer; color:var(--text); font-weight:600; }
+.ai-howto p { margin:8px 0; line-height:1.45; }
 /* Case 362: how complete Documents and Experience are, right on the tile. */
 .fam-app-tile .fam-app-icon-box { position:relative; }
 .fam-tile-meter { display:none; position:absolute; left:9px; right:9px; bottom:4px; height:3px; border-radius:999px; background:rgba(127,127,127,.35); overflow:hidden; }
@@ -5143,6 +5151,112 @@ async function aiTileOpen(id){
     if(!aiAssistant(id))return;
     try{ await writeClipboardText(aiFirstQuestion(id)); }catch(_e){}
     return openExternalUrlSafe(aiChatUrl(id));
+}
+// ── Settings → AI assistants (tasks/105). Owner 14.12.2026: «в пункте настроек будут способы подключить и
+// переподключить коннекторы»; case 742: see the connected assistant, the account and its rights, disconnect it and
+// connect again with the right to act; case 639: which Skipi account the assistant is connected to.
+// The list is the accounts server's (webapp/ai_connections.py). Connecting happens in the service itself: Claude has
+// an official link that opens its «Add custom connector» with Skipi filled in; ChatGPT adds own apps only on
+// chatgpt.com (Settings → Apps → Advanced settings → Developer mode → Create app). On the Skipi page that follows,
+// the right to enter data is the person's tick (the server offers it even when the service asks only to read).
+var AI_CLAUDE_ADD='https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Skipi&connectorUrl=';
+var AI_CLAUDE_LIST='https://claude.ai/customize/connectors';
+var AI_CHATGPT_HOME='https://chatgpt.com/';
+var aiSettings={data:null,error:'',busy:false};
+function aiT(en,ru){return getUiLang()==='ru'?ru:en;}
+function aiConnectorUrl(){return (aiSettings.data&&aiSettings.data.connector_url)||SKIPI_AI_CONNECTOR_URL;}
+function aiIconHtml(id){var box=document.querySelector('#mhb-'+id+' .fam-app-icon-box');return box?box.innerHTML:'';}
+function aiDay(iso){
+    var s=String(iso||'');if(!s)return '';
+    var d=new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s)?s:s+'Z');
+    if(isNaN(d.getTime()))return s.slice(0,10);
+    return d.toLocaleDateString(getUiLang()==='ru'?'ru':'en',{day:'numeric',month:'short',year:'numeric'});
+}
+// One row per service: several keys of one service (an old and a new connection) are one assistant to the person.
+function aiServiceState(id){
+    var items=((aiSettings.data&&aiSettings.data.items)||[]).filter(function(x){return x.service===id;});
+    if(!items.length)return null;
+    var last=items.map(function(x){return x.last_used_at||x.connected_at||'';}).sort().pop();
+    return {ids:items.map(function(x){return x.id;}),act:items.some(function(x){return x.access==='act';}),last:last};
+}
+function aiServiceRowHtml(a){
+    var st=aiServiceState(a.id),busy=aiSettings.busy?' disabled':'';
+    var desc=st
+        ?aiT('Connected','Подключён')+' · '+(st.act?aiT('reads and enters data','читает и вносит данные'):aiT('reads only — reconnect to let it enter data','только читает — переподключите, чтобы вносил данные'))+(st.last?' · '+aiT('used ','обращался ')+aiDay(st.last):'')
+        :aiT('Not connected to this account','К этому аккаунту не подключён');
+    var buttons=st
+        ?'<button class="btn btn-outline btn-sm" type="button" data-qa="ai-open-'+a.id+'"'+busy+' onclick="aiTileOpen(\''+a.id+'\')">'+aiT('Open chat','Открыть чат')+'</button>'
+         +'<button class="btn btn-outline btn-sm" type="button" data-qa="ai-reconnect-'+a.id+'"'+busy+' onclick="aiReconnect(\''+a.id+'\')">'+aiT('Reconnect','Переподключить')+'</button>'
+         +'<button class="btn btn-outline btn-sm" type="button" data-qa="ai-disconnect-'+a.id+'"'+busy+' onclick="aiDisconnect(\''+a.id+'\')">'+aiT('Disconnect','Отключить')+'</button>'
+        :'<button class="btn btn-sm" type="button" data-qa="ai-connect-'+a.id+'"'+busy+' onclick="aiConnect(\''+a.id+'\')">'+aiT('Connect','Подключить')+'</button>';
+    return '<div class="setting-row ai-svc" data-qa="ai-svc-'+a.id+'" data-state="'+(st?(st.act?'act':'read'):'none')+'"><div class="setting-info"><div class="setting-label"><span class="ai-svc-icon" aria-hidden="true">'+aiIconHtml(a.id)+'</span>'+esc(a.name)+'</div><div class="setting-desc">'+esc(desc)+'</div></div><div class="setting-control ai-svc-actions">'+buttons+'</div></div>';
+}
+function aiOtherRowsHtml(){
+    return ((aiSettings.data&&aiSettings.data.items)||[]).filter(function(x){return x.service==='other';}).map(function(x){
+        return '<div class="setting-row ai-svc" data-qa="ai-other"><div class="setting-info"><div class="setting-label">'+esc(x.name||aiT('Other assistant','Другой ассистент'))+'</div><div class="setting-desc">'+esc((x.access==='act'?aiT('Reads and enters data','Читает и вносит данные'):aiT('Reads only','Только читает'))+(x.last_used_at?' · '+aiT('used ','обращался ')+aiDay(x.last_used_at):''))+'</div></div><div class="setting-control"><button class="btn btn-outline btn-sm" type="button"'+(aiSettings.busy?' disabled':'')+' onclick="aiRevoke(['+Number(x.id)+'])">'+aiT('Disconnect','Отключить')+'</button></div></div>';
+    }).join('');
+}
+function aiAssistantsBodyHtml(){
+    var intro='<div class="section-desc" style="margin-bottom:12px;">'+esc(aiT('Skipi works inside Claude and ChatGPT through the Skipi connector: the assistant reads your Skipi and, when you agree in the chat, enters data for you.','Skipi работает внутри Claude и ChatGPT через коннектор Skipi: ассистент читает ваш Skipi и, когда вы согласитесь в чате, вносит данные за вас.'))+'</div>';
+    if(aiSettings.error==='sign_in')return intro+'<div class="setting-desc" data-qa="ai-signin">'+esc(aiT('Sign in to your Skipi account to connect an assistant.','Войдите в аккаунт Skipi, чтобы подключить ассистента.'))+'</div>';
+    if(aiSettings.error)return intro+'<div class="setting-desc" data-qa="ai-offline">'+esc(aiT('The list is not available right now. Check the connection.','Список сейчас недоступен. Проверьте связь.'))+'</div><button class="btn btn-outline btn-sm" type="button" onclick="aiAssistantsRefresh()">'+aiT('Try again','Повторить')+'</button>';
+    if(!aiSettings.data)return intro+'<div class="setting-desc">'+esc(aiT('Loading…','Загружаю…'))+'</div>';
+    if(aiSettings.data.available===false)return intro+'<div class="setting-desc" data-qa="ai-unavailable">'+esc(aiT('AI assistants work with Seafarer and Chartering accounts for now.','Пока ассистенты работают с аккаунтами моряка и фрахтования.'))+'</div>';
+    var email=aiSettings.data.email||'';
+    var h=intro+'<div class="setting-row" data-qa="ai-account"><div class="setting-info"><div class="setting-label">'+esc(aiT('Skipi account','Аккаунт Skipi'))+'</div><div class="setting-desc">'+esc(email)+(email?' · ':'')+esc(aiT('connect the assistant to this same account','подключайте ассистента к этому же аккаунту'))+'</div></div></div>';
+    h+=SKIPI_AI_ASSISTANTS.map(aiServiceRowHtml).join('')+aiOtherRowsHtml();
+    h+='<details class="ai-howto" data-qa="ai-howto"><summary>'+esc(aiT('How to connect','Как подключить'))+'</summary>'
+      +'<p><b>Claude</b> — '+esc(aiT('“Connect” opens Claude with Skipi filled in: Add → Connect → sign in to Skipi with this account → tick “Allow entering and changing data” → Allow.','«Подключить» открывает Claude с уже вписанным Skipi: Add → Connect → войдите в Skipi этим аккаунтом → поставьте галочку «Разрешить вносить и изменять данные» → «Разрешить».'))+'</p>'
+      +'<p><b>ChatGPT</b> — '+esc(aiT('on chatgpt.com in a browser: Settings → Apps → Advanced settings → Developer mode → Create app; name Skipi, the address below (“Connect” copies it) → sign in to Skipi with this account → tick → Allow. Your ChatGPT account must allow adding own apps (Developer mode).','на chatgpt.com в браузере: Settings → Apps → Advanced settings → Developer mode → Create app; имя Skipi, адрес ниже («Подключить» копирует его) → войдите в Skipi этим аккаунтом → галочка → «Разрешить». В вашем аккаунте ChatGPT должно быть можно добавлять свои приложения (Developer mode).'))+'</p>'
+      +'<p>'+esc(aiT('Reconnect closes the present connection here and takes you to the service to connect again — use it when the assistant answers for another account or only reads.','«Переподключить» закрывает нынешнее подключение здесь и ведёт в сервис подключить заново — когда ассистент отвечает за другой аккаунт или только читает.'))+'</p></details>';
+    h+='<div class="setting-row" data-qa="ai-connector-url"><div class="setting-info"><div class="setting-label">'+esc(aiT('Connector address','Адрес коннектора'))+'</div><div class="setting-desc">'+esc(aiConnectorUrl())+'</div></div><div class="setting-control"><button class="btn btn-outline btn-sm" type="button" onclick="aiCopyConnectorUrl()">'+aiT('Copy','Скопировать')+'</button></div></div>';
+    if(!isNativeMobile())h+='<div class="setting-row" data-qa="ai-done-by-assistant"><div class="setting-info"><div class="setting-label">'+esc(aiT('Done by the assistant','Сделано ассистентом'))+'</div><div class="setting-desc">'+esc(aiT('What the assistant entered at your request, with “Put it back” — on the account page.','Что ассистент внёс по вашей просьбе, с кнопкой «Вернуть как было», — в личном кабинете.'))+'</div></div><div class="setting-control"><button class="btn btn-outline btn-sm" type="button" onclick="openExternalUrlSafe(\'https://account.skipi.app/app/account\')">'+aiT('Open','Открыть')+'</button></div></div>';
+    return h;
+}
+function aiAssistantsPaint(){var el=document.getElementById('ai-assistants-body');if(el)el.innerHTML=aiAssistantsBodyHtml();}
+async function aiAssistantsRefresh(){
+    aiSettings.error='';aiAssistantsPaint();
+    try{aiSettings.data=await invoke('ai_connections_list');}
+    catch(e){aiSettings.error=String(e||'')==='sign_in'?'sign_in':'failed';}
+    aiAssistantsPaint();
+}
+async function aiRevoke(ids){
+    if(aiSettings.busy)return false;
+    aiSettings.busy=true;aiAssistantsPaint();
+    try{
+        for(var i=0;i<ids.length;i++){
+            try{aiSettings.data=await invoke('ai_connection_revoke',{id:ids[i]});}
+            catch(e){if(String(e||'')!=='not_found')throw e;}
+        }
+        return true;
+    }catch(e){
+        showToast(aiT('Could not disconnect. Try again.','Не получилось отключить. Повторите.'),'error');
+        return false;
+    }finally{aiSettings.busy=false;await aiAssistantsRefresh();}
+}
+async function aiConnect(id){
+    if(id==='claude')return openExternalUrlSafe(AI_CLAUDE_ADD+encodeURIComponent(aiConnectorUrl()));
+    try{await writeClipboardText(aiConnectorUrl());}catch(_e){}
+    showToast(aiT('The Skipi address is copied. In ChatGPT: Settings → Apps → Advanced settings → Developer mode → Create app.','Адрес Skipi скопирован. В ChatGPT: Settings → Apps → Advanced settings → Developer mode → Create app.'),'info');
+    return openExternalUrlSafe(AI_CHATGPT_HOME);
+}
+async function aiDisconnect(id){
+    var st=aiServiceState(id),a=aiAssistant(id);if(!st||!a)return;
+    if(!confirm(aiT('Disconnect '+a.name+' from Skipi? It stops reading your Skipi at once.','Отключить '+a.name+' от Skipi? Он сразу перестанет читать ваш Skipi.')))return;
+    if(await aiRevoke(st.ids))showToast(aiT(a.name+' is disconnected.',a.name+' отключён.'),'success');
+}
+// Reconnect: the old key is closed here; in the service the same Skipi connector then asks to sign in again.
+async function aiReconnect(id){
+    var st=aiServiceState(id);if(!st)return aiConnect(id);
+    if(!await aiRevoke(st.ids))return;
+    showToast(id==='claude'
+        ?aiT('In Claude: Skipi → Connect, sign in with this account and tick “Allow entering and changing data”.','В Claude: Skipi → Connect, войдите этим аккаунтом и поставьте галочку «Разрешить вносить и изменять данные».')
+        :aiT('In ChatGPT: Settings → Apps → Skipi → connect again, sign in with this account and tick “Allow entering and changing data”.','В ChatGPT: Settings → Apps → Skipi → подключить заново, войти этим аккаунтом и поставить галочку «Разрешить вносить и изменять данные».'),'info');
+    return openExternalUrlSafe(id==='claude'?AI_CLAUDE_LIST:AI_CHATGPT_HOME);
+}
+async function aiCopyConnectorUrl(){
+    try{await writeClipboardText(aiConnectorUrl());showToast(aiT('Copied.','Скопировано.'),'success');}
+    catch(_e){showToast(aiConnectorUrl(),'info');}
 }
 
 function renderMobileContribution(){
@@ -34023,6 +34137,13 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
     }
     // «Feedback» — rate the app / report a problem. On the native build the header «!»
     // is hidden and the Menu tile is gone (owner 24.11), so this section is the entry.
+    // tasks/105: Settings → AI assistants — Claude and ChatGPT with Skipi: connect, reconnect, disconnect (functions above, aiAssistantsBodyHtml).
+    function aiAssistantsSection(){
+        return {id:'ai-assistants',order:70,label:getUiLang()==='ru'?'ИИ-ассистенты':'AI assistants',icon:'✦',renderHtml:function(){
+            setTimeout(aiAssistantsRefresh,0);
+            return '<div id="ai-assistants-body" data-qa="settings-ai-assistants">'+aiAssistantsBodyHtml()+'</div>';
+        }};
+    }
     function feedbackSection(){
         return {id:'feedback',order:900,label:getUiLang()==='ru'?'Отзыв':'Feedback',icon:'★',renderHtml:function(ctx){
             return '<div class="section-desc" style="margin-bottom:12px;">'+ctx.escapeHtml(tr('feedback.menu_desc'))+'</div>'+mobileFeedbackActionsHtml();
@@ -34113,7 +34234,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
             captions: { enabled: false },
             profile: { enabled: false },
             storage: { enabled: false },
-            appSpecificSections: [ seafarerSection(), syncSection(), accountSection(), feedbackSection() ],
+            appSpecificSections: [ seafarerSection(), syncSection(), accountSection(), aiAssistantsSection(), feedbackSection() ],
 
             onError: function(err, context){ try{ logError('settings:'+context,err); }catch(e){} }
         };
@@ -34121,7 +34242,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
         // sections of a crewing / broker account.
         if(typeof roleModules==='function' && roleModules()){
             host.appSpecificSections=host.appSpecificSections.filter(function(sec){
-                return sec.id!=='seafarer-profile' && sec.id!=='account-sync';
+                return sec.id!=='seafarer-profile' && sec.id!=='account-sync' && (sec.id!=='ai-assistants' || currentAccountType==='broker');
             });
             if(currentAccountType==='broker'&&typeof charteringHomeRail==='function'&&charteringHomeRail())host.appSpecificSections.push(charteringSection());
         }

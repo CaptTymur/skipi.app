@@ -179,6 +179,8 @@ pub fn run() {
             notifications::document_access_list,
             notifications::document_access_answer,
             notifications::vessel_review_via_account,
+            notifications::ai_connections_list,
+            notifications::ai_connection_revoke,
             vessel_space::vessel_space_me,
             vessel_space::vessel_space_lookup,
             vessel_space::vessel_space_checkin,
