@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.8.0';
+  var VERSION = '1.8.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1295,11 +1295,14 @@
   // How well an open position suits a cargo: size, dates, distance — each part scored and explained.
   function match(c, p) {
     // 1.8.0: «check» holds what could not be compared — such a ship (or cargo) is not counted as checked and gets no points for it
-    var score = 0, why = [], fit = true, check = [];
+    // gap(side, key): «c» — the cargo lacks it, «p» — the position lacks it (case 753: the gap of the open record is said once, above
+    // the list, and a candidate missing the same thing is not «to confirm» for it — that comparison could not be made anyway)
+    var score = 0, why = [], fit = true, check = [], gapC = [], gapP = [];
+    function gap(side, key) { var w = gapWord(side, key); if (check.indexOf(w) < 0) check.push(w); (side === 'c' ? gapC : gapP).push(key); }
     var need = c.unit === 'm3' ? 0 : (num(c.qty_max) || num(c.qty_min)), least = c.unit === 'm3' ? 0 : (num(c.qty_min) || num(c.qty_max)), dwt = num(p.dwt), takes = intakeOf(p);
-    if (!need || !dwt) { if (c.unit !== 'm3') { why.push(t('size not compared', 'размер не сравнивался')); check.push(t('size', 'размер')); } }
+    if (!need || !dwt) { if (c.unit !== 'm3') { why.push(t('size not compared', 'размер не сравнивался')); if (!need) gap('c', 'size'); if (!dwt) gap('p', 'size'); } }
     else if (dwt < least) { fit = false; why.push(t('deadweight too small', 'мало дедвейта')); }
-    else if (takes < least) { why.push(t('may not take the minimum: deadweight or DWCC?', 'может не взять минимум: дедвейт или DWCC?')); check.push(t('DWCC', 'DWCC')); }
+    else if (takes < least) { why.push(t('may not take the minimum: deadweight or DWCC?', 'может не взять минимум: дедвейт или DWCC?')); gap('p', 'dwcc'); }
     else if (takes < need) { score += 20; why.push(t('takes the minimum quantity', 'берёт минимум партии')); }
     else if (need / dwt >= 0.6) { score += 30; why.push(t('right size', 'по размеру подходит')); }
     else if (need / dwt >= 0.3) { score += 15; why.push(t('larger than needed', 'крупнее нужного')); }
@@ -1308,7 +1311,7 @@
     if (sk === 'tanker' && ck && ck !== 'liquid') { fit = false; why.push(t('a tanker does not take dry cargo', 'танкер не берёт сухой груз')); }
     else if (ck === 'liquid' && sk && sk !== 'tanker') { fit = false; why.push(t('liquid cargo needs a tanker', 'наливному грузу нужен танкер')); }
     else if ((sk === 'roro' || sk === 'semisub') && ck === 'dry') { fit = false; why.push(sk === 'roro' ? t('a ro-ro does not take this cargo', 'ро-ро не берёт этот груз') : t('a semi-submersible does not take this cargo', 'полупогружное судно не берёт этот груз')); }
-    else if (ck && !sk) check.push(t('ship type', 'тип судна'));
+    else if (ck && !sk) gap('p', 'type');
     if (clean(c.req_type) && clean(p.ship_type) && clean(p.ship_type).toLowerCase().indexOf(clean(c.req_type).toLowerCase()) < 0) { fit = false; why.push(t('another ship type is required', 'требуется другой тип судна')); }
     if (dwt && num(c.req_dwt_min) && dwt < num(c.req_dwt_min)) { fit = false; why.push(t('below the required deadweight', 'дедвейт ниже требуемого')); }
     if (dwt && num(c.req_dwt_max) && dwt > num(c.req_dwt_max)) { fit = false; why.push(t('above the required deadweight', 'дедвейт выше требуемого')); }
@@ -1327,22 +1330,22 @@
     var needFit = String(c.req_fit || '').split(',').filter(Boolean), haveFit = String(p.fit || '').split(',').filter(Boolean);
     var lack = needFit.filter(function (x) { return haveFit.indexOf(x) < 0; });
     if (lack.length && haveFit.length) { fit = false; why.push(t('lacks: ', 'нет: ') + fitNames(lack.join(','))); }
-    else if (lack.length) { why.push(t('not confirmed: ', 'не подтверждено: ') + fitNames(lack.join(','))); check.push(fitNames(lack.join(','))); }
+    else if (lack.length) { why.push(t('not confirmed: ', 'не подтверждено: ') + fitNames(lack.join(','))); gap('p', 'fit:' + lack.join(',')); }
     if (posStale(p)) { fit = false; why.push(t('open dates have passed', 'даты открытия прошли')); }
     var lf = c.laycan_from || c.laycan_to, lt = c.laycan_to || c.laycan_from, of = p.open_from || p.open_to, ot = p.open_to || p.open_from;
-    if (!lf || !of) { why.push(t('dates not compared', 'даты не сравнивались')); check.push(t('dates', 'даты')); }
+    if (!lf || !of) { why.push(t('dates not compared', 'даты не сравнивались')); if (!lf) gap('c', 'dates'); if (!of) gap('p', 'dates'); }
     else if (c.laycan_to && of > lt) { fit = false; why.push(t('opens after the laycan', 'открывается после лейкана')); }
     else if (ot < addDays(lf, -21)) { score += 10; why.push(t('open long before the laycan', 'открыто задолго до лейкана')); }
     else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану')); }
     // case 774: a port counts only when both sides name a port; an area alone is «same area, port to be confirmed»
     var lp = portOf(c.load_port), op = portOf(p.open_place), h = hops(c.load_area || areaOfText(c.load_port), p.open_area || areaOfText(p.open_place));
     if (samePort(lp, op)) { score += 40; why.push(t('open at the loading port', 'открыто в порту погрузки')); }
-    else if (h < 0) { why.push(t('area not set', 'район не указан')); check.push(t('where the ship opens', 'где открывается судно')); }
+    else if (h < 0) { why.push(t('area not set', 'район не указан')); if (!(c.load_area || areaOfText(c.load_port))) gap('c', 'place'); if (!(p.open_area || areaOfText(p.open_place))) gap('p', 'place'); }
     else if (h === 0) { score += 30; why.push(lp && op ? t('same area', 'тот же район') : t('same area, port to be confirmed', 'тот же район, порт уточняется')); }
     else if (h === 1) { score += 25; why.push(t('neighbouring area', 'соседний район')); }
     else if (h === 2) { score += 10; why.push(t('two areas away', 'через район')); }
     else why.push(t('far from the loading area', 'далеко от района погрузки'));
-    return { score: fit ? score : 0, fit: fit, why: why, check: fit ? check : [] };
+    return { score: fit ? score : 0, fit: fit, why: why, check: fit ? check : [], gapC: fit ? gapC : [], gapP: fit ? gapP : [] };
   }
   // Case 657: one ship, one row — the same IMO (without one: the same name and deadweight) is the newest of its records,
   // with how many times it came; the dates of the newest are the ship's dates.
@@ -1362,12 +1365,23 @@
     return out;
   }
   // Case 677: by default only what passed the checks; «To confirm» (with what is missing) and «Excluded» (with the reason) apart.
+  function gapWord(side, key) {
+    if (key.indexOf('fit:') === 0) return fitNames(key.slice(4));
+    return ({ size: side === 'c' ? t('quantity', 'количество') : t('size', 'размер'), dwcc: 'DWCC', type: t('ship type', 'тип судна'),
+      dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
+  }
+  function askOf(m) { return m.ask || m.check || []; }
   function suitHtml(rows, rowFn, kind) {
-    var ok = rows.filter(function (r) { return r.m.fit && !r.m.check.length; }), ask = rows.filter(function (r) { return r.m.fit && r.m.check.length; }), out = rows.filter(function (r) { return !r.m.fit; });
-    var h = ok.length ? ok.map(rowFn).join('') : '<div class="scm-note" data-qa="suit-none-' + kind + '">' + esc(rows.length
+    var own = [], mine = kind === 'fleet' ? 'c' : 'p', theirs = kind === 'fleet' ? 'p' : 'c';
+    rows.forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (own.indexOf(k) < 0) own.push(k); }); });
+    rows.forEach(function (r) { r.m.ask = (r.m['gap' + theirs.toUpperCase()] || []).filter(function (k) { return own.indexOf(k) < 0; }).map(function (k) { return gapWord(theirs, k); }); });
+    own = own.map(function (k) { return gapWord(mine, k); });
+    var ok = rows.filter(function (r) { return r.m.fit && !r.m.ask.length; }), ask = rows.filter(function (r) { return r.m.fit && r.m.ask.length; }), out = rows.filter(function (r) { return !r.m.fit; });
+    var h = (own.length ? '<div class="scm-note" data-qa="suit-own-gap-' + kind + '">' + esc((kind === 'fleet' ? t('This cargo has no ', 'У этого груза не указано: ') : t('This ship has no ', 'У этого судна не указано: ')) + own.join(', ')
+      + t(' — not compared; the list is checked on the rest.', ' — не сравнивалось; список проверен по остальному.')) + '</div>' : '') + (ok.length ? ok.map(rowFn).join('') : '<div class="scm-note" data-qa="suit-none-' + kind + '">' + esc(rows.length
       ? (kind === 'fleet' ? t('No ship passed the checks. See below what is to confirm and why the others are excluded.', 'Ни одно судно не прошло проверку. Ниже — что уточнить и почему остальные исключены.')
         : t('No cargo passed the checks. See below what is to confirm and why the others are excluded.', 'Ни один груз не прошёл проверку. Ниже — что уточнить и почему остальные исключены.'))
-      : (kind === 'fleet' ? t('No open ships to compare.', 'Нет открытых судов для сравнения.') : t('No cargo to compare.', 'Нет грузов для сравнения.'))) + '</div>';
+      : (kind === 'fleet' ? t('No open ships to compare.', 'Нет открытых судов для сравнения.') : t('No cargo to compare.', 'Нет грузов для сравнения.'))) + '</div>');
     [['ask', ask, t('To confirm', 'Нужно уточнить')], ['out', out, t('Excluded', 'Исключены')]].forEach(function (g) {
       if (!g[1].length) return;
       var on = !!state.suit[g[0]];
@@ -1390,8 +1404,8 @@
       + (o.chips ? '<div class="scm-chips">' + o.chips + '</div>' : '') + '</div>' + (o.side ? '<div class="scm-card-side">' + o.side + '</div>' : '') + '</div>';
   }
   function matchCell(m) {
-    var ask = m.fit && m.check && m.check.length;
-    return '<span class="scm-score' + (m.fit && !ask ? '' : ' scm-unfit') + '">' + (ask ? esc(t('to confirm: ', 'уточнить: ') + m.check.join(', ')) : m.fit ? esc(m.score + ' / 100') : esc(t('does not fit', 'не подходит'))) + '</span><span class="scm-why">' + esc(m.why.join(' · ')) + '</span>';
+    var ask = m.fit && askOf(m).length;
+    return '<span class="scm-score' + (m.fit && !ask ? '' : ' scm-unfit') + '">' + (ask ? esc(t('to confirm: ', 'уточнить: ') + askOf(m).join(', ')) : m.fit ? esc(m.score + ' / 100') : esc(t('does not fit', 'не подходит'))) + '</span><span class="scm-why">' + esc(m.why.join(' · ')) + '</span>';
   }
   function cargoChips(c) {
     return chip(t('Laycan', 'Лейкан'), laycanText(c)) + chip(t('Area', 'Район'), areaName(c.load_area)) + chip(t('Account', 'Аккаунт'), c.account) + chip(t('Ref', 'Номер'), c.ref);
@@ -1400,7 +1414,7 @@
     return cardRow({ qa: 'board-cargo-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), pub: pubState(c) === 'live', ring: ageRing(c), click: 'SkipiChartering.open(' + idArg(c) + ')',
       title: clean(c.load_port) + ' → ' + clean(c.discharge_port), sub: [clean(c.cargo_name), qty(c)].filter(Boolean).join(' · '),
       chips: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')),
-      side: m ? matchCell(m) + (m.fit && !(m.check && m.check.length) && validEmail(clean(c.contact_email)) && (c.source || 'mine') !== 'mine'
+      side: m ? matchCell(m) + (m.fit && !askOf(m).length && validEmail(clean(c.contact_email)) && (c.source || 'mine') !== 'mine'
         ? '<button type="button" class="scm-link" data-qa="board-offer-' + esc(c.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.offerShip(' + idArg(c) + ')">' + esc(t('Offer the ship', 'Предложить судно')) + '</button>' : '')
         : '<span class="scm-state">' + esc(timedOut(c) ? t('Timed out', 'Срок истёк') : cargoStatusName(c.status)) + '</span><span class="scm-why">' + esc(countsText(c)) + '</span>' });
   }
@@ -1409,7 +1423,7 @@
       title: posTitle(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '', num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
       chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine'))
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
-      side: m ? matchCell(m) + (m.fit && !(m.check && m.check.length)
+      side: m ? matchCell(m) + (m.fit && !askOf(m).length
         ? '<button type="button" class="scm-link" data-qa="board-request-' + esc(p.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.requestPosition(' + idArg(p) + ')">' + esc(t('Request freight', 'Запросить фрахт')) + '</button>' : '')
         : '<span class="scm-state">' + esc(posStale(p) ? t('Dates passed', 'Даты прошли') : posStatusName(p.status || 'open')) + '</span>' });
   }
