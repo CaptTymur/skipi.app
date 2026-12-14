@@ -15640,7 +15640,9 @@ function roleModules(){
     if(currentAccountType==='broker'){
         own=own.concat(SKIPI_AI_ASSISTANTS.map(function(a){ return {k:a.id,view:a.id,ru:a.name,en:a.name}; }));
     }
-    return own?own.concat([ROLE_TRUST_MODULE],roleAcademyModules()):null;
+    own=own?own.concat([ROLE_TRUST_MODULE],roleAcademyModules()):null;
+    if(own&&currentAccountType==='broker')own=own.filter(function(m){ return CHARTERING_HIDDEN_753.indexOf(m.k)<0; });
+    return own;
 }
 function roleModule(k){
     var mods=roleModules()||[];
@@ -24040,13 +24042,17 @@ function charteringDeps(){
 // sections are the tiles of the home screen (renderMobileRoleMenu), and the module draws no strip there either.
 var charteringPendingSection='';
 var CHARTERING_NO_TILE=['voyages','calcs','rates']; // case 568
+// Case 753 (owner 14.12.2026): the chartering profile shows exactly seven sections, in this order - Bazar, Counterparties,
+// My Circulations, Map, Vessel DB, Port DB, Trust rating. The rest is out of its menu for now, with no «More»: the data and
+// the rights stay, the module still opens them from inside. Bringing them back = emptying this list.
+var CHARTERING_HIDDEN_753=['mails','docs','apps','claude','chatgpt','academy-learner','academy-author'];
 function charteringHomeRail(){ return !!(window.SkipiChartering&&typeof window.SkipiChartering.sections==='function'); }
 function charteringRailSections(){
     // tasks/039, tasks/040: ships live in Vessel DB and ports in Port DB, so the module's «Fleet» and «Ports» sections get no tile
     // Case 568 (owner 05.12.2026): «Voyages», «Calculator» and «Markets» get no tile either.
     if(!charteringHomeRail())return [];
     try{
-        return window.SkipiChartering.sections().filter(function(x){ return x&&x.id&&x.id!=='settings'&&x.id!=='ships'&&x.id!=='ports'&&CHARTERING_NO_TILE.indexOf(x.id)<0; }).map(function(x){
+        return window.SkipiChartering.sections().filter(function(x){ return !x||CHARTERING_HIDDEN_753.indexOf(x.id)<0; }).filter(function(x){ return x&&x.id&&x.id!=='settings'&&x.id!=='ships'&&x.id!=='ports'&&CHARTERING_NO_TILE.indexOf(x.id)<0; }).map(function(x){
             // case 562: the «Contacts» tile is «Counterparties» - a screen of the home, not a section of the module
             if(x.id!=='contacts')return x;
             return {id:'counterparties',home:true,label:chT('Контрагенты','Counterparties'),active:false,

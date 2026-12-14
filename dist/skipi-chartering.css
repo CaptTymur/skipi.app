@@ -249,3 +249,5 @@ select.scm-pill{cursor:pointer;padding-right:4px;}
   .scm-rail-label{display:none;}
   .scm-rail-item.scm-on .scm-rail-label{display:inline;}
 }
+/* 1.8.0, case 677: «To confirm» and «Excluded» under the checked matches */
+.scm-suit-more{display:block;margin:10px 2px 4px;text-align:left;}

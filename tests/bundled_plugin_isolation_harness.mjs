@@ -6756,10 +6756,11 @@ for (const lang of ['en','ru']) {
     const sb=app.sandbox;
     sb.writeClipboardText=async s=>{copied.push(s);};
     sb.currentAccountType='broker';
+    // Case 753 (owner 14.12.2026): the chartering menu is exactly seven sections for now - the assistant tiles of case 714 are out of it
     const assistants=sb.roleModules().filter(m=>sb.aiAssistant(m.k));
-    ok(assistants.map(m=>m.k).join(',')==='claude,chatgpt','714 Chartering offers both assistant tiles '+lang);
-    for(const m of assistants)await sb.roleShowModule(m.k);
-    ok(opened.length===2&&opened[0].startsWith('https://claude.ai/')&&opened[1].startsWith('https://chatgpt.com/'),'714 role tiles open the matching chats '+lang);
+    ok(assistants.length===0,'753 the chartering menu carries no assistant tiles for now '+lang);
+    await sb.roleShowModule('claude');await sb.roleShowModule('chatgpt');
+    ok(opened.length===0,'753 a hidden tile cannot be opened by its name either '+lang);
     sb.currentAccountType='crewing';
     ok(!sb.roleModules().some(m=>sb.aiAssistant(m.k)),'714 Crewing has its own module list '+lang);
     sb.currentAccountType='seafarer';
@@ -8222,7 +8223,7 @@ async function s1Boot(map, consent, opts) {
   ok(/id="mhb-'\+meter\+'-meter"/.test(String(s.mobileMenuIconTile)) && /mobileSetTileMeter\('trust',_trustScoreTilePct\)/.test(String(s.trustScoreRefreshTile)) && /setTimeout\(trustScoreRefreshTile,0\)/.test(String(s.renderMobileMenu)) && /\.fam-tile-meter\.trust \.fam-tile-meter-fill \{ background:var\(--green\); \}/.test(HTML), 'trust 507: the home tile shows the same bar, always green, filled when the home screen is drawn');
   // Case 503 (owner 04.12.2026): crewing and chartering profiles carry the same «Trust rating» with the handshake.
   {
-    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /return own\?own\.concat\(\[ROLE_TRUST_MODULE\],roleAcademyModules\(\)\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules');
+    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /own=own\?own\.concat\(\[ROLE_TRUST_MODULE\],roleAcademyModules\(\)\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules');
     ok(/m\.k==='trust'\?TRUST_SCORE_ICON/.test(HTML) && /if\(m\.k==='trust'\)return trustScoreCompanyHtml\(\);/.test(HTML), 'trust 503: the item carries the handshake and opens the rating screen');
     const company = s.trustScoreCompanyHtml();
     ok(/Not enough data yet/.test(company) && /data-band="none"/.test(company) && /data-fill="0"/.test(company) && /data-qa="trust-score-icon"/.test(company) && !/\d+\s*(points|баллов|pts|%)/i.test(company.replace(/style="[^"]*"/g, '')), 'trust 503: a company sees «Not enough data yet» with an empty bar - no level, no points');
@@ -8935,10 +8936,13 @@ async function s1Boot(map, consent, opts) {
   answer = { available: true, author: 'active', courses: [{ key: 'b1/captain', title: 'x' }] }; await s.academyRefresh();
   ok(kinds() === 'learner,author', 'tasks/065: a learner who is also a licensed author has two separate modules');
   // any profile type: the role rail carries them after «Trust rating», each with its own icon
-  s.currentAccountType = 'broker';
+  s.currentAccountType = 'crewing';
   const mods = s.roleModules(), last = mods.slice(-3).map((m) => m.k).join();
   ok(last === 'trust,academy-learner,academy-author' && s.roleModuleIconPaths(mods[mods.length - 2]) === s.ACADEMY_ICON && s.roleModuleIconPaths(mods[mods.length - 1]) === s.ACADEMY_AUTHOR_ICON
-    && s.roleModuleLabel(mods[mods.length - 2]) === 'My courses' && s.roleModuleLabel(mods[mods.length - 1]) === 'Course author', 'tasks/065: crewing and chartering profiles get the two tiles too');
+    && s.roleModuleLabel(mods[mods.length - 2]) === 'My courses' && s.roleModuleLabel(mods[mods.length - 1]) === 'Course author', 'tasks/065: role profiles get the two tiles too');
+  s.currentAccountType = 'broker';
+  ok(s.roleModules().slice(-1)[0].k === 'trust', 'case 753: the chartering menu ends on «Trust rating» - its courses are not in it for now');
+  s.currentAccountType = 'crewing';
   // a computer: the role rail draws the module in the work area, like its other modules
   ok(/data-module="learner"/.test(s.roleStubHtml(mods[mods.length - 2])) && /data-module="author"/.test(s.roleStubHtml(mods[mods.length - 1])) && !/academy-close/.test(s.roleStubHtml(mods[mods.length - 1])), 'tasks/065: each tile draws its own module in the work area');
   let shownIn = []; const realRoleShow = s.roleShowModule; s.shouldUseMobileShell = () => false;
