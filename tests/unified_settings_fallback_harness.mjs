@@ -834,8 +834,8 @@ async function assertSettings033AccountFirstNoCaptions() {
     ok(/checkUpdates: settingsCheckUpdates, applyUpdate: settingsApplyUpdate/.test(html) && /'settings\.about\.check_updates':'Check for updates'/.test(html),
       '0.3.4 (case 555): the house hands its check to that row and names the button');
     ok(/typeof about\.showIntro === 'function'/.test(SETTINGS_JS) && /about-show-intro/.test(SETTINGS_JS)
-      && /showIntro: introShowAgain \}/.test(html) && /'settings\.about\.show_intro':'Show introduction'/.test(html) && /'settings\.about\.show_intro':'Показать знакомство'/.test(html),
-      '0.3.5 (agents-cases #9): «Show introduction» in Application hands the request to the house, which shows its introduction again');
+      && /showIntro: introShowAgain \}/.test(html) && /stackAboutSummary\(\) : '', showIntro: \(typeof introShowAgain==='function'\) \? introShowAgain : undefined \}/.test(html) && /'settings\.about\.show_intro':'Show introduction'/.test(html) && /'settings\.about\.show_intro':'Показать знакомство'/.test(html),
+      '0.3.5 (agents-cases #9): «Show introduction» in Application hands the request to the house, which shows its introduction again — in the apps and in the browser alike');
   }
 
   // --- Account placement is OWNED BY THE MODULE: read its constants out of the
