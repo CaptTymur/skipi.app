@@ -4511,6 +4511,18 @@ function academyUrl(kind){ return ACADEMY_SITE+ACADEMY_MODULES[kind].page+'?lang
 // accounts server with its own session and hands it to the academy page in the address of the frame (after «#», so it
 // stays out of server logs); the page trades it with the academy for its own session. The account token stays in the app.
 var _academyFrameAt=0;
+// Case 726: the code came but the page itself may not load (a slow or broken connection). The academy page says
+// «skipi-academy-ready» once it is signed in; without it after ACADEMY_FRAME_WAIT the module shows an error and Retry.
+var ACADEMY_FRAME_WAIT=20000, _academyFrameReady=false;
+function academyFrameFailed(frame,note,kind,unverified){
+    frame.style.display='none';
+    if(!note)return;
+    note.style.display='flex';
+    note.innerHTML='<p style="margin:0 0 12px;">'+esc(unverified
+        ?academyT('Confirm the email address of your Skipi account, then open the academy again.','Подтвердите адрес почты аккаунта Skipi и откройте академию ещё раз.')
+        :academyT('The academy did not open. Check the connection and try again.','Академия не открылась. Проверьте связь и попробуйте ещё раз.'))+'</p>'
+        +'<button type="button" class="btn btn-accent" data-qa="academy-retry" onclick="academyFrameLoad(\''+kind+'\')" style="min-height:44px;">'+esc(academyT('Try again','Повторить'))+'</button>';
+}
 async function academyFrameLoad(kind,again){
     var root=document.getElementById('academy-root'), frame=root?root.querySelector('iframe[data-qa="academy-frame"]'):null,
         note=root?root.querySelector('[data-qa="academy-note"]'):null;
@@ -4525,23 +4537,22 @@ async function academyFrameLoad(kind,again){
         if(now!==root||!frame.isConnected)return;   // closed meanwhile
         frame.style.display='';
         frame.src=academyUrl(kind)+'&app=1#code='+encodeURIComponent(String(d.code));
+        _academyFrameReady=false;
+        var at=_academyFrameAt;
+        setTimeout(function(){
+            if(_academyFrameReady||at!==_academyFrameAt||document.getElementById('academy-root')!==root||!frame.isConnected)return;
+            academyFrameFailed(frame,note,kind,false);
+        },ACADEMY_FRAME_WAIT);
     }catch(e){
-        frame.style.display='none';
-        if(note){
-            var unverified=String(e&&e.message||e)==='email_unverified';
-            note.style.display='flex';
-            note.innerHTML='<p style="margin:0 0 12px;">'+esc(unverified
-                ?academyT('Confirm the email address of your Skipi account, then open the academy again.','Подтвердите адрес почты аккаунта Skipi и откройте академию ещё раз.')
-                :academyT('The academy did not open. Check the connection and try again.','Академия не открылась. Проверьте связь и попробуйте ещё раз.'))+'</p>'
-                +'<button type="button" class="btn btn-accent" data-qa="academy-retry" onclick="academyFrameLoad(\''+kind+'\')" style="min-height:44px;">'+esc(academyT('Try again','Повторить'))+'</button>';
-        }
+        academyFrameFailed(frame,note,kind,String(e&&e.message||e)==='email_unverified');
     }
 }
 // The academy page says its session ended: take a new code and load the page again.
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('message',function(ev){
-    if(!ev||ev.origin!=='https://academy.skipi.app'||!ev.data||ev.data.type!=='skipi-academy-login-needed')return;
+    if(!ev||ev.origin!=='https://academy.skipi.app'||!ev.data||(ev.data.type!=='skipi-academy-login-needed'&&ev.data.type!=='skipi-academy-ready'))return;
     var root=document.getElementById('academy-root'), frame=root?root.querySelector('iframe[data-qa="academy-frame"]'):null;
     if(!frame||ev.source!==frame.contentWindow)return;
+    if(ev.data.type==='skipi-academy-ready'){ _academyFrameReady=true; return; }   // case 726: the page is there
     academyFrameLoad(root.getAttribute('data-module'),true);
 });
 // The academy page keeps its videos with the app (tasks/066). Owner, 06.12.2026: «видео загруженные из интернета должны
