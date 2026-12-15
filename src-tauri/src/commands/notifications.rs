@@ -34,6 +34,14 @@ pub async fn notifications_seen(state: State<'_, AppState>) -> Result<Value, Str
     .await
 }
 
+/// agents-cases #9 (owner 15.12.2026): the introduction of the first sign-in was shown (gone through or skipped) — the
+/// accounts server stops offering it to this account on every device. `{intro: false}`.
+#[tauri::command]
+pub async fn intro_seen(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run("/api/app/intro/seen".to_string(), Call::Post(json!({})), Some(token)).await
+}
+
 /// tasks/084 (owner 10.12.2026): who asked this seafarer for access to his documents and to whom it is open.
 /// `{items: [{crewing_id, crewing_name, state, requested_at, decided_at}]}`.
 #[tauri::command]

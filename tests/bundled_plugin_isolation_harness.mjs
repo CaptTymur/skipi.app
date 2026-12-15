@@ -8525,6 +8525,45 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('agents-cases #9 — the introduction at the first sign-in of a new account: once per account, then the first action');
+  let answer = { items: [], unread: 0, seen_at: '', intro: false }, calls = [];
+  const app = bootApp({ invokeOverride: async (cmd) => {
+    calls.push(cmd);
+    if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
+    if (cmd === 'intro_seen') return { intro: false };
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  const steps = s.INTRO_STEPS;
+  const last = (role) => steps[role][steps[role].length - 1];
+  ok(['seafarer', 'crewing', 'broker'].every((r) => steps[r].length === 6 && steps[r].filter((x) => x.last).length === 1 && last(r).last === true), '#9: every profile has five cards and the first action last');
+  ok(last('seafarer').go.map((g) => g.qa).join() === 'intro-add-document,intro-fill-profile' && last('crewing').go.map((g) => g.qa).join() === 'intro-new-compliance' && last('broker').go.map((g) => g.qa).join() === 'intro-new-position', '#9: the first actions — a document or the profile, a compliance profile, a position');
+  ok(['seafarer', 'crewing', 'broker'].every((r) => steps[r].every((x) => x.t[0] && x.t[1] && x.d[0] && x.d[1])), '#9: every card speaks English and Russian');
+  ok(/crewFindSeafarer\(\)/.test(String(last('crewing').go[0].run)) && /introCharteringNewPos\(\)/.test(String(last('broker').go[0].run)) && /SkipiChartering\.newPos\(\)/.test(String(s.introCharteringNewPos)), '#9: the first action opens the real form of the module');
+  let ran = null; s.introRun = async (role) => { ran = role; return true; };
+  calls = [];
+  ok(await s.introMaybe('crewing') === false && ran === null && !calls.includes('intro_seen'), '#9: an account the server does not name (made before the release, or already shown) sees nothing');
+  answer = new Error('no network'); calls = [];
+  ok(await s.introMaybe('seafarer') === false && ran === null && !calls.includes('intro_seen'), '#9: no network — nothing is shown and nothing is marked');
+  answer = { items: [], unread: 0, seen_at: '', intro: true }; calls = [];
+  ok(await s.introMaybe('broker') === true && ran === 'broker' && calls.includes('intro_seen'), '#9: a new account sees its role\'s introduction, and it is marked shown on the server');
+  ran = null; calls = [];
+  ok(await s.introMaybe('owner') === false && ran === null && !calls.includes('intro_seen'), '#9: a role without an introduction is left alone');
+  s.setTimeout = (fn, ms) => { if ((ms || 0) <= 300) fn(); return 0; };   // the sandbox timer is a stub: run the short waits at once, never the 6 s fallback
+  s.introRun = async () => false; let then = 0; calls = [];
+  await s.introThenStart(true, () => { then++; });
+  ok(then === 1 && calls.includes('intro_seen'), '#9: skipped or put off — the incomplete profile\'s form comes next as before');
+  s.introRun = async () => true; then = 0;
+  await s.introThenStart(true, () => { then++; });
+  ok(then === 0, '#9: after the first action the profile form does not cover it');
+  ok(/introThenStart\(isSeafarer,function\(\)\{\s*if\(isSeafarer&&!isMobileMode\(\)\)\{ setTimeout\(function\(\)\{ openForcedProfile\(false\); \},400\); \}/.test(HTML), '#9: the profile opens with the introduction first, the profile form after it');
+  calls = []; s.introRun = async (role) => { ran = role; return false; }; s.currentAccountType = 'crewing';
+  ok(s.introShowAgain() === true, '#9: Settings can show the introduction again');
+  await efSettle();
+  ok(ran === 'crewing' && !calls.includes('intro_seen') && !calls.includes('notifications_list'), '#9: shown again on request — without asking or telling the server');
+}
+
+{
   section('case 536 — notifications: a bell next to Settings, the list from the accounts server, the last list kept on the device');
   const LIST = { seen_at: '2026-12-05T10:00:00', unread: 2, items: [
     { id: 'vessel-review:9811000:2026-12-05T11:00:00', kind: 'vessel_review', at: '2026-12-05T11:00:00', imo: '9811000', vessel: 'EVER <GIVEN>' },
