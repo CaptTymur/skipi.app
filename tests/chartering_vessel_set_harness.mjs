@@ -366,5 +366,51 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
     'issue 6: both ways to publish a review (phone and desktop/web) forget the vessel\'s remembered rating once the server accepted it');
 }
 
+// ---- Vessel DB on the phone: smoke 11.12.2026 (Pixel 7), cases 728 and 731 ----------------------------------------
+{
+  const pageEls = {};
+  const pel = (id) => (pageEls[id] = pageEls[id] || { id, innerHTML: '', value: '', focus() {}, scrollIntoView() {} });
+  const pending = {}, refreshCalls = [];
+  const box = {
+    console, Promise, String, mobileView: 'vessels',
+    document: { getElementById: (id) => (id === 'mobile-vdb-imo' || id === 'mobile-vdb-result' || id === 'vdb-imo-input') ? pel(id) : null },
+    normalizeImo: (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length === 7 ? d : ''; },
+    mobileEsc: (v) => String(v), showToast() {}, logError() {},
+    invoke: async () => [],
+    fetchVesselReviewProjection: (imo, force) => new Promise((resolve) => { (pending[imo] = pending[imo] || []).push({ resolve, force }); }),
+    mobileRenderVesselLookupResult: (entry, imo) => 'CARD ' + entry.imo + ' for ' + imo,
+    lookupVesselByImo: (force) => refreshCalls.push(['desktop', force, pel('vdb-imo-input').value]),
+  };
+  vm.createContext(box);
+  const decl = /^var mobileVesselLookupSeq=0;$/m.exec(vdb);
+  ok(!!decl, '728: the lookups of the phone are numbered');
+  vm.runInContext((decl ? decl[0] : '') + '\n' + fnSource(vdb, 'mobileLookupVesselByImo') + '\n' + fnSource(vdb, 'vesselDbRefresh'), box);
+  const settle = async () => { for (let i = 0; i < 5; i += 1) await tick(); };
+  for (const [first, second, order] of [['9451343', '9731389', 'late first'], ['9731389', '9451343', 'late first, other way'], ['9451343', '9731389', 'in order']]) {
+    pel('mobile-vdb-imo').value = first; box.mobileLookupVesselByImo(false); await settle();
+    pel('mobile-vdb-imo').value = second; box.mobileLookupVesselByImo(false); await settle();
+    const a = pending[first].pop(), b = pending[second].pop();
+    if (order === 'in order') { a.resolve({ imo: first, status: 'ok' }); await settle(); b.resolve({ imo: second, status: 'ok' }); }
+    else { b.resolve({ imo: second, status: 'ok' }); await settle(); a.resolve({ imo: first, status: 'ok' }); }
+    await settle();
+    ok(pel('mobile-vdb-result').innerHTML === 'CARD ' + second + ' for ' + second && pel('mobile-vdb-imo').value === second,
+      '728 (' + order + '): the card and the field show the last IMO asked, a late answer never replaces it');
+  }
+  // 731: Refresh on the card of the phone asks again for the open vessel, forcing a fresh answer
+  pel('mobile-vdb-imo').value = '9451343';
+  box.vesselDbRefresh('9731389'); await settle();
+  const fresh = (pending['9731389'] || []).pop();
+  ok(!!fresh && fresh.force === true && pel('mobile-vdb-imo').value === '9731389' && refreshCalls.length === 0,
+    '731: Refresh on the phone asks the base again for the open IMO (force), not the desktop handler');
+  fresh && fresh.resolve({ imo: '9731389', status: 'ok' }); await settle();
+  ok(pel('mobile-vdb-result').innerHTML === 'CARD 9731389 for 9731389', '731: the fresh answer is shown');
+  box.mobileView = 'vesselDb';
+  box.vesselDbRefresh('9731389');
+  ok(refreshCalls.length === 1 && refreshCalls[0][0] === 'desktop' && refreshCalls[0][1] === true, '731: on a computer Refresh stays with the desktop search');
+  const summary = fnSource(vdb, 'renderVesselDbSummary');
+  ok(/onclick="vesselDbRefresh\(\\''\+escAttr\(data\.imo\)\+'\\'\)">Refresh</.test(summary) && !/lookupVesselByImo\(true\)/.test(summary),
+    '731: the card\'s Refresh names the vessel it shows');
+}
+
 console.log('chartering_vessel_set_harness: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

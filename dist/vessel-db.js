@@ -23,6 +23,8 @@ function mobileLatestEntryForImo(entries,imo){
 
 // --- extracted from seafarer dist/index.html:6261-6366 (mobileVesselPendingImo,mobileVesselPendingEntryId,mobileOpenVesselFromExperience,mobileVesselListCard,mobileVesselResultActions,mobileRenderVesselLookupResult,mobileLookupVesselByImo,mobileLookupSpecificVessel,renderMobileVessels) ---
 var mobileVesselPendingImo=null;
+// Case 728: only the last search may paint the card — a late answer of an earlier one is dropped.
+var mobileVesselLookupSeq=0;
 var mobileVesselPendingEntryId=null;
 function mobileOpenVesselFromExperience(entryId,imo,vesselName){
     mobileVesselPendingImo=normalizeImo(imo);
@@ -83,17 +85,31 @@ async function mobileLookupVesselByImo(force){
     if(!imo){showToast('IMO must contain exactly 7 digits','warn');input.focus();return;}
     input.value=imo;
     mobileVesselPendingImo=imo;
+    var seq=++mobileVesselLookupSeq;
     host.innerHTML='<div class="mobile-card"><div class="mobile-card-title">Searching IMO '+mobileEsc(imo)+'</div><div class="mobile-card-sub">Reading Skipi vessel intelligence...</div></div>';
     try{
         var entries=[];
         try{entries=await invoke('get_work_history')||[];}catch(_){entries=[];}
         var result=await fetchVesselReviewProjection(imo,!!force);
-        if(mobileView!=='vessels')return;
+        if(mobileView!=='vessels'||seq!==mobileVesselLookupSeq)return;
         host.innerHTML=mobileRenderVesselLookupResult(result,imo,entries);
     }catch(e){
+        if(seq!==mobileVesselLookupSeq)return;
         host.innerHTML='<div class="mobile-card"><div class="mobile-card-title">Search failed</div><div class="mobile-card-sub">'+mobileEsc(String(e))+'</div></div>';
         logError('mobile_vessel_lookup',e);
     }
+}
+// Case 731: Refresh on the vessel card asks the base again for the vessel the card shows — on the phone through the
+// phone's search, on a computer through the desktop one.
+function vesselDbRefresh(imo){
+    var input=document.getElementById('mobile-vdb-imo');
+    if(mobileView==='vessels'&&input&&document.getElementById('mobile-vdb-result')){
+        input.value=normalizeImo(imo)||String(imo||'');
+        return mobileLookupVesselByImo(true);
+    }
+    var desk=document.getElementById('vdb-imo-input');
+    if(desk&&normalizeImo(imo))desk.value=normalizeImo(imo);
+    return lookupVesselByImo(true);
 }
 function mobileLookupSpecificVessel(imo){
     mobileVesselPendingImo=normalizeImo(imo);
@@ -921,7 +937,7 @@ function renderVesselDbSummary(data){
     h+=renderVesselDbRatings(data);
     h+=renderVesselDbManagers(data);
     h+=renderVesselDbBiography(data);
-    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+(chartering?'':'<button class="btn btn-outline btn-sm" onclick="openReviewFromImo(\''+escAttr(data.imo)+'\')">Write review</button>')+'<button class="btn btn-outline btn-sm" onclick="lookupVesselByImo(true)">Refresh</button></div>';
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+(chartering?'':'<button class="btn btn-outline btn-sm" onclick="openReviewFromImo(\''+escAttr(data.imo)+'\')">Write review</button>')+'<button class="btn btn-outline btn-sm" onclick="vesselDbRefresh(\''+escAttr(data.imo)+'\')">Refresh</button></div>';
     return h;
 }
 
