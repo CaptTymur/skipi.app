@@ -10418,6 +10418,7 @@ function mobileRenderExperienceWizard(){
             if(expRoleFilled(s,r.key))h+=mobileExperienceSummaryRow(ru?r.ru:r.en,(s[r.key]||'')+(r.key==='technical_manager'&&s.technical_manager_imo?' (IMO '+s.technical_manager_imo+')':''));
         });
         h+=mobileExperienceSummaryRow(ru?'Период':'Period',(s.sign_on||'?')+' - '+(s.sign_off||'present'));
+        if(s.notes)h+=mobileExperienceSummaryRow(ru?'Заметки':'Notes',s.notes);   // case 732: the note of step 5 is checked here too
         h+='</div>';
     }
     h+='<div class="mobile-wizard-actions">';
