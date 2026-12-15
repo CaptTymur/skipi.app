@@ -4717,6 +4717,8 @@ function academyOpen(kind){
             document.body.appendChild(ov);
         }
         ov.innerHTML=academyHtml(kind,true);
+        // case 725: the full-screen academy is one step of the history — the system Back closes it and stays in Skipi
+        try{ if(!_academyStep&&window.history&&typeof window.history.pushState==='function'){ window.history.pushState({skipiAcademy:1},''); _academyStep=true; } }catch(e){}
         academyFrameLoad(kind);
         return;
     }
@@ -4731,7 +4733,19 @@ function academyShowInPlace(kind,tabId){
     if(host){ host.innerHTML=academyHtml(kind,false); show('scr-content'); academyFrameLoad(kind); }
     var tab=document.getElementById(tabId); if(tab)tab.classList.add('active');
 }
-function academyClose(){ var ov=document.getElementById('academy-overlay'); if(ov&&ov.parentNode)ov.parentNode.removeChild(ov); }
+var _academyStep=false;
+function academyOverlayRemove(){ var ov=document.getElementById('academy-overlay'); if(ov&&ov.parentNode)ov.parentNode.removeChild(ov); }
+function academyClose(){
+    academyOverlayRemove();
+    if(!_academyStep)return;
+    _academyStep=false;
+    try{ window.history.back(); }catch(e){}
+}
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('popstate',function(ev){
+    if(!_academyStep||(ev&&ev.state&&ev.state.skipiAcademy))return;
+    _academyStep=false;
+    academyOverlayRemove();
+});
 // ===== Academy modules END ===============================================================================
 
 var RECOVERY_BIND_FLAG_KEY = 'skipi_seafarer_recovery_bind';
