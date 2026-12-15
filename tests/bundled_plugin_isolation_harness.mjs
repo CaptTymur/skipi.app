@@ -9810,6 +9810,17 @@ async function s1Boot(map, consent, opts) {
     'case 213: the phone says that several files or photos may be marked');
 }
 
+// Case 807 (owner 15.12.2026): the Apps header and the phone header show the official Skipi logo (the app icon), not an «S».
+{
+  const logo = HTML.match(/--skipi-logo:url\(data:image\/png;base64,([A-Za-z0-9+/=]+)\)/);
+  const png = logo ? Buffer.from(logo[1], 'base64') : Buffer.alloc(0);
+  ok(png.length > 500 && png.subarray(1, 4).toString() === 'PNG' && png.readUInt32BE(16) === 96 && png.readUInt32BE(20) === 96,
+    '807: the page carries the app icon as a 96×96 PNG');
+  ok(/\.mobile-apps-icon, \.mobile-brand-wrap \.fam-app-icon \{ background:#0d3b70 var\(--skipi-logo\) center\/cover no-repeat; color:transparent; font-size:0; \}/.test(HTML),
+    '807: the Apps header icon and the phone header icon draw the logo and hide the letter');
+  ok(/data-qa="app-header-icon" aria-hidden="true"><\/span>/.test(HTML), '807: the phone header no longer writes the «S» placeholder');
+}
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
