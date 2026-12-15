@@ -9888,6 +9888,22 @@ ok(/const source=profilePilotAllowed\?'<label class="sp-input">'\+t\('Profile da
   && /return source\+'<form data-header>/.test(HTML), '805: the pilot still switches to the Pixel example — in the ✎ form');
 ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column never squeezes the name on a narrow screen');
 
+// Case 732 (smoke 11.12.2026, Pixel 7): the Review step of Experience shows the note typed on step 5; Back keeps it.
+{
+  const app = bootApp({ platform: 'android' }); await efSettle(); const s = app.sandbox, doc = app.doc;
+  for (const lang of ['en', 'ru']) {
+    s.getUiLang = () => lang;
+    s.mobileExperienceWizardState = { step: 6, id: '', vessel_name: 'MV NOTE TEST', imo: '9074729', position: 'Master', vessel_type: 'Bulk', flag: 'MT',
+      company: 'Test Shipping', sign_on: '2024-01-01', sign_off: '2024-06-01', dwt: '', teu: '', notes: 'QA test note 089 <b>', saving: false };
+    s.mobileRenderExperienceWizard();
+    const html = String(doc.getElementById('mobile-main')?.innerHTML || '');
+    ok(html.includes(lang === 'ru' ? '<span>Заметки</span><strong>QA test note 089 &lt;b&gt;</strong>' : '<span>Notes</span><strong>QA test note 089 &lt;b&gt;</strong>'),
+      '732 ' + lang + ': the Review step shows the typed note (escaped)');
+    s.mobileExperienceWizardState.notes = ''; s.mobileRenderExperienceWizard();
+    ok(!/<span>(Notes|Заметки)<\/span>/.test(String(doc.getElementById('mobile-main')?.innerHTML || '')), '732 ' + lang + ': no empty Notes row when nothing was typed');
+  }
+}
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
