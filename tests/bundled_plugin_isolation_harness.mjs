@@ -9948,6 +9948,31 @@ ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column 
   ok(s.mobileExperienceValidateStep(1) === true, '730: and the seafarer goes on with it');
 }
 
+// Case 725 (smoke 11.12.2026, Pixel 7): the system Back in «My courses» closes the academy and stays in Skipi.
+{
+  const app = installNavHistory(bootApp({ platform: 'android' })); await efSettle(); const s = app.sandbox, doc = app.doc;
+  s.academyShown = () => true; s.academyFrameLoad = async () => {};
+  const overlay = () => Array.from(doc.body.children || doc.body.childNodes || []).find((e) => e.id === 'academy-overlay') || null;
+  const open = () => !!overlay();
+  // the fake DOM registers ids only through setAttribute; the page sets ov.id — find the overlay among the body's children
+  const byId = doc.getElementById.bind(doc);
+  doc.getElementById = (id) => id === 'academy-overlay' ? overlay() : byId(id);
+  s.academyOpen('learner');
+  const marks = s.history.calls.filter((c) => c[0] === 'pushState' && c[1] && c[1].skipiAcademy).length;
+  ok(open() && marks === 1, '725: «My courses» opens as one step of the history');
+  s.history.back(); await efSettle();
+  ok(!open() && s.mobileView === 'home', '725: the system Back closes the academy and stays on the Skipi home screen');
+  s.academyOpen('learner');
+  ok(open(), '725: the courses open again');
+  const backs = s.history.calls.filter((c) => c[0] === 'back').length;
+  s.academyClose(); await efSettle();
+  ok(!open() && s.history.calls.filter((c) => c[0] === 'back').length === backs + 1, '725: «Close» takes its own step back, no stray entry is left');
+  s.academyOpen('learner'); s.academyOpen('learner');
+  ok(s.history.calls.filter((c) => c[0] === 'pushState' && c[1] && c[1].skipiAcademy).length === 3, '725: reopening over an open academy adds no second step');
+  s.history.back(); await efSettle();
+  ok(!open(), '725: one Back closes it');
+}
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
