@@ -50,6 +50,11 @@ ok(/function freshenMarket\(\)/.test(moduleJs) && /function watchMarket\(\)/.tes
 // «To confirm» and «Excluded» apart, one row per ship; the gap of the open record is said once above the list.
 ok(/function suitHtml\(rows, rowFn, kind\)/.test(moduleJs) && /function oneRowPerShip\(list\)/.test(moduleJs) && /function intakeOf\(p\)/.test(moduleJs) && /suit-own-gap-/.test(moduleJs) && /suitMore: function/.test(moduleJs),
   'case 753: the module groups the match (checked / to confirm / excluded), one row per ship, intake and DWCC, the gap of the open record once');
+// Case 775 (module 1.9.0, owner 15.12.2026 «1»): a position carries its own DWCC — the form asks it, the size line says it,
+// the match takes it as it is.
+ok(/var POS_FIELDS = \['ship_name', 'imo', 'ship_type', 'dwt', 'dwcc',/.test(moduleJs) && /if \(num\(p\.dwcc\)\) return num\(p\.dwcc\);/.test(moduleJs)
+  && /function sizeTxt\(p, sep\)/.test(moduleJs) && /DWCC too small/.test(moduleJs),
+  'case 775: the position has its own DWCC — form, size line «dwt · dwcc», the match takes it as it is');
 ok(!/Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module makes no network calls, sends no account credentials and knows nothing of Tauri');
 
 // ---- the home loads and shows it ------------------------------------------
