@@ -32965,22 +32965,31 @@ async function doDispatchUnified(){
                 packageId:pkgId,
                 includeCv:includeCv,
             });
-            var msg=await invoke('send_email_smtp',{req:{
-                recipients:recipients,
-                subject:draft.subject,
-                body:draft.body,
-                attachments:atts||[],
-            }});
+            // Case 789 (owner 15.12.2026): one letter per agency - no agency sees the others' addresses.
+            var sent=[],failed=[];
+            for(var ri=0;ri<recipients.length;ri++){
+                try{
+                    await invoke('send_email_smtp',{req:{
+                        recipients:[recipients[ri]],
+                        subject:draft.subject,
+                        body:draft.body,
+                        attachments:atts||[],
+                    }});
+                    sent.push(recipients[ri]);
+                }catch(se){failed.push({to:recipients[ri],err:String(se)});}
+            }
+            if(!sent.length)throw (failed[0]&&failed[0].err)||'SMTP send failed';
             // Record history so the Recent dispatches table stays honest.
             try{
                 await invoke('record_dispatch_history',{
                     packageId:pkgId,
-                    recipients:recipients,
+                    recipients:sent,
                     subject:draft.subject,
                     cvPath:(atts&&atts.length)?atts[atts.length-1]:'',
                 });
             }catch(e){}
-            showToast(msg||'Email sent.','success');
+            if(failed.length)showToast('Sent to '+sent.length+' of '+recipients.length+'. Not sent: '+failed.map(function(f){return f.to;}).join(', ')+' — '+failed[0].err,'warn');
+            else showToast(sent.length===1?'Email sent.':sent.length+' separate emails sent — each agency sees only its own address.','success');
             dispatchWizardStep='choose';
             await showDispatch();
             return;
