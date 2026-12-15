@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.8.1';
+  var VERSION = '1.9.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -59,7 +59,7 @@
     'Otherwise as per the GENCON 1994 charter party, logically amended.'];
   var PAIR_FIELDS = ['ship_name', 'imo', 'dwt', 'open_place', 'open_from', 'open_to', 'contact_company', 'contact_email', 'step', 'rate', 'note', 'terms_table'];
 
-  var POS_FIELDS = ['ship_name', 'imo', 'ship_type', 'dwt', 'capacity', 'gear', 'built', 'flag', 'open_place', 'open_area', 'open_from', 'open_to',
+  var POS_FIELDS = ['ship_name', 'imo', 'ship_type', 'dwt', 'dwcc', 'capacity', 'gear', 'built', 'flag', 'open_place', 'open_area', 'open_from', 'open_to',
     'status', 'source', 'company', 'contact_email', 'note', 'tags', 'hire_idea', 'loa', 'beam', 'draft', 'crane', 'ice_class', 'fit'];
   var POS_STATUS = ['open', 'on_subs', 'fixed', 'withdrawn'];
   var SOURCES = ['mine', 'received', 'market'];
@@ -333,7 +333,7 @@
   function offerMail(c, p, o) {
     var terms = offerLines(o);
     var q = qty(c), lay = laycanText(c);
-    var ship = ['M/V ' + clean(p.ship_name), p.imo ? 'IMO ' + p.imo : '', clean(p.ship_type), num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '',
+    var ship = ['M/V ' + clean(p.ship_name), p.imo ? 'IMO ' + p.imo : '', clean(p.ship_type), sizeTxt(p, ', '),
       clean(p.gear), clean(p.built) ? 'built ' + clean(p.built) : '', clean(p.flag) ? clean(p.flag) + ' flag' : ''].filter(Boolean).join(', ');
     if (o && o.nomination === 'sub') ship += ' or substitute';
     if (o && o.nomination === 'tbn') ship = 'Ship to be nominated (TBN), particulars as: ' + ship;
@@ -476,7 +476,7 @@
     } else {
       subject = ('MV ' + clean(x.ship_name) + ' OPEN ' + (clean(x.open_place) || '') + ' ' + span(x.open_from, x.open_to)).replace(/\s+/g, ' ').trim().toUpperCase();
       [['Ship', [clean(x.ship_name), x.imo ? 'IMO ' + x.imo : '', clean(x.ship_type)].filter(Boolean).join(', ')], ['Deadweight', num(x.dwt) ? thousands(num(x.dwt)) + ' mt' : ''],
-        ['Capacity', num(x.capacity) ? thousands(num(x.capacity)) + ' m3' : ''], ['Gear', clean(x.gear)], ['Built / flag', [clean(x.built), clean(x.flag)].filter(Boolean).join(' / ')],
+        ['DWCC', num(x.dwcc) ? thousands(num(x.dwcc)) + ' mt' : ''], ['Capacity', num(x.capacity) ? thousands(num(x.capacity)) + ' m3' : ''], ['Gear', clean(x.gear)], ['Built / flag', [clean(x.built), clean(x.flag)].filter(Boolean).join(' / ')],
         ['Open', [clean(x.open_place), span(x.open_from, x.open_to)].filter(Boolean).join(', ')]].forEach(function (r) { if (r[1]) lines.push(r[0] + ': ' + r[1]); });
     }
     return { to: '', subject: subject, body: lines.join('\n') };
@@ -1162,7 +1162,7 @@
     rows.forEach(function (r) {
       var p = r.x;
       h += '<div class="scm-pair" data-qa="order-pos-' + Number(p.id) + '"><div class="scm-pair-head"><span class="scm-pair-name">' + esc(clean(p.ship_name)) + '</span><span class="scm-step">' + esc(r.m.fit ? r.m.score + ' / 100' : t('does not fit', 'не подходит')) + '</span></div>'
-        + '<div class="scm-pair-sub">' + esc([num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '', clean(p.open_place) || areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · ')) + '</div>'
+        + '<div class="scm-pair-sub">' + esc([sizeTxt(p), clean(p.open_place) || areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · ')) + '</div>'
         + '<div class="scm-pair-sub">' + esc(r.m.why.join(' · ')) + '</div>'
         + (r.m.fit && validEmail(clean(o.contact_email)) ? '<div class="scm-actions">' + btn(t('Offer for hire', 'Предложить в тайм-чартер'), 'offerHire(' + Number(p.id) + ')', { small: true, qa: 'order-offer-' + Number(p.id) }) + '</div>' : '') + '</div>';
     });
@@ -1170,7 +1170,7 @@
   }
   function hireMail(o, p, f) {
     var terms = offerLines(f);
-    var ship = ['M/V ' + clean(p.ship_name), p.imo ? 'IMO ' + p.imo : '', clean(p.ship_type), num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '', clean(p.gear), clean(p.built) ? 'built ' + clean(p.built) : ''].filter(Boolean).join(', ');
+    var ship = ['M/V ' + clean(p.ship_name), p.imo ? 'IMO ' + p.imo : '', clean(p.ship_type), sizeTxt(p, ', '), clean(p.gear), clean(p.built) ? 'built ' + clean(p.built) : ''].filter(Boolean).join(', ');
     return { to: clean(o.contact_email), subject: 'Ship for your time-charter order, delivery ' + (clean(o.delivery) || areaName(o.delivery_area)) + ' — M/V ' + clean(p.ship_name),
       body: ['Dear Sirs,', '', 'For your time-charter order (delivery ' + (clean(o.delivery) || areaName(o.delivery_area)) + (clean(o.redelivery) ? ', redelivery ' + clean(o.redelivery) : '')
         + (clean(o.period) ? ', period ' + clean(o.period) : '') + ') we can propose:', '', ship, 'Open: ' + [clean(p.open_place) || areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(', '), ''].concat(terms.length ? ['We offer as follows:'].concat(terms) : ['Please advise if of interest and your hire idea.']).join('\n') };
@@ -1252,7 +1252,10 @@
     return false;
   }
   // Case 674: a ship never loads its whole deadweight — bunkers, water and stores take their part (about 96 % less 150 t).
-  function intakeOf(p) { var dwt = num(p.dwt); return !dwt ? 0 : dwccByLetter(p) ? dwt : Math.max(0, Math.round(dwt * 0.96 - 150)); }
+  // 1.9.0, case 775: a position may carry its own DWCC — then that is what the ship takes
+  function intakeOf(p) { if (num(p.dwcc)) return num(p.dwcc); var dwt = num(p.dwt); return !dwt ? 0 : dwccByLetter(p) ? dwt : Math.max(0, Math.round(dwt * 0.96 - 150)); }
+  // 1.9.0, case 775: deadweight and DWCC side by side wherever the size of a ship is said
+  function sizeTxt(p, sep) { return [num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '', num(p.dwcc) ? thousands(num(p.dwcc)) + ' dwcc' : ''].filter(Boolean).join(sep || ' · '); }
   // Case 675: the kind of ship and the kind of cargo, both ways. «Container fitted» on a dry ship stays dry.
   function shipKind(p) {
     var x = clean(p.ship_type).toLowerCase();
@@ -1299,9 +1302,10 @@
     // the list, and a candidate missing the same thing is not «to confirm» for it — that comparison could not be made anyway)
     var score = 0, why = [], fit = true, check = [], gapC = [], gapP = [];
     function gap(side, key) { var w = gapWord(side, key); if (check.indexOf(w) < 0) check.push(w); (side === 'c' ? gapC : gapP).push(key); }
-    var need = c.unit === 'm3' ? 0 : (num(c.qty_max) || num(c.qty_min)), least = c.unit === 'm3' ? 0 : (num(c.qty_min) || num(c.qty_max)), dwt = num(p.dwt), takes = intakeOf(p);
+    var need = c.unit === 'm3' ? 0 : (num(c.qty_max) || num(c.qty_min)), least = c.unit === 'm3' ? 0 : (num(c.qty_min) || num(c.qty_max)), dwcc = num(p.dwcc), dwt = num(p.dwt) || dwcc, takes = intakeOf(p);
     if (!need || !dwt) { if (c.unit !== 'm3') { why.push(t('size not compared', 'размер не сравнивался')); if (!need) gap('c', 'size'); if (!dwt) gap('p', 'size'); } }
     else if (dwt < least) { fit = false; why.push(t('deadweight too small', 'мало дедвейта')); }
+    else if (dwcc && dwcc < least) { fit = false; why.push(t('DWCC too small', 'мала чистая грузоподъёмность (DWCC)')); }
     else if (takes < least) { why.push(t('may not take the minimum: deadweight or DWCC?', 'может не взять минимум: дедвейт или DWCC?')); gap('p', 'dwcc'); }
     else if (takes < need) { score += 20; why.push(t('takes the minimum quantity', 'берёт минимум партии')); }
     else if (need / dwt >= 0.6) { score += 30; why.push(t('right size', 'по размеру подходит')); }
@@ -1420,7 +1424,7 @@
   }
   function boardPosRow(p, m, n) {
     return cardRow({ qa: 'board-pos-' + esc(p.id), on: state.pos && state.pos.id === p.id, dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', ring: ageRing(p), click: 'SkipiChartering.openPos(' + idArg(p) + ')',
-      title: posTitle(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '', num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
+      title: posTitle(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), sizeTxt(p), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
       chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine'))
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length
@@ -1438,6 +1442,8 @@
       imo: field('posform', 'imo', t('IMO number', 'Номер ИМО'), { placeholder: t('7 digits', '7 цифр') }),
       ship_type: field('posform', 'ship_type', t('Type', 'Тип'), { placeholder: t('e.g. BULK, MPP', 'например, BULK, MPP') }),
       dwt: field('posform', 'dwt', t('Deadweight, mt', 'Дедвейт, т')),
+      // 1.9.0, case 775: what the ship takes is its own figure, not the deadweight
+      dwcc: field('posform', 'dwcc', t('DWCC (cargo it takes), mt', 'DWCC (сколько груза берёт), т')),
       capacity: field('posform', 'capacity', t('Capacity, m3', 'Вместимость, м3')),
       gear: field('posform', 'gear', t('Gear', 'Грузовое устройство'), { placeholder: t('e.g. 4 x 30 t, or gearless', 'например, 4 x 30 т, или без кранов') }),
       built: field('posform', 'built', t('Year built', 'Год постройки')),
@@ -1461,7 +1467,7 @@
       tags: field('posform', 'tags', t('Tags (comma separated)', 'Теги (через запятую)'), { wide: true })
     };
   }
-  var POS_FORM = ['ship_name', 'imo', 'ship_type', 'dwt', 'capacity', 'gear', 'built', 'flag', 'open_place', 'open_area', 'open_from', 'open_to', 'status', 'source', 'company', 'contact_email', 'hire_idea', 'loa', 'beam', 'draft', 'crane', 'ice_class', 'fit', 'note', 'tags'];
+  var POS_FORM = ['ship_name', 'imo', 'ship_type', 'dwt', 'dwcc', 'capacity', 'gear', 'built', 'flag', 'open_place', 'open_area', 'open_from', 'open_to', 'status', 'source', 'company', 'contact_email', 'hire_idea', 'loa', 'beam', 'draft', 'crane', 'ice_class', 'fit', 'note', 'tags'];
   function posFormHtml() {
     if (state.wiz) return wizardHtml();
     var isNew = !state.posform.id;
@@ -1750,7 +1756,7 @@
     var id = idArg(p), qid = esc(String(p.id));
     return '<div class="scm-drow' + ((circ() ? pubState(p) !== 'live' : posStale(p)) ? ' scm-dim' : '') + (pubState(p) === 'live' ? ' scm-pub' : '') + '" data-qa="board-pos-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.openPos(' + id + ')">'
       + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(p) + dot(p.source) + esc(clean(p.company) || clean(p.contact_name) || clean(p.ref) || '—') + '</span><b>' + esc(posTitle(p)) + '</b>'
-      + '<span>' + esc([posType(p), num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : ''].filter(Boolean).join(' · ') || '—') + '</span>'
+      + '<span>' + esc([posType(p), sizeTxt(p)].filter(Boolean).join(' · ') || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc([clean(p.gear), clean(p.built)].filter(Boolean).join(' · ')) + '</span><span class="scm-tags">' + tagChips(p.tags) + '</span></div>'
       + '<div class="scm-dcol scm-dright"><span class="scm-pill">' + esc(posStale(p) ? t('Dates passed', 'Даты прошли') : posStatusName(p.status || 'open')) + '</span><b>' + esc(clean(p.open_place) || areaName(p.open_area) || '—') + '</b>'
       + '<span>' + esc(clean(p.open_place) ? areaName(p.open_area) : '') + '</span><span>' + esc(shortSpan(p.open_from, p.open_to) || '—') + '</span><span class="scm-dsoft">' + esc(clean(p.hire_idea) ? t('Idea ', 'Идея ') + clean(p.hire_idea) : '') + '</span></div></div>';
@@ -2168,7 +2174,7 @@
     // A ship from the directory becomes an open position on Bazar: the particulars are carried over.
     positionFromShip: function () {
       var x = state.item; if (state.section !== 'ships' || !x) return;
-      state.posform = pick({ ship_name: x.name, imo: x.imo, ship_type: x.ship_type, dwt: x.dwt, capacity: x.capacity, gear: x.gear, built: x.built, flag: x.flag,
+      state.posform = pick({ ship_name: x.name, imo: x.imo, ship_type: x.ship_type, dwt: x.dwt, dwcc: x.dwcc, capacity: x.capacity, gear: x.gear, built: x.built, flag: x.flag,
         company: x.manager || x.owner, contact_email: x.contact_email, status: 'open', source: 'mine', loa: x.loa, beam: x.beam, draft: x.draft, crane: x.crane, ice_class: x.ice_class, fit: x.fit, hire_idea: x.hire_idea }, POS_FIELDS);
       state.errors = {}; rerender();
     },
