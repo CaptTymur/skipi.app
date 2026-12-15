@@ -9117,8 +9117,8 @@ async function s1Boot(map, consent, opts) {
   s._academyFrameAt = 0;
   await s.academyFrameLoad('author', true);
   ok(calls.length === 2, 'tasks/066: later the page gets a fresh code');
-  ok(/ev\.origin!=='https:\/\/academy\.skipi\.app'\|\|!ev\.data\|\|ev\.data\.type!=='skipi-academy-login-needed'\)return;[\s\S]{0,260}ev\.source!==frame\.contentWindow\)return;/.test(HTML),
-    'tasks/066: only the academy page in the open frame can ask for a new code');
+  ok(/ev\.origin!=='https:\/\/academy\.skipi\.app'\|\|!ev\.data\|\|\(ev\.data\.type!=='skipi-academy-login-needed'&&ev\.data\.type!=='skipi-academy-ready'\)\)return;[\s\S]{0,260}ev\.source!==frame\.contentWindow\)return;/.test(HTML),
+    'tasks/066: only the academy page in the open frame can ask for a new code (or say it is ready, case 726)');
   // no code: words and a way to try again, no blank frame
   code = new Error('offline'); s._academyFrameAt = 0;
   await s.academyFrameLoad('author');
@@ -9127,6 +9127,26 @@ async function s1Boot(map, consent, opts) {
   code = { code: 'second' };
   await s.academyFrameLoad('author');
   ok(frame.style.display === '' && note.style.display === 'none' && /#code=second$/.test(frame.src), 'tasks/066: trying again opens it');
+  // Case 726 (smoke 11.12.2026, Pixel 7): the code came but the page itself does not load — after a wait the module
+  // says so and offers Retry; the page's «ready» stops the wait; Retry opens it without leaving «My courses».
+  {
+    const waits = []; const realTimeout = s.setTimeout; s.setTimeout = (fn, ms) => { waits.push({ fn, ms }); return waits.length; };
+    const ready = () => (app.listeners.message || []).forEach((fn) => fn({ origin: 'https://academy.skipi.app', data: { type: 'skipi-academy-ready', role: 'author' }, source: frame.contentWindow }));
+    code = { code: 'third' }; s._academyFrameAt = 0;
+    await s.academyFrameLoad('author');
+    const watch = waits.filter((w) => w.ms >= 15000).pop();
+    ok(!!watch && /#code=third$/.test(frame.src) && frame.style.display === '', '726: loading the page starts a watch for its «ready»');
+    if (watch) watch.fn();
+    ok(frame.style.display === 'none' && note.style.display === 'flex' && /did not open/.test(note.innerHTML) && /data-qa="academy-retry" onclick="academyFrameLoad\('author'\)"/.test(note.innerHTML),
+      '726: no page after the wait — an error and «Try again», not an empty screen');
+    code = { code: 'fourth' }; waits.length = 0; s._academyFrameAt = 0;
+    await s.academyFrameLoad('author');
+    ok(frame.style.display === '' && note.style.display === 'none' && /#code=fourth$/.test(frame.src), '726: «Try again» opens the page in place');
+    ready();
+    const later = waits.filter((w) => w.ms >= 15000).pop(); if (later) later.fn();
+    ok(!!later && frame.style.display === '' && note.style.display === 'none', '726: the page said «ready» — the watch leaves it alone');
+    s.setTimeout = realTimeout;
+  }
   // found by the owner on his iPhone 06.12.2026: the status arrives seconds after the home screen is drawn, and the
   // tile was not there until the home was drawn again
   {
