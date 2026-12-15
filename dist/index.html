@@ -10298,6 +10298,9 @@ async function mobileExperienceLookup(){
     if(!s)return;
     var n=normalizeImo(s.imo);
     if(!n){s.lookup=null;mobileExperiencePaintVessel();return;}
+    // case 730: «Retry» repaints the line under the IMO — keep the name typed by hand first
+    if(document.getElementById('mwh-vessel'))s.vessel_name=mobileExperienceRead('mwh-vessel');
+    expVesselContractRead(s,'mwh-vessel');
     s.lookup={status:'loading',imo:n};
     mobileExperiencePaintVessel();
     var lk=await expVesselLookup(n);
@@ -11834,6 +11837,14 @@ if(typeof window!=='undefined'&&window.addEventListener){
         // it was opened over. When that marker is popped, the popstate carries the state of the screen
         // that is already shown — the overlay closed, the user stays where they were, no step back.
         if(st&&st.skipiMobileNav&&_mobileNavStack.length>1&&st.skipiMobileNav===_mobileNavStack[_mobileNavStack.length-1])return;
+        // Case 729: inside the Experience wizard Back is one step of the wizard (what was typed is kept); the entry
+        // of the screen is put back, so History and the in-app stack stay in step.
+        if(!_mobileNavPopping&&mobileView==='experience'&&_mobileNavStack[_mobileNavStack.length-1]==='experience'
+            &&typeof mobileExperienceWizardState!=='undefined'&&mobileExperienceWizardState&&mobileExperienceWizardState.step>1){
+            try{window.history.pushState({skipiMobileNav:'experience'},'');}catch(e){}
+            mobileExperienceBack();
+            return;
+        }
         mobileNavStepBack(!!(st&&st.skipiMobileNav));
     });
 }

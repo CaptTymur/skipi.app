@@ -9904,6 +9904,50 @@ ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column 
   }
 }
 
+// Cases 729, 730 (smoke 11.12.2026, Pixel 7): the system Back inside the Experience wizard steps back one step and keeps
+// what was typed; «Retry» with no connection keeps the vessel name typed by hand.
+{
+  const app = installNavHistory(bootApp({ platform: 'android' })); await efSettle(); const s = app.sandbox, doc = app.doc;
+  s.expVesselLookup = async (imo) => ({ status: 'found', imo, name: 'MV NAV TEST', type: 'Bulk Carrier' });
+  s.mobileShow('experience'); await efSettle();
+  await s.mobileShowExperienceForm('', { imo: '9074729', vessel_name: 'MV NAV TEST' }); await efSettle();
+  const w = () => s.mobileExperienceWizardState;
+  // the fake DOM keeps the rendered value attribute; a typed value is set on .value
+  const val = (id) => { const e = doc.getElementById(id); return e ? String(e.value || e.getAttribute?.('value') || '') : ''; };
+  const type = (id, v) => { const e = doc.getElementById(id); if (e) e.value = v; };
+  type('mwh-imo', '9074729');
+  s.mobileExperienceNext(); await efSettle();
+  ok(w() && w().step === 2, '729: the wizard is on step 2 (position)');
+  // the seafarer types the position (the fake DOM does not find this input — hand it the typed field)
+  const byId0 = doc.getElementById.bind(doc);
+  doc.getElementById = (id) => id === 'mwh-position' ? { value: 'Master' } : byId0(id);
+  s.history.back(); await efSettle();
+  doc.getElementById = byId0;
+  ok(s.mobileView === 'experience' && w() && w().step === 1 && w().imo === '9074729' && val('mwh-imo') === '9074729',
+    '729: the system Back from step 2 returns to step 1 with the IMO, not to the home screen');
+  type('mwh-imo', val('mwh-imo'));
+  s.mobileExperienceNext(); await efSettle();
+  ok(w().step === 2 && w().position === 'Master' && /id="mwh-position"[^>]*value="Master"/.test(String(doc.getElementById('mobile-main')?.innerHTML || '')), '729: forward again — the typed position is still there');
+  s.history.back(); await efSettle(); s.history.back(); await efSettle();
+  ok(s.mobileView !== 'experience' || !w(), '729: Back on step 1 leaves the wizard as before');
+
+  // 730
+  s.expVesselLookup = async (imo) => ({ status: 'error', imo });
+  await s.mobileShowExperienceForm('', { imo: '9811000' }); await efSettle();
+  w().lookup = { status: 'error', imo: '9811000' }; s.mobileRenderExperienceWizard();
+  const statusHtml = () => String(doc.getElementById('mwh-vessel-status')?.innerHTML || '');
+  ok(/<input id="mwh-vessel" class="exp-vessel-name"[^>]*value=""/.test(statusHtml()) && /onclick="mobileExperienceLookup\(\)">Retry</.test(statusHtml()),
+    '730: with no connection the wizard asks for the vessel name and offers Retry');
+  // the seafarer types the name (the fake DOM does not find inputs inside this block — hand it the typed field)
+  const byId = doc.getElementById.bind(doc);
+  doc.getElementById = (id) => id === 'mwh-vessel' ? { value: 'QA Test Vessel' } : byId(id);
+  await s.mobileExperienceLookup(); await efSettle();
+  doc.getElementById = byId;
+  ok(w().vessel_name === 'QA Test Vessel' && /<input id="mwh-vessel"[^>]*value="QA Test Vessel"/.test(statusHtml()),
+    '730: after a failed Retry the typed name stays in the field');
+  ok(s.mobileExperienceValidateStep(1) === true, '730: and the seafarer goes on with it');
+}
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
