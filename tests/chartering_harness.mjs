@@ -207,6 +207,12 @@ ok(same(Object.keys(api).sort(), ['addEvent', 'contact', 'get', 'items', 'list',
   'saveCargo', 'saveItem', 'savePair', 'savePosition', 'seen', 'stats']), 'deps.api has exactly the methods of CONTRACT.md (v0.5, the shared market of v1.3, «Bazar is alive» of v1.10)');
 // Montline 752 / 657 (module 1.10.1): the second port is shown and the general Fleet folds one ship into one row
 ok(/function portsText\(c, side\)/.test(read('dist', 'skipi-chartering.js')) && /came ' \+ n \+ ' times, the newest shown/.test(read('dist', 'skipi-chartering.js')), 'module 1.10.1: second port and one row per ship are in the shipped module');
+// Montline 334 / 335 / 658 / 659 (module 1.10.2): rates as written, no default source, the board line, the card stays in its section
+{
+  const js = read('dist', 'skipi-chartering.js');
+  ok(/var VERSION = '1\.10\.2'/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
+    'module 1.10.2: rates kept as written, source chosen by the person, honest board line, a card stays in its section');
+}
 // case 796: the four new methods reach the four native commands, and an id travels as the module gives it
 {
   const seen = [];

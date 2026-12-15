@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.10.1';
+  var VERSION = '1.10.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -243,7 +243,7 @@
   var state = {
     view: 'loading', busy: false, cargoes: [], q: '', archive: false,
     cargo: null, pairs: [], form: null, pform: null, errors: {}, removing: null,
-    section: 'bazar', wiz: null, limits: {}, positions: [], pos: null, posform: null, fq: '', src: { mine: true, received: true, market: true },
+    section: 'bazar', opened: {}, wiz: null, limits: {}, positions: [], pos: null, posform: null, fq: '', src: { mine: true, received: true, market: true },
     items: { ships: [], contacts: [], ports: [], orders: [], docs: [], voyages: [], calcs: [], filters: [], mails: [], rates: [], settings: [], comments: [] }, item: null, iform: null, iq: '',
     compose: null, sform: null, btab: 'cargo', ftab: 'fleet', route: ['', ''],
     hist: null, eform: null, flt: { cargo: {}, fleet: {} }, fpanel: null, fltform: null,
@@ -302,7 +302,7 @@
       lines.push('Discharging: ' + [clean(c.discharge_port), clean(c.discharge_details)].filter(Boolean).join(', '));
       if (lay) lines.push('Laycan: ' + lay);
       if (clean(c.tolerance)) lines.push('Quantity tolerance: ' + clean(c.tolerance));
-      lines.push('Load/discharge rates: ' + (clean(c.rates) || 'CQD'));
+      lines.push('Load/discharge rates: ' + (clean(c.rates) || 'TBC'));   // case 334: not stated is not CQD
       if (formName(c.contract_form)) lines.push('Contract: ' + formName(c.contract_form));
       if (clean(c.terms)) lines.push('Terms: ' + clean(c.terms));
       if (clean(c.commission)) lines.push('Commission: ' + clean(c.commission) + '%');
@@ -689,10 +689,12 @@
     if (err) h += '<div class="scm-err" data-qa="' + id + '-error">' + esc(err) + '</div>';
     return h + '</div>';
   }
+  // Case 658: the line counts the ships the account has put to its own cargo; a market cargo has none of them.
   function countsText(c) {
+    if (c.shared) return '';
     var k = c.counts || {}, parts = [];
     STEPS.forEach(function (s) { if (k[s] > 0) parts.push(stepName(s) + ' ' + k[s]); });
-    return parts.join(' · ') || t('No ships yet', 'Судов пока нет');
+    return parts.join(' · ') || t('No ships offered yet', 'Судов ещё не предлагали');
   }
   function listHtml() {
     var q = clean(state.q).toLowerCase();
@@ -867,9 +869,9 @@
       tolerance: field('form', 'tolerance', t('Quantity tolerance', 'Допуск по количеству'), { placeholder: '5% MOLCHOPT' }),
       own_ref: field('form', 'own_ref', t('Your reference', 'Ваш номер')),
       account: field('form', 'account', t('Account (whose cargo)', 'Аккаунт (чей груз)')),
-      source: field('form', 'source', t('Source', 'Источник'), { options: SOURCES.map(function (x) { return [x, sourceName(x)]; }) }),
+      source: field('form', 'source', t('Source', 'Источник'), { required: true, options: (state.form && state.form.source ? [] : [['', t('— choose —', '— выберите —')]]).concat(SOURCES.map(function (x) { return [x, sourceName(x)]; })) }),
       contact_email: field('form', 'contact_email', t('E-mail of the cargo side (if not yours)', 'Почта стороны груза (если груз не ваш)'), { type: 'email' }),
-      rates: field('form', 'rates', t('Loading / discharging rates (empty = CQD; a bare pair of figures = per day SHEX)', 'Нормы погрузки / выгрузки (пусто = CQD; пара чисел = в сутки SHEX)'), { wide: true, placeholder: t('e.g. 5,000 / 8,000 mt per day SSHEX', 'например, 5 000 / 8 000 т в сутки SSHEX') }),
+      rates: field('form', 'rates', t('Loading / discharging rates (as in the source; empty = not stated)', 'Нормы погрузки / выгрузки (как в источнике; пусто = не указано)'), { wide: true, placeholder: t('e.g. 5,000 / 8,000 mt per day SSHEX', 'например, 5 000 / 8 000 т в сутки SSHEX') }),
       contract_form: field('form', 'contract_form', t('Contract form', 'Проформа'), { options: FORMS.map(function (x) { return [x[0], ru() ? x[2] : x[1]]; }) }),
       terms: field('form', 'terms', t('Terms', 'Условия'), { wide: true, area: true, rows: 4 }),
       clause: '<div class="scm-field scm-wide"><label class="scm-label" for="scm-clause">' + esc(t('Add a standard clause to the terms', 'Добавить типовую оговорку в условия')) + '</label>' + '<select id="scm-clause" class="scm-input" data-qa="cargo-clause" onchange="SkipiChartering.addClause(this.value)"><option value="">' + esc(t('— choose —', '— выбрать —')) + '</option>' + CLAUSES.map(function (x, i) { return '<option value="' + i + '">' + esc(x) + '</option>'; }).join('') + '</select></div>',
@@ -1067,13 +1069,9 @@
   function soon(v) { var a = stamp(v), b = stamp(nowLocal()); return a !== null && b !== null && a >= b && a - b <= 30 * 60000; }
   function formName(code) { for (var i = 1; i < FORMS.length; i++) if (FORMS[i][0] === code) return FORMS[i][1].replace(/ \(.*$/, ''); return ''; }
   function fitNames(v) { var have = String(v || '').split(',').map(clean); return FIT.filter(function (f) { return have.indexOf(f[0]) >= 0; }).map(function (f) { return ru() ? f[2] : f[1]; }).join(', '); }
-  // A bare pair of figures is a daily rate, Sundays and holidays excepted; one or two digits are days.
-  function normRates(v) {
-    var x = clean(v);
-    if (/^\d{1,2}\s*\/\s*\d{1,2}$/.test(x)) return x + ' days SHEX';
-    if (/^[\d.,]+\s*\/\s*[\d.,]+$/.test(x)) return x + ' mt per day SHEX';
-    return x;
-  }
+  // Case 334 (Montline, owner 10.12.2026): rates stay as written — a bare pair of figures gets no SHEX and no unit,
+  // what was not stated stays not stated; explicit CQD / SHEX are kept as typed.
+  function normRates(v) { return clean(v); }
   // Laycan as brokers write it: «beg / mid / end Dec», «10 Dec onwards», «spot», «10-15 Dec».
   function parseLaycan(text, now) {
     var x = clean(text).toLowerCase(), today = String(now || nowLocal()).slice(0, 10), y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), mi = -1;
@@ -1588,7 +1586,7 @@
       open_from: field('posform', 'open_from', t('Open from', 'Открыто с'), { type: 'date' }),
       open_to: field('posform', 'open_to', t('Open to', 'Открыто по'), { type: 'date' }),
       status: field('posform', 'status', t('Status', 'Статус'), { options: POS_STATUS.map(function (x) { return [x, posStatusName(x)]; }) }),
-      source: field('posform', 'source', t('Source', 'Источник'), { options: [['mine', sourceName('mine')], ['market', sourceName('market')]] }),
+      source: field('posform', 'source', t('Source', 'Источник'), { required: true, options: (state.posform && state.posform.source ? [] : [['', t('— choose —', '— выберите —')]]).concat([['mine', sourceName('mine')], ['market', sourceName('market')]]) }),
       company: field('posform', 'company', t('Published by (company, person)', 'Кто дал позицию (компания, человек)')),
       contact_email: field('posform', 'contact_email', t('E-mail', 'Почта'), { type: 'email', list: 'emails' }),
       hire_idea: field('posform', 'hire_idea', t('Your hire idea', 'Ваша идея ставки найма')),
@@ -2002,6 +2000,7 @@
     if (!clean(f.load_port)) e.load_port = need;
     if (!clean(f.discharge_port)) e.discharge_port = need;
     if (!clean(f.cargo_name)) e.cargo_name = need;
+    if (!f.id && !clean(f.source)) e.source = t('Choose where the cargo came from.', 'Выберите, откуда груз.');
     if (f.laycan_from && f.laycan_to && f.laycan_to < f.laycan_from) e.laycan_to = t('Earlier than the first date.', 'Раньше первой даты.');
     if (num(f.qty_min) && num(f.qty_max) && num(f.qty_max) < num(f.qty_min)) e.qty_max = t('Less than the first figure.', 'Меньше первого числа.');
     if (clean(f.contact_email) && !validEmail(clean(f.contact_email))) e.contact_email = t('Check the address.', 'Проверьте адрес.');
@@ -2156,6 +2155,13 @@
       if (section !== 'bazar' && section !== 'book' && section !== 'circ' && section !== 'settings' && KIND_ORDER.indexOf(section) < 0) return;
       state.sform = section === 'settings' ? pick(settings(), SETTINGS_FIELDS) : null;
       state.compose = null; composeThen = null; state.oform = null;
+      // Case 659: an open cargo belongs to its section — «My Circulations» never shows a card opened in Bazar,
+      // and back in Bazar the card is where it was.
+      if (state.section !== section) {
+        state.opened[state.section] = { cargo: state.cargo, pairs: state.pairs };
+        var back = state.opened[section] || {};
+        state.cargo = back.cargo || null; state.pairs = back.pairs || [];
+      }
       state.section = section; state.wiz = null; state.form = null; state.pform = null; state.posform = null; state.pos = null; state.removing = null; state.errors = {};
       state.item = null; state.iform = null; state.iq = ''; state.fpanel = null; state.fltform = null; rerender();
       if (section === 'bazar') freshenMarket();
@@ -2262,7 +2268,7 @@
       var body = pick({ name: [clean(c.ref), clean(p.ship_name)].filter(Boolean).join(' / '), doc_type: 'recap', date: nowLocal().slice(0, 10), status: 'draft', ship: [clean(p.ship_name), p.imo ? 'IMO ' + p.imo : ''].filter(Boolean).join(', '),
         owner: clean(p.contact_company), charterer: clean(c.account), cargo: [clean(c.cargo_name), qty(c)].filter(Boolean).join(', '), load_port: [clean(c.load_port), clean(c.load_details)].filter(Boolean).join(', '),
         discharge_port: [clean(c.discharge_port), clean(c.discharge_details)].filter(Boolean).join(', '), laycan: ag('laycan') || laycanText(c), freight: ag('freight') || clean(p.rate),
-        rates: ag('load_rate') || ag('discharge_rate') ? [ag('load_rate'), ag('discharge_rate')].filter(Boolean).join(' / ') : (clean(c.rates) || 'CQD'), demurrage: ag('demurrage'),
+        rates: ag('load_rate') || ag('discharge_rate') ? [ag('load_rate'), ag('discharge_rate')].filter(Boolean).join(' / ') : (clean(c.rates) || 'TBC'), demurrage: ag('demurrage'),
         terms: [String(c.terms || '').replace(/\s+$/, ''), extra].filter(Boolean).join('\n'), form: ag('form') || formName(c.contract_form) || 'GENCON',
         commission: ag('commission') || clean(c.commission), subjects: subs, contact_email: clean(p.contact_email), cargo_ref: clean(c.ref) }, KINDS.docs.fields.map(function (f) { return f[0]; }));
       moduleApi.go('docs'); state.iform = body; rerender();
@@ -2394,11 +2400,13 @@
       for (var i = 0; i < every.length; i++) if (every[i].id === id) { state.pos = every[i]; state.posform = null; state.removing = null; state.cargo = null; state.pairs = []; state.form = null; state.pform = null; noteSeen(state.pos); rerender(); return; }
     },
     closePos: function () { state.pos = null; state.removing = null; rerender(); },
-    newPos: function () { if (join('add', 'pos')) return; state.posform = pick({ status: 'open', source: 'mine' }, POS_FIELDS); state.errors = {}; rerender(); },
+    // Case 335: no source until the person picks it — a received offer must not become «Mine» unnoticed.
+    newPos: function () { if (join('add', 'pos')) return; state.posform = pick({ status: 'open', source: '' }, POS_FIELDS); state.errors = {}; rerender(); },
     editPos: function () { if (!state.pos) return; state.posform = pick(state.pos, POS_FIELDS); state.posform.id = state.pos.id; state.errors = {}; rerender(); },
     savePos: function () {
       var f = state.posform; if (!f) return;
       state.errors = pairErrors(f);
+      if (!f.id && !clean(f.source)) state.errors.source = t('Choose where the position came from.', 'Выберите, откуда позиция.');
       if (Object.keys(state.errors).length) { rerender(); return; }
       var body = pick(f, POS_FIELDS); if (f.id) body.id = f.id;
       if (!f.id && circ()) body.published = true;   // a position added in «My Circulations» goes to Bazar at once
@@ -2447,6 +2455,8 @@
       if (!state.wiz || (k !== 'cargo' && k !== 'pos')) return;
       state.wiz = { kind: k, step: 0 }; state.mside = k === 'cargo' ? 'left' : 'right';
       if (k === 'cargo') moduleApi.newCargo(); else moduleApi.newPos();
+      if (state.form && k === 'cargo') state.form.source = 'mine';      // «My Circulations» publishes the account's own offer
+      if (state.posform && k === 'pos') state.posform.source = 'mine';
     },
     wizNext: function () {
       var w = state.wiz; if (!w || !w.kind) return;
@@ -2468,7 +2478,7 @@
       }
       if (w.kind === 'cargo') moduleApi.saveCargo(); else moduleApi.savePos();
     },
-    newCargo: function () { if (join('add', 'cargo')) return; state.limits = {}; state.form = pick({ unit: 'mt', source: 'mine', status: 'rfq' }, CARGO_FIELDS); state.pform = null; state.errors = {}; rerender(); },
+    newCargo: function () { if (join('add', 'cargo')) return; state.limits = {}; state.form = pick({ unit: 'mt', source: '', status: 'rfq' }, CARGO_FIELDS); state.pform = null; state.errors = {}; rerender(); },
     editCargo: function () { if (!state.cargo) return; state.limits = {}; state.form = pick(state.cargo, CARGO_FIELDS); state.form.id = state.cargo.id; state.errors = {}; rerender(); },
     saveCargo: function () {
       var f = state.form; if (!f) return;
