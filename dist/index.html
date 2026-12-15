@@ -366,6 +366,11 @@ input, select, textarea, button { font-family:var(--font-ui); }
 .modules-bar .mb-vault-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .modules-bar .mb-caret { opacity:.6; font-size:10px; }
 .modules-bar .mb-gear { width:36px; height:30px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer; color:var(--text); font-size:21px; margin-left:6px; background:var(--bg); border:1px solid var(--border); line-height:1; }
+/* agents-cases #18 / case 795: until the app knows whose cache it opens, the phone shows only «Skipi» — no seafarer header, no seafarer bottom bar */
+body.app-starting .mobile-brand-wrap, body.app-starting #hood-tabbar, body.app-starting .mobile-feedback-btn { visibility:hidden !important; }
+body.app-starting #hood-tabbar { display:none !important; }
+.net-offline { flex-shrink:0; border:none; border-radius:999px; padding:3px 9px; margin-right:4px; font-size:11px; font-weight:700; background:#b45309; color:#fff; cursor:pointer; white-space:nowrap; }
+.modules-bar .net-offline-rail { color:#b45309; border-color:#b45309; }
 .modules-bar .mb-gear:hover { color:var(--accent); background:var(--accent-bg); border-color:var(--accent); }
 
 /* App layout */
@@ -2223,7 +2228,7 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
 .mobile-primary-action.doc-intake-plus .mobile-action-icon{font-size:28px;font-weight:700;}
 </style>
 </head>
-<body>
+<body class="app-starting">
 
 <div class="mobile-shell" id="mobile-shell">
     <!-- Family AppHeader (card 1) + canonical rail (волна №73): ⌂ Home on the
@@ -2239,6 +2244,7 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
                 <div class="mobile-brand-sub" id="mobile-vault-sub" data-qa="app-header-context">Mobile seafarer vault</div>
             </div>
         </div>
+        <button class="net-offline" type="button" data-qa="net-offline" style="display:none;" onclick="netSignExplain()">Offline</button>
         <button class="fam-icon-btn mobile-feedback-btn" id="mobile-feedback-btn" type="button" data-qa="app-header-feedback" onclick="openMobileFeedbackMenu()" title="Отправить отзыв или сообщить о проблеме" aria-label="Отправить отзыв или сообщить о проблеме"><span class="mobile-feedback-mark">!</span><span class="mobile-feedback-text" style="display:none;"></span></button>
         <button class="fam-icon-btn" type="button" data-qa="app-header-assistant" style="display:none;" onclick="openAssistant()" title="Assistant" aria-label="Assistant">&#128172;</button>
         <button class="fam-icon-btn notif-bell" type="button" id="mobile-bell-btn" data-qa="app-header-notifications" onclick="notifOpen()" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="notif-badge" data-qa="notif-badge" style="display:none;"></span></button>
@@ -3969,6 +3975,7 @@ async function notifRefresh(){
         var work=[]; try{ work=(await invoke('get_work_history'))||[]; }catch(e){}
         try{ await notifOwnSync(work); }catch(e){}
         var r=await invoke('notifications_list');
+        netStateSet(false);
         var seen=String((r&&r.seen_at)||'');
         var items=notifWithUpdated(notifDropOwn((r&&r.items)||[]));
         // tasks/084: to whom his documents are open - read with the list; an older server or no network keeps what was known
@@ -3976,12 +3983,63 @@ async function notifRefresh(){
         _notif={items:items,unread:items.filter(function(x){ return notifFresh(x,seen); }).length,seen_at:seen,access:access};
         notifCacheWrite();
     }catch(e){
+        if(String(e)==='offline')netStateSet(true);   // agents-cases #18: the request never left — the sign says so
         var kept=notifCacheRead()||{items:[],unread:0,seen_at:'',access:[]};   // offline or signed out: the last list this device received
         kept.items=notifWithUpdated(kept.items); kept.unread=kept.items.filter(function(x){ return notifFresh(x,kept.seen_at); }).length; _notif=kept;
     }
     notifPaint();
     return _notif;
 }
+// agents-cases #18 / case 795 (owner 15.12.2026): without a connection Skipi says so — a sign in the header next to the bell.
+// Offline is what the device says (the «offline» event) or what a call to the accounts server met (the native and the web
+// call answer «offline» when the request never left); any answer of the server clears it. While offline the bell's list is
+// asked again every 20 seconds, so a ship's Wi-Fi without internet is noticed coming back too. Android's WebView keeps
+// navigator.onLine true and sends no online/offline events (seen on the emulator 15.12), so coming back to the app asks too.
+var netOffline=false, _netRetry=null;
+function netStateSet(off){
+    off=!!off;
+    if(off===netOffline)return;
+    netOffline=off;
+    netSignPaint();
+    if(off){ if(!_netRetry&&typeof setInterval==='function')_netRetry=setInterval(function(){ notifRefresh(); },20000); }
+    else{
+        if(_netRetry){ clearInterval(_netRetry); _netRetry=null; }
+        setTimeout(function(){ notifRefresh(); },0);
+    }
+}
+var NET_OFFLINE_ICON='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 4.2-2.6M9.5 4.9A15 15 0 0 1 22 8.5M5 12a10 10 0 0 1 3.6-2.1M15.8 10.2A10 10 0 0 1 19 12M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/><path d="M3 3l18 18"/></svg>';
+function netSignPaint(){
+    var ru=getUiLang()==='ru';
+    if(!document.querySelectorAll)return;
+    // the computer's rail gets its sign the first time it is needed (the rail's static markup is pinned)
+    var bell=document.getElementById('mb-bell');
+    if(netOffline&&bell&&bell.parentNode&&!document.getElementById('mb-net-offline')){
+        var el=document.createElement('div');
+        el.id='mb-net-offline'; el.className='mb-gear net-offline-rail'; el.setAttribute('data-qa','net-offline');
+        el.setAttribute('role','button'); el.setAttribute('tabindex','0'); el.onclick=netSignExplain; el.innerHTML=NET_OFFLINE_ICON;
+        bell.parentNode.insertBefore(el,bell);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-qa="net-offline"]'),function(el){
+        el.style.display=netOffline?'':'none';
+        if(el.tagName==='BUTTON')el.textContent=ru?'Нет связи':'Offline';
+        el.title=ru?'Нет связи':'Offline';
+    });
+}
+function netSignExplain(){
+    var ru=getUiLang()==='ru';
+    showToast(ru?'Нет связи. Skipi показывает данные, сохранённые на этом устройстве, и обновит их, когда связь вернётся.'
+        :'No connection. Skipi shows the data saved on this device and updates it when the connection is back.','info');
+}
+if(typeof window!=='undefined'&&window.addEventListener){
+    window.addEventListener('offline',function(){ netStateSet(true); });
+    window.addEventListener('online',function(){ netStateSet(false); });
+}
+var _netLastAsk=0;
+if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState!=='visible'||!currentAccountType&&!allDocs.length)return;
+    var now=Date.now(); if(now-_netLastAsk<60000)return; _netLastAsk=now;
+    notifRefresh();
+});
 // ── «Information»: the yearly survey of salaries on board by vessel type (agents-cases #7, owner 09.12.2026) ──
 // The seafarer names the vessel type and the salary for one month on board and sees the summary of the answers of seafarers
 // on vessels of the same type. The access lasts 12 months from the last answer; then the values are hidden again.
@@ -6056,6 +6114,7 @@ function showAccountRestoreRetry(outcome){
         +appAccountControlsHtml()+'</div>');
 }
 function paintAccountRestoreScreen(html){
+    appStartDone();
     var ru=getUiLang()==='ru';
     show('scr-welcome');hide('scr-setup');hide('scr-content');hide('ribbon');hide('left-panel');hide('tabs');hide('statusbar');
     var mb=document.getElementById('modules-bar');if(mb)mb.style.display='none';
@@ -7067,7 +7126,7 @@ async function onType(v){
 // name stays for its call sites and now only routes: a signed-in account that could not be
 // opened → the honest «Retry» / «Sign out» screen; no session → the one entry screen
 // (Sign in · Register · Demo), the same for every profile type and every build.
-function showWelcomeShell(){accountRestoreLandingReset();demoSignInBarHide();show('scr-welcome');hide('scr-setup');hide('scr-content');hide('ribbon');hide('left-panel');hide('tabs');hide('statusbar');var mb=document.getElementById('modules-bar');if(mb)mb.style.display='none';}
+function showWelcomeShell(){appStartDone();accountRestoreLandingReset();demoSignInBarHide();show('scr-welcome');hide('scr-setup');hide('scr-content');hide('ribbon');hide('left-panel');hide('tabs');hide('statusbar');var mb=document.getElementById('modules-bar');if(mb)mb.style.display='none';}
 var _welcomeRouteSeq=0;
 function showWelcome(){
     showWelcomeShell();
@@ -7107,6 +7166,7 @@ function applyMobileMode(){
     if(on){
         // tasks/018: a crewing / broker cache has no documents and is still an open account.
         if((allDocs&&allDocs.length)||(typeof roleModules==='function'&&roleModules()))renderMobileShell();
+        else if(appStarting)renderMobileStarting();
         else renderMobileWelcome();
     }
 }
@@ -8785,6 +8845,31 @@ function renderMobileVaultWizard(){
         if(nameEl)nameEl.focus();
     }
 }
+// agents-cases #18 / case 795 (Pixel 7 of the owner, 15.12.2026, 10 launches of 10): before the cache of the account is open
+// the phone painted the SEAFARER screens — «Mobile seafarer vault», then «Skipi Account · Not signed in · Connect account
+// data» with the seafarer bottom bar — for up to two seconds, and a tap landed there. Until startup reaches its own screen
+// (the profile, the entry or sign-in, the account download) the phone shows only «Skipi».
+var appStarting=true;
+function appStartDone(){
+    if(!appStarting)return;
+    appStarting=false;
+    if(document.body&&document.body.classList)document.body.classList.remove('app-starting');
+    try{hoodChrome();}catch(e){}
+    try{ if(navigator.onLine===false)netStateSet(true); }catch(e){}
+}
+function renderMobileStarting(){
+    if(!shouldUseMobileShell())return;
+    mobileView='home';
+    mobileSetBottomNav(false);
+    mobileMainHtml('<div class="mobile-hero" data-qa="app-starting"><h1>Skipi</h1></div>');
+}
+// Never stuck on «Skipi»: a startup that reached no screen of its own in 20 s shows the account screen as before.
+setTimeout(function(){
+    if(!appStarting)return;
+    appStartDone();
+    var main=document.getElementById('mobile-main');
+    if(main&&main.querySelector&&main.querySelector('[data-qa="app-starting"]'))renderMobileWelcome();
+},20000);
 // Дело № 310: the phone's «Create profile / Open existing profile / Open demo» doors are gone.
 // What stays is the neutral no-profile placeholder (account, Sign out, download from the account);
 // showWelcome() paints it first and then routes by the session.
@@ -15079,6 +15164,7 @@ function _lgErrorFor(e){
     else _lgError(t.failed,detail);
 }
 function showLoginGate(){
+    appStartDone();
     resetProfilePilot();
     var o=document.getElementById('login-gate-overlay');
     if(!o)return;
@@ -15388,6 +15474,7 @@ function _efDoorHtml(qa,onclick,icon,title,sub){
     return '<button class="mobile-primary-action" type="button" data-qa="'+qa+'" onclick="'+onclick+'"><span class="mobile-action-icon">'+icon+'</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileEsc(title)+'</span><span class="mobile-action-sub">'+mobileEsc(sub)+'</span></span></button>';
 }
 function showEntryFork(){
+    appStartDone();
     demoSignInBarHide();
     var t=_efTxt();
     var o=document.getElementById('mobile-entry-fork');
@@ -24984,6 +25071,7 @@ async function loadVault(info){
     currentAccountType=info.account_type||'';
     crewFlowLeave(true);roleCurrentKey='';
     roleShellApply();
+    appStartDone();   // #18: only now the app knows whose cache is open — the bars of that role, never the seafarer's first
     mobileIsDemo=String((info&&info.is_demo)||'')==='1';
     try{demoSignInBarSync(info).catch(function(){});}catch(e){}
     if(hostPlatform==='ios')await checkProfilePilot(pilotEpoch);
