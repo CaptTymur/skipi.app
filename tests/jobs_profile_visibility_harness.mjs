@@ -2120,8 +2120,8 @@ const API_SENDERS = ['api::get_json', 'api::post_json', 'api::post_empty', 'api:
 const fnsReachingApi = jobsFnNames
   .filter((n) => API_SENDERS.some((s) => withoutLineComments(rustFnBody(jobsRs, n) || '').includes(s)))
   .sort();
-const API_BASELINE = ['bump_counter', 'fetch_jobs', 'fetch_mailing_requests', 'fetch_recent_vessel_reviews',
-  'fetch_vessel_projection', 'mailing_request_send_click'];   // case 354: the profile flow left api:: entirely
+const API_BASELINE = ['bump_counter', 'fetch_jobs', 'fetch_recent_vessel_reviews',
+  'fetch_vessel_projection'];   // case 354: the profile flow left api:: entirely; case 787: crewing requests are gone
 ok(JSON.stringify(fnsReachingApi) === JSON.stringify(API_BASELINE.slice().sort()),
   `I10 the ONLY functions of jobs.rs that reach api:: are the pre-existing public-board ones — the identity path is not among them (found ${fnsReachingApi.join(',')})`);
 ['ensure_seafarer_identity', 'seafarer_identity_entry_state'].forEach((n) => {
@@ -5314,6 +5314,16 @@ section('A standing search has a shelf life: the agency extends it, the seafarer
   ok(!/profile-extend-button/.test(s.profilePublishButtonHtml(vessel)), 'SHELF-3 a hire with a joining date has nothing to extend');
   ok(/new joining date/.test(s.profileHiddenWord({ ...vessel, visible_to_seafarers: false, hidden_reason: 'joining_passed' })), 'SHELF-5 a hire whose joining date has passed says so and asks for a new date');
   ok(!/profile-extend-button/.test(s.profilePublishButtonHtml(expired)) && /publishComplianceProfile\([^)]*,true\)/.test(s.profilePublishButtonHtml(expired)) && /30 days/.test(s.profileHiddenWord(expired)), 'SHELF-4 an expired search says why it left the feed and its button publishes it again');
+}
+// ── Case 787 (owner 15.12.2026): "Where do we send your CV?" has two sources — Custom address and the Skipi
+// database. "Crewing requests", its card, its loading and its counting of recipients are gone, here and natively.
+{
+  section('787. the CV mailing has no Crewing requests source');
+  ok(!/crewing_requests/.test(html), '787-1 no crewing_requests scenario on the page (phone and computer)');
+  ok(!/fetch_mailing_requests|mailing_request_send_click|DispatchMailingRequests|uniqueMailingRequest/.test(html), '787-2 the page neither loads nor counts crewing requests');
+  ok(!/fetch_mailing_requests|mailing_request_send_click|PublicMailingRequest/.test(jobsRs + libRs), '787-3 the native commands are gone');
+  ok(/mobileDispatchPill\('manual'/.test(html) && /mobileDispatchPill\('agency_db'/.test(html), '787-4 phone: Custom address and Skipi database stay');
+  ok(/dispatchChoiceCard\('manual'/.test(html) && /dispatchChoiceCard\('agency_db'/.test(html), '787-5 computer: Custom address and Skipi database stay');
 }
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);

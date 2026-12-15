@@ -88,35 +88,6 @@ pub struct PublicVacancy {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PublicMailingRequest {
-    pub id: String,
-    pub crewing_id: String,
-    pub crewing_ref: String,
-    pub title: String,
-    pub rank: String,
-    pub vessel_type: String,
-    pub reply_to: String,
-    #[serde(default)]
-    pub client_name: Option<String>,
-    #[serde(default)]
-    pub description: Option<String>,
-    #[serde(default)]
-    pub min_experience_years: Option<i64>,
-    #[serde(default)]
-    pub required_certs: Option<Vec<String>>,
-    #[serde(default)]
-    pub languages: Option<Vec<String>>,
-    pub published_at: String,
-    #[serde(default)]
-    pub expires_at: Option<String>,
-    pub status: String,
-    #[serde(default)]
-    pub send_click_count: i64,
-    #[serde(default)]
-    pub hide_count: i64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecentVesselReview {
     pub imo: i64,
     #[serde(default)]
@@ -278,11 +249,6 @@ struct PublishedProfileListResp {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct MailingRequestListResp {
-    items: Vec<PublicMailingRequest>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
 struct RecentVesselReviewListResp {
     items: Vec<RecentVesselReview>,
 }
@@ -355,27 +321,6 @@ pub fn fetch_published_profiles(
         .build()
         .map_err(|e| e.to_string())?;
     let parsed: PublishedProfileListResp = get_json_for_response_path(&client, &path)?;
-    Ok(parsed.items)
-}
-
-#[tauri::command]
-pub fn fetch_mailing_requests(
-    rank: Option<String>,
-    vessel_type: Option<String>,
-) -> Result<Vec<PublicMailingRequest>, String> {
-    let mut path = "/api/mailing-requests?limit=100".to_string();
-    if let Some(r) = rank.as_deref().filter(|s| !s.is_empty()) {
-        path.push_str(&format!("&rank={}", urlencoding(r)));
-    }
-    if let Some(v) = vessel_type.as_deref().filter(|s| !s.is_empty()) {
-        path.push_str(&format!("&vessel_type={}", urlencoding(v)));
-    }
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .connect_timeout(std::time::Duration::from_secs(4))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let parsed: MailingRequestListResp = api::get_json(&client, &path)?;
     Ok(parsed.items)
 }
 
@@ -457,17 +402,6 @@ pub fn fetch_skipi_info_index() -> Result<serde_json::Value, String> {
         return Err(format!("skipi.info returned {status}: {body}"));
     }
     resp.json().map_err(|e| format!("bad Skipi.info JSON: {e}"))
-}
-
-#[tauri::command]
-pub fn mailing_request_send_click(request_id: String) -> Result<(), String> {
-    let path = format!("/api/mailing-requests/{}/send-click", request_id);
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(8))
-        .connect_timeout(std::time::Duration::from_secs(4))
-        .build()
-        .map_err(|e| e.to_string())?;
-    api::post_empty(&client, &path)
 }
 
 /// Tell the public board that someone hit Apply on this vacancy.
