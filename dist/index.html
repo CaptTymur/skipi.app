@@ -1722,6 +1722,8 @@ body.hood-menu .mobile-brand-title { font-size:20px; font-weight:700; letter-spa
 .sp-identity .sp-status {display:block;width:fit-content}
 .sp-avatar {width:70px;height:70px;font-size:23px}.sp-avatar img {width:100%;height:100%;object-fit:cover}
 .sp-identity>div:nth-child(2) {min-width:0;flex:1;overflow-wrap:anywhere}
+.sp-identity-side {display:flex;flex-direction:column;align-items:flex-end;align-self:flex-start;gap:4px;flex:0 1 auto;max-width:34%}
+.sp-pilot .sp-identity-side h2 {font-size:12px;line-height:1.25;letter-spacing:0;font-weight:700;color:var(--text2);text-align:right}
 .sp-status {display:inline-block;font-size:12px;color:var(--pa);border:1px solid currentColor;border-radius:99px;padding:2px 8px;margin-top:4px}
 .sp-btn,.sp-icon,.sp-tab,.sp-row,.sp-action,.sp-choice {appearance:none;font:inherit;color:inherit;cursor:pointer}
 .sp-btn,.sp-action {min-height:44px;padding:9px 15px;border:1px solid var(--pline);background:var(--pbg);border-radius:9px;font-weight:600}
@@ -4376,7 +4378,7 @@ async function notifDocumentAccessAnswer(crewingId,agency,allow){
         showToast(notifT('Could not save the answer. Check the connection and try again.','Не удалось сохранить ответ. Проверьте связь и повторите.'),'error');
     }
     const updated=await notifRefresh();
-    if(mobileView==='seafarerProfile'&&document.querySelector('[data-profile-pilot] [data-source]')?.value==='vault'&&document.querySelector('.sp-tab[aria-selected=true]')?.dataset.args==='["access"]')await SeafarerPilot.render();
+    if(mobileView==='seafarerProfile'&&SeafarerPilot.dataMode()==='vault'&&document.querySelector('.sp-tab[aria-selected=true]')?.dataset.args==='["access"]')await SeafarerPilot.render();
     return updated;
 }
 // case 567: the match leads to «My Circulations» with that record open — the other half shows what suits it.
@@ -7837,8 +7839,10 @@ const SeafarerPilot = (() => {
     }
     function home(){
         const m=model(),p=m.person;
-        return '<div class="sp-top"><h2>'+t('Professional profile','Профиль моряка')+'</h2>'+(profilePilotAllowed?'<select data-source aria-label="'+t('Profile data','Данные профиля')+'"><option value="example" '+(mode==='example'?'selected':'')+'>'+t('Pixel example','Пример с Pixel')+'</option><option value="vault" '+(mode==='vault'?'selected':'')+'>'+t('My SKIPI data','Мои данные SKIPI')+'</option></select>':'')+'</div>'+
-            '<div class="sp-identity">'+avatar()+'<div><h3>'+e(fullName())+'</h3>'+(m.showRank&&p.rank?'<small>'+e(p.rank)+'</small>':'')+(m.status?'<span class="sp-status">'+e(m.status)+'</span>':'')+'</div>'+button('✎','go',['header'],'sp-icon')+'</div>'+
+        // Case 805 (owner 15.12.2026): no separate title row — the title stands in the empty space right of the name
+        // and rank, so the data begins higher; the pilot's data switch lives in the ✎ form.
+        return '<div class="sp-identity">'+avatar()+'<div><h3>'+e(fullName())+'</h3>'+(m.showRank&&p.rank?'<small>'+e(p.rank)+'</small>':'')+(m.status?'<span class="sp-status">'+e(m.status)+'</span>':'')+'</div>'+
+            '<div class="sp-identity-side"><h2>'+t('Professional profile','Профиль моряка')+'</h2>'+button('✎','go',['header'],'sp-icon')+'</div></div>'+
             '<div class="sp-profile-actions">'+button(title('cv'),'go',['cv'],'sp-btn outline')+button(t('Download link','Ссылка на скачивание'),'go',['download'],'sp-btn outline')+'</div>'+
             '<nav class="sp-tabs" role="tablist">'+Object.keys(sections).map(k=>'<button role="tab" class="sp-tab" aria-selected="'+(tab===k)+'"'+attrs('tab',[k])+'>'+title(k)+'</button>').join('')+'</nav>'+
             '<div class="sp-toolbar"><strong>'+t('Seafarer experience','Опыт моряка')+'</strong>'+button(t('Upload CV','Загрузить CV'),'go',['upload'],'sp-btn outline')+'</div><section id="sp-section">'+content()+'</section>';
@@ -7904,7 +7908,8 @@ const SeafarerPilot = (() => {
         const select=(key,label,options,value)=>'<label class="sp-input">'+label+'<select name="'+key+'">'+options.map(([id,name])=>'<option value="'+id+'" '+(String(value)===id?'selected':'')+'>'+e(name)+'</option>').join('')+'</select></label>';
         const types=[['officer',t('Rank insignia','Знак должности')],['anchor',t('Anchor','Якорь')],['propeller',t('Propeller','Винт')]];
         if(m.photo)types.unshift(['photo',t('Photo','Фотография')]);
-        return '<form data-header><div data-avatar-preview>'+avatar()+'</div>'+pick(t('Choose photo','Выбрать фото'),'photo','image/*')+
+        const source=profilePilotAllowed?'<label class="sp-input">'+t('Profile data','Данные профиля')+'<select data-source><option value="example" '+(mode==='example'?'selected':'')+'>'+t('Pixel example','Пример с Pixel')+'</option><option value="vault" '+(mode==='vault'?'selected':'')+'>'+t('My SKIPI data','Мои данные SKIPI')+'</option></select></label>':'';
+        return source+'<form data-header><div data-avatar-preview>'+avatar()+'</div>'+pick(t('Choose photo','Выбрать фото'),'photo','image/*')+
             select('avatarKind',t('Avatar','Аватар'),types,kind)+'<div data-officer '+(kind==='officer'?'':'hidden')+'>'+
             select('loop',t('Loop','Петля'),[['round',t('Round','Круглая')],['diamond',t('Diamond','Ромб')],['cross',t('Crossed','Перекрёстная')]],m.loop||'round')+'</div>'+
             select('status',t('Status','Статус'),['','On board','Open to work','Employed','On vacation'].map(v=>[v,v||'—']),m.status)+
@@ -8316,7 +8321,7 @@ const SeafarerPilot = (() => {
         const el=document.querySelector('[data-profile-pilot]');el.onclick=click;el.onchange=change;el.onsubmit=submit;
         if(!p){const a=el.querySelector('[aria-selected=true]');if(a)a.parentNode.scrollLeft=a.offsetLeft-(a.parentNode.clientWidth-a.offsetWidth)/2;}
     }
-    return {render,isView,open(){if(!seafarerProfileOpen())return;desk=null;stale=true;mobileShow(root);},
+    return {render,isView,dataMode(){return mode;},open(){if(!seafarerProfileOpen())return;desk=null;stale=true;mobileShow(root);},
         desktop(){if(!seafarerProfileOpen())return;desk={view:root,trail:[]};stale=true;document.getElementById('scr-content').style.display='';updateTabs(t('Seafarer profile','Профиль моряка'));render();},left(){stale=true;},openExampleCv(){if(!profilePilotAllowed)return;mode='example';go('cv');},reset(){reset();pendingDoc=null;scan=null;}};
 })();
 
