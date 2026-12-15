@@ -1634,15 +1634,6 @@ body.hood-menu .mobile-brand-title { font-size:20px; font-weight:700; letter-spa
 .mobile-mailing-pill-meta span { color:var(--text2); font-size:9px; font-weight:900; text-transform:uppercase; text-align:right; line-height:1.1; }
 .mobile-mailing-summary { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:12px; margin-bottom:10px; }
 .mobile-dispatch-trust { border-color:rgba(39,174,96,.3); background:linear-gradient(180deg,rgba(39,174,96,.08),var(--surface)); }
-.mobile-dispatch-trust-head { display:flex; align-items:flex-start; gap:10px; }
-.mobile-dispatch-lock { width:34px; height:34px; border-radius:8px; background:rgba(39,174,96,.12); color:var(--green); display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:900; flex:0 0 auto; }
-.mobile-dispatch-privacy-row { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
-.mobile-dispatch-privacy-row .mobile-pill { background:rgba(39,174,96,.08); }
-.mobile-signature-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:11px; }
-.mobile-signature-chip { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:8px 9px; min-width:0; }
-.mobile-signature-chip span { display:block; color:var(--text2); font-size:9px; font-weight:900; text-transform:uppercase; line-height:1.1; }
-.mobile-signature-chip strong { display:block; color:var(--text); font-size:13px; line-height:1.2; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.mobile-signature-chip.missing strong { color:var(--orange); }
 .mobile-dispatch-track-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0; }
 .mobile-dispatch-track { min-height:76px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); padding:10px; text-align:left; display:flex; flex-direction:column; gap:4px; }
 .mobile-dispatch-track.active { border-color:var(--accent); background:var(--accent-bg); box-shadow:0 0 0 1px var(--accent-bg2) inset; }
@@ -9307,62 +9298,6 @@ var mobileDispatchManualTrack='email';
 var mobileDispatchStep='choose';
 var mobileDispatchDoneMode='email';
 var mobileDispatchDoneRecipients=0;
-function mobileDispatchFormatSalary(sp){
-    sp=sp||{};
-    var raw=String(sp.min_salary||localStorage.getItem('skipi-sp-min_salary')||'').trim();
-    if(!raw)return '';
-    var num=parseFloat(raw.replace(/[^\d.]/g,''));
-    var cur=String(sp.min_salary_currency||sp.currency||localStorage.getItem('skipi-sp-min_salary_currency')||'USD').trim()||'USD';
-    var prefix=cur==='USD'?'$':(cur+' ');
-    if(isFinite(num)&&num>0){
-        var value=num>=1000?((Math.round(num/100)/10).toString().replace(/\.0$/,'')+'k'):String(Math.round(num));
-        return prefix+value;
-    }
-    return raw+(cur?' '+cur:'');
-}
-function mobileDispatchProfileSignature(sp){
-    sp=sp||{};
-    var vessel=String(sp.preferred_vessel_types||sp.vessel_category||sp.vessel_type||currentWizardVesselCategory||'').split(',')[0].trim();
-    return {
-        rank:String(sp.rank||currentWizardPosition||'').trim(),
-        vessel:vessel,
-        nationality:String(sp.nationality||'').trim(),
-        salary:mobileDispatchFormatSalary(sp)
-    };
-}
-function mobileSignatureChip(label,value,missingText){
-    var missing=!value;
-    return '<div class="mobile-signature-chip '+(missing?'missing':'')+'"><span>'+mobileEsc(label)+'</span><strong>'+mobileEsc(value||missingText)+'</strong></div>';
-}
-function mobileDispatchSignatureHtml(sp){
-    var ru=getUiLang()==='ru';
-    var sig=mobileDispatchProfileSignature(sp);
-    var missing=[sig.rank,sig.vessel,sig.nationality].filter(function(v){return !v;}).length;
-    var h='<div class="mobile-card mobile-dispatch-trust">';
-    h+='<div class="mobile-dispatch-trust-head"><span class="mobile-dispatch-lock">&#9888;</span><div style="min-width:0;flex:1;">';
-    h+='<div class="mobile-card-title">'+mobileEsc(ru?'Файлы остаются локально':'Files stay local')+'</div>';
-    h+='<div class="mobile-card-sub">'+mobileEsc(ru?'Для проверки запросов крюингов Skipi использует только profile signature: без паспортов, сертификатов, телефона и email.':'To check crewing requests, Skipi uses only your profile signature: no passports, certificates, phone, or email.')+'</div>';
-    h+='</div></div>';
-    h+='<div class="mobile-dispatch-privacy-row"><span class="mobile-pill ok">'+mobileEsc(ru?'Без публичного интерфейса':'No public interface')+'</span><span class="mobile-pill ok">'+mobileEsc(ru?'Без персональных файлов':'No personal files')+'</span></div>';
-    h+='<div class="mobile-card-sub" style="font-weight:900;color:var(--text);margin-top:11px;">Profile signature</div>';
-    h+='<div class="mobile-signature-grid">';
-    h+=mobileSignatureChip(ru?'Должность':'Rank',sig.rank,ru?'Не указана':'Not set');
-    h+=mobileSignatureChip(ru?'Тип судна':'Vessel type',sig.vessel,ru?'Не указан':'Not set');
-    h+=mobileSignatureChip(ru?'Гражданство':'Nationality',sig.nationality,ru?'Не указано':'Not set');
-    h+=mobileSignatureChip(ru?'Зарплата':'Wage',sig.salary,ru?'Не указана':'Not set');
-    h+='</div>';
-    if(missing){
-        h+='<div class="mobile-card-sub" style="color:var(--orange);margin-top:9px;">'+mobileEsc(ru?'Заполните должность, тип судна и гражданство, чтобы Skipi точнее нашел запросы крюингов.':'Set rank, vessel type, and nationality so Skipi can match crewing requests more accurately.')+'</div>';
-    }
-    h+='</div>';
-    return h;
-}
-function mobileDispatchScenarioText(tab){
-    var ru=getUiLang()==='ru';
-    if(tab==='agency_db')return ru?'Skipi возьмет адреса из базы агентств для вашей национальности. Количество адресов зависит от заполненности профиля.':'Skipi uses agency addresses for your nationality. The number of available addresses depends on profile completeness.';
-    if(tab==='crewing_requests')return ru?'Skipi сравнивает ваш profile signature с запросами крюингов. Если совпадений нет, опция закрыта.':'Skipi compares your profile signature with crewing requests. If there are no matches, this option is locked.';
-    return ru?'Вы сами вводите один или несколько email-адресов. Подходит для конкретного крюинга или менеджера, которому вы доверяете.':'You enter one or more email addresses yourself. Use this for a specific crewing or manager you already trust.';
-}
 function mobileDispatchPill(tab,icon,title,desc,count,label,enabled,loading,disabledReason){
     var active=mobileDispatchStep!=='choose'&&dispatchTab===tab;
     var disabled=!enabled;
@@ -9427,11 +9362,6 @@ function mobileWarmDispatchData(sendGate){
             if(mobileView==='dispatch'&&mobileDispatchStep==='choose')renderMobileDispatch();
         }).catch(function(e){logError('mobile_dispatch_agency_load',e);});
     }
-    if(sendGate&&sendGate.ok&&!dispatchMailingRequestsLoaded&&!dispatchMailingRequestsLoading){
-        loadDispatchMailingRequests().then(function(){
-            if(mobileView==='dispatch'&&mobileDispatchStep==='choose')renderMobileDispatch();
-        }).catch(function(e){logError('mobile_dispatch_requests_load',e);});
-    }
 }
 function mobileDispatchRecipientsFor(tab){
     var seen={},items=[];
@@ -9445,10 +9375,6 @@ function mobileDispatchRecipientsFor(tab){
     if(tab==='agency_db'){
         (lastAgencyDbRecipients||[]).forEach(function(a){
             add(a.email,a.name,[a.city,a.country,a.website].filter(Boolean).join(' / '),a.id||a.email);
-        });
-    }else if(tab==='crewing_requests'){
-        (lastDispatchMailingRequests||[]).forEach(function(r){
-            add(r.reply_to,r.title||r.crewing_ref,[r.crewing_ref,r.rank,r.vessel_type].filter(Boolean).join(' / '),r.id||r.reply_to);
         });
     }else if(mobileDispatchManualTrack==='email'){
         parseDispatchRecipientText(mobileDispatchRecipientHint).recipients.forEach(function(e){add(e,e,'','manual-'+e);});
@@ -9478,7 +9404,6 @@ function mobileDispatchDocModeTitle(pkgs){
 function mobileDispatchScenarioTitle(tab){
     var ru=getUiLang()==='ru';
     if(tab==='agency_db')return ru?'Адреса агентств':'Agency contacts';
-    if(tab==='crewing_requests')return ru?'Крюинг запросил CV':'Crewing requested CV';
     return ru?'Я знаю адрес':'I know the address';
 }
 function mobileDispatchCvTitle(){
@@ -9544,7 +9469,7 @@ function mobileDispatchChooseButton(active,title,sub,onClick,side){
 }
 async function mobileSelectDispatchScenario(tab){
     var ru=getUiLang()==='ru';
-    tab=['manual','agency_db','crewing_requests'].indexOf(tab)===-1?'manual':tab;
+    tab=['manual','agency_db'].indexOf(tab)===-1?'manual':tab;
     var gate=await dispatchSendableGate();
     if(!gate.ok){showNoSendableContent();return;}
     if(tab==='agency_db'){
@@ -9556,15 +9481,6 @@ async function mobileSelectDispatchScenario(tab){
         }
         dispatchTab='agency_db';
         useAgencyDatabaseRecipients({silent:true});
-    }else if(tab==='crewing_requests'){
-        if(!dispatchMailingRequestsLoaded&&!dispatchMailingRequestsLoading)await loadDispatchMailingRequests();
-        if(!uniqueMailingRequestEmailCount()){
-            showToast(ru?'Запросов крюингов под текущий профиль пока нет':'No crewing requests match this profile yet','warn');
-            renderMobileDispatch();
-            return;
-        }
-        dispatchTab='crewing_requests';
-        setDispatchRecipientsFromMailingRequests(lastDispatchMailingRequests,{silent:true});
     }else{
         dispatchTab='manual';
     }
@@ -9575,22 +9491,16 @@ async function mobileSelectDispatchScenario(tab){
 function mobileDispatchChooseHtml(sendGate){
     var ru=getUiLang()==='ru';
     var stats=agencyDbStats();
-    var requestEmailCount=uniqueMailingRequestEmailCount();
-    var crewingCount=uniqueMailingRequestCrewingCount();
     var agencyReady=sendGate.ok&&!!stats.allowed;
     var agencyLoading=!lastAgencyDbResult&&agencyDbLoading;
-    var requestReady=sendGate.ok&&dispatchMailingRequestsLoaded&&requestEmailCount>0;
-    var requestLoading=!dispatchMailingRequestsLoaded&&dispatchMailingRequestsLoading;
     var agencyReason=!sendGate.ok?(ru?'Сначала нужен CV или документы':'Complete a CV or upload documents first'):(!stats.allowed&&lastAgencyDbResult?(ru?'Нет открытых адресов':'No addresses available yet'):'');
-    var requestReason=!sendGate.ok?(ru?'Сначала нужен CV или документы':'Complete a CV or upload documents first'):(dispatchMailingRequestsLoaded&&!requestEmailCount?(ru?'Запросов под профиль нет':'No matching requests yet'):(requestLoading?(ru?'Проверяю запросы':'Checking requests'):''));
     var h=mobileDispatchHeader(ru?'Куда отправить CV?':'Where do we send your CV?','');
     if(!sendGate.ok){
-        h+='<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(ru?'Пока нечего отправлять':'Nothing to send yet')+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Заполните CV или загрузите документы. После этого выберите один из трех способов рассылки.':'Complete a CV or upload documents. Then choose one of the three mailing options.')+'</div></div>';
+        h+='<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(ru?'Пока нечего отправлять':'Nothing to send yet')+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Заполните CV или загрузите документы. После этого выберите один из двух способов рассылки.':'Complete a CV or upload documents. Then choose one of the two mailing options.')+'</div></div>';
     }
     h+='<div class="mobile-mailing-pills">';
     h+=mobileDispatchPill('manual','@',ru?'Свой адрес':'Custom address',ru?'Email или меню «поделиться».':'Email or phone share sheet.','1',ru?'вариант':'option',sendGate.ok,false,!sendGate.ok?(ru?'Нет CV/документов':'No CV/documents'):'');
     h+=mobileDispatchPill('agency_db','AG',ru?'База Skipi':'Skipi database',ru?'Адреса агентств по вашему профилю.':'Agency contacts for your profile.',stats.allowed,ru?'адресов':'addresses',agencyReady,agencyLoading,agencyReason);
-    h+=mobileDispatchPill('crewing_requests','?',ru?'Запросы крюинга':'Crewing requests',(ru?'Ответить тем, кто ищет такой профиль.':'Reply to companies looking for this profile.')+(crewingCount?(' '+(ru?'Крюингов: ':'Crewings: ')+crewingCount):''),requestEmailCount,ru?'адресов':'addresses',requestReady,requestLoading,requestReason);
     h+='</div>';
     return h;
 }
@@ -9633,10 +9543,6 @@ function mobileDispatchSourceInfoHtml(sp){
     if(dispatchTab==='agency_db'){
         var stats=agencyDbStats();
         return '<div class="mobile-summary-row"><div><strong>'+mobileEsc(ru?'Адреса агентств':'Agency contacts')+'</strong><span>'+mobileEsc((ru?'Доступно: ':'Available: ')+stats.allowed+' / '+stats.total)+'</span></div><span class="mobile-pill ok">'+mobileEsc(stats.pct+'%')+'</span></div>';
-    }
-    if(dispatchTab==='crewing_requests'){
-        return '<div class="mobile-summary-row"><div><strong>'+mobileEsc(ru?'Файлы остаются у вас':'Files stay on your device')+'</strong><span>'+mobileEsc(ru?'Для поиска запросов используется только краткий профиль.':'Only a short profile is used to find requests.')+'</span></div><span class="mobile-pill ok">'+mobileEsc(ru?'OK':'OK')+'</span></div>'
-            + '<div class="mobile-summary-row"><div><strong>'+mobileEsc(ru?'Запросы крюингов':'Crewing requests')+'</strong><span>'+mobileEsc((ru?'Крюингов: ':'Crewings: ')+uniqueMailingRequestCrewingCount()+' · '+(ru?'адресов: ':'addresses: ')+uniqueMailingRequestEmailCount())+'</span></div><span class="mobile-pill ok">'+mobileEsc(String(lastDispatchMailingRequests.length))+'</span></div>';
     }
     return '';
 }
@@ -9692,8 +9598,6 @@ async function mobileGoDispatchReview(){
         }
     }else if(dispatchTab==='agency_db'){
         if(!mobileDispatchRecipientsFor('agency_db').length){showToast(ru?'Нет доступных адресов агентств':'No available agency contacts','warn');return;}
-    }else if(dispatchTab==='crewing_requests'){
-        if(!mobileDispatchRecipientsFor('crewing_requests').length){showToast(ru?'Нет адресов из запросов крюингов':'No crewing request addresses','warn');return;}
     }
     mobileDispatchStep='review';
     renderMobileDispatch();
@@ -9761,13 +9665,6 @@ async function mobileRunDispatchWizard(){
             if(!dispatchPackageId){showToast(ru?'Выберите пакет документов':'Choose a document package','warn');return;}
             pkgId=dispatchPackageId;
         }
-        if(dispatchTab==='crewing_requests'&&!isShare&&hostPlatform!=='ios'){
-            var selected={};
-            recipients.forEach(function(e){selected[String(e||'').toLowerCase()]=true;});
-            (lastDispatchMailingRequests||[]).filter(function(r){return selected[String(r.reply_to||'').toLowerCase()];}).forEach(function(r){
-                invoke('mailing_request_send_click',{requestId:r.id}).catch(function(){});
-            });
-        }
         var draft=await buildDispatchDraft(dispatchDocMode==='none'?'cv':'docs');
         showToast(isShare?(ru?'Готовлю меню отправки...':'Preparing share sheet...'):(ru?'Готовлю email draft...':'Preparing email draft...'),'info');
         var attachments=await invoke('prepare_dispatch_attachments',{
@@ -9829,7 +9726,7 @@ async function renderMobileDispatch(){
     try{
         var sendGate=await dispatchSendableGate();
         if(mobileView!=='dispatch')return;
-        if(['manual','agency_db','crewing_requests'].indexOf(dispatchTab)===-1)dispatchTab='manual';
+        if(['manual','agency_db'].indexOf(dispatchTab)===-1)dispatchTab='manual';
         if(['choose','method','address','content','docs','review','done'].indexOf(mobileDispatchStep)===-1)mobileDispatchStep='choose';
         var ru=getUiLang()==='ru';
         var sp={};try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
@@ -32175,8 +32072,6 @@ var dispatchPackageId='';
 var lastAgencyDbRecipients=[];
 var lastAgencyDbResult=null;
 var agencyDbLoading=false;
-var dispatchMailingRequestsLoaded=false;
-var dispatchMailingRequestsLoading=false;
 
 function captureDispatchRecipients(){
     var ta=document.getElementById('disp-to');
@@ -32213,13 +32108,11 @@ function dispatchTabButton(tab,label){
 function dispatchScenarioTitle(tab){
     var ru=getUiLang()==='ru';
     if(tab==='agency_db')return ru?'База адресов Skipi':'Skipi address database';
-    if(tab==='crewing_requests')return ru?'Запросы крюингов':'Crewing requests';
     return ru?'Кастомные адреса':'Custom addresses';
 }
 function dispatchRecipientsLabel(){
     var ru=getUiLang()==='ru';
     if(dispatchTab==='agency_db')return ru?'Получатели из базы адресов Skipi':'Selected Skipi database recipients';
-    if(dispatchTab==='crewing_requests')return ru?'Получатели из запросов крюингов':'Selected crewing request recipients';
     return ru?'Получатели: один email в строке или через запятую':'Recipients: one email per line or comma-separated';
 }
 function parseDispatchRecipientText(raw){
@@ -32303,7 +32196,6 @@ async function goDispatchReview(){
     captureDispatchRecipients();
     captureDispatchContent();
     if(dispatchTab==='agency_db'&&!dispatchRecipientsDraft)useAgencyDatabaseRecipients({silent:true});
-    if(dispatchTab==='crewing_requests'&&!dispatchRecipientsDraft)setDispatchRecipientsFromMailingRequests(lastDispatchMailingRequests,{silent:true});
     var parsed=currentDispatchRecipients();
     var ru=getUiLang()==='ru';
     if(!parsed.recipients.length){
@@ -32464,45 +32356,6 @@ function agencyDbPreviewHtml(limit){
     if(stats.allowed>(limit||8))h+='<div style="font-size:11px;color:var(--text2);margin-top:4px;">'+esc(ru?('+'+(stats.allowed-(limit||8))+' адресов скрыто'):('+'+(stats.allowed-(limit||8))+' hidden'))+'</div>';
     return h;
 }
-function mailingRequestsPreviewHtml(limit,selectable){
-    var ru=getUiLang()==='ru';
-    if(dispatchMailingRequestsLoading&&!dispatchMailingRequestsLoaded){
-        return '<div style="font-size:12px;color:var(--text2);">'+esc(ru?'Ищу активные запросы...':'Loading active requests...')+'</div>';
-    }
-    if(!dispatchMailingRequestsLoaded){
-        return '<div style="font-size:12px;color:var(--text2);">'+esc(ru?'Запросы ещё не загружены.':'Requests are not loaded yet.')+'</div>';
-    }
-    if(!lastDispatchMailingRequests.length){
-        return '<div style="font-size:12px;color:var(--text2);">'+esc(ru?'Активных запросов под текущий профиль нет.':'No active requests match the current profile.')+'</div>';
-    }
-    var h='';
-    lastDispatchMailingRequests.slice(0,limit||8).forEach(function(r){
-        var check=selectable?'<input type="checkbox" class="disp-mailing-check" value="'+escAttr(r.id)+'" checked style="margin-top:3px;width:15px;height:15px;accent-color:var(--accent);">':'';
-        h+='<label style="display:block;border-top:1px solid var(--border);padding:8px 0;'+(selectable?'cursor:pointer;':'')+'">';
-        h+='<div style="display:flex;gap:9px;align-items:flex-start;">'+check+'<div style="min-width:0;">';
-        h+='<div style="font-size:12px;font-weight:700;">'+esc(r.title||r.crewing_ref||r.reply_to)+'</div>';
-        h+='<div style="font-size:11px;color:var(--text2);">'+esc([r.crewing_ref,r.rank,r.vessel_type,r.reply_to].filter(Boolean).join(' · '))+'</div>';
-        h+='</div></div></label>';
-    });
-    if(lastDispatchMailingRequests.length>(limit||8))h+='<div style="font-size:11px;color:var(--text2);margin-top:4px;">'+esc(ru?('+'+(lastDispatchMailingRequests.length-(limit||8))+' запросов скрыто'):('+'+(lastDispatchMailingRequests.length-(limit||8))+' hidden'))+'</div>';
-    return h;
-}
-function uniqueMailingRequestCrewingCount(){
-    var seen={},count=0;
-    (lastDispatchMailingRequests||[]).forEach(function(r){
-        var key=String(r.crewing_ref||r.client_name||r.reply_to||r.id||'').trim().toLowerCase();
-        if(key&&!seen[key]){seen[key]=true;count++;}
-    });
-    return count;
-}
-function uniqueMailingRequestEmailCount(){
-    var seen={},count=0;
-    (lastDispatchMailingRequests||[]).forEach(function(r){
-        var key=String(r.reply_to||'').trim().toLowerCase();
-        if(key&&!seen[key]){seen[key]=true;count++;}
-    });
-    return count;
-}
 function dispatchRecentHistoryHtml(dispatches,ru){
     var h='<h3 style="font-size:14px;margin-bottom:8px;">'+esc(ru?'Последние рассылки':'Recent dispatches')+'</h3>';
     if(!dispatches.length){
@@ -32521,22 +32374,6 @@ function dispatchRecentHistoryHtml(dispatches,ru){
 }
 function ensureDispatchWizardData(sendGate){
     if(!lastAgencyDbResult&&!agencyDbLoading)setTimeout(loadAgencyDatabaseRecipients,0);
-    if(sendGate&&sendGate.ok&&!dispatchMailingRequestsLoaded&&!dispatchMailingRequestsLoading)setTimeout(loadDispatchMailingRequests,0);
-}
-function setDispatchRecipientsFromMailingRequests(items,opts){
-    opts=opts||{};
-    var seen={},emails=[];
-    (items||[]).forEach(function(r){
-        var e=(r.reply_to||'').trim();
-        var key=e.toLowerCase();
-        if(e&&!seen[key]){seen[key]=true;emails.push(e);}
-    });
-    if(!emails.length){ if(!opts.silent)showToast('No request recipients yet','warn'); return 0; }
-    var ta=document.getElementById('disp-to');
-    dispatchRecipientsDraft=emails.join('\n');
-    if(ta)ta.value=dispatchRecipientsDraft;
-    if(!opts.silent)showToast(emails.length+' recipient'+(emails.length>1?'s':'')+' loaded from crewing requests','success');
-    return emails.length;
 }
 async function selectDispatchScenario(tab){
     captureDispatchRecipients();
@@ -32550,14 +32387,6 @@ async function selectDispatchScenario(tab){
         }
         dispatchTab='agency_db';
         useAgencyDatabaseRecipients({silent:true});
-    }else if(tab==='crewing_requests'){
-        if(!dispatchMailingRequestsLoaded)await loadDispatchMailingRequests();
-        if(!lastDispatchMailingRequests.length){
-            showToast(ru?'Нет активных запросов крюингов под этот профиль':'No active crewing requests match this profile','warn');
-            return;
-        }
-        dispatchTab='crewing_requests';
-        setDispatchRecipientsFromMailingRequests(lastDispatchMailingRequests,{silent:true});
     }else{
         if(dispatchTab!=='manual')dispatchRecipientsDraft='';
         dispatchTab='manual';
@@ -32591,7 +32420,7 @@ async function showDispatch(){
     try{dispatches=await invoke('get_dispatches');}catch(e){}
     var sendGate=await dispatchSendableGate();
     var ru=getUiLang()==='ru';
-    if(['manual','agency_db','crewing_requests'].indexOf(dispatchTab)===-1)dispatchTab='manual';
+    if(['manual','agency_db'].indexOf(dispatchTab)===-1)dispatchTab='manual';
     var h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h2 style="font-size:18px;">'+esc(ru?'Рассылки':'Mailings')+'</h2></div>';
     h+='<p style="color:var(--text2);font-size:12px;margin-bottom:10px;">'+esc(ru?'Сначала выберите способ рассылки, затем содержимое письма и финальный список адресов.':'First choose how to send, then choose the contents and final recipient list.')+'</p>';
     if(!sendGate.ok){
@@ -32603,22 +32432,17 @@ async function showDispatch(){
     }
     if(dispatchWizardStep==='choose'){
         var stats=agencyDbStats();
-        var reqCount=lastDispatchMailingRequests.length;
-        var crewingCount=uniqueMailingRequestCrewingCount();
-        var requestEmailCount=uniqueMailingRequestEmailCount();
         var agencyDisabled=!sendGate.ok?(ru?'Сначала заполните CV или загрузите документы':'Complete a CV or upload documents first'):(!stats.allowed?(ru?'Нет открытых адресов: проверьте национальность и заполненность профиля':'No addresses available: check nationality and profile completeness'):'');
-        var requestDisabled=!sendGate.ok?(ru?'Сначала заполните CV или загрузите документы':'Complete a CV or upload documents first'):(!dispatchMailingRequestsLoaded?(ru?'Запросы ещё загружаются':'Requests are still loading'):(!requestEmailCount?(ru?'Пока нет запросов крюингов под текущий профиль':'No crewing requests match the current profile yet'):''));
         h+='<div class="dispatch-wizard">';
         h+='<div class="dispatch-wizard-head"><div><div class="dispatch-step">'+esc(ru?'Шаг 1 из 3':'Step 1 of 3')+'</div><div style="font-size:15px;font-weight:800;">'+esc(ru?'Как вы хотите разослать?':'How do you want to send?')+'</div></div></div>';
         h+='<div class="dispatch-choice-grid">';
         h+=dispatchChoiceCard('manual',ru?'Кастомный адрес':'Custom address',ru?'Вручную ввести один или несколько email.':'Enter one or more emails manually.','1',ru?'сценарий':'scenario',sendGate.ok,false,'');
         h+=dispatchChoiceCard('agency_db',ru?'База Skipi':'Skipi database',ru?'Адреса открываются пропорционально заполненности профиля.':'The number of available addresses depends on profile completeness.',stats.allowed,ru?'адресов':'addresses',sendGate.ok&&!!stats.allowed,!lastAgencyDbResult,agencyDisabled);
-        h+=dispatchChoiceCard('crewing_requests',ru?'Запросы крюингов':'Crewing requests',(ru?'Только крюингам, которые запросили CV под ваш профиль.':'Only crewings that requested CVs matching your profile.')+(dispatchMailingRequestsLoaded?(' '+(ru?'Крюингов: ':'Crewings: ')+crewingCount):''),requestEmailCount,ru?'адресов':'addresses',sendGate.ok&&dispatchMailingRequestsLoaded&&reqCount>0&&requestEmailCount>0,!dispatchMailingRequestsLoaded,requestDisabled);
         h+='</div>';
         if(dispatchWizardPreview){
             h+='<div class="dispatch-preview"><div class="dispatch-preview-inner">';
             h+='<div style="font-size:13px;font-weight:800;margin-bottom:8px;">'+esc(dispatchScenarioTitle(dispatchWizardPreview))+'</div>';
-            h+=(dispatchWizardPreview==='agency_db')?agencyDbPreviewHtml(10):mailingRequestsPreviewHtml(10,false);
+            h+=agencyDbPreviewHtml(10);
             h+='</div></div>';
         }
         h+='</div>';
@@ -32639,7 +32463,6 @@ async function showDispatch(){
         h+='<div class="dispatch-compose-summary"><div><div style="font-size:13px;font-weight:800;">'+esc(dispatchScenarioTitle(dispatchTab))+'</div>';
         if(dispatchTab==='manual')h+='<div style="font-size:11px;color:var(--text2);margin-top:3px;">'+esc(ru?'Введите адреса, затем проверьте их на последнем шаге.':'Enter recipients, then review them on the last step.')+'</div>';
         else if(dispatchTab==='agency_db')h+='<div style="font-size:11px;color:var(--text2);margin-top:3px;">'+esc(ru?('Выбрано '+agencyDbStats().allowed+' адресов из базы Skipi.'):('Selected '+agencyDbStats().allowed+' addresses from the Skipi database.'))+'</div>';
-        else h+='<div style="font-size:11px;color:var(--text2);margin-top:3px;">'+esc(ru?('Адресов: '+uniqueMailingRequestEmailCount()+' · крюингов: '+uniqueMailingRequestCrewingCount()+' · активных запросов: '+lastDispatchMailingRequests.length):('Addresses: '+uniqueMailingRequestEmailCount()+' · crewings: '+uniqueMailingRequestCrewingCount()+' · active requests: '+lastDispatchMailingRequests.length))+'</div>';
         h+='</div><button class="btn btn-outline btn-sm" onclick="backToDispatchWizard()">'+esc(ru?'Изменить сценарий':'Change scenario')+'</button></div>';
         if(dispatchTab==='manual'){
             h+='<div class="field"><label>'+esc(dispatchRecipientsLabel())+'</label><textarea id="disp-to" rows="4" oninput="dispatchRecipientsDraft=this.value" style="width:100%;font-family:var(--font-mono);font-size:12px;" placeholder="crewing@example.com&#10;manager@example.com">'+esc(dispatchRecipientsDraft)+'</textarea></div>';
@@ -32691,74 +32514,7 @@ async function showDispatch(){
     document.getElementById('scr-content').innerHTML=h;show('scr-content');updateTabs(ru?'Рассылки':'Mailings');
 }
 
-var lastDispatchMailingRequests = [];
 var lastPreparedDispatchDir = '';
-
-async function loadDispatchMailingRequests(){
-    if(dispatchMailingRequestsLoading)return lastDispatchMailingRequests;
-    dispatchMailingRequestsLoading=true;
-    var gate=await dispatchSendableGate();
-    if(!gate.ok){dispatchMailingRequestsLoading=false;showNoSendableContent();return [];}
-    var host=document.getElementById('disp-mailing-host');
-    if(host)host.innerHTML='<div style="font-size:12px;color:var(--text2);">Loading...</div>';
-    try{
-        var sp={};
-        try{sp=await invoke('get_seafarer_personal');}catch(e){}
-        var rank=sp.rank||null;
-        if(rank)rank=canonicalRank(rank);
-        var items=await invoke('fetch_mailing_requests',{rank:rank,vesselType:null});
-        lastDispatchMailingRequests=Array.isArray(items)?items:[];
-        dispatchMailingRequestsLoaded=true;
-        renderDispatchMailingRequests(lastDispatchMailingRequests);
-        if(dispatchWizardStep==='choose')renderDispatchWizardAsyncState();
-        return lastDispatchMailingRequests;
-    }catch(e){
-        if(host)host.innerHTML='<div style="font-size:12px;color:var(--red);">Failed to load: '+esc(e)+'</div>';
-        dispatchMailingRequestsLoaded=true;
-        lastDispatchMailingRequests=[];
-        if(dispatchWizardStep==='choose')renderDispatchWizardAsyncState();
-        return [];
-    }finally{
-        dispatchMailingRequestsLoading=false;
-    }
-}
-
-function renderDispatchMailingRequests(items){
-    var host=document.getElementById('disp-mailing-host');
-    if(!host)return;
-    var ru=getUiLang()==='ru';
-    if(!items||!items.length){
-        host.innerHTML='<div style="border:1px dashed var(--border);border-radius:6px;padding:12px;color:var(--text2);font-size:12px;">'+esc(ru?'Активных запросов под текущую должность пока нет.':'No active mailing requests match your current rank yet.')+'</div>';
-        return;
-    }
-    var h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">'
-        +'<div style="font-size:12px;color:var(--text2);">'+esc(ru?(items.length+' активных запросов'):(items.length+' active request'+(items.length>1?'s':'')))+'</div>'
-        +'<button class="btn btn-accent btn-sm" onclick="useDispatchMailingRecipients()">'+esc(ru?'Вставить выбранных':'Use selected recipients')+'</button>'
-        +'</div>';
-    items.forEach(function(r){
-        h+='<label style="display:block;border:1px solid var(--border);border-radius:6px;padding:10px 12px;margin-bottom:6px;background:var(--surface);cursor:pointer;">';
-        h+='<div style="display:flex;gap:10px;align-items:flex-start;">';
-        h+='<input type="checkbox" class="disp-mailing-check" value="'+escAttr(r.id)+'" checked style="margin-top:3px;width:15px;height:15px;accent-color:var(--accent);">';
-        h+='<div style="flex:1;min-width:0;">';
-        h+='<div style="font-size:13px;font-weight:700;">'+esc(r.title||r.crewing_ref)+'</div>';
-        h+='<div style="font-size:11px;color:var(--text2);margin-top:2px;">'+esc(r.crewing_ref)+' · '+esc(r.rank)+' · '+esc(r.vessel_type)+' · '+esc(r.reply_to)+'</div>';
-        if(r.client_name)h+='<div style="font-size:11px;color:var(--accent);margin-top:2px;">Client: '+esc(r.client_name)+'</div>';
-        if(r.description)h+='<div style="font-size:12px;color:var(--text);margin-top:6px;white-space:pre-wrap;line-height:1.35;max-height:54px;overflow:hidden;">'+esc(r.description)+'</div>';
-        h+='</div></div></label>';
-    });
-    host.innerHTML=h;
-}
-
-async function useDispatchMailingRecipients(){
-    var checks=Array.prototype.slice.call(document.querySelectorAll('.disp-mailing-check:checked'));
-    var selectedIds=checks.length?checks.map(function(c){return c.value;}):lastDispatchMailingRequests.map(function(r){return r.id;});
-    var selected=lastDispatchMailingRequests.filter(function(r){return selectedIds.indexOf(r.id)!==-1;});
-    if(!selected.length){showToast('Select at least one mailing request','warn');return;}
-    var count=setDispatchRecipientsFromMailingRequests(selected,{silent:true});
-    if(!count){showToast('No recipient emails on selected requests','warn');return;}
-    selected.forEach(function(r){invoke('mailing_request_send_click',{requestId:r.id}).catch(function(){});});
-    showToast(count+' recipient'+(count>1?'s':'')+' loaded from crewing requests','success');
-}
 
 function onToggleDispatchDocs(){
     var cb=document.getElementById('disp-include-docs');
@@ -32834,14 +32590,6 @@ async function doDispatchUnified(){
             +'Send this mailing?';
         if(!await uiConfirm(msg,{confirmLabel:'Send'}))return;
     }
-    if(dispatchTab==='crewing_requests'){
-        var selectedEmails={};
-        recipients.forEach(function(e){selectedEmails[String(e||'').toLowerCase()]=true;});
-        lastDispatchMailingRequests.filter(function(r){return selectedEmails[String(r.reply_to||'').toLowerCase()];}).forEach(function(r){
-            invoke('mailing_request_send_click',{requestId:r.id}).catch(function(){});
-        });
-    }
-
     var draft=await buildDispatchDraft(dispatchDocMode==='none'?'cv':'docs');
 
     // Figure out the package id when the user wants to include documents.
