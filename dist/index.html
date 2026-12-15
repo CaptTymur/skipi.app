@@ -11301,6 +11301,154 @@ function mobileDemoFlagSelfCheck(){
         if(d!==mobileIsDemo||empty!==mobileProfileEmpty){mobileIsDemo=d;mobileProfileEmpty=empty;mobileAssistantRerender();}
     }).catch(function(){});}catch(e){}
 }
+// agents-cases #9 (owner 15.12.2026): a short introduction at the first sign-in of a NEW account — what Skipi is for this
+// role, its modules one card at a time with the real tab lit, and the first action in the app at the end. The accounts
+// server says whether it is due (`intro` in the bell's list: accounts made since the release, once per account on any
+// device); gone through or skipped, it is marked there (`intro_seen`). Settings → «Show introduction» repeats it.
+var INTRO_STEPS={
+    seafarer:[
+        {t:['Welcome to Skipi','Добро пожаловать в Skipi'],d:['Your work life at sea in one place: documents, CV, jobs and your ship.','Вся ваша работа в море в одном месте: документы, CV, вакансии и ваше судно.']},
+        {at:['#mt-files','#mhb-docs','.hood-tab[data-tab="docs"]'],t:['Documents','Документы'],d:['Keep every certificate here. Skipi reads the dates and reminds you before they expire.','Храните здесь все сертификаты. Skipi прочитает даты и напомнит заранее, до окончания срока.']},
+        {at:['#mt-jobs','.hood-tab[data-tab="jobs"]','#mhb-jobs','#mt-cv','#mhb-cv'],t:['CV and Jobs','CV и вакансии'],d:['Your CV is built from your profile, documents and sea service. Apply to a job with one tap, and the agency gets your current CV.','CV собирается из профиля, документов и стажа. Откликнитесь на вакансию одним нажатием — агентство получит ваше актуальное CV.']},
+        {at:['#mt-info','#mhb-information','#mt-vessels','#mhb-vessels'],t:['Information','Информация'],d:['Vessel DB, Port DB, My Vessel, Academy. Reference data for your next contract.','База судов, база портов, «Моё судно», академия — всё, что нужно к следующему контракту.']},
+        {at:['#mt-claude','#mhb-claude','#mt-chatgpt'],t:['Claude and ChatGPT','Claude и ChatGPT'],d:['Connect Skipi to your AI assistant. Ask about your documents, CV or jobs, and it answers from your account.','Подключите Skipi к своему ИИ-ассистенту. Спросите о документах, CV или вакансиях — он ответит по вашему аккаунту.']},
+        {last:true,t:["Let's start: add your first document",'Начнём: добавьте первый документ'],d:['A certificate, a passport or a seaman’s book — a photo or a file is enough.','Сертификат, паспорт или паспорт моряка — хватит фото или файла.'],
+            go:[{qa:'intro-add-document',l:['Add document','Добавить документ'],run:function(){ if(isMobileMode()){ mobileShow('add'); } else { showView('files'); docIntakePick(); } }},
+                {qa:'intro-fill-profile',l:['Fill in my profile','Заполнить профиль'],run:function(){ openForcedProfile(true); }}]}
+    ],
+    crewing:[
+        {t:['Welcome to Skipi Crewing','Добро пожаловать в Skipi Crewing'],d:['Find, check and hire seafarers in one place.','Находите, проверяйте и нанимайте моряков в одном месте.']},
+        {at:['#mt-role-compliance','[data-qa="role-tile-compliance"]'],t:['Compliance profiles','Профили соответствия'],d:['Describe who you need: rank, vessel type, certificates. Skipi matches seafarers to it.','Опишите, кто вам нужен: должность, тип судна, сертификаты. Skipi подберёт под него моряков.']},
+        {at:['#mt-role-crewflow','[data-qa="role-tile-crewflow"]'],t:['Crew Flow','Crew Flow'],d:['Seafarers’ responses and candidates from your mail arrive here.','Сюда приходят отклики моряков и кандидаты из вашей почты.']},
+        {at:['#mt-role-seafarers','[data-qa="role-tile-seafarers"]'],t:['Seafarers DB','База моряков'],d:['Search seafarers by rank, documents and experience.','Ищите моряков по должности, документам и опыту.']},
+        {t:['Claude and ChatGPT','Claude и ChatGPT'],d:['Your assistant can read your candidates and do routine work through the Skipi connector.','Ваш ассистент может читать кандидатов и делать рутинную работу через коннектор Skipi.']},
+        {last:true,t:["Let's create your first compliance profile",'Давайте создадим ваш первый профиль соответствия'],d:['A few questions about the seafarer you need — the profile is ready once it is saved.','Несколько вопросов о нужном моряке — профиль готов, как только вы его сохраните.'],
+            go:[{qa:'intro-new-compliance',l:['Create profile','Создать профиль'],run:function(){ crewFindSeafarer(); }}]}
+    ],
+    broker:[
+        {t:['Welcome to Skipi Chartering','Добро пожаловать в Skipi Chartering'],d:['A live market of vessel positions and cargoes.','Живой рынок позиций судов и грузов.']},
+        {at:['#mt-role-chartering-bazar','[data-qa="chartering-tile-bazar"]'],t:['Bazar','Базар'],d:['Positions and cargoes from brokers, refreshed as they come in.','Позиции и грузы от брокеров — обновляются по мере поступления.']},
+        {at:['#mt-role-chartering-circ','[data-qa="chartering-tile-circ"]'],t:['My Circulations','Мои циркуляции'],d:['What you sent and how many people viewed, matched and contacted you.','Что вы разослали и сколько человек посмотрели, совпали и написали вам.']},
+        {at:['#mt-role-chartering-contacts','[data-qa="chartering-tile-contacts"]','#mt-role-map','[data-qa="role-tile-map"]'],t:['Counterparties and Map','Контрагенты и карта'],d:['Who you work with and where the ships are.','С кем вы работаете и где находятся суда.']},
+        {at:['#mt-role-claude','[data-qa="role-tile-claude"]','#mt-role-chatgpt'],t:['Claude and ChatGPT','Claude и ChatGPT'],d:['Publish and look up positions through your AI assistant.','Публикуйте и смотрите позиции через своего ИИ-ассистента.']},
+        {last:true,t:["Let's create your first position",'Давайте создадим вашу первую позицию'],d:['The vessel, where and when it opens — the position goes to the Bazar once it is saved.','Судно, где и когда открывается — позиция попадёт на «Базар», как только вы её сохраните.'],
+            go:[{qa:'intro-new-position',l:['Create position','Создать позицию'],run:function(){ introCharteringNewPos(); }}]}
+    ]
+};
+function introCharteringNewPos(){
+    charteringGo('bazar');
+    var tries=0;
+    (function wait(){
+        var root=document.getElementById('chartering-root');
+        if(root&&root.querySelector('.scm-shell')&&window.SkipiChartering&&typeof window.SkipiChartering.newPos==='function'){ window.SkipiChartering.newPos(); return; }
+        if(++tries<50)setTimeout(wait,100);
+    })();
+}
+// The first visible element of the step's list — the tab on a computer, the tile or the bottom-bar button on a phone.
+function introTarget(list){
+    for(var i=0;i<(list||[]).length;i++){
+        var el=document.querySelector(list[i]);
+        if(!el)continue;
+        var r=el.getBoundingClientRect();
+        if(r.width>0&&r.height>0&&r.bottom>0&&r.top<window.innerHeight)return el;
+    }
+    return null;
+}
+var introOpen=false;
+// Shows the steps of this role; resolves true when the person took the first action, false when it was closed or skipped.
+function introRun(role){
+    var steps=INTRO_STEPS[role];
+    if(!steps||introOpen||!document.body)return Promise.resolve(false);
+    introOpen=true;
+    var ru=getUiLang()==='ru', L=function(p){ return p[ru?1:0]; };
+    return new Promise(function(done){
+        var at=0;
+        var ring=document.createElement('div');
+        ring.setAttribute('data-qa','intro-ring');
+        var card=document.createElement('div');
+        card.setAttribute('data-qa','intro-card');
+        card.setAttribute('role','dialog');
+        card.setAttribute('aria-modal','true');
+        card.style.cssText='position:fixed;z-index:10051;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 32px));background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:20px 20px 16px;';
+        document.body.appendChild(ring); document.body.appendChild(card);
+        function finish(acted){
+            introOpen=false;
+            window.removeEventListener('resize',draw);
+            ring.remove(); card.remove();
+            done(acted);
+        }
+        function place(){
+            var s=steps[at], el=s.at?introTarget(s.at):null;
+            if(el){
+                var r=el.getBoundingClientRect(), pad=4;
+                ring.style.cssText='position:fixed;z-index:10050;pointer-events:none;border-radius:10px;border:2px solid var(--accent);box-shadow:0 0 0 9999px rgba(0,0,0,.5);'
+                    +'left:'+(r.left-pad)+'px;top:'+(r.top-pad)+'px;width:'+(r.width+pad*2)+'px;height:'+(r.height+pad*2)+'px;';
+                // the card stands on the other half of the screen from the lit tab
+                var below=r.top+r.height/2<window.innerHeight/2;
+                card.style.top=below?'':'calc(16px + env(safe-area-inset-top,0px))';
+                card.style.bottom=below?'calc(20px + env(safe-area-inset-bottom,0px))':'';
+                if(below&&r.bottom>window.innerHeight*0.55){ card.style.bottom=''; card.style.top='calc(16px + env(safe-area-inset-top,0px))'; }
+            }else{
+                ring.style.cssText='position:fixed;z-index:10050;pointer-events:none;left:50%;top:50%;width:0;height:0;box-shadow:0 0 0 9999px rgba(0,0,0,.5);';
+                card.style.top='50%'; card.style.bottom=''; card.style.transform='translate(-50%,-50%)';
+                return;
+            }
+            card.style.transform='translateX(-50%)';
+        }
+        function draw(){
+            var s=steps[at];
+            var btn='class="btn" type="button" style="margin-left:8px;padding:8px 14px;font-size:13px;"';
+            var h='<div style="font-size:17px;font-weight:700;line-height:1.3;margin-bottom:6px;">'+esc(L(s.t))+'</div>'
+                +'<div style="font-size:14px;color:var(--text2);line-height:1.45;">'+esc(L(s.d))+'</div>'
+                +'<div style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px 0;margin-top:16px;">';
+            if(s.last){
+                h+='<button '+btn.replace('class="btn"','class="btn btn-outline"')+' data-qa="intro-later">'+esc(ru?'Позже':'Later')+'</button>';
+                s.go.forEach(function(g,i){ h+='<button '+btn.replace('class="btn"',i?'class="btn btn-outline"':'class="btn btn-accent"')+' data-qa="'+g.qa+'" data-go="'+i+'">'+esc(L(g.l))+'</button>'; });
+            }else{
+                h+='<button '+btn.replace('class="btn"','class="btn btn-outline"')+' data-qa="intro-skip">'+esc(ru?'Пропустить':'Skip')+'</button>'
+                  +'<button '+btn.replace('class="btn"','class="btn btn-accent"')+' data-qa="intro-next">'+esc(ru?'Дальше':'Next')+'</button>';
+            }
+            card.innerHTML=h+'</div>';
+            var q=function(sel){ return card.querySelector(sel); };
+            if(q('[data-qa="intro-next"]'))q('[data-qa="intro-next"]').onclick=function(){ at++; draw(); };
+            if(q('[data-qa="intro-skip"]'))q('[data-qa="intro-skip"]').onclick=function(){ finish(false); };
+            if(q('[data-qa="intro-later"]'))q('[data-qa="intro-later"]').onclick=function(){ finish(false); };
+            card.querySelectorAll('[data-go]').forEach(function(b){
+                b.onclick=function(){ var g=s.go[Number(b.getAttribute('data-go'))]; finish(true); try{ g.run(); }catch(e){ logError('intro_action',e); } };
+            });
+            place();
+            var first=q('.btn-accent'); if(first&&first.focus)first.focus();
+        }
+        window.addEventListener('resize',draw);
+        draw();
+    });
+}
+// Right after the profile opens: ask the accounts server whether this account is due its introduction; mark it shown
+// whatever the person does with it. No network, a demo or an older server — nothing is shown.
+async function introMaybe(role){
+    var r=null;
+    try{
+        r=await Promise.race([invoke('notifications_list'),new Promise(function(ok){ setTimeout(function(){ ok(null); },6000); })]);
+    }catch(e){ return false; }
+    if(!r||r.intro!==true||!INTRO_STEPS[role])return false;
+    var acted=await introRun(role);
+    invoke('intro_seen').catch(function(e){ logError('intro_seen',e); });
+    return acted;
+}
+// Settings → «Show introduction»: the same steps again, on request; nothing is asked of or told to the server.
+function introShowAgain(){
+    if(typeof closeSettings==='function')try{ closeSettings(); }catch(e){}
+    setTimeout(function(){ introRun(INTRO_STEPS[currentAccountType]?currentAccountType:'seafarer'); },250);
+    return true;
+}
+// The order of the first minutes: the introduction first, then (for a seafarer whose profile is incomplete) the profile
+// form — unless the introduction already led to a first action.
+async function introThenStart(isSeafarer,then){
+    await new Promise(function(ok){ setTimeout(ok,300); });
+    var acted=false;
+    try{ acted=await introMaybe(isSeafarer?'seafarer':currentAccountType); }catch(e){ logError('intro',e); }
+    if(!acted&&typeof then==='function')then();
+}
 // Case 403: on the phone the three start questions come up by themselves once per account, right
 // after the first sign-in; later only the home banner invites — never a window on every launch.
 async function mobileSoftStartOnce(){
@@ -24904,8 +25052,11 @@ async function loadVault(info){
 	    }
 	    maybePromptForFeedback(isSeafarer?'seafarer-vault':'vault');
 	    // If this is a Seafarer vault with an incomplete profile, force completion.
+	    // agents-cases #9: a new account's introduction comes first, then the incomplete profile's form
+	    introThenStart(isSeafarer,function(){
 	    if(isSeafarer&&!isMobileMode()){ setTimeout(function(){ openForcedProfile(false); },400); }
 	    else if(isSeafarer){ setTimeout(function(){ mobileSoftStartOnce(); },600); }
+	    });
 	}
 
 // ========== App feedback gate ==========

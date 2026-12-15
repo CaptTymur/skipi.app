@@ -175,6 +175,7 @@ pub fn run() {
             // Notifications of the account (case 536)
             notifications::notifications_list,
             notifications::notifications_seen,
+            notifications::intro_seen,
             notifications::notifications_own_review,
             notifications::document_access_list,
             notifications::document_access_answer,
