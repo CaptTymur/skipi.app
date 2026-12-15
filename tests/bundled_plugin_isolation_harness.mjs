@@ -8017,6 +8017,34 @@ async function s1Boot(map, consent, opts) {
   ok(/profileVesselTypeSelectHtml\(p&&p\.vessel_type,false\)/.test(HTML), 'the phone form of a profile has the vessel type publication requires');
 }
 
+// agents-cases #16 (owner 15.12.2026, in 0.4.222): the inbound address is an action — «Add a candidate from mail», three
+// steps, «Copy Crew Flow address», the tip to save it as a contact, and what became of the last forwarded letter.
+{
+  const pick = (name) => (HTML.match(new RegExp('\\nfunction ' + name + '\\(\\) \\{[\\s\\S]*?\\n\\}')) || [''])[0];
+  const strings = JSON.parse(HTML.match(/var CREW_UI_STRINGS = (\{.*?\});\n/s)[1]);
+  const box = { escapeHtml: (x) => String(x).replace(/</g, '&lt;'), crewState: { intakePilot: {} }, getUiLang: () => 'en',
+    crewFlowTr: (k) => strings.en['crew_flow.' + k] || k, pilotFormatTime: (x) => String(x || '').slice(11, 16),
+    pilotReason: (c) => 'Reason ' + c, pilotStateLabel: (s) => 'State ' + s, crewFlowRowTitle: (it) => it.name || 'From mail',
+    crewFlowAddressState: () => ({ kind: 'address', address: 'crew-x7@in.skipi.app', copied: false }) };
+  vm.runInNewContext(pick('crewFlowAddressHtml') + '\n' + pick('crewFlowLastFromMailHtml'), box);
+  let html = box.crewFlowAddressHtml();
+  ok(/Add a candidate from mail/.test(html) && /Copy the Crew Flow address\./.test(html) && /forward the letter with the CV/.test(html) && /Press Refresh/.test(html),
+    '#16: the address block says what to forward and where the candidate appears');
+  ok(/data-qa="crew-flow-address-copy"[^>]*>Copy Crew Flow address</.test(html) && /crew-x7@in\.skipi\.app/.test(html), '#16: «Copy Crew Flow address» copies the address shown');
+  ok(/data-qa="crew-flow-from-mail-tip"[^>]*>Forward often\? Save this address once as a contact «Crew Flow»/.test(html), '#16: the tip to save it as a contact');
+  ok(!/from-mail-last|from-mail-failed/.test(html), '#16: before the queue is in hand nothing is said about the last letter');
+  box.crewState.intakePilot.queue = { items: [{ source: 'inbound', created_at: '2026-12-15T09:00:00', state: 'ranked', name: 'Ivan Petrenko' },
+    { source: 'skipi_response', created_at: '2026-12-15T11:00:00', state: 'ranked', name: 'App Person' }] };
+  html = box.crewFlowAddressHtml();
+  ok(/data-qa="crew-flow-from-mail-last"[^>]*>Last added from mail: <b>Ivan Petrenko<\/b> · 09:00/.test(html), '#16: who came of the last forwarded letter (an application from the app is not a letter)');
+  box.crewState.intakePilot.queue.items.push({ source: 'inbound', created_at: '2026-12-15T12:00:00', state: 'needs_review', summary: { needs_review_reason: 'no_attachments' } });
+  html = box.crewFlowAddressHtml();
+  ok(/data-qa="crew-flow-from-mail-failed"[^>]*>The last letter could not be read: Reason no_attachments · 12:00\. Forward it again with the CV attached as PDF or Word\./.test(html),
+    '#16: a letter that could not be read says why and what to do');
+  ok(strings.ru['crew_flow.from_mail_title'] === 'Добавить кандидата из почты' && strings.ru['crew_flow.from_mail_copy'] === 'Скопировать адрес Crew Flow', '#16: in Russian too');
+  ok(/if \(mode === 'live'\) \{ var addr = crewFlowAddressHtml\(\); if \(addr\) head \+=/.test(HTML), '#16: the phone screen of Crew Flow carries the same block');
+}
+
 // Case 238 (30.11.2026): the phone screen of Crew Flow has no left panel. When the inbound
 // address arrives (or is copied) the redraw must be the phone's own — the desktop redraw
 // writes into a panel that is not there and the phone showed «Unhandled: Cannot set
