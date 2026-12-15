@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '0.3.4';
+  var VERSION = '0.3.5';
   var SKIPPED = {};
   // Account is reserved by placement, not by registration: hosts still supply it
   // through appSpecificSections, and ACCOUNT_ORDER sits below generic Profile (100)
@@ -1486,6 +1486,10 @@
             + '</div>';
         }
       }
+      // v0.3.5: the house may offer its introduction again (agents-cases #9) — the module draws the button, the house shows it.
+      if (isObject(about) && typeof about.showIntro === 'function') {
+        updates += row('settings.about.intro', '', controlButton('about-show-intro', 'settings.about.show_intro', null, null, false), 'settings.about.intro');
+      }
       return group('settings.about.title',
         valueRow('settings.about.app_name', '', host.appName || t('settings.value.unavailable'), 'settings.about.name')
         + valueRow('settings.about.version', '', host.appVersion || t('settings.value.unavailable'), 'settings.about.version')
@@ -2061,6 +2065,12 @@
           state.updateResult = { message: t('settings.about.update_failed'), actionLabel: '' };
           draw();
         });
+        return true;
+      }
+      if (action === 'about-show-intro') {
+        if (isObject(host.about) && typeof host.about.showIntro === 'function') {
+          try { host.about.showIntro(); } catch (error) { notifyError(error, 'about.showIntro'); }
+        }
         return true;
       }
       if (action === 'about-apply-update') {

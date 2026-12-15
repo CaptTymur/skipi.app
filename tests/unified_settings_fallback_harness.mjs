@@ -815,12 +815,13 @@ async function assertSettings033AccountFirstNoCaptions() {
 
   // --- the vendored bytes, pinned to the adopted release.
   // 09.12.2026 (case 555): 0.3.4 = 0.3.3 + the update check inside Application (host.about.checkUpdates / applyUpdate).
-  const V033_JS = 'd1d71bc09cb141012338a51d5e72f9477f35473d43a2d1b3d6394cd639d226a0';
+  // 15.12.2026 (agents-cases #9): 0.3.5 = 0.3.4 + «Show introduction» inside Application (host.about.showIntro).
+  const V033_JS = 'ea48fd53c6ca17945253fee97bcdf7896f52aaba10c25e83e0c7827d5fc010bc';
   const vendored = fs.readFileSync(path.join(ROOT, 'dist', 'skipi-settings.js'));
   const decl = fs.readFileSync(path.join(ROOT, 'dist', 'SETTINGS_VERSION'), 'utf8');
-  ok(decl.split('\n')[0].trim() === '0.3.4', `0.3.4: SETTINGS_VERSION declares 0.3.4 (got ${JSON.stringify(decl.split('\n')[0].trim())})`);
+  ok(decl.split('\n')[0].trim() === '0.3.5', `0.3.5: SETTINGS_VERSION declares 0.3.5 (got ${JSON.stringify(decl.split('\n')[0].trim())})`);
   ok(createHash('sha256').update(vendored).digest('hex') === V033_JS,
-    '0.3.4: the vendored skipi-settings.js is byte-for-byte the 0.3.4 release (sha256 pinned here, so a silent re-vendor reddens)');
+    '0.3.5: the vendored skipi-settings.js is byte-for-byte the 0.3.5 release (sha256 pinned here, so a silent re-vendor reddens)');
 
   // --- case 555 (owner 09.12.2026: «апдейтс нужно встроить в меню приложение»): the update check is drawn by the
   // module inside Application, right after the version, and the action of the answer is the house's.
@@ -832,6 +833,9 @@ async function assertSettings033AccountFirstNoCaptions() {
       '0.3.4 (case 555): the vendored module draws «Check for updates» in Application after the version, and the action of the answer');
     ok(/checkUpdates: settingsCheckUpdates, applyUpdate: settingsApplyUpdate/.test(html) && /'settings\.about\.check_updates':'Check for updates'/.test(html),
       '0.3.4 (case 555): the house hands its check to that row and names the button');
+    ok(/typeof about\.showIntro === 'function'/.test(SETTINGS_JS) && /about-show-intro/.test(SETTINGS_JS)
+      && /showIntro: introShowAgain \}/.test(html) && /'settings\.about\.show_intro':'Show introduction'/.test(html) && /'settings\.about\.show_intro':'Показать знакомство'/.test(html),
+      '0.3.5 (agents-cases #9): «Show introduction» in Application hands the request to the house, which shows its introduction again');
   }
 
   // --- Account placement is OWNED BY THE MODULE: read its constants out of the
