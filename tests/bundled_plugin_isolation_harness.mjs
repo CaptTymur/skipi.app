@@ -9818,7 +9818,10 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
 {
   const { sandbox: s, doc } = bootApp({ platform: 'ios' });
   await efSettle();
-  const owner = { logged_in: true, pending: false, role: 'seafarer', email: 'tymur.rudov@icloud.com' };
+  // The page names the pilot account only by the SHA-256 of its address; the test points it at an example address.
+  ok(/var PROFILE_PILOT_ACCOUNT='[0-9a-f]{64}';/.test(HTML) && !/@(icloud|me|mac)\.com/.test(HTML), 'iOS pilot: the page carries a fingerprint of the account, never its address');
+  s.PROFILE_PILOT_ACCOUNT = createHash('sha256').update('seafarer@example.com').digest('hex');
+  const owner = { logged_in: true, pending: false, role: 'seafarer', email: ' Seafarer@Example.com ' };
   s.hostPlatform = 'ios';
   s.currentAccountType = 'seafarer';
   for (const [label, session, allowed] of [
