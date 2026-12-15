@@ -8525,6 +8525,44 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('agents-cases #18 / case 795 — startup shows no seafarer screens; without a connection a sign says so');
+  ok(/<body class="app-starting">/.test(HTML), '#18: the page starts in the «starting» state');
+  ok(/body\.app-starting \.mobile-brand-wrap, body\.app-starting #hood-tabbar/.test(HTML) && /body\.app-starting #hood-tabbar \{ display:none !important; \}/.test(HTML), '#18: while starting, no header context and no seafarer bottom bar');
+  ok(/else if\(appStarting\)renderMobileStarting\(\);\s*else renderMobileWelcome\(\);/.test(HTML), '#18: the first phone paint before the cache is known is «Skipi», not «Not signed in · Connect account data»');
+  const fnStart = (name) => { const i = HTML.indexOf('function ' + name + '('); return i < 0 ? '' : HTML.slice(i, i + 220); };
+  ok(['showWelcomeShell', 'showEntryFork', 'showLoginGate', 'paintAccountRestoreScreen'].every((f) => /appStartDone\(\);/.test(fnStart(f))), '#18: every screen startup lands on ends the «starting» state first');
+  ok(/currentAccountType=info\.account_type\|\|'';\s*crewFlowLeave\(true\);roleCurrentKey='';\s*roleShellApply\(\);\s*appStartDone\(\);/.test(HTML), '#18: an opening profile ends it only once its role is known — a chartering or crewing cache never shows the seafarer bottom bar');
+  ok(/setTimeout\(function\(\)\{\s*if\(!appStarting\)return;\s*appStartDone\(\);[\s\S]{0,200}renderMobileWelcome\(\);\s*\},20000\);/.test(HTML), '#18: never stuck on «Skipi» — after 20 s the account screen comes as before');
+  let calls = [], answer = new Error('x');
+  const app = bootApp({ invokeOverride: async (cmd) => {
+    calls.push(cmd);
+    if (cmd === 'notifications_list') { if (answer instanceof Error || typeof answer === 'string') throw answer; return answer; }
+    if (cmd === 'get_work_history') return [];
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox;
+  const chip = app.doc._make('button', {}); chip.tagName = 'BUTTON';
+  s.document.querySelectorAll = (q) => (q === '[data-qa="net-offline"]' ? [chip] : []);
+  s.setInterval = () => 1; s.clearInterval = () => {};
+  s.netStateSet(false); chip.style.display = 'none';
+  answer = 'offline';
+  await s.notifRefresh();
+  ok(s.netOffline === true && chip.style.display === '' && chip.textContent === 'Offline', '#18: a call to the server that never left lights «Offline» in the header');
+  answer = 'sign_in'; s.netStateSet(false); chip.style.display = 'none';
+  await s.notifRefresh();
+  ok(s.netOffline === false && chip.style.display === 'none', '#18: a refusal of the server is not «offline»');
+  s.netStateSet(true);
+  answer = { items: [], unread: 0, seen_at: '' };
+  await s.notifRefresh();
+  ok(s.netOffline === false && chip.style.display === 'none', '#18: any answer of the server puts the sign out');
+  let toast = null; s.showToast = (m) => { toast = m; };
+  s.netSignExplain();
+  ok(/No connection\. Skipi shows the data saved on this device/.test(toast || ''), '#18: a tap on the sign says what is shown without a connection');
+  ok(/window\.addEventListener\('offline',function\(\)\{ netStateSet\(true\); \}\);/.test(HTML) && /window\.addEventListener\('online',function\(\)\{ netStateSet\(false\); \}\);/.test(HTML), '#18: the device saying offline / online moves the sign at once');
+  ok(/_netRetry=setInterval\(function\(\)\{ notifRefresh\(\); \},20000\);/.test(HTML) && /addEventListener\('visibilitychange',function\(\)\{[\s\S]{0,200}notifRefresh\(\);/.test(HTML), '#18: while offline the server is asked every 20 s, and coming back to the app asks too (Android WebView sends no online events)');
+}
+
+{
   section('agents-cases #9 — the introduction at the first sign-in of a new account: once per account, then the first action');
   let answer = { items: [], unread: 0, seen_at: '', intro: false }, calls = [];
   const app = bootApp({ invokeOverride: async (cmd) => {
