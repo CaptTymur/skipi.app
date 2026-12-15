@@ -8440,6 +8440,13 @@ const JobsReview=(()=>{
 // a pilot for the named account: the Jobs feed, the review journeys and the example source of the profile.
 function seafarerProfileOpen(){return isSeafarerVault()&&!mobileIsDemo;}
 var profilePilotAllowed=false;
+// The pilot account is named by the SHA-256 of its lower-case address: the address itself never ships in the page.
+var PROFILE_PILOT_ACCOUNT='22a8b33efdc3f680e4be32d124a9b444a20e59a295eee8de9ab05a960d59fa3c';
+async function profilePilotFingerprint(email){
+    var text=String(email||'').trim().toLowerCase();
+    if(!text||typeof crypto==='undefined'||!crypto.subtle)return '';
+    return recoveryBindHex(new Uint8Array(await crypto.subtle.digest('SHA-256',recoveryBindUtf8Bytes(text))));
+}
 var profilePilotEpoch=0;
 function resetProfilePilot(){
     profilePilotAllowed=false;
@@ -8454,8 +8461,10 @@ async function checkProfilePilot(epoch){
     try{
         var session=await invoke('app_login_status');
         if(epoch!==profilePilotEpoch)return;
-        profilePilotAllowed=!!session&&session.logged_in===true&&session.pending===false&&session.role==='seafarer'
-            &&String(session.email||'').trim().toLowerCase()==='tymur.rudov@icloud.com';
+        var signedIn=!!session&&session.logged_in===true&&session.pending===false&&session.role==='seafarer';
+        var fingerprint=signedIn?await profilePilotFingerprint(session.email):'';
+        if(epoch!==profilePilotEpoch)return;
+        profilePilotAllowed=signedIn&&fingerprint===PROFILE_PILOT_ACCOUNT;
     }catch(e){if(epoch===profilePilotEpoch)profilePilotAllowed=false;}
 }
 function renderSeafarerPilot(){return SeafarerPilot.render();}
@@ -10954,7 +10963,17 @@ var pilotJobsTab='all', pilotJobsQuery='', pilotJobsId='', pilotJobsFilters={};
 var pilotJobsPick={rank:null,type:null};
 var pilotJobsCompanyTab='overview';
 var pilotJobsBoard=null, pilotJobsResponses=null, pilotJobsResponsesError=false;
-var PILOT_JOBS_SAVED='skipi-jobs-pilot:tymur.rudov@icloud.com:saved-v1';
+var PILOT_JOBS_SAVED='skipi-jobs-pilot:saved-v1';
+// The saved list used to be keyed by the pilot's address; carried over once, so no saved job is lost.
+(function(){
+    try{
+        if(localStorage.getItem(PILOT_JOBS_SAVED)!==null)return;
+        for(var i=0;i<localStorage.length;i++){
+            var k=localStorage.key(i);
+            if(/^skipi-jobs-pilot:.+:saved-v1$/.test(k||'')){localStorage.setItem(PILOT_JOBS_SAVED,localStorage.getItem(k));localStorage.removeItem(k);return;}
+        }
+    }catch(e){}
+})();
 var PJ_ICONS={
     search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     filter:'<path d="M4 7h9M19 7h1M4 12h3M13 12h7M4 17h10M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
