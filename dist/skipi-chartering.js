@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.9.0';
+  var VERSION = '1.10.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -247,7 +247,8 @@
     items: { ships: [], contacts: [], ports: [], orders: [], docs: [], voyages: [], calcs: [], filters: [], mails: [], rates: [], settings: [], comments: [] }, item: null, iform: null, iq: '',
     compose: null, sform: null, btab: 'cargo', ftab: 'fleet', route: ['', ''],
     hist: null, eform: null, flt: { cargo: {}, fleet: {} }, fpanel: null, fltform: null,
-    pipe: '', oform: null, cdraft: {}, tform: null, sort: 'match', vpick: null, mside: 'left', msearch: false, msort: { left: 'new', right: 'new' }, market: { cargoes: [], positions: [] }, marketAt: 0, suit: {}
+    pipe: '', oform: null, cdraft: {}, tform: null, sort: 'match', vpick: null, mside: 'left', msearch: false, msort: { left: 'new', right: 'new' }, market: { cargoes: [], positions: [] }, marketAt: 0, suit: {},
+    pulse: null, online: null, events: [], ev: 0, evPause: false, evHold: false, stats: {}, fresh: {}
   };
 
   function ru() { try { return deps.lang && deps.lang() === 'ru'; } catch (e) { return false; } }
@@ -378,6 +379,8 @@
       state.busy = false; state.cargoes = (res[0] && res[0].cargoes) || []; state.positions = (res[1] && res[1].positions) || [];
       ALL_KINDS.forEach(function (k, i) { state.items[k] = (res[2 + i] && res[2 + i].items) || []; });
       state.view = 'ready'; rerender(); loadMarket();
+      if (state.section === 'bazar' || state.section === 'circ') loadPulse();
+      if (state.section === 'circ') loadStats();
     }, function (err) {
       state.busy = false; state.view = errCode(err) === 'sign_in' ? 'signin' : 'offline'; rerender();
     });
@@ -393,8 +396,12 @@
     state.marketAt = Date.now();
     api('market').then(function (res) {
       function take1(list) { return ((res && list) || []).filter(function (x) { return x && /^m\d+$/.test(String(x.id)); }).map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); o.id = String(x.id); o.shared = true; o.source = 'market'; return o; }); }
-      state.market = { cargoes: take1(res && res.cargoes), positions: take1(res && res.positions) };
-      if (!background) rerender(); else if (!typing()) redrawInPlace();
+      var was = {}, next = { cargoes: take1(res && res.cargoes), positions: take1(res && res.positions) };
+      state.market.cargoes.concat(state.market.positions).forEach(function (x) { was[x.id] = true; });
+      // v1.10 (case 796): a record that came with this reading is lit up briefly — only when the board was already there
+      if (background && (state.market.cargoes.length || state.market.positions.length)) next.cargoes.concat(next.positions).forEach(function (x) { if (!was[x.id]) state.fresh[x.id] = Date.now(); });
+      state.market = next;
+      if (!background) rerender(); else if (!typing()) redrawInPlace(); else state.pendingDraw = true;
     }, function () { if (!background) state.market = { cargoes: [], positions: [] }; });
   }
   function freshenMarket() { if (Date.now() - state.marketAt > MARKET_FRESH) loadMarket(true); }
@@ -407,8 +414,31 @@
     var kept = {}, any = false;
     function scrollers(each) { if (!root || typeof root.querySelectorAll !== 'function') return; var n = {}; Array.prototype.forEach.call(root.querySelectorAll('[class]'), function (el) { var k = String(el.className); n[k] = (n[k] || 0) + 1; each(k + '#' + n[k], el); }); }
     scrollers(function (k, el) { if (el.scrollTop > 0) { kept[k] = el.scrollTop; any = true; } });
+    var anchor = rowInView();
     rerender();
     if (any) scrollers(function (k, el) { if (kept[k]) el.scrollTop = kept[k]; });
+    holdRow(anchor);
+  }
+  // v1.10 (case 796): «при поступлении данных не сдвигать просматриваемую строку». The first record row that stands in
+  // view before a redraw is found again after it and put back where it was: new rows above it do not push it down.
+  function rowInView() {
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+    var rows = root.querySelectorAll('[data-qa^="board-cargo-"],[data-qa^="board-pos-"]');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i].getBoundingClientRect ? rows[i].getBoundingClientRect() : null;
+      if (r && r.bottom > 0 && r.height > 0) return { qa: rows[i].getAttribute('data-qa'), top: r.top };
+    }
+    return null;
+  }
+  function holdRow(anchor) {
+    if (!anchor || !root || typeof root.querySelector !== 'function') return;
+    var el = root.querySelector('[data-qa="' + anchor.qa + '"]'); if (!el || !el.getBoundingClientRect) return;
+    var shift = el.getBoundingClientRect().top - anchor.top; if (Math.abs(shift) < 1) return;
+    // the scroller may be the home's own container above the module (Skipi web: `.editor`), so the search goes up the page
+    for (var box = el.parentNode; box && box.nodeType === 1; box = box.parentNode) {
+      if (box.scrollHeight > box.clientHeight + 1 && box.clientHeight > 0 && /(auto|scroll)/.test((typeof getComputedStyle === 'function' ? getComputedStyle(box).overflowY : '') || '')) { box.scrollTop += shift; return; }
+    }
+    if (typeof window !== 'undefined' && typeof window.scrollBy === 'function') window.scrollBy(0, shift);
   }
   function onShow() { return !(typeof document !== 'undefined' && document.visibilityState === 'hidden') && !(root && typeof root.getClientRects === 'function' && root.getClientRects().length === 0); }
   function watchMarket() {
@@ -421,6 +451,107 @@
     }, MARKET_EVERY);
     if (marketTimer && typeof marketTimer.unref === 'function') marketTimer.unref();
   }
+  // ---- v1.10 «Bazar is alive» (case 796, Montline 15.12.2026) ---------------------------------------------------------
+  // The home may give `api.pulse()` → {pulse: {cargoes, positions, new_cargoes, new_positions}, events: [{kind, at, id,
+  // title}], online: n | null}, `api.seen(id)`, `api.contact(id)` and `api.stats()` → {items: [{id, views, contacts,
+  // matches}]} (CONTRACT v1.10). Without them nothing of this is drawn. The pulse is read every minute while Bazar is on
+  // show; when it counts more than the board holds, the board is read again in the background.
+  var PULSE_EVERY = 60000, TICK_EVERY = 5000, FRESH_MS = 8000, pulseTimer = null, tickTimer = null;
+  function onBazar() { return state.view === 'ready' && (state.section === 'bazar' || state.section === 'circ'); }
+  function loadPulse() {
+    if (!deps.api || typeof deps.api.pulse !== 'function') return;
+    api('pulse').then(function (res) {
+      var p = res && res.pulse; if (!p) return;
+      var before = state.pulse;
+      state.pulse = p; state.online = typeof res.online === 'number' ? res.online : null;
+      state.events = ((res && res.events) || []).filter(function (e) { return e && e.title && /^(cargo|position|match)$/.test(e.kind); }).slice(0, 12);
+      if (state.ev >= state.events.length) state.ev = 0;
+      var known = state.market.cargoes.length + state.market.positions.length;
+      if (before && (p.cargoes + p.positions !== before.cargoes + before.positions || p.new_cargoes + p.new_positions > (before.new_cargoes + before.new_positions)) && known) loadMarket(true);
+      if (state.section === 'circ') loadStats();
+      drawPulse();
+    }, function () { /* the pulse is a hint: when it fails, the board stays as it is */ });
+  }
+  function loadStats() {
+    if (!deps.api || typeof deps.api.stats !== 'function') return;
+    api('stats').then(function (res) {
+      var by = {}; ((res && res.items) || []).forEach(function (x) { if (x && x.id !== undefined) by[String(x.id)] = x; });
+      state.stats = by; if (!typing()) redrawInPlace(); else state.pendingDraw = true;
+    }, function () { /* counters stay as they were */ });
+  }
+  function drawPulse() {
+    var el = root && typeof root.querySelector === 'function' ? root.querySelector('[data-qa="bazar-pulse"]') : null;
+    if (el && el.parentNode && typeof document !== 'undefined') { var box = document.createElement('div'); box.innerHTML = pulseHtml(); if (box.firstChild) el.parentNode.replaceChild(box.firstChild, el); }
+    else if (!typing()) redrawInPlace();
+  }
+  function watchPulse() {
+    if (pulseTimer !== null && typeof clearTimeout === 'function') clearTimeout(pulseTimer);
+    pulseTimer = setTimeout(function () {
+      pulseTimer = null;
+      if (!root || root.isConnected === false) return;
+      if (onBazar() && onShow()) loadPulse();
+      watchPulse();
+    }, PULSE_EVERY);
+    if (pulseTimer && typeof pulseTimer.unref === 'function') pulseTimer.unref();
+    if (tickTimer !== null && typeof clearTimeout === 'function') clearTimeout(tickTimer);
+    (function tick() {
+      tickTimer = setTimeout(function () {
+        tickTimer = null;
+        if (!root || root.isConnected === false) return;
+        if (!state.evPause && !state.evHold && state.events.length > 1 && onBazar() && onShow()) { state.ev = (state.ev + 1) % state.events.length; drawTicker(); }
+        tick();
+      }, TICK_EVERY);
+      if (tickTimer && typeof tickTimer.unref === 'function') tickTimer.unref();
+    })();
+  }
+  function ago(at) {
+    if (at === null || at === undefined) return '';
+    var min = Math.floor((Date.now() - at) / 60000);
+    if (min < 2) return t('just now', 'только что');
+    if (min < 60) return min + t(' min ago', ' мин назад');
+    var h = Math.floor(min / 60), day = new Date(Date.now() - 86400000).toISOString().slice(0, 10), then = new Date(at).toISOString().slice(0, 10);
+    if (h < 24 && then !== day) return h + t(' h ago', ' ч назад');
+    if (then === day || h < 48) return t('yesterday', 'вчера');
+    return Math.floor(h / 24) + t(' days ago', ' дн. назад');
+  }
+  function ageText(x) {
+    var at = x && (x.shared || pubState(x) === 'live') ? signalAt(x) : null;
+    return at === null ? '' : '<span class="scm-ago" data-qa="age-text">' + esc(ago(at)) + '</span>';
+  }
+  function isFresh(x) { var at = x && state.fresh[x.id]; return !!at && Date.now() - at < FRESH_MS; }
+  function eventWord(e) {
+    return e.kind === 'cargo' ? t('New cargo', 'Новый груз') : e.kind === 'position' ? t('Ship open', 'Судно открыто')
+      : t('Possible match', 'Возможное совпадение');
+  }
+  function eventAt(e) { return stamp(e.at); }
+  function tickerInner() {
+    var e = state.events[state.ev]; if (!e) return '';
+    return '<button type="button" class="scm-tick-open" data-qa="pulse-event" onclick="SkipiChartering.openEvent(' + state.ev + ')">'
+      + '<b class="scm-tick-k scm-tick-' + esc(e.kind) + '">' + esc(eventWord(e)) + '</b> <span class="scm-tick-t">' + esc(clean(e.title)) + '</span> '
+      + '<span class="scm-ago">' + esc(ago(eventAt(e))) + '</span></button>';
+  }
+  function drawTicker() {
+    var el = root && typeof root.querySelector === 'function' ? root.querySelector('[data-qa="pulse-ticker"]') : null;
+    if (el) el.innerHTML = tickerInner();
+  }
+  function pulseHtml() {
+    var p = state.pulse; if (!p || circ()) return '';
+    var n = function (v) { return Number(v) || 0; };
+    var h = '<div class="scm-pulse" data-qa="bazar-pulse" role="status" aria-live="off"><span class="scm-pulse-dot" aria-hidden="true"></span>'
+      + '<span class="scm-pulse-n" data-qa="pulse-counts"><b>' + n(p.cargoes) + '</b> ' + esc(t('cargoes', 'грузов')) + ' · <b>' + n(p.positions) + '</b> ' + esc(t('ships', 'судов')) + '</span>'
+      + '<span class="scm-pulse-new" data-qa="pulse-new">' + esc(t('last hour: ', 'за час: ')) + '+' + n(p.new_cargoes) + ' / +' + n(p.new_positions) + '</span>'
+      + (typeof state.online === 'number' ? '<span class="scm-pulse-on" data-qa="pulse-online">' + state.online + ' ' + esc(t('chartering desks online', 'фрахтовиков онлайн')) + '</span>' : '');
+    if (state.events.length) h += '<span class="scm-tick" data-qa="pulse-ticker" onmouseenter="SkipiChartering.tickerHold(true)" onmouseleave="SkipiChartering.tickerHold(false)">' + tickerInner() + '</span>'
+      + '<button type="button" class="scm-tick-stop" data-qa="pulse-pause" aria-pressed="' + (state.evPause ? 'true' : 'false') + '" title="' + esc(state.evPause ? t('Run the events', 'Запустить события') : t('Stop the events', 'Остановить события')) + '" onclick="SkipiChartering.tickerPause()">' + (state.evPause ? '&#9654;' : '&#10073;&#10073;') + '</button>';
+    return h + '</div>';
+  }
+  function statChips(x) {
+    var s = circ() && x && !x.shared ? state.stats[String(x.id)] : null; if (!s) return '';
+    return '<span class="scm-chip scm-stat" data-qa="circ-stats-' + esc(String(x.id)) + '">' + esc(t('views ', 'просмотры ') + (Number(s.views) || 0)) + ' · ' + esc(t('matches ', 'совпадения ') + (Number(s.matches) || 0))
+      + ' · ' + esc(t('steps to contact ', 'переходы к связи ') + (Number(s.contacts) || 0)) + '</span>';
+  }
+  function noteSeen(x) { if (x && x.shared && deps.api && typeof deps.api.seen === 'function') api('seen', [String(x.id)]).then(null, function () { /* a count is not worth a word */ }); }
+  function noteContact(x) { if (x && x.shared && deps.api && typeof deps.api.contact === 'function') api('contact', [String(x.id)]).then(null, function () { /* the same */ }); }
   function allCargoes() { return state.cargoes.concat(state.market.cargoes); }
   function allPositions() { return state.positions.concat(state.market.positions); }
   // ---- v1.4 «My Circulations» (owner 05.12.2026, cases 566 / 567) ----------------------------------------------
@@ -1403,8 +1534,8 @@
   // One record of a list is a card: what it is, what it carries, a row of labelled facts, and on the right its state or how well it matches.
   function chip(label, value) { return clean(value) ? '<span class="scm-chip">' + (label ? '<span class="scm-chip-k">' + esc(label) + '</span>' : '') + esc(clean(value)) + '</span>' : ''; }
   function cardRow(o) {
-    return '<div class="scm-cardrow' + (o.on ? ' scm-on' : '') + (o.dim ? ' scm-dim' : '') + (o.pub ? ' scm-pub' : '') + '" data-qa="' + o.qa + '" role="button" tabindex="0" onclick="' + o.click + '">'
-      + '<div class="scm-card-main"><div class="scm-card-title">' + (o.ring || '') + esc(o.title || '—') + '</div>' + (o.sub ? '<div class="scm-card-sub">' + esc(o.sub) + '</div>' : '')
+    return '<div class="scm-cardrow' + (o.on ? ' scm-on' : '') + (o.dim ? ' scm-dim' : '') + (o.pub ? ' scm-pub' : '') + (o.fresh ? ' scm-fresh' : '') + '" data-qa="' + o.qa + '" role="button" tabindex="0" onclick="' + o.click + '">'
+      + '<div class="scm-card-main"><div class="scm-card-title">' + (o.ring || '') + esc(o.title || '—') + '</div>' + (o.sub || o.ago ? '<div class="scm-card-sub">' + esc(o.sub || '') + (o.ago || '') + '</div>' : '')
       + (o.chips ? '<div class="scm-chips">' + o.chips + '</div>' : '') + '</div>' + (o.side ? '<div class="scm-card-side">' + o.side + '</div>' : '') + '</div>';
   }
   function matchCell(m) {
@@ -1415,17 +1546,17 @@
     return chip(t('Laycan', 'Лейкан'), laycanText(c)) + chip(t('Area', 'Район'), areaName(c.load_area)) + chip(t('Account', 'Аккаунт'), c.account) + chip(t('Ref', 'Номер'), c.ref);
   }
   function boardCargoRow(c, m) {
-    return cardRow({ qa: 'board-cargo-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), pub: pubState(c) === 'live', ring: ageRing(c), click: 'SkipiChartering.open(' + idArg(c) + ')',
+    return cardRow({ qa: 'board-cargo-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), pub: pubState(c) === 'live', ring: ageRing(c), ago: ageText(c), fresh: isFresh(c), click: 'SkipiChartering.open(' + idArg(c) + ')',
       title: clean(c.load_port) + ' → ' + clean(c.discharge_port), sub: [clean(c.cargo_name), qty(c)].filter(Boolean).join(' · '),
-      chips: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')),
+      chips: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')) + statChips(c),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length && validEmail(clean(c.contact_email)) && (c.source || 'mine') !== 'mine'
         ? '<button type="button" class="scm-link" data-qa="board-offer-' + esc(c.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.offerShip(' + idArg(c) + ')">' + esc(t('Offer the ship', 'Предложить судно')) + '</button>' : '')
         : '<span class="scm-state">' + esc(timedOut(c) ? t('Timed out', 'Срок истёк') : cargoStatusName(c.status)) + '</span><span class="scm-why">' + esc(countsText(c)) + '</span>' });
   }
   function boardPosRow(p, m, n) {
-    return cardRow({ qa: 'board-pos-' + esc(p.id), on: state.pos && state.pos.id === p.id, dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', ring: ageRing(p), click: 'SkipiChartering.openPos(' + idArg(p) + ')',
+    return cardRow({ qa: 'board-pos-' + esc(p.id), on: state.pos && state.pos.id === p.id, dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', ring: ageRing(p), ago: ageText(p), fresh: isFresh(p), click: 'SkipiChartering.openPos(' + idArg(p) + ')',
       title: posTitle(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), sizeTxt(p), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
-      chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine'))
+      chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine')) + statChips(p)
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length
         ? '<button type="button" class="scm-link" data-qa="board-request-' + esc(p.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.requestPosition(' + idArg(p) + ')">' + esc(t('Request freight', 'Запросить фрахт')) + '</button>' : '')
@@ -1558,7 +1689,7 @@
     // «My Circulations» (owner 06.12.2026): one common «Add» above both columns, then «Cargo» or «Ship»
     var top = mineOnly ? '<div class="scm-circ-top"><button type="button" class="scm-add scm-circ-add" data-qa="circ-add-open" onclick="SkipiChartering.addCirc()">+ ' + esc(t('Add', 'Добавить')) + '</button>'
       + '<span class="scm-circ-hint">' + esc(t('a cargo or an open ship — it goes to Bazar', 'груз или открытое судно — выйдет на Базар')) + '</span></div>' : '';
-    return top + frame(left, right, 'two');
+    return pulseHtml() + top + frame(left, right, 'two');
   }
   // ---- directories: one list / card / form for ships, contacts and ports -----
   function kindOf() { return KIND_ORDER.indexOf(state.section) >= 0 ? KINDS[state.section] : null; }
@@ -1746,18 +1877,18 @@
       ? '<select class="scm-pill" data-qa="m-status-' + qid + '" onclick="event.stopPropagation()" onchange="SkipiChartering.setStatus(' + id + ',this.value)">' + CARGO_STATUS.map(function (x) {
         return '<option value="' + x[0] + '"' + ((c.status || 'rfq') === x[0] ? ' selected' : '') + '>' + esc(ru() ? x[2] : x[1]) + '</option>'; }).join('') + '</select>'
       : '<span class="scm-pill">' + esc(timedOut(c) ? t('Timed out', 'Срок истёк') : cargoStatusName(c.status)) + '</span>';
-    return '<div class="scm-drow' + ((circ() ? pubState(c) !== 'live' : timedOut(c)) ? ' scm-dim' : '') + (pubState(c) === 'live' ? ' scm-pub' : '') + '" data-qa="board-cargo-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.open(' + id + ')">'
+    return '<div class="scm-drow' + ((circ() ? pubState(c) !== 'live' : timedOut(c)) ? ' scm-dim' : '') + (pubState(c) === 'live' ? ' scm-pub' : '') + (isFresh(c) ? ' scm-fresh' : '') + '" data-qa="board-cargo-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.open(' + id + ')">'
       + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(c) + dot(c.source) + esc(clean(c.ref) || '—') + '</span><b>' + esc(clean(c.cargo_name)) + '</b><span>' + esc(qty(c) || '—') + '</span>'
-      + '<span class="scm-dsoft">' + esc(clean(c.freight_idea) ? t('Idea ', 'Идея ') + clean(c.freight_idea) : countsText(c)) + '</span><span class="scm-tags">' + tagChips(c.tags) + '</span></div>'
+      + '<span class="scm-dsoft">' + esc(clean(c.freight_idea) ? t('Idea ', 'Идея ') + clean(c.freight_idea) : countsText(c)) + ageText(c) + '</span><span class="scm-tags">' + tagChips(c.tags) + statChips(c) + '</span></div>'
       + '<div class="scm-dcol scm-dright">' + pill + '<b>' + esc(clean(c.load_port)) + '</b><span>' + esc('→ ' + clean(c.discharge_port)) + '</span><span>' + esc((c.laycan_from && !c.laycan_to ? t('from ', 'с ') : '') + shortSpan(c.laycan_from, c.laycan_to) || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc(timeLeft(c)) + '</span></div></div>';
   }
   function phonePosRow(p) {
     var id = idArg(p), qid = esc(String(p.id));
-    return '<div class="scm-drow' + ((circ() ? pubState(p) !== 'live' : posStale(p)) ? ' scm-dim' : '') + (pubState(p) === 'live' ? ' scm-pub' : '') + '" data-qa="board-pos-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.openPos(' + id + ')">'
+    return '<div class="scm-drow' + ((circ() ? pubState(p) !== 'live' : posStale(p)) ? ' scm-dim' : '') + (pubState(p) === 'live' ? ' scm-pub' : '') + (isFresh(p) ? ' scm-fresh' : '') + '" data-qa="board-pos-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.openPos(' + id + ')">'
       + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(p) + dot(p.source) + esc(clean(p.company) || clean(p.contact_name) || clean(p.ref) || '—') + '</span><b>' + esc(posTitle(p)) + '</b>'
       + '<span>' + esc([posType(p), sizeTxt(p)].filter(Boolean).join(' · ') || '—') + '</span>'
-      + '<span class="scm-dsoft">' + esc([clean(p.gear), clean(p.built)].filter(Boolean).join(' · ')) + '</span><span class="scm-tags">' + tagChips(p.tags) + '</span></div>'
+      + '<span class="scm-dsoft">' + esc([clean(p.gear), clean(p.built)].filter(Boolean).join(' · ')) + ageText(p) + '</span><span class="scm-tags">' + tagChips(p.tags) + statChips(p) + '</span></div>'
       + '<div class="scm-dcol scm-dright"><span class="scm-pill">' + esc(posStale(p) ? t('Dates passed', 'Даты прошли') : posStatusName(p.status || 'open')) + '</span><b>' + esc(clean(p.open_place) || areaName(p.open_area) || '—') + '</b>'
       + '<span>' + esc(clean(p.open_place) ? areaName(p.open_area) : '') + '</span><span>' + esc(shortSpan(p.open_from, p.open_to) || '—') + '</span><span class="scm-dsoft">' + esc(clean(p.hire_idea) ? t('Idea ', 'Идея ') + clean(p.hire_idea) : '') + '</span></div></div>';
   }
@@ -1768,7 +1899,7 @@
     function opt(v, label, cur) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + esc(label) + '</option>'; }
     var h = '<div class="scm-ph" data-qa="bazar-phone"><div class="scm-ph-head"><span class="scm-ph-title">' + esc(mineOnly ? t('My Circulations', 'Мои рассылки') : t('Bazar', 'Базар')) + '</span>'
       + '<button type="button" class="scm-ph-add" data-qa="m-add" title="' + esc(t('Add', 'Добавить')) + '" onclick="SkipiChartering.' + (mineOnly ? 'addCirc()' : left ? (special ? 'newOrder()' : 'newCargo()') : 'newPos()') + '">+</button></div>'
-      + '<div class="scm-seg">' + ['left', 'right'].map(function (x) {
+      + pulseHtml() + '<div class="scm-seg">' + ['left', 'right'].map(function (x) {
         return '<button type="button" class="scm-seg-b' + ((x === 'left') === left ? ' scm-on' : '') + '" data-qa="m-side-' + x + '" onclick="SkipiChartering.side(\'' + x + '\')">' + esc(x === 'left' ? t('Cargo', 'Грузы') : t('Fleet', 'Флот')) + '</button>'; }).join('') + '</div>'
       + '<div class="scm-ctl">' + (mineOnly ? '' : '<select class="scm-ctl-b" data-qa="m-show" onchange="SkipiChartering.mshow(this.value)">' + opt('all', t('All', 'Все'), show) + opt('mine', t('Mine', 'Мои'), show)
       + (left ? opt('received', t('Received', 'Полученные'), show) : '') + opt('market', t('Market', 'Рынок'), show) + (left ? opt('orders', t('Orders', 'Ордера'), show) : opt('routes', t('Routes', 'Маршруты'), show)) + '</select>')
@@ -1898,7 +2029,22 @@
     mount: function (container, d) {
       root = container; deps = d || {};
       if (state.view !== 'ready') state.view = 'loading';
-      rerender(); load(); watchMarket();
+      rerender(); load(); watchMarket(); watchPulse();
+      // v1.10 (case 796): what came while the person was typing is drawn when the field is left, not in the middle of input
+      if (root && typeof root.addEventListener === 'function' && !root.scmDrawOnLeave) {
+        root.scmDrawOnLeave = true;
+        root.addEventListener('focusout', function () { setTimeout(function () { if (state.pendingDraw && !typing()) { state.pendingDraw = false; redrawInPlace(); } }, 0); });
+      }
+    },
+    // v1.10 (case 796): the line of events stops on demand and while the pointer is over it; a click opens the record
+    tickerPause: function () { state.evPause = !state.evPause; drawPulse(); },
+    tickerHold: function (on) { state.evHold = !!on; },
+    openEvent: function (i) {
+      var e = state.events[Number(i)]; if (!e) return;
+      var c = state.market.cargoes.filter(function (x) { return x.id === e.id; })[0], p = !c && allPositions().filter(function (x) { return x.id === e.id; })[0];
+      if (state.section !== 'bazar') moduleApi.go('bazar');
+      if (c) moduleApi.open(c.id); else if (p) moduleApi.openPos(p.id);
+      else toast(t('This record is no longer on the market.', 'Этой записи уже нет на рынке.'), 'info');
     },
     refreshMarket: function () { loadMarket(true); },
     reload: function () { state.view = 'loading'; rerender(); load(); },
@@ -1977,12 +2123,12 @@
     set: function (kind, key, v) { if (state[kind]) { state[kind][key] = String(v == null ? '' : v); delete state.errors[key]; } },
     open: function (id) {
       state.form = null; state.pform = null; state.posform = null; state.pos = null; state.removing = null;
-      if (typeof id === 'string') { state.market.cargoes.forEach(function (c) { if (c.id === id) { state.cargo = c; state.pairs = []; } }); rerender(); return; }
+      if (typeof id === 'string') { state.market.cargoes.forEach(function (c) { if (c.id === id) { state.cargo = c; state.pairs = []; } }); noteSeen(state.cargo); rerender(); return; }
       call('get', [id], take);
     },
     // A market record: write to who published it, or copy it into the account's own records (the form opens filled, to check and save).
     contactShared: function () { var c = state.cargo && state.cargo.shared ? state.cargo : null, p = !c && state.pos && state.pos.shared ? state.pos : null; if (c || p) join('contact', c ? 'cargo' : 'pos', c || p); },
-    writeShared: function () { var x = state.cargo && state.cargo.shared ? state.cargo : state.pos && state.pos.shared ? state.pos : null; if (x) compose({ to: clean(x.contact_email), subject: 'Re: ' + (clean(x.ref) || clean(x.cargo_name) || clean(x.ship_name)) }, clean(x.ref)); },
+    writeShared: function () { var x = state.cargo && state.cargo.shared ? state.cargo : state.pos && state.pos.shared ? state.pos : null; if (x) noteContact(x); if (x) compose({ to: clean(x.contact_email), subject: 'Re: ' + (clean(x.ref) || clean(x.cargo_name) || clean(x.ship_name)) }, clean(x.ref)); },
     copyShared: function () {
       var c = state.cargo && state.cargo.shared ? state.cargo : null, p = !c && state.pos && state.pos.shared ? state.pos : null;
       if ((c || p) && join('copy', c ? 'cargo' : 'pos', c || p)) return;
@@ -2004,6 +2150,8 @@
       state.section = section; state.wiz = null; state.form = null; state.pform = null; state.posform = null; state.pos = null; state.removing = null; state.errors = {};
       state.item = null; state.iform = null; state.iq = ''; state.fpanel = null; state.fltform = null; rerender();
       if (section === 'bazar') freshenMarket();
+      if (section === 'bazar' || section === 'circ') loadPulse();
+      if (section === 'circ') loadStats();
       if (typeof deps.onSection === 'function') { try { deps.onSection(section); } catch (e) { /* the home's own business */ } }
     },
     // For a home that draws the sections in its own rail: the list in order, with labels in the current language and the marks.
@@ -2234,7 +2382,7 @@
     toggleSource: function (x) { if (x in state.src) { state.src[x] = !state.src[x]; rerender(); freshenMarket(); } },
     openPos: function (id) {
       var every = allPositions();
-      for (var i = 0; i < every.length; i++) if (every[i].id === id) { state.pos = every[i]; state.posform = null; state.removing = null; state.cargo = null; state.pairs = []; state.form = null; state.pform = null; rerender(); return; }
+      for (var i = 0; i < every.length; i++) if (every[i].id === id) { state.pos = every[i]; state.posform = null; state.removing = null; state.cargo = null; state.pairs = []; state.form = null; state.pform = null; noteSeen(state.pos); rerender(); return; }
     },
     closePos: function () { state.pos = null; state.removing = null; rerender(); },
     newPos: function () { if (join('add', 'pos')) return; state.posform = pick({ status: 'open', source: 'mine' }, POS_FIELDS); state.errors = {}; rerender(); },

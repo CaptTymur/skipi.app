@@ -203,8 +203,20 @@ access = 'trial';
 
 const deps = sandbox.charteringDeps();
 const api = deps.api;
-ok(same(Object.keys(api).sort(), ['addEvent', 'get', 'items', 'list', 'market', 'positions', 'removeCargo', 'removeItem', 'removePair', 'removePosition',
-  'saveCargo', 'saveItem', 'savePair', 'savePosition']), 'deps.api has exactly the methods of CONTRACT.md (v0.5 plus the shared market of v1.3)');
+ok(same(Object.keys(api).sort(), ['addEvent', 'contact', 'get', 'items', 'list', 'market', 'positions', 'pulse', 'removeCargo', 'removeItem', 'removePair', 'removePosition',
+  'saveCargo', 'saveItem', 'savePair', 'savePosition', 'seen', 'stats']), 'deps.api has exactly the methods of CONTRACT.md (v0.5, the shared market of v1.3, «Bazar is alive» of v1.10)');
+// case 796: the four new methods reach the four native commands, and an id travels as the module gives it
+{
+  const seen = [];
+  const keep = sandbox.invoke;
+  sandbox.invoke = (cmd, args) => { seen.push([cmd, JSON.stringify(args || {})]); return Promise.resolve({}); };
+  const a2 = sandbox.charteringDeps().api;
+  a2.pulse(); a2.seen('m1000000042'); a2.contact('m7'); a2.stats();
+  sandbox.invoke = keep;
+  ok(same(seen.map((c) => c[0] + ' ' + c[1]), ['chartering_pulse {}', 'chartering_market_seen {"itemId":"m1000000042"}',
+    'chartering_market_contact {"itemId":"m7"}', 'chartering_circulation_stats {}']), 'v1.10: pulse, seen, contact and stats call their native commands');
+  ok(/pub async fn chartering_pulse\b/.test(read('src-tauri', 'src', 'commands', 'chartering.rs')) && /chartering::chartering_market_seen,/.test(lib) && /chartering::chartering_circulation_stats,/.test(lib), 'v1.10: the commands exist and are registered');
+}
 calls.length = 0;
 await api.market();
 ok(same(calls, [['chartering_market', undefined]]), 'tasks/037: the shared market is read through its own native command, with no arguments from the page');

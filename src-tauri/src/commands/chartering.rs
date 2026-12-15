@@ -148,6 +148,46 @@ pub async fn chartering_market(state: State<'_, AppState>) -> Result<Value, Stri
     run(format!("{}/market", BASE), Call::Get, Some(token)).await
 }
 
+/// Case 796 (Montline 15.12.2026, «Bazar is alive»): the pulse of the market — counts, new in the last hour,
+/// the latest events and chartering desks online. Asking for it is also the account's mark of being in Bazar.
+#[tauri::command]
+pub async fn chartering_pulse(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(format!("{}/pulse", BASE), Call::Get, Some(token)).await
+}
+
+/// A market record id as the module gives it: `m<number>`. Anything else never reaches the server.
+fn market_id(item_id: &str) -> Result<&str, String> {
+    let digits = item_id.strip_prefix('m').unwrap_or("");
+    if digits.is_empty() || digits.len() > 12 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("not_found".to_string());
+    }
+    Ok(item_id)
+}
+
+/// Case 796: a market card of somebody else was opened (a view) or «write to the publisher» was pressed (a step to
+/// contact). The server counts each account once per record and never the author's own.
+#[tauri::command]
+pub async fn chartering_market_seen(state: State<'_, AppState>, item_id: String) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    let id = market_id(&item_id)?;
+    run(format!("{}/market/{}/seen", BASE, id), Call::Post(Value::Object(Default::default())), Some(token)).await
+}
+
+#[tauri::command]
+pub async fn chartering_market_contact(state: State<'_, AppState>, item_id: String) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    let id = market_id(&item_id)?;
+    run(format!("{}/market/{}/contact", BASE, id), Call::Post(Value::Object(Default::default())), Some(token)).await
+}
+
+/// Case 796: views, matches and steps to contact of the account's own records that stand on the market.
+#[tauri::command]
+pub async fn chartering_circulation_stats(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    run(format!("{}/circulation-stats", BASE), Call::Get, Some(token)).await
+}
+
 /// Case 562 (owner 05.12.2026): «Counterparties» — the publishers of the shared market and what their
 /// signals show: `{items: [profile], observed_from, signals}`. Counted by the server from the market's
 /// history; read-only, the same for every chartering account.
@@ -391,6 +431,14 @@ pub fn chartering_open_mail(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_market_id_is_m_and_digits_only() {
+        assert_eq!(super::market_id("m1000000042"), Ok("m1000000042"));
+        for bad in ["", "m", "42", "m4/../x", "m12a", "m1234567890123"] {
+            assert!(super::market_id(bad).is_err(), "{bad}");
+        }
+    }
+
     use super::*;
     use serde_json::json;
 
