@@ -159,5 +159,24 @@ ok(calls.length === 0 && el('ch-port-set').innerHTML.includes('data-qa="ch-port-
 run('chPortRemove(true)'); await tick();
 ok(same(calls, [['chartering_item_remove', { kind: 'ports', itemId: 4 }]]) && !el('ch-my-ports').innerHTML.includes('Old Anchorage') && el('ch-port-own').innerHTML === '', 'and then removes the account\'s record');
 
+// ---- Case 727 (smoke 11.12.2026, Pixel 7): the system Back from a port card returns to the results ----------------
+{
+  run("SkipiPortDb.back()"); await tick(); await tick();
+  run("SkipiPortDb.search('Izmail')"); await tick();
+  run("SkipiPortDb.open('UAIZM')"); await tick(); await tick();
+  ok(typeof run('SkipiPortDb.current') === 'function' && run('SkipiPortDb.current()') === 'UAIZM', '727: the screen tells which port card is open');
+  const i = html.indexOf('function mobileInViewBack(){'), j = html.indexOf('\n}\n', i);
+  ok(i > 0 && j > i, '727: the in-screen Back step was located in dist/index.html');
+  const box = { window: { SkipiPortDb: run('SkipiPortDb') }, mobileView: 'ports', mobileExperienceWizardState: null, mobileExperienceBack() { box.wizardBack = true; } };
+  vm.createContext(box);
+  vm.runInContext(i > 0 ? html.slice(i, j + 2) : '', box);
+  const took = vm.runInContext('mobileInViewBack()', box); await tick(); await tick();
+  ok(took === true && run('SkipiPortDb.current()') === null && rootEl.innerHTML.includes('UAIZM') && /value="Izmail"/.test(rootEl.innerHTML),
+    '727: Back from the UAIZM card returns to the results of «Izmail» with the UAIZM row, as the arrow of the card does');
+  ok(vm.runInContext('mobileInViewBack()', box) === false, '727: on the results the step is not taken — Back leaves the screen as before');
+  ok(/if\(!_mobileNavPopping&&_mobileNavStack\[_mobileNavStack\.length-1\]===mobileView&&mobileInViewBack\(\)\)\{\s*try\{window\.history\.pushState\(\{skipiMobileNav:mobileView\},''\);\}catch\(e\)\{\}\s*return;\s*\}/.test(html),
+    '727: the system Back takes the in-screen step first and puts the screen entry back');
+}
+
 console.log('chartering_port_set_harness: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

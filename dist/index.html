@@ -11833,6 +11833,12 @@ function mobileNavStepBack(isOurs){
 // unwind: one handler, identical result to the hardware Back. Only when we have
 // no marked entry to consume does it step the stack directly (calling
 // history.back() then would walk out of the app).
+// The inner Back step of the open screen, if it has one: true when the step was taken.
+function mobileInViewBack(){
+    if(mobileView==='experience'&&typeof mobileExperienceWizardState!=='undefined'&&mobileExperienceWizardState&&mobileExperienceWizardState.step>1){mobileExperienceBack();return true;}
+    if(mobileView==='ports'&&window.SkipiPortDb&&typeof window.SkipiPortDb.current==='function'&&window.SkipiPortDb.current()){window.SkipiPortDb.back();return true;}
+    return false;
+}
 function mobileNavBack(){
     if(!mobileNavCanBack())return false;
     if(_mobileNavPushed>0){
@@ -11851,12 +11857,10 @@ if(typeof window!=='undefined'&&window.addEventListener){
         // it was opened over. When that marker is popped, the popstate carries the state of the screen
         // that is already shown — the overlay closed, the user stays where they were, no step back.
         if(st&&st.skipiMobileNav&&_mobileNavStack.length>1&&st.skipiMobileNav===_mobileNavStack[_mobileNavStack.length-1])return;
-        // Case 729: inside the Experience wizard Back is one step of the wizard (what was typed is kept); the entry
-        // of the screen is put back, so History and the in-app stack stay in step.
-        if(!_mobileNavPopping&&mobileView==='experience'&&_mobileNavStack[_mobileNavStack.length-1]==='experience'
-            &&typeof mobileExperienceWizardState!=='undefined'&&mobileExperienceWizardState&&mobileExperienceWizardState.step>1){
-            try{window.history.pushState({skipiMobileNav:'experience'},'');}catch(e){}
-            mobileExperienceBack();
+        // Cases 729, 727: a screen with its own inner step (a step of the Experience wizard, an open port card) takes
+        // that step first; the entry of the screen is put back, so History and the in-app stack stay in step.
+        if(!_mobileNavPopping&&_mobileNavStack[_mobileNavStack.length-1]===mobileView&&mobileInViewBack()){
+            try{window.history.pushState({skipiMobileNav:mobileView},'');}catch(e){}
             return;
         }
         mobileNavStepBack(!!(st&&st.skipiMobileNav));

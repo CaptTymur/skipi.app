@@ -398,6 +398,8 @@
     country: function (cc) { state.country = /^[A-Z]{2}$/.test(cc) ? cc : ''; renderResults(); },
     open: function (code) { state.code = code; rerender(); loadPort(code); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
     back: function () { state.code = null; loadRatings(); loadFeed(); rerender(); },
+    // case 727: the host asks whether a port card is open, so the system Back can close it first
+    current: function () { return state.code || null; },
     feedAll: function () { feed.types = []; feedKeep(); renderResults(); },
     feedType: function (key) {
       var chosen = feedChosen().slice(), at = chosen.indexOf(key);
