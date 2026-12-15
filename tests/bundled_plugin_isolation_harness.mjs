@@ -4475,7 +4475,9 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
     const ctx = {
       tr: () => 'Skipi Seafarer',
       getUiLang: () => 'en',
-      invoke: () => Promise.resolve(personal),
+      invoke: (cmd) => Promise.resolve(cmd === 'get_profile_photo_data_url' ? '' : personal),
+      isSeafarerVault: () => true,
+      seafarerAvatarUrl: () => 'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E',   // case 804: the avatar picture, not under test here
       out: null,
     };
     vm.createContext(ctx);
@@ -9819,6 +9821,44 @@ async function s1Boot(map, consent, opts) {
   ok(/\.mobile-apps-icon, \.mobile-brand-wrap \.fam-app-icon \{ background:#0d3b70 var\(--skipi-logo\) center\/cover no-repeat; color:transparent; font-size:0; \}/.test(HTML),
     '807: the Apps header icon and the phone header icon draw the logo and hide the letter');
   ok(/data-qa="app-header-icon" aria-hidden="true"><\/span>/.test(HTML), '807: the phone header no longer writes the «S» placeholder');
+}
+
+// Case 804 (owner 15.12.2026): the rank in the Profile decides the avatar; Settings show the very same picture.
+{
+  let personal = { first_name: 'Ivan', surname: 'Petrov', rank: 'Master' }, photo = '';
+  const app = bootApp({ platform: 'android', withSettings: true, invokeOverride: async (cmd) => {
+    if (cmd === 'get_seafarer_personal') return { ...personal };
+    if (cmd === 'get_profile_photo_data_url') return photo;
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox, doc = app.doc;
+  s.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });   // a phone: Settings open on the profile header
+  const stripes = (svg) => (svg.match(/h26/g) || []).length;
+  const settingsAvatar = async () => {
+    s.openUnifiedSettings(); await efSettle();
+    const html = String(doc.getElementById('settings-root')?.innerHTML || '');
+    const src = (/class="skipi-settings__mobile-avatar-image" src="([^"]*)"/.exec(html) || [])[1] || '';
+    s.closeUnifiedSettings?.(); await efSettle();
+    return src.startsWith('data:image/svg+xml') ? decodeURIComponent(src.slice(src.indexOf(',') + 1)) : src;
+  };
+  ok(stripes(s.seafarerAvatarSvgInner({}, 'Master')) === 4 && stripes(s.seafarerAvatarSvgInner({}, 'Chief Officer')) === 3
+    && stripes(s.seafarerAvatarSvgInner({}, 'Second Officer')) === 2 && stripes(s.seafarerAvatarSvgInner({}, '4th Engineer')) === 1,
+    '804: shoulder boards carry the stripes of the rank (Master 4, Chief Officer 3, 2nd Officer 2, 4th Engineer 1)');
+  ok(s.seafarerAvatarKind({}, 'Bosun') === 'anchor' && s.seafarerAvatarKind({}, 'Deck Cadet') === 'anchor' && s.seafarerAvatarKind({}, '') === 'standard'
+    && s.seafarerAvatarKind({ stripes: '4' }, '') === 'standard', '804: a rating or cadet gets the anchor, no rank the standard figure — never a stored stripe count');
+  let svg = await settingsAvatar();
+  ok(/<svg/.test(svg) && stripes(svg) === 4 && svg.includes(s.seafarerAvatarSvgInner({}, 'Master')), '804: Settings show the Master shoulder boards, not initials');
+  personal = { ...personal, rank: 'Chief Officer' };
+  svg = await settingsAvatar();
+  ok(stripes(svg) === 3, '804: a new rank redraws the Settings avatar');
+  personal = { ...personal, rank: '' };
+  svg = await settingsAvatar();
+  ok(/<svg/.test(svg) && stripes(svg) === 0 && svg.includes(s.seafarerAvatarSvgInner({}, '')), '804: no rank — the standard figure');
+  photo = 'data:image/png;base64,iVBORw0KGgo='; personal = { ...personal, rank: 'Master', avatar_kind: 'photo' };
+  ok(await settingsAvatar() === photo, '804: a chosen photo stands in Settings as in the profile');
+  ok(/function avatar\(settings=model\(\)\)\{\n\s+const rank=\(settings\.person\|\|model\(\)\.person\|\|\{\}\)\.rank;\n\s+return '<span class="sp-avatar">'\+\(seafarerAvatarKind\(settings,rank\)==='photo'/.test(HTML)
+    && /seafarerAvatarSvgInner\(settings,rank\)\+'<\/svg>'\)\+'<\/span>';/.test(HTML), '804: the Professional profile draws its avatar from the same functions');
+  ok(!/select\('stripes'/.test(HTML) && /avatar_stripes:m\.stripes\|\|''/.test(HTML), '804: no manual stripes choice; the stored value is left as it was');
 }
 
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
