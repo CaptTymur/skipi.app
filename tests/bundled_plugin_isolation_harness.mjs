@@ -1169,7 +1169,14 @@ function bootMobile(opts) {
   // оставим»; «всем морякам, везде»): the rail gained ONE tab, #mt-profile, before Documents, hidden until a seafarer
   // vault is open. The pin is re-based and kept honest the same way: take ONLY that line out and the previous pin
   // 124b517d must come back byte for byte.
-  const liveNow101 = lines.slice(start, end + 1).join('\n') + '\n';
+  // 2026-12-16 (case 554 follow-up, the owner's screenshot of 05.12: «version EMBED-TEST» under the tagline): the version
+  // line under the welcome tagline starts hidden and empty until the build is known. The pin is re-based and kept honest
+  // the same way: put ONLY the old line back and the previous pin 49eae920 must come back byte for byte.
+  const liveNowVer = lines.slice(start, end + 1).join('\n') + '\n';
+  const VERSION_LINE_554 = '<p id="welcome-version-line" hidden style="margin-top:-4px;margin-bottom:14px;font-size:11px;color:var(--text2);opacity:0.7;">version <span id="welcome-version"></span></p>';
+  ok(sha256Text(liveNowVer) === 'c7315d55d55d2723e9c37fe37e4ad2791019f6d6b8128537e08c112614857fc2', 'desktop static markup region sha256 == the re-based pin (case 554: no «EMBED-TEST» under the tagline)');
+  ok(liveNowVer.split(VERSION_LINE_554).length === 2, 'case 554: the hidden version line is in the desktop markup exactly once');
+  const liveNow101 = liveNowVer.replace(VERSION_LINE_554, '<p style="margin-top:-4px;margin-bottom:14px;font-size:11px;color:var(--text2);opacity:0.7;">version <span id="welcome-version">EMBED-' + 'TEST</span></p>');
   const PROFILE_TAB_101 = "    <div class=\"mod-tab\" onclick=\"showView('profile')\" id=\"mt-profile\" title=\"Seafarer profile\" style=\"display:none;\"><span>Profile</span></div>\n";
   ok(sha256Text(liveNow101) === '49eae92031df094845e68ee7db9d9e3ac955dd4105898dd1e84ac49d6dd3bf9d', 'desktop static markup region sha256 == the re-based pin (tasks/101: the seafarer profile tab)');
   ok(liveNow101.split(PROFILE_TAB_101).length === 2 && /var DESKTOP_RAIL_ICONS=\{'mt-profile':/.test(HTML), 'tasks/101: the profile tab is in the rail exactly once, before Documents, and has its icon');
@@ -9991,6 +9998,17 @@ ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column 
   ok(s.history.calls.filter((c) => c[0] === 'pushState' && c[1] && c[1].skipiAcademy).length === 3, '725: reopening over an open academy adds no second step');
   s.history.back(); await efSettle();
   ok(!open(), '725: one Back closes it');
+}
+
+// Case 554 (follow-up, owner's screenshot 05.12.2026): the welcome screen never shows the placeholder «version EMBED-TEST» —
+// the version line stays hidden until the build is known, then shows the real version.
+{
+  ok(!/EMBED-TEST/.test(HTML), '554: no «EMBED-TEST» placeholder in the page');
+  const app = bootApp({ platform: 'web' }); await efSettle(); const s = app.sandbox, doc = app.doc;
+  const line = doc.getElementById('welcome-version-line');
+  ok(!!line && /<p id="welcome-version-line" hidden /.test(HTML), '554: the version line starts hidden');
+  s.setBuildMetadata({ component_version: '0.4.222', source_identifier: 'abcdef1234567' });
+  ok(line && line.hidden === false && doc.getElementById('welcome-version').textContent === '0.4.222 · abcdef123456', '554: once the build is known the line shows the real version');
 }
 
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
