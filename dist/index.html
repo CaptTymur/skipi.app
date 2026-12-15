@@ -35004,7 +35004,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
                 : ((typeof appVersionLabel==='function') ? appVersionLabel() : (window.APP_VERSION||'')),
             // case 555: the update check lives in Application under the version; the browser is always the latest version
             about: ((typeof hostPlatform!=='undefined'&&hostPlatform==='web')||typeof settingsCheckUpdates!=='function')
-                ? { description: (typeof stackAboutSummary==='function') ? stackAboutSummary() : '' }
+                ? { description: (typeof stackAboutSummary==='function') ? stackAboutSummary() : '', showIntro: (typeof introShowAgain==='function') ? introShowAgain : undefined }
                 : { description: (typeof stackAboutSummary==='function') ? stackAboutSummary() : '', checkUpdates: settingsCheckUpdates, applyUpdate: settingsApplyUpdate, showIntro: introShowAgain },
             languages: UI_LANG_OPTIONS.map(function(o){ return { value: o[0], label: o[1] }; }),
 
