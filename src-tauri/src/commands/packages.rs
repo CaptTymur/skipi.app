@@ -490,6 +490,16 @@ fn applescript_string_expr(s: &str) -> String {
 /// Thunderbird parses `key=value,key=value,...` so any literal comma in the
 /// value must be wrapped in single quotes. Single quotes are doubled to
 /// escape them inside the quoted region.
+/// Case 789 (owner 15.12.2026): a mailing must never show the agencies each other's addresses.
+/// One address stands in To; several go to Bcc and To stays empty.
+fn mail_client_address_fields(recipients: &[String]) -> (String, String) {
+    if recipients.len() <= 1 {
+        (recipients.join(","), String::new())
+    } else {
+        (String::new(), recipients.join(","))
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn tb_compose_escape(v: &str) -> String {
     let needs_quote = v.contains(',') || v.contains('\'');
@@ -509,6 +519,7 @@ fn tb_compose_escape(v: &str) -> String {
 #[cfg(target_os = "windows")]
 fn spawn_thunderbird_compose_win(
     to: &str,
+    bcc: &str,
     subject: &str,
     body: &str,
     attachments: &[String],
@@ -532,8 +543,9 @@ fn spawn_thunderbird_compose_win(
         .join(",");
 
     let compose = format!(
-        "to={},subject={},body={}{}",
-        escape(to),
+        "{}{}subject={},body={}{}",
+        if to.is_empty() { String::new() } else { format!("to={},", escape(to)) },
+        if bcc.is_empty() { String::new() } else { format!("bcc={},", escape(bcc)) },
         escape(subject),
         escape(body),
         if uri_list.is_empty() {
@@ -637,9 +649,28 @@ pub fn list_mail_clients() -> Vec<serde_json::Value> {
     }
 }
 
+/// The `-compose` argument for Thunderbird; a field that is empty is left out.
+#[cfg(target_os = "linux")]
+fn tb_compose_string(to: &str, bcc: &str, subject: &str, body: &str, uri_list: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if !to.is_empty() {
+        parts.push(format!("to={}", tb_compose_escape(to)));
+    }
+    if !bcc.is_empty() {
+        parts.push(format!("bcc={}", tb_compose_escape(bcc)));
+    }
+    parts.push(format!("subject={}", tb_compose_escape(subject)));
+    parts.push(format!("body={}", tb_compose_escape(body)));
+    if !uri_list.is_empty() {
+        parts.push(format!("attachment={}", tb_compose_escape(uri_list)));
+    }
+    parts.join(",")
+}
+
 #[cfg(target_os = "linux")]
 fn spawn_thunderbird_compose(
     to: &str,
+    bcc: &str,
     subject: &str,
     body: &str,
     attachments: &[PathBuf],
@@ -660,13 +691,7 @@ fn spawn_thunderbird_compose(
         .collect::<Vec<_>>()
         .join(",");
 
-    let compose = format!(
-        "to={},subject={},body={},attachment={}",
-        tb_compose_escape(to),
-        tb_compose_escape(subject),
-        tb_compose_escape(body),
-        tb_compose_escape(&uri_list),
-    );
+    let compose = tb_compose_string(to, bcc, subject, body, &uri_list);
 
     std::process::Command::new("thunderbird")
         .arg("-compose")
@@ -965,7 +990,7 @@ pub fn open_email_with_attachment(
 
         // Thunderbird `-compose` first (reliably attaches under snap),
         // xdg-email as fallback for KMail/Evolution/Geary users.
-        let tb_ok = spawn_thunderbird_compose(&to, &subject, &body_str, &staged_vec).is_ok();
+        let tb_ok = spawn_thunderbird_compose(&to, "", &subject, &body_str, &staged_vec).is_ok();
         if !tb_ok {
             let mut cmd = std::process::Command::new("xdg-email");
             cmd.arg("--attach")
@@ -1148,6 +1173,8 @@ pub fn dispatch_package(
         .unwrap_or_default();
     let cv_str = cv_pdf_path.to_string_lossy().to_string();
     let to_joined = recipients.join(",");
+    #[cfg_attr(target_os = "macos", allow(unused_variables))]
+    let (to_field, bcc_field) = mail_client_address_fields(&recipients);
 
     #[cfg(target_os = "linux")]
     {
@@ -1170,7 +1197,8 @@ pub fn dispatch_package(
         // Primary path: Thunderbird `-compose` reliably attaches multiple
         // files even under snap confinement, unlike `xdg-email --attach`
         // which Thunderbird snap often silently ignores.
-        let tb_ok = spawn_thunderbird_compose(&to_joined, &subject, &body, &staged_paths).is_ok();
+        let tb_ok =
+            spawn_thunderbird_compose(&to_field, &bcc_field, &subject, &body, &staged_paths).is_ok();
 
         // Fallback: xdg-email (for users on KMail, Evolution, Geary, etc.).
         if !tb_ok {
@@ -1178,11 +1206,13 @@ pub fn dispatch_package(
             for p in &staged_paths {
                 cmd.arg("--attach").arg(p.to_string_lossy().as_ref());
             }
-            cmd.arg("--subject")
-                .arg(&subject)
-                .arg("--body")
-                .arg(&body)
-                .arg(&to_joined);
+            for addr in bcc_field.split(',').filter(|a| !a.is_empty()) {
+                cmd.arg("--bcc").arg(addr);
+            }
+            cmd.arg("--subject").arg(&subject).arg("--body").arg(&body);
+            if !to_field.is_empty() {
+                cmd.arg(&to_field);
+            }
             cmd.spawn().map_err(|e| e.to_string())?;
         }
 
@@ -1196,9 +1226,11 @@ pub fn dispatch_package(
     }
     #[cfg(target_os = "macos")]
     {
+        // Case 789: several agencies go as bcc recipients, so none sees the others.
+        let kind = if bcc_field.is_empty() { "to" } else { "bcc" };
         let rec_script: String = recipients
             .iter()
-            .map(|r| format!("                    make new to recipient with properties {{address:\"{}\"}}\n", r))
+            .map(|r| format!("                    make new {} recipient with properties {{address:\"{}\"}}\n", kind, r))
             .collect();
         let zip_attach = if !zip_str.is_empty() {
             format!("                    make new attachment with properties {{file name:POSIX file \"{}\"}}\n", zip_str)
@@ -1255,7 +1287,8 @@ pub fn dispatch_package(
 
         if try_thunderbird {
             handled =
-                spawn_thunderbird_compose_win(&to_joined, &subject, &body, &attachments).is_ok();
+                spawn_thunderbird_compose_win(&to_field, &bcc_field, &subject, &body, &attachments)
+                    .is_ok();
         }
 
         if !handled && try_outlook {
@@ -1268,11 +1301,13 @@ pub fn dispatch_package(
                 "$o = New-Object -ComObject Outlook.Application; \
                  $m = $o.CreateItem(0); \
                  $m.To = {}; \
+                 $m.BCC = {}; \
                  $m.Subject = {}; \
                  $m.Body = {}; \
                  {}; \
                  $m.Display()",
-                ps_utf8_string_expr(&to_joined),
+                ps_utf8_string_expr(&to_field),
+                ps_utf8_string_expr(&bcc_field.replace(',', ";")),
                 ps_utf8_string_expr(&subject),
                 ps_utf8_string_expr(&body),
                 attach_ps,
@@ -1302,8 +1337,9 @@ pub fn dispatch_package(
                     .collect()
             }
             let url = format!(
-                "mailto:{}?subject={}&body={}",
-                to_joined,
+                "mailto:{}?{}subject={}&body={}",
+                to_field,
+                if bcc_field.is_empty() { String::new() } else { format!("bcc={}&", bcc_field) },
                 pct(&subject),
                 pct(&body),
             );
@@ -1445,6 +1481,27 @@ pub fn record_dispatch_history(
 
 #[cfg(test)]
 mod tests {
+
+    // Case 789 (owner 15.12.2026): a CV mailing must never show the agencies each other's addresses.
+    #[test]
+    fn mail_client_keeps_agencies_out_of_each_others_sight_789() {
+        let one = vec!["agency-one@example.org".to_string()];
+        assert_eq!(mail_client_address_fields(&one), ("agency-one@example.org".to_string(), String::new()));
+        let many = vec!["agency-one@example.org".to_string(), "agency-two@example.org".to_string()];
+        let (to, bcc) = mail_client_address_fields(&many);
+        assert!(to.is_empty(), "several agencies must not stand in To: {}", to);
+        assert_eq!(bcc, "agency-one@example.org,agency-two@example.org");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn thunderbird_compose_puts_several_agencies_in_bcc_789() {
+        let many = tb_compose_string("", "agency-one@example.org,agency-two@example.org", "S", "B", "");
+        assert!(many.contains("bcc='agency-one@example.org,agency-two@example.org'"), "{}", many);
+        assert!(!many.contains("to="), "{}", many);
+        let one = tb_compose_string("agency-one@example.org", "", "S", "B", "file:///tmp/cv.pdf");
+        assert!(one.starts_with("to=agency-one@example.org,") && !one.contains("bcc=") && one.contains("attachment=file:///tmp/cv.pdf"), "{}", one);
+    }
     use super::*;
     use super::normalize_mail_body;
     use std::io::Read;

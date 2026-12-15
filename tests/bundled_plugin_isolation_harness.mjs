@@ -9995,5 +9995,25 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/bottomBarSection\(\)\{\s*if\(!\(typeof hoodTabsOn==='function'&&hoodTabsOn\(\)\)\)return null;/.test(HTML), '105 bar: the section is only where the bar is (a seafarer on a phone)');
 }
 
+{
+  section('CV mailing (789) — agencies never see each other\'s addresses');
+  // Owner 15.12.2026 (case 789): a mailing to several agencies went out as ONE letter with every agency in To.
+  const i = HTML.indexOf('async function doDispatchUnified(){');
+  const j = HTML.indexOf('\nasync function buildDispatchDraft(', i);
+  const fn = i > 0 && j > i ? HTML.slice(i, j) : '';
+  ok(fn.length > 0, '789: doDispatchUnified() is locatable');
+  const calls = fn.match(/invoke\('send_email_smtp',\{req:\{\s*recipients:([^,]+),/g) || [];
+  ok(calls.length === 1 && /recipients:\[recipients\[ri\]\],/.test(calls[0]),
+    '789: SMTP sends one letter per agency — send_email_smtp gets a single recipient each time (got ' + JSON.stringify(calls) + ')');
+  ok(/for\(var ri=0;ri<recipients\.length;ri\+\+\)/.test(fn), '789: the loop walks every chosen recipient');
+  ok(/recipients:sent,/.test(fn), '789: the history records only the letters that really left');
+  ok(/if\(!sent\.length\)throw /.test(fn), '789: only when NOTHING left does it fall back to the mail client (no second letter to those already sent)');
+  const PKG = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'commands', 'packages.rs'), 'utf8');
+  const disp = PKG.slice(PKG.indexOf('pub fn dispatch_package('), PKG.indexOf('pub fn record_dispatch_history('));
+  ok(/mail_client_address_fields\(&recipients\)/.test(disp), '789: the mail-client path takes To/Bcc from mail_client_address_fields');
+  ok(/let kind = if bcc_field\.is_empty\(\) \{ "to" \} else \{ "bcc" \};/.test(disp) && /make new \{\} recipient with properties/.test(disp), '789: Mail.app gets the agencies as bcc recipients when there are several');
+  ok(/\$m\.BCC = /.test(disp) && /mailto:\{\}\?\{\}subject=/.test(disp), '789: Outlook and mailto carry several agencies in BCC');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
