@@ -33206,13 +33206,12 @@ function closeSettings(){
 function renderSettingsNav(){
     var h = '';
     if(isMobileMode()){
-        if(['vaults','seafarer','sync','appearance','about'].indexOf(settingsTab)<0) settingsTab='vaults';
+        if(['vaults','seafarer','appearance','about'].indexOf(settingsTab)<0) settingsTab='vaults';
         h += '<div class="settings-nav-title">'+tr('settings.nav_title')+'</div>';
         h += '<div class="settings-nav-item'+(settingsTab==='vaults'?' active':'')+'" onclick="openSettings(\'vaults\')"><span class="nav-icon">&#128451;</span> Vault</div>';
         if(isSeafarerVault()){
             h += '<div class="settings-nav-item'+(settingsTab==='seafarer'?' active':'')+'" onclick="openSettings(\'seafarer\')"><span class="nav-icon">&#128100;</span> Profile</div>';
         }
-        h += '<div class="settings-nav-item'+(settingsTab==='sync'?' active':'')+'" onclick="openSettings(\'sync\')"><span class="nav-icon">↻</span> '+(getUiLang()==='ru'?'Синхронизация':'Sync')+'</div>';
         h += '<div class="settings-nav-item'+(settingsTab==='appearance'?' active':'')+'" onclick="openSettings(\'appearance\')"><span class="nav-icon">&#127912;</span> Look</div>';
         h += '<div class="settings-nav-item'+(settingsTab==='about'?' active':'')+'" onclick="openSettings(\'about\')"><span class="nav-icon">&#9432;</span> About</div>';
         document.getElementById('settings-nav').innerHTML = h;
@@ -33227,7 +33226,6 @@ function renderSettingsNav(){
     if(isSeafarerVault()){
         h += '<div class="settings-nav-item'+(settingsTab==='seafarer'?' active':'')+'" onclick="openSettings(\'seafarer\')"><span class="nav-icon">&#128100;</span> '+tr('settings.seafarer_profile')+'</div>';
     }
-    h += '<div class="settings-nav-item'+(settingsTab==='sync'?' active':'')+'" onclick="openSettings(\'sync\')"><span class="nav-icon">↻</span> '+(getUiLang()==='ru'?'Синхронизация':'Sync')+'</div>';
     h += '<div class="settings-nav-item'+(settingsTab==='email'?' active':'')+'" onclick="openSettings(\'email\')"><span class="nav-icon">&#9993;</span> '+tr('settings.email')+'</div>';
     h += '<div class="settings-nav-item'+(settingsTab==='appearance'?' active':'')+'" onclick="openSettings(\'appearance\')"><span class="nav-icon">&#127912;</span> '+tr('settings.appearance')+'</div>';
     // AI Recognition tab intentionally hidden — users shouldn't see AI provider/key config yet.
@@ -34956,12 +34954,6 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
     // the main inline block (accountDeleteSectionHtml), so both shells show the same
     // block; only the label is computed locally, because buildHost() runs before
     // anything renders and must not reach outside this script.
-    function syncSection(){
-        return {id:'account-sync',order:210,label:getUiLang()==='ru'?'Синхронизация':'Sync',icon:'↻',renderHtml:function(){
-            scheduleSeafarerFormLoad();
-            return accountSyncSectionHtml();
-        }};
-    }
     // «Feedback» — rate the app / report a problem. On the native build the header «!»
     // is hidden and the Menu tile is gone (owner 24.11), so this section is the entry.
     // tasks/105: Settings → AI assistants — Claude and ChatGPT with Skipi: connect, reconnect, disconnect (functions above, aiAssistantsBodyHtml).
@@ -35069,7 +35061,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
             captions: { enabled: false },
             profile: { enabled: false },
             storage: { enabled: false },
-            appSpecificSections: [ seafarerSection(), syncSection(), accountSection(), aiAssistantsSection(), bottomBarSection(), feedbackSection() ].filter(Boolean),
+            appSpecificSections: [ seafarerSection(), accountSection(), aiAssistantsSection(), bottomBarSection(), feedbackSection() ].filter(Boolean),
 
             onError: function(err, context){ try{ logError('settings:'+context,err); }catch(e){} }
         };
@@ -35077,7 +35069,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
         // sections of a crewing / broker account.
         if(typeof roleModules==='function' && roleModules()){
             host.appSpecificSections=host.appSpecificSections.filter(function(sec){
-                return sec.id!=='seafarer-profile' && sec.id!=='account-sync' && (sec.id!=='ai-assistants' || currentAccountType==='broker');
+                return sec.id!=='seafarer-profile' && (sec.id!=='ai-assistants' || currentAccountType==='broker');
             });
             if(currentAccountType==='broker'&&typeof charteringHomeRail==='function'&&charteringHomeRail())host.appSpecificSections.push(charteringSection());
         }
@@ -35093,7 +35085,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
     // fail-closed fallbacks so a deep-link still lands on the right legacy tab
     // when the module is unavailable.
     function legacyTabForSection(sectionId){
-        return sectionId === 'seafarer-profile' ? 'seafarer' : sectionId === 'account-sync' ? 'sync' : undefined;
+        return sectionId === 'seafarer-profile' ? 'seafarer' : undefined;
     }
     window.openUnifiedSettings = function(initialSectionId){
         // Fail-closed if the module did not load.

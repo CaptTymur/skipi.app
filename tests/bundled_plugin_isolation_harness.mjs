@@ -5106,8 +5106,8 @@ async function adSectionHtml(app, host, mode) {
   const legacy = String((app.doc.getElementById('settings-body') || {}).innerHTML || '');
   ok(legacy.includes('data-qa="settings-account"') && legacy.includes('data-qa="account-delete-open"'),
     'DEL1 (legacy fallback tab): the same account block is on the About tab');
-  ok(/\['vaults','seafarer','sync','appearance','about'\]/.test(HTML),
-    'and «about» is one of the five tabs the MOBILE legacy nav offers, so the fallback is reachable on a phone too');
+  ok(/\['vaults','seafarer','appearance','about'\]/.test(HTML),
+    'and «about» is one of the four tabs the MOBILE legacy nav offers, so the fallback is reachable on a phone too');
   // negatives
   const noSection = HTML.replace(/(appSpecificSections:\s*\[[^\]]*),\s*accountSection\(\)/, '$1');
   ok(noSection !== HTML, 'the negative mutation really unregistered the section');
@@ -6939,27 +6939,29 @@ for(const lang of ['en','ru']){
 }
 
 {
-  section('193 owner follow-up — sync has a dedicated settings tab, never buried in Profile');
+  // Case 802 (owner 15.12.2026): sync is automatic — the Sync item is gone from both settings menus.
+  section('802 — no Sync item in settings; the sync itself still runs on its own');
   for(const lang of ['en','ru']){
-    for(const platform of ['android','linux']){
+    for(const platform of ['android','ios','linux']){
       const app=bootApp({platform,withSettings:true});await efSettle();const {sandbox:s,doc}=app;s.getUiLang=()=>lang;
-      ok(!s.seafarerProfileFormHtml().includes('id="one-account-sync"'),'193 '+platform+' '+lang+': profile form has no duplicate sync panel');
-      s.openUnifiedSettings('account-sync');await efSettle();
-      const root=doc.getElementById('settings-root');const h=String(root?.innerHTML||'');
-      ok(h.includes('one-account-sync'),'193 '+platform+' '+lang+': dedicated unified Sync tab renders its panel without a vault');
+      ok(!s.seafarerProfileFormHtml().includes('id="one-account-sync"'),'802 '+platform+' '+lang+': profile form has no sync panel');
+      s.openUnifiedSettings();await efSettle();
+      const root=String(doc.getElementById('settings-root')?.innerHTML||'');
+      ok(root.length>0&&!root.includes('account-sync')&&!/>\s*(Sync|Синхронизация)\s*</.test(root)&&!root.includes('one-account-sync'),'802 '+platform+' '+lang+': unified settings list no Sync section');
       s.renderSettingsNav();
-      ok(doc.getElementById('settings-nav').innerHTML.includes("openSettings('sync')"),'193 '+platform+' '+lang+': fallback menu also exposes Sync without a vault');
-      s.settingsTab='sync';s.renderSettingsBody();
-      ok(doc.getElementById('settings-body').innerHTML.includes('id="one-account-sync"'),'193 '+platform+' '+lang+': fallback Sync tab renders the same control');
+      ok(!doc.getElementById('settings-nav').innerHTML.includes("openSettings('sync')"),'802 '+platform+' '+lang+': fallback menu has no Sync item');
     }
   }
+  ok(!/syncSection\(\)/.test(HTML)&&!/'account-sync'/.test(HTML),'802: no section or deep link leads to Sync');
+  ok(/if\(!window\.__SKIPI_WEBDESKTOP__\)\{oneAccountSyncSchedule\(\);/.test(HTML)&&/visibilitychange',function\(\)\{if\(document\.visibilityState==='visible'\)oneAccountSyncSchedule\(\);/.test(HTML),
+    '802: automatic sync still starts on launch and on return to the app');
 }
 
 {
   section('193 account navigation — leaving unified settings consumes its owned history and unmounts');
   for(const action of ['logout','profile','login']){
     const app=bootApp({platform:'android',withSettings:true});await efSettle();const {sandbox:s,doc}=app;
-    s.openUnifiedSettings('account-sync');await efSettle();s.history.calls.length=0;
+    s.openUnifiedSettings('seafarer-profile');await efSettle();s.history.calls.length=0;
     s.invoke=efInvoke({get_account_sync_status:{enabled:false,profile_open:action==='login',logged_in:action!=='login',conflicts:[]}});
     const queued=[];s.history.back=function(){this.calls.push(['back']);queued.push(()=>{for(const fn of app.listeners.popstate||[])fn({state:null});});};
     if(action==='logout')await s.appLogoutToGate();else await s.oneAccountSyncEnable();
@@ -6967,7 +6969,7 @@ for(const lang of ['en','ru']){
     ok(s.history.calls.filter(c=>c[0]==='back').length===1,'193 '+action+': exactly one owned settings history entry is consumed');
     while(queued.length)queued.shift()();await efSettle();
     ok(action==='login'?efGateShown(doc):action==='logout'?efForkShown(doc):doc.getElementById('scr-welcome').style.display!=='none','193 '+action+': delayed settings popstate preserves the destination screen');
-    s.openUnifiedSettings('account-sync');await efSettle();
+    s.openUnifiedSettings('seafarer-profile');await efSettle();
     ok(s.history.calls.filter(c=>c[0]==='pushState').length===1,'193 '+action+': reopening creates a fresh history entry');
     s.history.back();queued.shift()();await efSettle();
     ok(!doc.getElementById('skipi-settings-overlay').classList.contains('open')&&queued.length===0,'193 '+action+': one later Back closes the reopened settings without a second pop');
@@ -9870,7 +9872,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     return undefined;
   } });
   await efSettle(); const s = app.sandbox;
-  ok(/appSpecificSections: \[ seafarerSection\(\), syncSection\(\), accountSection\(\), aiAssistantsSection\(\), bottomBarSection\(\), feedbackSection\(\) \]\.filter\(Boolean\)/.test(HTML)
+  ok(/appSpecificSections: \[ seafarerSection\(\), accountSection\(\), aiAssistantsSection\(\), bottomBarSection\(\), feedbackSection\(\) \]\.filter\(Boolean\)/.test(HTML)
     && /sec\.id!=='ai-assistants' \|\| currentAccountType==='broker'/.test(HTML), '105: the section stands in Settings; a crewing account does not get it (the connector does not serve crewing yet)');
   await s.aiAssistantsRefresh();
   let html = s.aiAssistantsBodyHtml();
