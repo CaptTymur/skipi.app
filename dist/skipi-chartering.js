@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.10.2';
+  var VERSION = '1.11.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -20,6 +20,7 @@
     'incoterms', 'hs_code', 'req_type', 'req_dwt_min', 'req_dwt_max', 'req_max_age', 'req_geared', 'status', 'starred', 'pus', 'deductible',
     'contract_form', 'tolerance', 'listed_at', 'req_capacity_min', 'req_loa_max', 'req_beam_max', 'req_draft_max', 'req_crane', 'req_ice', 'req_fit',
     'load_draft', 'load_air_draft', 'discharge_draft', 'discharge_air_draft',   // v1.5.1: what the ports allow
+    'laycan_note',   // v1.11 (case 332): the laycan as the source wrote it, kept beside the dates
     'load_restrictions', 'discharge_restrictions', 'load_port2', 'discharge_port2'];   // v1.5.2: other restrictions in words; a second port on each side
   // What a ship may be fitted with or approved for; a cargo may require some of it.
   var FIT = [['open_hatch', 'Open hatch', 'Открытые люки'], ['box', 'Box-shaped holds', 'Ящичные трюмы'], ['grab', 'Grabs on board', 'Грейферы на борту'], ['vent', 'Hold ventilation', 'Вентиляция трюмов'],
@@ -300,7 +301,7 @@
       lines.push('Cargo: ' + [clean(c.cargo_name), q].filter(Boolean).join(', '));
       lines.push('Loading: ' + [clean(c.load_port), clean(c.load_details)].filter(Boolean).join(', '));
       lines.push('Discharging: ' + [clean(c.discharge_port), clean(c.discharge_details)].filter(Boolean).join(', '));
-      if (lay) lines.push('Laycan: ' + lay);
+      if (lay) lines.push('Laycan: ' + lay + (clean(c.laycan_note) ? ' (as written: ' + clean(c.laycan_note) + ')' : ''));
       if (clean(c.tolerance)) lines.push('Quantity tolerance: ' + clean(c.tolerance));
       lines.push('Load/discharge rates: ' + (clean(c.rates) || 'TBC'));   // case 334: not stated is not CQD
       if (formName(c.contract_form)) lines.push('Contract: ' + formName(c.contract_form));
@@ -602,7 +603,7 @@
       subject = [clean(x.cargo_name), qty(x), clean(x.load_port) + ' / ' + clean(x.discharge_port)].filter(Boolean).join(' ').toUpperCase();
       if (clean(x.enquiry)) lines.push(String(x.enquiry).replace(/\s+$/, ''));
       else [['Cargo', [clean(x.cargo_name), qty(x)].filter(Boolean).join(', ')], ['Loading', [clean(x.load_port), clean(x.load_details)].filter(Boolean).join(', ')],
-        ['Discharging', [clean(x.discharge_port), clean(x.discharge_details)].filter(Boolean).join(', ')], ['Laycan', span(x.laycan_from, x.laycan_to)],
+        ['Discharging', [clean(x.discharge_port), clean(x.discharge_details)].filter(Boolean).join(', ')], ['Laycan', span(x.laycan_from, x.laycan_to) + (clean(x.laycan_note) ? ' (as written: ' + clean(x.laycan_note) + ')' : '')],
         ['Rates', clean(x.rates)], ['Terms', clean(x.terms)]].forEach(function (r) { if (r[1]) lines.push(r[0] + ': ' + r[1]); });
     } else {
       subject = ('MV ' + clean(x.ship_name) + ' OPEN ' + (clean(x.open_place) || '') + ' ' + span(x.open_from, x.open_to)).replace(/\s+/g, ' ').trim().toUpperCase();
@@ -641,7 +642,7 @@
   function sharedCargoHtml(c) {
     return '<div class="scm-pane scm-card" data-qa="shared-cargo">' + sharedHead([portsText(c, 'load') || '—', portsText(c, 'discharge') || '—'].join(' → '))
       + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qty(c)].filter(Boolean).join(', '))
-      + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), laycanText(c))
+      + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
       + line(t('Published', 'Опубликовано'), utcMoment(c.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(c.supplier) || 'Skipi') + publisherLine(c)
       + (clean(c.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(c.enquiry) + '</div>' : '')
       + '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your cargoes to work on it: request freight, keep the negotiation.',
@@ -857,7 +858,7 @@
       discharge_area: field('form', 'discharge_area', t('Discharging area', 'Район выгрузки'), { options: areaOptions() }),
       laycan_from: field('form', 'laycan_from', t('Laycan from', 'Лейкан с'), { type: 'date' }),
       laycan_to: field('form', 'laycan_to', t('Laycan to', 'Лейкан по'), { type: 'date' }),
-      laycan_words: '<div class="scm-field scm-wide"><label class="scm-label" for="scm-laycan-words">' + esc(t('or laycan in words: «mid Dec», «10 Dec onwards», «spot»', 'или лейкан словами: «mid Dec», «10 Dec onwards», «spot»')) + '</label>' + '<input id="scm-laycan-words" class="scm-input" data-qa="cargo-laycan-words" type="text" autocomplete="off" onchange="SkipiChartering.laycanWords(this.value)"></div>',
+      laycan_words: '<div class="scm-field scm-wide"><label class="scm-label" for="scm-laycan-words">' + esc(t('or laycan in words: «mid Dec», «10 Dec onwards», «spot»', 'или лейкан словами: «mid Dec», «10 Dec onwards», «spot»')) + '</label>' + '<input id="scm-laycan-words" class="scm-input" data-qa="cargo-laycan-words" type="text" autocomplete="off" maxlength="120" value="' + esc((state.form && state.form.laycan_note) || '') + '" onchange="SkipiChartering.laycanWords(this.value)"></div>',
       discharge_port: field('form', 'discharge_port', t('Port / place of discharging', 'Порт / место выгрузки'), { required: true, list: 'ports' }),
       discharge_details: field('form', 'discharge_details', t('Details (terminal, berth)', 'Детали (терминал, причал)')),
       discharge_port2: secondPortHtml('discharge'),
@@ -1004,7 +1005,7 @@
       + line(t('Reference', 'Номер'), [clean(c.ref), clean(c.own_ref)].filter(Boolean).join(' / '))
       + line(t('Account', 'Аккаунт'), clean(c.account))
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), clean(c.load_details), limitsText(c, 'load')].filter(Boolean).join(', '))
-      + line(t('Laycan', 'Лейкан'), laycanText(c))
+      + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
       + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), clean(c.discharge_details), limitsText(c, 'discharge')].filter(Boolean).join(', '))
       + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qty(c)].filter(Boolean).join(', '))
       + line(t('Rates', 'Нормы'), clean(c.rates)) + line(t('Terms', 'Условия'), clean(c.terms))
@@ -2245,11 +2246,16 @@
       if (i >= 0) list.splice(i, 1); else if (FIT.some(function (x) { return x[0] === code; })) list.push(code);
       f[key] = list.join(',');
     },
+    // Case 332 (Montline, owner 10.12.2026): the words stay with the cargo as written; a year the words did not give is said aloud.
     laycanWords: function (v) {
       if (!state.form) return;
-      var r = parseLaycan(v);
-      if (!r) { if (clean(v)) toast(t('Could not read the dates. Write like «mid Dec», «10 Dec onwards», «spot».', 'Не удалось прочитать даты. Напишите как «mid Dec», «10 Dec onwards», «spot».'), 'warn'); return; }
-      state.form.laycan_from = r.from; state.form.laycan_to = r.to; rerender();
+      var words = clean(v).slice(0, 120), r = parseLaycan(v);
+      state.form.laycan_note = words;
+      if (!r) { if (words) toast(t('Could not read the dates — the words are kept with the cargo. Write like «mid Dec», «10 Dec onwards», «spot».', 'Не удалось прочитать даты — слова сохранены при грузе. Напишите как «mid Dec», «10 Dec onwards», «spot».'), 'warn'); rerender(); return; }
+      state.form.laycan_from = r.from; state.form.laycan_to = r.to;
+      if (/\btbc\b/i.test(words)) toast(t('The year is not confirmed — the dates are an estimate; the words stay with the cargo.', 'Год не подтверждён — даты примерные; слова остаются при грузе.'), 'warn');
+      else if (!/\b20\d\d\b/.test(words) && !/^\s*spot\s*$/i.test(words)) toast(t('The year is taken from today — check it.', 'Год взят от сегодняшней даты — проверьте.'), 'info');
+      rerender();
     },
     relaunch: function () { var c = state.cargo; if (!c) return; call('saveCargo', [{ id: c.id, listed_at: nowLocal() }], function (res) { take(res); toast(t('Relaunched for 96 hours.', 'Запущено заново на 96 часов.'), 'success'); }); },
     suitMore: function (g) { state.suit[g] = !state.suit[g]; rerender(); },
