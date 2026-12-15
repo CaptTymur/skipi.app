@@ -9861,6 +9861,33 @@ async function s1Boot(map, consent, opts) {
   ok(!/select\('stripes'/.test(HTML) && /avatar_stripes:m\.stripes\|\|''/.test(HTML), '804: no manual stripes choice; the stored value is left as it was');
 }
 
+// Case 805 (owner 15.12.2026): the Professional profile header is one row — no title line and no data switch above
+// the name; the title stands right of the name and rank; the pilot's data switch moved into the ✎ form.
+for (const pilot of [true, false]) {
+  const app = bootApp({ platform: 'ios', invokeOverride: async (cmd) => {
+    if (cmd === 'get_seafarer_personal') return { first_name: 'Ivan', surname: 'Petrov', rank: 'Master', show_rank: '1' };
+    if (cmd === 'get_work_history' || cmd === 'get_documents' || cmd === 'get_packages') return [];
+    if (cmd === 'get_profile_photo_data_url') return '';
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox, doc = app.doc;
+  s.currentAccountType = 'seafarer'; s.mobileIsDemo = false; s.profilePilotAllowed = pilot;
+  // VmDocument does not match attribute selectors: hand the painted section to the module.
+  const qs = doc.querySelector.bind(doc);
+  doc.querySelector = (sel) => sel === '[data-profile-pilot]' ? { querySelector: () => null } : qs(sel);
+  await vm.runInContext('SeafarerPilot.open()', s); await efSettle();
+  const html = String(doc.getElementById('mobile-main')?.innerHTML || '');
+  const who = pilot ? 'pilot account' : 'every seafarer';
+  ok(html.includes('<div class="sp-identity-side"><h2>Professional profile</h2>') && !/<div class="sp-top"><h2>/.test(html)
+    && html.indexOf('class="sp-identity"') >= 0 && html.indexOf('class="sp-identity"') < html.indexOf('Petrov'),
+    '805 ' + who + ': the title stands beside the name — no title row above it');
+  ok(!html.includes('data-source') && !html.includes('My SKIPI data'), '805 ' + who + ': no data switch in the profile header');
+  ok(vm.runInContext('SeafarerPilot.dataMode()', s) === 'vault', '805 ' + who + ': the profile shows the own data by default');
+}
+ok(/const source=profilePilotAllowed\?'<label class="sp-input">'\+t\('Profile data','Данные профиля'\)\+'<select data-source>/.test(HTML)
+  && /return source\+'<form data-header>/.test(HTML), '805: the pilot still switches to the Pixel example — in the ✎ form');
+ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column never squeezes the name on a narrow screen');
+
 // Case 554 (owner 05.12.2026): «мы решили что у нас уже не united seafarers а online maritime workspace».
 ok(!/United Seafarers/.test(HTML), 'tagline: the page no longer says «United Seafarers»');
 ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcome-subtitle">Skipi - Online Maritime Workspace</.test(HTML)
