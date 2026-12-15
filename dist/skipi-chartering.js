@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.11.2';
+  var VERSION = '1.11.3';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -710,7 +710,7 @@
       if (state.pipe === 'starred' && !c.starred) return false;
       if (state.pipe && state.pipe !== 'starred' && !((c.counts || {})[state.pipe] > 0)) return false;
       if (!q) return true;
-      return [c.ref, c.own_ref, c.account, c.cargo_name, c.load_port, c.discharge_port, c.tags].join(' ').toLowerCase().indexOf(q) >= 0;
+      return textHas([c.ref, c.own_ref, c.account, c.cargo_name, c.load_port, c.discharge_port, c.tags].join(' '), q);
     });
     var h = '<div class="scm-pane scm-board scm-list" data-qa="chartering-list"><div class="scm-bar"><span class="scm-tabs"><b>' + esc(t('My cargoes', 'Мои грузы')) + '</b> · ' + rows.length + '</span>'
       + '<input class="scm-input scm-search" data-qa="cargo-search" type="search" placeholder="' + esc(t('Search', 'Поиск')) + '" value="' + esc(state.q) + '" oninput="SkipiChartering.search(this.value)">'
@@ -1411,7 +1411,24 @@
   }
   // Case 774: «Black Sea (port TBC)» or «WC Blacksea» names an area, not a port: it never counts as «open at the loading port».
   var AREA_ALIAS = { emed: ['eastmed'], wmed: ['westmed'], cmed: ['centralmed'], pg: ['arabiangulf', 'agulf'], nwe: ['continent', 'cont'], usg: ['usgulf'], blacksea: ['blsea'] };
-  function compact(v) { return String(v || '').toLowerCase().replace(/[^a-zа-яё]/g, ''); }
+  // Case 669 (Montline 10.12.2026): one port, many spellings — «Giurgiulesti / Giurgiuleshti / Giurgulesti», «Constanța / Constanza».
+  // A text is brought to one spelling (no diacritics, the known variants of a port or an area to its one name) before it is
+  // searched or compared. Case 656: a port without an area of its own gives one — the Danube ports are the Black Sea.
+  var PORT_NAMES = [
+    ['giurgiulesti', 'blacksea', ['giurgiuleshti', 'giurgulesti', 'giurgiulesty']], ['constanta', 'blacksea', ['constanza', 'constantza', 'konstanza', 'konstanca']],
+    ['kiliya', 'blacksea', ['kilya', 'kilia']], ['izmail', 'blacksea', ['ismail', 'izmayil']], ['reni', 'blacksea', []], ['tulcea', 'blacksea', ['tulcha']],
+    ['sulina', 'blacksea', []], ['galati', 'blacksea', ['galatz']], ['braila', 'blacksea', []], ['ustdunaisk', 'blacksea', ['ust-dunaisk', 'ust dunaisk']],
+    ['novorossiysk', 'blacksea', ['novorossisk', 'novo']], ['saintpetersburg', 'baltic', ['st petersburg', 'st. petersburg', 'st.petersburg', 'saint petersburg', 'sankt petersburg', 'spb']]];
+  var AREA_SPELLINGS = [['east med', ['east mediterranean', 'eastern mediterranean', 'eastern med', 'e med', 'emed']], ['west med', ['west mediterranean', 'western mediterranean', 'western med', 'wmed']],
+    ['marmara', ['sea of marmara', 'marmara sea']]];
+  function oneSpelling(v) {
+    var x = ' ' + String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ş]/g, 's').replace(/[ţ]/g, 't').replace(/\s+/g, ' ') + ' ';
+    function put(name, variants) { variants.forEach(function (w) { x = x.split(' ' + w + ' ').join(' ' + name + ' ').split(' ' + w + ',').join(' ' + name + ',').split(' ' + w + '/').join(' ' + name + '/').split('/' + w + ' ').join('/' + name + ' '); }); }
+    AREA_SPELLINGS.forEach(function (a) { put(a[0], a[1]); });
+    PORT_NAMES.forEach(function (p) { put(p[0], p[2]); });
+    return x.trim();
+  }
+  function compact(v) { return oneSpelling(v).replace(/[^a-zа-яё]/g, ''); }
   function areaOfText(v) {
     var x = compact(v);
     if (!x) return '';
@@ -1419,8 +1436,10 @@
       var names = [AREAS[i][0], compact(AREAS[i][1]), compact(AREAS[i][2])].concat(AREA_ALIAS[AREAS[i][0]] || []);
       for (var j = 0; j < names.length; j++) if (names[j].length >= 4 && x.indexOf(names[j]) >= 0) return AREAS[i][0];
     }
+    for (var k = 0; k < PORT_NAMES.length; k++) if (x.indexOf(PORT_NAMES[k][0]) >= 0) return PORT_NAMES[k][1];
     return '';
   }
+  function textHas(hay, q) { return !q || String(hay || '').toLowerCase().indexOf(q) >= 0 || oneSpelling(hay).indexOf(oneSpelling(q)) >= 0; }
   // The port of a place, or '' when the place is only an area, «TBC» or empty.
   function portOf(v) {
     var x = clean(v).toLowerCase().replace(/\(?\s*(?:port\s*|ports\s*)?(?:tbc|tba|tbn|to be confirmed|to be advised)\s*\)?/g, ' ');
@@ -1481,7 +1500,12 @@
     else if (lack.length) { why.push(t('not confirmed: ', 'не подтверждено: ') + fitNames(lack.join(','))); gap('p', 'fit:' + lack.join(',')); }
     if (posStale(p)) { fit = false; why.push(t('open dates have passed', 'даты открытия прошли')); }
     var lf = c.laycan_from || c.laycan_to, lt = c.laycan_to || c.laycan_from, of = p.open_from || p.open_to, ot = p.open_to || p.open_from;
-    if (!lf || !of) { why.push(t('dates not compared', 'даты не сравнивались')); if (!lf) gap('c', 'dates'); if (!of) gap('p', 'dates'); }
+    // Case 656: a «spot» cargo has no dates (case 454) — it is compared with the next 10 days; a later ship ranks lower, not out.
+    var spot = !lf && /\b(spot|prompt|ppt)\b/i.test([c.laycan_note, c.enquiry, c.tags, c.laycan].join(' ')), today = nowLocal().slice(0, 10);
+    if (spot && of) {
+      if (of <= addDays(today, 10)) { score += 30; why.push(t('open in time for a spot cargo', 'открывается к спотовому грузу')); }
+      else { score += 5; why.push(t('opens later than a spot cargo needs', 'открывается позже, чем нужно спотовому грузу')); }
+    } else if (!lf || !of) { why.push(t('dates not compared', 'даты не сравнивались')); if (!lf) gap('c', 'dates'); if (!of) gap('p', 'dates'); }
     else if (c.laycan_to && of > lt) { fit = false; why.push(t('opens after the laycan', 'открывается после лейкана')); }
     else if (ot < addDays(lf, -21)) { score += 10; why.push(t('open long before the laycan', 'открыто задолго до лейкана')); }
     else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану')); }
@@ -1543,7 +1567,7 @@
   function ranked(items, fn) {
     return items.map(function (x) { return { x: x, m: fn(x) }; }).sort(function (a, b) { return b.m.score - a.m.score; });
   }
-  function hasText(obj, keys, q) { return !q || keys.map(function (k) { return obj[k] || ''; }).join(' ').toLowerCase().indexOf(q) >= 0; }
+  function hasText(obj, keys, q) { return textHas(keys.map(function (k) { return obj[k] || ''; }).join(' '), q); }
   function th() { return ''; }
   function td(a, b, cls) { return '<span class="scm-td' + (cls ? ' ' + cls : '') + '"><span class="scm-td-a">' + esc(a || '—') + '</span><span class="scm-td-b">' + esc(b || '—') + '</span></span>'; }
   // One record of a list is a card: what it is, what it carries, a row of labelled facts, and on the right its state or how well it matches.
