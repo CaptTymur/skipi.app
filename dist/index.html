@@ -29166,6 +29166,40 @@ function jobsProfileRequirementsHtml(rows, pid){
 function jobsProfileChipHtml(qa, text, color){
     return '<span data-qa="'+qa+'" style="display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;margin:8px 6px 0 0;background:var(--bg);border:1px solid var(--border);color:'+(color||'var(--text)')+';">'+esc(text)+'</span>';
 }
+// agents-cases #12 (Skipi · Jobs): the list of new jobs holds only those the seafarer has not answered and not put aside.
+// A job he responded to leaves for «My responses» (also an earlier response — the receipts of this device and the
+// list of the server); «Not interested» puts it in a list of its own, folded by default. Opening a card changes
+// nothing. The marks are kept on this device for the account that is signed in: another account starts clean.
+var JOBS_NOT_INTERESTED_KEY='skipi-jobs-not-interested';
+var jobsOwner='', jobsShowNotInterested=false, jobsJustResponded={};
+async function jobsLoadOwner(){
+    try{ var st=await invoke('app_login_status'); jobsOwner=st&&st.logged_in?(st.email?String(st.email).toLowerCase():(st.login_at?'login:'+st.login_at:'')):''; }
+    catch(e){ jobsOwner=''; }
+}
+function jobsNotInterested(){
+    try{
+        var v=JSON.parse(localStorage.getItem(JOBS_NOT_INTERESTED_KEY)||'null');
+        if(!v||!v.ids||typeof v.ids!=='object'||String(v.owner||'')!==jobsOwner)return {};
+        return v.ids;
+    }catch(e){ return {}; }
+}
+function jobsSetNotInterested(pid, on){
+    var ids=jobsNotInterested(), key=String(pid||'');
+    if(!key)return;
+    if(on)ids[key]=new Date().toISOString(); else delete ids[key];
+    try{ localStorage.setItem(JOBS_NOT_INTERESTED_KEY, JSON.stringify({owner:jobsOwner, ids:ids})); }catch(e){}
+    jobsFeedRedraw();
+}
+function jobsToggleNotInterestedList(){ jobsShowNotInterested=!jobsShowNotInterested; jobsFeedRedraw(); }
+function jobsRespondedTo(receipts, pid){
+    if(jobsProfileReceipt(receipts, pid))return true;
+    return jobsMyResponsesKept().some(function(r){ return r&&String(r.profile_id)===pid; });
+}
+function jobsNotInterestedButton(pid, on){
+    var ru=getUiLang()==='ru';
+    return '<button type="button" class="btn btn-outline btn-sm" data-qa="'+(on?'jobs-profile-back-to-new':'jobs-profile-not-interested')+'" onclick="jobsSetNotInterested(\''+jsString(pid)+'\','+(on?'false':'true')+')" style="margin-top:8px;">'
+      +esc(on?(ru?'Вернуть в новые':'Back to new jobs'):(ru?'Неинтересно':'Not interested'))+'</button>';
+}
 function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, receipts, own){
     var ru=getUiLang()==='ru';
     var h='<div class="jobs-profiles-section">';
@@ -29177,8 +29211,20 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
     }
     own=own||{};
     if(jobsFilterPanel)return h+jobsFilterPanelHtml(jobsFilterPanel, items, own)+'</div>';
-    var shown=jobsFilteredItems(items, own);
+    var filtered=jobsFilteredItems(items, own), put=jobsNotInterested(), aside=[];
+    var shown=filtered.filter(function(p){
+        var pid=String(p.profile_id);
+        if(jobsJustResponded[pid])return true;
+        if(jobsRespondedTo(receipts, pid))return false;
+        if(put[pid]){ aside.push(p); return false; }
+        return true;
+    });
     h+=jobsFiltersHtml(own);
+    if(!shown.length&&filtered.length){
+        h+='<div data-qa="jobs-new-empty" style="border:1px dashed var(--border);border-radius:8px;padding:16px 18px;color:var(--text2);font-size:12px;">'
+          +esc(ru?'Новых вакансий нет: на остальные вы откликнулись или отметили «Неинтересно».':'No new jobs: you have responded to the others or marked them «Not interested».')+'</div>';
+        return h+jobsNotInterestedListHtml(aside, docs, docsKnown, endpoint, identity, receipts, own)+'</div>';
+    }
     if(!shown.length){
         h+='<div data-qa="jobs-filter-empty" style="border:1px dashed var(--border);border-radius:8px;padding:16px 18px;color:var(--text2);font-size:12px;">'
           +esc(ru?'Под эти фильтры сейчас ничего не подходит. На доске есть другие предложения: '+items.length+'.':'No jobs match these filters right now. Offers on the board: '+items.length+'.')
@@ -29209,7 +29255,24 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
         h+='<div data-qa="jobs-profile-details" id="jobs-details-'+escAttr(pid)+'" style="display:'+(open?'block':'none')+';">';
         h+=jobsProfileDetailContent(p,rows,own,endpoint,identity,receipt);
         h+='</div>';
+        if(!receipt)h+=jobsNotInterestedButton(pid, false);
         h+='</div>';
+    });
+    return h+jobsNotInterestedListHtml(aside, docs, docsKnown, endpoint, identity, receipts, own)+'</div>';
+}
+function jobsNotInterestedListHtml(aside, docs, docsKnown, endpoint, identity, receipts, own){
+    if(!aside.length)return '';
+    var ru=getUiLang()==='ru';
+    var h='<div data-qa="jobs-not-interested" style="margin-top:18px;">'
+      +'<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-not-interested-toggle" aria-expanded="'+(jobsShowNotInterested?'true':'false')+'" onclick="jobsToggleNotInterestedList()">'
+      +esc((ru?'Неинтересные: ':'Not interested: ')+aside.length)+' '+(jobsShowNotInterested?'▴':'▾')+'</button>';
+    if(jobsShowNotInterested)aside.forEach(function(p){
+        var pid=String(p.profile_id), wage=jobsProfileWageText(p);
+        h+='<div class="jobs-profile-card" data-qa="jobs-not-interested-card" data-profile-id="'+escAttr(pid)+'" style="border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-top:8px;background:var(--surface);opacity:.85;">'
+          +'<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;"><span style="font-weight:700;">'+esc(String(p.rank).trim())+'</span>'
+          +(wage?'<span style="font-weight:700;">'+esc(wage)+'</span>':'')+'</div>'
+          +'<div style="font-size:13px;color:var(--text2);margin-top:2px;">'+esc(String(p.vessel_type).trim())+'</div>'
+          +jobsNotInterestedButton(pid, true)+'</div>';
     });
     return h+'</div>';
 }
@@ -29732,6 +29795,7 @@ function jobsProfileRememberReceipt(pid, receipt){
         jobsProfilesLastRender.receipts={};
     }
     jobsProfilesLastRender.receipts[key]=receipt;
+    jobsJustResponded[key]=true;   // agents-cases #12: the card stays till the next visit, so the seafarer sees it went
     return true;
 }
 
@@ -30041,6 +30105,8 @@ async function loadJobsProfiles(sp){
         return [];
     }
     var visible=jobsProfilesVisibleItems(items);
+    await jobsLoadOwner();
+    jobsJustResponded={};   // a new visit: what was answered before leaves the list of new jobs
     try{ await loadServerCatalog(); }catch(e){}
     var docs=null, docsKnown=false;
     try{

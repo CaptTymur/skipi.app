@@ -541,6 +541,8 @@ function makeInvoke(state) {
   return async (cmd, args) => {
     state.calls.push([cmd, args]);
     switch (cmd) {
+      // agents-cases #12: whose marks «Not interested» are — the account that is signed in
+      case 'app_login_status': return state.login || {};
       case 'jobs_response_endpoint':
         // A build that cannot say which server it talks to is a REAL state, not
         // a hypothetical: the command is infallible in Rust today, and the guards
@@ -688,6 +690,7 @@ function boot(opts = {}) {
     // state of every vault that has not delivered anything.
     receipts: opts.receipts === undefined ? {} : opts.receipts,
     receiptsThrow: !!opts.receiptsThrow,
+    login: opts.login,
     receiptCalls: [],
     cvThrows: !!opts.cvThrows,
     responseIdThrows: !!opts.responseIdThrows,
@@ -839,6 +842,15 @@ async function renderJobsScreen(opts = {}) {
     error = e;
   }
   await settle();
+  // agents-cases #12: on a cold start a job with a receipt is no longer among the new ones — it is in «My responses».
+  // The card of a response is still drawn for the job answered in this session (it stays till the next visit), and the
+  // checks of that card (RC, RV, J25 — №605: never a live second Apply) run on it: `keepAnswered` keeps those jobs in view.
+  const keep = opts.keepAnswered !== undefined ? opts.keepAnswered : !!(opts.receipts && Object.keys(opts.receipts).length);
+  if (keep && !error) {
+    Object.keys(opts.receipts).forEach((pid) => { booted.sandbox.jobsJustResponded[pid] = true; });
+    booted.sandbox.jobsFeedRedraw();
+    await settle();
+  }
   const screen = booted.document.getElementById('scr-content');
   return {
     ...booted,
@@ -3732,6 +3744,10 @@ const RU_ALREADY = 'Ваш отклик уже доставлен. Повтор�
 // ---- CALIBRATION FIRST. Without this pair the whole section could be green
 // over a driver that cannot see the button at all, and "the receipt hides it"
 // would be a claim about nothing.
+// #12: a cold start with a receipt — the job is not among the new ones at all, so no Apply of any kind is on screen
+const rcCold = await renderJobsScreen({ profiles: [PROFILE_MATCH], receipts: mapOf(RECEIPT_ACK), keepAnswered: false });
+ok(!rcCold.sectionHtml.includes('data-profile-id="' + PROFILE_MATCH.profile_id + '"') && !rcCold.sectionHtml.includes('data-qa="jobs-respond-btn"'),
+  'RC0c (#12) on a cold start a delivered response takes its job out of the new ones — no button to press again at all');
 const rc0 = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
 ok(rc0.sectionHtml.includes('data-qa="jobs-respond-btn"')
   && !/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc0.sectionHtml),
@@ -3856,6 +3872,7 @@ ok(rc7cal.submits.length === 1 && rc7cal.state.calls.map((c) => c[0]).includes('
 const rc8 = boot({ profiles: [PROFILE_MATCH], receipts: mapOf(RECEIPT_ACK), identity: IDENTITY_NONE });
 try { await rc8.sandbox.showJobs(); } catch (e) { /* section V's claim, not this one */ }
 await settle();
+rc8.sandbox.jobsJustResponded[PROFILE_MATCH.profile_id] = true; rc8.sandbox.jobsFeedRedraw(); await settle();   // #12: the job answered in this session
 ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc8.profilesHost.innerHTML)
   && rc8.profilesHost.innerHTML.includes(EN_OK),
   'RC8 a vault with NO identity still shows the delivery it already made — the receipt is read BEFORE the identity step');
@@ -5324,6 +5341,37 @@ section('A standing search has a shelf life: the agency extends it, the seafarer
   ok(!/fetch_mailing_requests|mailing_request_send_click|PublicMailingRequest/.test(jobsRs + libRs), '787-3 the native commands are gone');
   ok(/mobileDispatchPill\('manual'/.test(html) && /mobileDispatchPill\('agency_db'/.test(html), '787-4 phone: Custom address and Skipi database stay');
   ok(/dispatchChoiceCard\('manual'/.test(html) && /dispatchChoiceCard\('agency_db'/.test(html), '787-5 computer: Custom address and Skipi database stay');
+}
+// ── agents-cases #12 (Skipi · Jobs): new jobs apart from responses; «Not interested» puts a job aside ─────────────
+{
+  section('#12. new jobs only; a response leaves for «My responses», «Not interested» for its own folded list');
+  const A = { ...PROFILE_MATCH, profile_id: 'prof-a-0012' }, B = { ...PROFILE_MATCH, profile_id: 'prof-b-0012' }, C = { ...PROFILE_MATCH, profile_id: 'prof-c-0012' };
+  const login = { logged_in: true, email: 'sailor@test.example' };
+  const cards = (html) => (html.match(/data-qa="jobs-published-profile" data-profile-id="([^"]+)"/g) || []).map((x) => x.split('"')[3]);
+  const run = await renderJobsScreen({ profiles: [A, B, C], login, keepAnswered: false, receipts: { [A.profile_id]: { ...RECEIPT_ACK, profile_id: A.profile_id } } });
+  ok(JSON.stringify(cards(run.profilesHost.innerHTML)) === JSON.stringify([B.profile_id, C.profile_id]), '#12-1 a job he responded to is not among the new ones (an earlier response too)');
+  ok(/data-qa="jobs-profile-not-interested"/.test(run.profilesHost.innerHTML), '#12-2 a new job has «Not interested»');
+  run.sandbox.jobsProfileToggle(C.profile_id);                  // he only opens the third one
+  run.sandbox.jobsSetNotInterested(B.profile_id, true); await settle();
+  let html = run.profilesHost.innerHTML;
+  ok(JSON.stringify(cards(html)) === JSON.stringify([C.profile_id]), '#12-3 after «Not interested» only the opened third job stays new');
+  ok(/data-qa="jobs-not-interested-toggle"[^>]*aria-expanded="false"[^>]*>Not interested: 1/.test(html) && !/jobs-not-interested-card/.test(html), '#12-4 the list «Not interested» is folded by default and counts its jobs');
+  run.sandbox.jobsToggleNotInterestedList(); await settle();
+  html = run.profilesHost.innerHTML;
+  ok(/data-qa="jobs-not-interested-card" data-profile-id="prof-b-0012"/.test(html) && /data-qa="jobs-profile-back-to-new"/.test(html), '#12-5 opened, it shows the job put aside and a way back');
+  await run.sandbox.showJobs(); await settle();
+  ok(JSON.stringify(cards(run.profilesHost.innerHTML)) === JSON.stringify([C.profile_id]), '#12-6 the next visit to Jobs: only the third job is new');
+  // another account on the same device: its list is its own
+  run.state.login = { logged_in: true, email: 'other@test.example' };
+  await run.sandbox.showJobs(); await settle();
+  ok(cards(run.profilesHost.innerHTML).includes(B.profile_id), '#12-7 the marks of one seafarer do not change the list of another');
+  // a job answered now stays on screen till the next visit, so the seafarer sees it went
+  const now = await renderJobsScreen({ profiles: [A, C], login });
+  now.sandbox.jobsProfileRememberReceipt(A.profile_id, { ...RECEIPT_ACK, profile_id: A.profile_id }); now.sandbox.jobsFeedRedraw(); await settle();
+  now.state.receipts[A.profile_id] = { ...RECEIPT_ACK, profile_id: A.profile_id };   // the vault holds it, as Rust writes it in the same call
+  ok(cards(now.profilesHost.innerHTML).includes(A.profile_id) && /jobs-profile-responded/.test(now.profilesHost.innerHTML), '#12-8 the job just answered stays in view with «Response sent» till the next visit');
+  await now.sandbox.showJobs(); await settle();
+  ok(!cards(now.profilesHost.innerHTML).includes(A.profile_id), '#12-9 …and leaves the new ones on the next visit');
 }
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
