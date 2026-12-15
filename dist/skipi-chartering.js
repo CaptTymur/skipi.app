@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.11.0';
+  var VERSION = '1.11.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -584,6 +584,12 @@
       + esc(t('on the market, hours left: ', 'на рынке, осталось часов: ') + left) + '"><title>' + esc(t('On the market for 96 hours. Hours left: ', 'На рынке 96 часов. Осталось часов: ') + left) + '</title>'
       + '<circle class="scm-age-track" cx="8" cy="8" r="6"/><circle class="scm-age-fill" cx="8" cy="8" r="6" transform="rotate(-90 8 8)" stroke-dasharray="' + (part * len).toFixed(1) + ' ' + len.toFixed(1) + '"/></svg>';
   }
+  // Case 336 (Montline, owner 10.12.2026): before Save the form says who will see the record.
+  function audienceHtml(qa) {
+    var text = circ() ? t('Goes to Bazar at once: every Chartering account sees it for 96 hours.', 'Сразу уходит на Базар: все аккаунты «Фрахтования» видят его 96 часов.')
+      : t('Stays in your account only. Other accounts see it only after «Publish to Bazar».', 'Остаётся только в вашем аккаунте. Другие аккаунты увидят его только после «Опубликовать на Базаре».');
+    return '<div class="scm-note" data-qa="' + qa + '">' + esc(text) + '</div>';
+  }
   function pubLine(x) {
     var st = pubState(x), when = String(x.published_at || '').replace('T', ' ') + ' UTC';
     return st === 'live' ? t('on the Skipi market since ', 'на рынке Skipi с ') + when + t(' — other participants see it for 96 hours', ' — другие участники видят 96 часов')
@@ -913,7 +919,7 @@
     var isNew = !state.form.id, F = cargoFields();
     return '<div class="scm-pane scm-card" data-qa="cargo-form"><div class="scm-title">' + esc(isNew ? t('New cargo', 'Новый груз') : t('Edit cargo', 'Изменить груз')) + '</div>'
       + CARGO_FORM.map(function (b) { return '<div class="scm-block">' + esc(t(b[0][0], b[0][1])) + '</div><div class="scm-grid">' + fieldsOf(F, b[1]) + '</div>'; }).join('')
-      + '<div class="scm-actions">' + btn(t('Save', 'Сохранить'), 'saveCargo()', { primary: true, qa: 'cargo-save' })
+      + audienceHtml('cargo-audience') + '<div class="scm-actions">' + btn(t('Save', 'Сохранить'), 'saveCargo()', { primary: true, qa: 'cargo-save' })
       + btn(t('Cancel', 'Отмена'), 'cancel()', { qa: 'cargo-cancel' }) + '</div></div>';
   }
   // Skipi's own ship database, when the home gives access to it (deps.vessels, CONTRACT v0.9): fills what it knows, the rest is the user's.
@@ -1013,8 +1019,9 @@
       + line(t('Quantity tolerance', 'Допуск по количеству'), clean(c.tolerance)) + line(t('Contract form', 'Проформа'), formName(c.contract_form))
       + line(t('Ship must have', 'Судно должно иметь'), [fitNames(c.req_fit), c.req_ice === 'yes' ? t('ice class', 'ледовый класс') : '', num(c.req_capacity_min) ? fmt(c.req_capacity_min) + ' m3+' : '', num(c.req_crane) ? t('gear ', 'краны ') + num(c.req_crane) + ' t+' : '',
         num(c.req_loa_max) ? t('length up to ', 'длина до ') + num(c.req_loa_max) + ' m' : '', num(c.req_beam_max) ? t('beam up to ', 'ширина до ') + num(c.req_beam_max) + ' m' : '', num(c.req_draft_max) ? t('draft up to ', 'осадка до ') + num(c.req_draft_max) + ' m' : ''].filter(Boolean).join(', '))
-      + line(t('Listing', 'Размещение'), timedOut(c) === 'laycan' ? t('laycan has passed', 'лейкан прошёл') : timedOut(c) === 'time' ? t('timed out after 96 hours — relaunch', 'истекло через 96 часов — запустите заново') : c.listed_at ? t('listed ', 'размещено ') + moment(c.listed_at) : '')
-      + line(t('Bazar', 'Базар'), pubLine(c))
+      + (timedOut(c) ? line(t('Listing', 'Размещение'), timedOut(c) === 'laycan' ? t('laycan has passed', 'лейкан прошёл') : t('timed out after 96 hours — relaunch', 'истекло через 96 часов — запустите заново'))
+        : line(t('Recorded', 'Записано'), c.listed_at ? moment(c.listed_at) : ''))
+      + line(t('Bazar', 'Базар'), pubLine(c) || t('Not on Bazar — only you see it', 'Не на Базаре — видите только вы'))
       + line(t('Pick-up surcharge', 'Надбавка за подбор груза'), clean(c.pus)) + line(t('Deductible', 'Франшиза'), clean(c.deductible))
       + line(t('Freight idea', 'Идея фрахта'), clean(c.freight_idea)) + line(t('Incoterms / HS', 'Инкотермс / HS'), [clean(c.incoterms), clean(c.hs_code)].filter(Boolean).join(' / '))
       + line(t('Ship required', 'Требуется судно'), [clean(c.req_type), c.req_geared === 'yes' ? t('geared', 'с кранами') : '',
@@ -1607,7 +1614,7 @@
     var isNew = !state.posform.id;
     return '<div class="scm-pane scm-card" data-qa="pos-form"><div class="scm-title">' + esc(isNew ? t('Add position', 'Добавить позицию') : t('Position', 'Позиция')) + '</div>' + dbHtml('posform') + '<div class="scm-grid">'
       + fieldsOf(posFields(), POS_FORM)
-      + '</div><div class="scm-actions">' + btn(t('Save', 'Сохранить'), 'savePos()', { primary: true, qa: 'pos-save' }) + btn(t('Cancel', 'Отмена'), 'cancel()', { qa: 'pos-cancel' }) + '</div></div>';
+      + '</div>' + audienceHtml('pos-audience') + '<div class="scm-actions">' + btn(t('Save', 'Сохранить'), 'savePos()', { primary: true, qa: 'pos-save' }) + btn(t('Cancel', 'Отмена'), 'cancel()', { qa: 'pos-cancel' }) + '</div></div>';
   }
   function posCardHtml() {
     if (state.pos.shared) return sharedPosHtml(state.pos);
