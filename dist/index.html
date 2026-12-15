@@ -2788,6 +2788,38 @@ function canonicalRank(r) {
     if (!r) return r;
     return RANK_ALIASES[r] || r;
 }
+// Case 804 (owner 15.12.2026): the rank set in the Profile decides the avatar — an officer gets shoulder boards with the
+// stripes of his rank, a cadet or a rating the anchor, no rank the standard figure. One picture in the profile and in
+// Settings, redrawn when the rank changes; a chosen photo stands everywhere instead.
+var RANK_STRIPES={'Master':4,'Chief Engineer':4,'Chief Officer':3,'2nd Engineer':3,'2nd Officer':2,'3rd Engineer':2,
+    'Electro-Technical Officer':2,'Radio Officer':2,'Gas Engineer':2,'Cargo Engineer':2,'Reefer Engineer':2,
+    '3rd Officer':1,'4th Engineer':1,'Junior Officer':1,'Junior Engineer':1};
+function seafarerAvatarKind(settings,rank){
+    var kind=settings.avatarKind||(settings.photo?'photo':'officer');
+    if(kind==='photo')return settings.photo?'photo':'officer';
+    if(kind!=='officer')return kind;                                  // anchor / propeller chosen by the seafarer
+    var r=canonicalRank(String(rank||'').trim());
+    if(!r||r==='Other')return 'standard';
+    return RANK_STRIPES[r]?'officer':'anchor';
+}
+function seafarerAvatarSvgInner(settings,rank){
+    var kind=seafarerAvatarKind(settings,rank);
+    var emblem={diamond:'<path d="m20 6 6 6-6 6-6-6z"/>',round:'<circle cx="20" cy="12" r="6"/>',cross:'<path d="m12 8 16 10m0-10L12 18"/>'};
+    if(kind==='officer'){
+        var count=RANK_STRIPES[canonicalRank(String(rank||'').trim())]||1, h=emblem[settings.loop]||emblem.round;
+        for(var i=0;i<count;i++)h+='<path d="M7 '+(18+5*i)+'h26"/>';
+        return h;
+    }
+    if(kind==='anchor')return '<circle cx="20" cy="7" r="3"/><path d="M20 10v23m-6-17h12M5 22q2 10 15 12 13-2 15-12m-30 0 1 6m29-6-1 6"/>';
+    if(kind==='propeller')return '<circle cx="20" cy="20" r="3"/>'+[0,120,240].map(function(n){return '<path transform="rotate('+n+' 20 20)" d="M18 17Q10 1 18 2q8 1 4 15Z"/>';}).join('');
+    return '<circle cx="20" cy="14" r="6"/><path d="M8 34c1-7 6-11 12-11s11 4 12 11"/>';
+}
+// The same avatar as a picture for the Settings header (the module shows an image by its address).
+function seafarerAvatarUrl(settings,rank){
+    if(seafarerAvatarKind(settings,rank)==='photo')return String(settings.photo);
+    return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#194657"/>'
+        +'<g transform="translate(6 6) scale(.7)" fill="none" stroke="#fff" stroke-width="2">'+seafarerAvatarSvgInner(settings,rank)+'</g></svg>');
+}
 function err(m) { if(m)logError('error_strip',m);var e=document.getElementById('err'); e.textContent=m; e.style.display='block'; }
 
 /* ── Toast notification system ── */
@@ -7739,13 +7771,8 @@ const SeafarerPilot = (() => {
     }
     const fullName=()=>[model().person.first_name,model().person.surname].filter(Boolean).join(' ')||t('Seafarer','Моряк');
     function avatar(settings=model()){
-        const kind=settings.avatarKind||(settings.photo?'photo':'officer');
-        const count=Math.max(1,Math.min(4,Number(settings.stripes)||4));
-        const emblem={diamond:'<path d="m20 6 6 6-6 6-6-6z"/>',round:'<circle cx="20" cy="12" r="6"/>',cross:'<path d="m12 8 16 10m0-10L12 18"/>'};
-        const insignia=kind==='officer'?(emblem[settings.loop]||emblem.round)+Array.from({length:count},(_,i)=>'<path d="M7 '+(18+5*i)+'h26"/>').join(''):
-            kind==='anchor'?'<circle cx="20" cy="7" r="3"/><path d="M20 10v23m-6-17h12M5 22q2 10 15 12 13-2 15-12m-30 0 1 6m29-6-1 6"/>':
-            '<circle cx="20" cy="20" r="3"/>'+[0,120,240].map(n=>'<path transform="rotate('+n+' 20 20)" d="M18 17Q10 1 18 2q8 1 4 15Z"/>').join('');
-        return '<span class="sp-avatar">'+(kind==='photo'&&settings.photo?'<img alt="" src="'+escAttr(settings.photo)+'">':'<svg viewBox="0 0 40 40" aria-hidden="true" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2">'+insignia+'</svg>')+'</span>';
+        const rank=(settings.person||model().person||{}).rank;
+        return '<span class="sp-avatar">'+(seafarerAvatarKind(settings,rank)==='photo'?'<img alt="" src="'+escAttr(settings.photo)+'">':'<svg viewBox="0 0 40 40" aria-hidden="true" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2">'+seafarerAvatarSvgInner(settings,rank)+'</svg>')+'</span>';
     }
     function vessels(){
         const entries=model().sea.map((v,i)=>({...v,id:v.id||'pilot-'+i,pilotIndex:i}));
@@ -7875,11 +7902,10 @@ const SeafarerPilot = (() => {
     function header(){
         const m=model(),kind=m.avatarKind||(m.photo?'photo':'officer');
         const select=(key,label,options,value)=>'<label class="sp-input">'+label+'<select name="'+key+'">'+options.map(([id,name])=>'<option value="'+id+'" '+(String(value)===id?'selected':'')+'>'+e(name)+'</option>').join('')+'</select></label>';
-        const types=[['officer',t('Officer insignia','Погон офицера')],['anchor',t('Anchor','Якорь')],['propeller',t('Propeller','Винт')]];
+        const types=[['officer',t('Rank insignia','Знак должности')],['anchor',t('Anchor','Якорь')],['propeller',t('Propeller','Винт')]];
         if(m.photo)types.unshift(['photo',t('Photo','Фотография')]);
         return '<form data-header><div data-avatar-preview>'+avatar()+'</div>'+pick(t('Choose photo','Выбрать фото'),'photo','image/*')+
             select('avatarKind',t('Avatar','Аватар'),types,kind)+'<div data-officer '+(kind==='officer'?'':'hidden')+'>'+
-            select('stripes',t('Stripes','Полоски'),['1','2','3','4'].map(n=>[n,n]),m.stripes||4)+
             select('loop',t('Loop','Петля'),[['round',t('Round','Круглая')],['diamond',t('Diamond','Ромб')],['cross',t('Crossed','Перекрёстная')]],m.loop||'round')+'</div>'+
             select('status',t('Status','Статус'),['','On board','Open to work','Employed','On vacation'].map(v=>[v,v||'—']),m.status)+
             '<label class="sp-row"><input type="checkbox" name="showRank" '+(m.showRank?'checked':'')+'>'+t('Show rank','Показывать должность')+'</label><button class="sp-action sp-wide">'+t('Save','Сохранить')+'</button></form>';
@@ -8105,8 +8131,8 @@ const SeafarerPilot = (() => {
             if(mode==='vault'&&picked){
                 try{await invoke('upload_profile_photo_bytes',{fileName:picked.file.name||'photo.jpg',dataBase64:await mobileReadFileAsBase64(picked.file)});}catch(err){return failed(err);}
             }
-            try{await store('header',{status:vals.status||'',show_rank:vals.showRank?'1':'0',avatar_kind:vals.avatarKind||'',avatar_stripes:vals.stripes||'',avatar_loop:vals.loop||''});}catch(err){return failed(err);}
-            Object.assign(m,{photo:files.get(form.dataset.photoKey)?.url||m.photo,status:vals.status,showRank:!!vals.showRank,avatarKind:vals.avatarKind,stripes:vals.stripes,loop:vals.loop});back();return;
+            try{await store('header',{status:vals.status||'',show_rank:vals.showRank?'1':'0',avatar_kind:vals.avatarKind||'',avatar_stripes:m.stripes||'',avatar_loop:vals.loop||''});}catch(err){return failed(err);}
+            Object.assign(m,{photo:files.get(form.dataset.photoKey)?.url||m.photo,status:vals.status,showRank:!!vals.showRank,avatarKind:vals.avatarKind,loop:vals.loop});back();return;
         }
         if(form.hasAttribute('data-scan')){
             if(form.dataset.scan==='example')m.docs.push({...scan.target,...vals});
@@ -34728,7 +34754,10 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
     // ---- Optional: mobile-root account summary (display-only header) ----
     function unifiedGetAccountSummary(){
         var appName = tr('app.name');
-        return invoke('get_seafarer_personal').then(function(sp){ return sp || {}; }, function(){ return {}; })
+        return Promise.all([
+            invoke('get_seafarer_personal').then(function(sp){ return sp || {}; }, function(){ return {}; }),
+            invoke('get_profile_photo_data_url').then(function(photo){ return photo || ''; }, function(){ return ''; })
+        ]).then(function(both){ var sp=both[0]; sp.__photo=both[1]; return sp; })
             .then(function(sp){
                 var name = [sp.first_name, sp.surname].filter(function(x){ return x && String(x).trim(); }).join(' ').trim();
                 var displayName = name || appName;
@@ -34743,6 +34772,8 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
                 var initials = '';
                 for(var i=0;i<words.length && i<2;i++){ if(words[i]){ initials += words[i].charAt(0).toUpperCase(); } }
                 summary.avatarText = initials || 'S';
+                // Case 804: a seafarer sees the same avatar as in his Professional profile.
+                if(isSeafarerVault())summary.avatarUrl = seafarerAvatarUrl({avatarKind:sp.avatar_kind||'',photo:sp.__photo,loop:sp.avatar_loop||''}, sp.rank);
                 return summary;
             });
     }
