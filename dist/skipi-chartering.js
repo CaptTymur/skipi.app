@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.11.1';
+  var VERSION = '1.11.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -890,7 +890,7 @@
       pus: field('form', 'pus', t('Pick-up surcharge', 'Надбавка за подбор груза')),
       deductible: field('form', 'deductible', t('Deductible', 'Франшиза')),
       req_type: field('form', 'req_type', t('Ship type', 'Тип судна'), { placeholder: 'BULK, MPP…' }),
-      req_geared: field('form', 'req_geared', t('Own gear', 'Свои краны'), { options: [['', t('does not matter', 'не важно')], ['yes', t('required', 'нужны')]] }),
+      req_geared: field('form', 'req_geared', t('Own gear', 'Свои краны'), { options: [['', t('does not matter', 'не важно')], ['yes', t('required', 'нужны')], ['no', t('gearless only', 'только без кранов')]] }),
       req_dwt_min: field('form', 'req_dwt_min', t('Deadweight from, mt', 'Дедвейт от, т')),
       req_dwt_max: field('form', 'req_dwt_max', t('Deadweight to, mt', 'Дедвейт до, т')),
       req_max_age: field('form', 'req_max_age', t('Not older than, years', 'Не старше, лет')),
@@ -1024,7 +1024,7 @@
       + line(t('Bazar', 'Базар'), pubLine(c) || t('Not on Bazar — only you see it', 'Не на Базаре — видите только вы'))
       + line(t('Pick-up surcharge', 'Надбавка за подбор груза'), clean(c.pus)) + line(t('Deductible', 'Франшиза'), clean(c.deductible))
       + line(t('Freight idea', 'Идея фрахта'), clean(c.freight_idea)) + line(t('Incoterms / HS', 'Инкотермс / HS'), [clean(c.incoterms), clean(c.hs_code)].filter(Boolean).join(' / '))
-      + line(t('Ship required', 'Требуется судно'), [clean(c.req_type), c.req_geared === 'yes' ? t('geared', 'с кранами') : '',
+      + line(t('Ship required', 'Требуется судно'), [clean(c.req_type), c.req_geared === 'yes' ? t('geared', 'с кранами') : c.req_geared === 'no' ? t('gearless only', 'только без кранов') : '',
         num(c.req_dwt_min) || num(c.req_dwt_max) ? [fmt(c.req_dwt_min), fmt(c.req_dwt_max)].filter(Boolean).join(' – ') + ' dwt' : '', num(c.req_max_age) ? t('up to ', 'до ') + num(c.req_max_age) + t(' years', ' лет') : ''].filter(Boolean).join(', '));
     h += tagsHtml(c.tags);
     if (clean(c.enquiry)) h += '<div class="scm-enquiry" data-qa="cargo-enquiry">' + esc(c.enquiry) + '</div>';
@@ -1460,6 +1460,11 @@
     if (dwt && num(c.req_dwt_max) && dwt > num(c.req_dwt_max)) { fit = false; why.push(t('above the required deadweight', 'дедвейт выше требуемого')); }
     if (num(c.req_max_age) && num(p.built) && Number((c.laycan_from || nowLocal()).slice(0, 4)) - num(p.built) > num(c.req_max_age)) { fit = false; why.push(t('older than required', 'старше требуемого')); }
     if (c.req_geared === 'yes' && (!clean(p.gear) || /gearless|без/i.test(p.gear))) { fit = false; why.push(t('own gear is required', 'нужны свои краны')); }
+    // Case 749 (Montline): «gearless only» — a ship with cranes contradicts it; a ship whose gear is not stated is asked, not guessed.
+    if (c.req_geared === 'no') {
+      if (!clean(p.gear)) gap('p', 'gear');
+      else if (!/gearless|без/i.test(p.gear)) { fit = false; why.push(t('a gearless ship is required', 'нужно судно без кранов')); }
+    }
     var cap = num(p.capacity), vol = c.unit === 'm3' ? (num(c.qty_min) || num(c.qty_max)) : 0;
     if (cap && vol && cap < vol * 0.95) { fit = false; why.push(t('capacity too small', 'мало вместимости')); }
     if (cap && num(c.req_capacity_min) && cap < num(c.req_capacity_min)) { fit = false; why.push(t('below the required capacity', 'вместимость ниже требуемой')); }
@@ -1513,7 +1518,7 @@
   function gapWord(side, key) {
     if (key.indexOf('fit:') === 0) return fitNames(key.slice(4));
     return ({ size: side === 'c' ? t('quantity', 'количество') : t('size', 'размер'), dwcc: 'DWCC', type: t('ship type', 'тип судна'),
-      dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
+      gear: t('gear', 'краны'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
   }
   function askOf(m) { return m.ask || m.check || []; }
   function suitHtml(rows, rowFn, kind) {
