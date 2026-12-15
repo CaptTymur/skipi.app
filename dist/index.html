@@ -24024,6 +24024,11 @@ function charteringDeps(){
             removePair: function(cargoId, pairId){ return invoke('chartering_pair_remove', { cargoId: cargoId, pairId: pairId }); },
             addEvent: function(cargoId, pairId, event){ return invoke('chartering_event_add', { cargoId: cargoId, pairId: pairId, event: event }); },
             market: function(){ return invoke('chartering_market'); },
+            // case 796 (CONTRACT v1.10): «Bazar is alive» — pulse, notes of a view and a step to contact, counters of own publications
+            pulse: function(){ return invoke('chartering_pulse'); },
+            seen: function(id){ return invoke('chartering_market_seen', { itemId: String(id) }); },
+            contact: function(id){ return invoke('chartering_market_contact', { itemId: String(id) }); },
+            stats: function(){ return invoke('chartering_circulation_stats'); },
             positions: function(){ return invoke('chartering_positions'); },
             savePosition: function(body){ return invoke('chartering_position_save', { body: body }); },
             removePosition: function(id){ return invoke('chartering_position_remove', { positionId: id }); },
