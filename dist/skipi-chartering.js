@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.12.1';
+  var VERSION = '1.12.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -249,7 +249,7 @@
     compose: null, sform: null, btab: 'cargo', ftab: 'fleet', route: ['', ''],
     hist: null, eform: null, flt: { cargo: {}, fleet: {} }, fpanel: null, fltform: null,
     pipe: '', oform: null, cdraft: {}, tform: null, sort: 'match', vpick: null, mside: 'left', msearch: false, msort: { left: 'new', right: 'new' }, market: { cargoes: [], positions: [] }, marketAt: 0, suit: {},
-    pulse: null, online: null, events: [], ev: 0, evPause: false, evHold: false, stats: {}, fresh: {}
+    marketFailed: false, pulse: null, online: null, events: [], ev: 0, evPause: false, evHold: false, stats: {}, fresh: {}
   };
 
   function ru() { try { return deps.lang && deps.lang() === 'ru'; } catch (e) { return false; } }
@@ -403,9 +403,22 @@
       state.market.cargoes.concat(state.market.positions).forEach(function (x) { was[x.id] = true; });
       // v1.10 (case 796): a record that came with this reading is lit up briefly — only when the board was already there
       if (background && (state.market.cargoes.length || state.market.positions.length)) next.cargoes.concat(next.positions).forEach(function (x) { if (!was[x.id]) state.fresh[x.id] = Date.now(); });
-      state.market = next;
+      state.market = next; state.marketFailed = false;
       if (!background) rerender(); else if (!typing()) redrawInPlace(); else state.pendingDraw = true;
-    }, function () { if (!background) state.market = { cargoes: [], positions: [] }; });
+    }, function () {
+      // case 818: a reading that failed is not «no records»: the board keeps what it had, says so when it is empty, and the next
+      // pulse (or opening Bazar) asks again at once
+      if (!background) state.market = { cargoes: [], positions: [] };
+      state.marketFailed = true; state.marketAt = 0;
+      if (!state.market.cargoes.length && !state.market.positions.length) { if (!typing()) redrawInPlace(); else state.pendingDraw = true; }
+    });
+  }
+  // case 818: an empty list says why — the market could not be read, the search or filter matched nothing, or there is nothing yet
+  function emptyText(searched, mine, text) {
+    if (state.marketFailed && !mine) return esc(t('The market could not be read just now. Skipi will read it again.', 'Рынок сейчас не прочитался. Skipi прочитает его снова.'))
+      + ' <button type="button" class="scm-btn" data-qa="market-retry" onclick="SkipiChartering.refreshMarket()">' + esc(t('Read again', 'Прочитать снова')) + '</button>';
+    if (searched) return esc(t('Nothing matches this search or filter.', 'По этому поиску или фильтру ничего нет.'));
+    return esc(text);
   }
   function freshenMarket() { if (Date.now() - state.marketAt > MARKET_FRESH) loadMarket(true); }
   function typing() {
@@ -470,7 +483,9 @@
       state.events = ((res && res.events) || []).filter(function (e) { return e && e.title && /^(cargo|position|match)$/.test(e.kind); }).slice(0, 12);
       if (state.ev >= state.events.length) state.ev = 0;
       var known = state.market.cargoes.length + state.market.positions.length;
-      if (before && (p.cargoes + p.positions !== before.cargoes + before.positions || p.new_cargoes + p.new_positions > (before.new_cargoes + before.new_positions)) && known) loadMarket(true);
+      // case 818: the market says there are records and the board has none (a reading came back empty or failed) — read it again
+      if ((before && (p.cargoes + p.positions !== before.cargoes + before.positions || p.new_cargoes + p.new_positions > (before.new_cargoes + before.new_positions)) && known)
+        || (!known && p.cargoes + p.positions > 0) || state.marketFailed) loadMarket(true);
       if (state.section === 'circ') loadStats();
       drawPulse();
     }, function () { /* the pulse is a hint: when it fails, the board stays as it is */ });
@@ -1699,7 +1714,7 @@
         : byNewest(cargoes.filter(function (c) { return !timedOut(c); })).concat(byNewest(cargoes.filter(function (c) { return !!timedOut(c); }))).map(function (c) { return { x: c, m: null }; });
       if (!state.pos && state.btab === 'orders' && !mineOnly) { left += ordersBoardHtml(); rows = []; cargoHead = ''; }
       else left += cargoHead + (state.pos ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Ships', 'Суда'), '')) + '</div>';
-      if (!rows.length && cargoHead && !state.pos) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + esc(mineCargo ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
+      if (!rows.length && cargoHead && !state.pos) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(q || activeCount(state.flt.cargo), mineCargo, mineCargo ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
       if (state.pos) left += suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo');
       else rows.forEach(function (r) { left += boardCargoRow(r.x, r.m); });
       left += '</div>';
@@ -1725,7 +1740,7 @@
       if (state.cargo && state.sort === 'open') prow.sort(function (a, b) { return (b.m.fit - a.m.fit) || String(a.x.open_from || a.x.open_to || '9').localeCompare(String(b.x.open_from || b.x.open_to || '9')); });
       if (!state.cargo && state.ftab === 'routes' && !mineOnly) { right += '</div>'; return frame(left, right.replace(/<\/div>$/, '') + routesHtml() + '</div>', 'two'); }
       right += posHead + (state.cargo ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Status', 'Статус'), '')) + '</div>';
-      if (!prow.length && !state.cargo) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + esc(minePos ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
+      if (!prow.length && !state.cargo) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(fq || activeCount(state.flt.fleet), minePos, minePos ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
       if (state.cargo) right += suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet');
       else prow.forEach(function (r) { right += boardPosRow(r.x, r.m, r.n); });
       right += '</div>';
@@ -1962,7 +1977,7 @@
       var cs = mineOnly ? cargoes.filter(function (c) { return pubState(c) === 'live'; }).concat(cargoes.filter(function (c) { return pubState(c) !== 'live'; }))
         : byNewest(cargoes.filter(function (c) { return !timedOut(c); })).concat(byNewest(cargoes.filter(function (c) { return !!timedOut(c); })));
       if (sort === 'laycan') cs.sort(function (a, b) { return String(a.laycan_from || a.laycan_to || '9').localeCompare(String(b.laycan_from || b.laycan_to || '9')); });
-      if (!cs.length) h += '<div class="scm-note" data-qa="bazar-cargo-empty">' + esc(mineOnly ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
+      if (!cs.length) h += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(clean(state.q) || n, mineOnly, mineOnly ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
       cs.forEach(function (c) { h += phoneCargoRow(c); });
     } else {
       var ps = mineOnly ? positions.filter(function (p) { return pubState(p) === 'live'; }).concat(positions.filter(function (p) { return pubState(p) !== 'live'; }))
@@ -1971,7 +1986,7 @@
       if (!mineOnly) ps = oneRowPerShip(ps).map(function (g) { times[g.x.id] = g.n; return g.x; });
       if (sort === 'dwt') ps.sort(function (a, b) { return num(b.dwt) - num(a.dwt); });
       if (sort === 'open') ps.sort(function (a, b) { return String(a.open_from || a.open_to || '9').localeCompare(String(b.open_from || b.open_to || '9')); });
-      if (!ps.length) h += '<div class="scm-note" data-qa="bazar-fleet-empty">' + esc(mineOnly ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
+      if (!ps.length) h += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(clean(state.fq) || n, mineOnly, mineOnly ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
       ps.forEach(function (p) { h += phonePosRow(p, times[p.id]); });
     }
     return h + '</div></div>';
