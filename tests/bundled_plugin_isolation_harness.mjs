@@ -9661,13 +9661,25 @@ async function s1Boot(map, consent, opts) {
   ok(!/getTraceInputStream|processStateSummary/.test(MAIN_ACTIVITY), 'case 606: no crash trace and no process state leave the phone — the reason only');
   ok(!/READ_LOGS|DUMP|PACKAGE_USAGE_STATS/.test(MANIFEST), 'case 606: reading the exit reason asked for no new permission');
   const FEEDBACK_606 = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'feedback.rs'), 'utf8').split('#[cfg(test)]')[0];
-  const init606 = (/pub fn init_app_diagnostics\([\s\S]*?\n\}/.exec(FEEDBACK_606) || [''])[0];
+  const init606 = (/fn init_app_diagnostics_blocking\([\s\S]*?\n\}/.exec(FEEDBACK_606) || [''])[0];   // case 808: the work of the command
   ok(/"skipiPreviousExit", "\(\)Ljava\/lang\/String;"/.test(FEEDBACK_606) && /parse_previous_exit\(&previous_exit_lines\(&window\)\)/.test(init606),
     'case 606: at start the app asks the activity why the previous run ended');
   ok(/map\.extend\(previous_exit\)/.test(init606) && init606.indexOf('map.extend(previous_exit)') < init606.indexOf('"unclean_shutdown"'),
     'case 606: the reason travels inside the existing unclean_shutdown report — no new report and no new sender');
   ok(/set_state\(&conn, "os_version", os_version\)/.test(init606) && /os_version: get_state\(conn, "os_version"\)\.ok\(\)\.flatten\(\)/.test(FEEDBACK_606),
     'case 606: every report now carries the system version of the phone');
+  // Case 808 (owner 16.12.2026, «1» — find where the start loses time): a report is sent with a blocking request (8 s at
+  // most). The three commands that send one ran in the queue of ordinary commands, so after a run that did not end cleanly
+  // (the app swiped away, killed by the system) the start-up waited for the server before the first screen: on the emulator
+  // `get_vault_types`, an answer from memory, took 950 ms behind `init_app_diagnostics`. They run off that queue now.
+  for (const sender of ['init_app_diagnostics', 'record_app_diagnostic', 'submit_app_feedback']) {
+    ok(new RegExp('#\\[tauri::command\\]\\npub async fn ' + sender + '\\([\\s\\S]*?\\{\\n    off_the_command_queue\\(move \\|\\| ' + sender + '_blocking\\(').test(FEEDBACK_606) && new RegExp('\\nfn ' + sender + '_blocking\\(').test(FEEDBACK_606),
+      'case 808: ' + sender + ' hands its work to a worker thread — the queue of ordinary commands does not wait for the server');
+  }
+  ok(/async fn off_the_command_queue<T, F>\(work: F\)[\s\S]*?tauri::async_runtime::spawn_blocking\(work\)/.test(FEEDBACK_606) && !/tauri::command\(async\)/.test(FEEDBACK_606),
+    'case 808: the worker is a blocking one — a blocking request may not run on the async threads (the first attempt, `command(async)`, never answered on the emulator)');
+  ok((FEEDBACK_606.match(/sync_(diagnostic|feedback)_to_server\(&/g) || []).length === 2 && /fn store_diagnostic\([\s\S]*?sync_diagnostic_to_server\(&diagnostic\)/.test(FEEDBACK_606),
+    'case 808: there are still exactly two places that send — the diagnostic and the feedback — both reached only through those commands');
   const screen606 = (/function diagnosticsScreen\(\)\{[\s\S]*?\n\}/.exec(HTML) || [''])[0];
   ok(/shouldUseMobileShell\(\) && typeof mobileView!=='undefined' && mobileView\)return 'm:'\+String\(mobileView\)/.test(screen606)
     && screen606.indexOf('mobileView') < screen606.indexOf('String(currentView)'),
