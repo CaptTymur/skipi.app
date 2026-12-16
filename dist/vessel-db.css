@@ -25,6 +25,8 @@
 .vdb-row { border-left:3px solid var(--accent); padding:7px 10px; background:var(--surface); font-size:12px; line-height:1.45; }
 .vdb-row-title { font-weight:700; }
 .vdb-row-meta { color:var(--text2); font-size:11px; margin-top:2px; }
+.vdb-row-link { cursor:pointer; }
+.vdb-row-link:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .vdb-stars { display:flex; align-items:center; gap:10px; margin:2px 0 10px; flex-wrap:wrap; }
 .vdb-starline { font-size:20px; line-height:1; letter-spacing:1px; color:var(--yellow); font-family:var(--font-ui); }
 .vdb-stars.empty .vdb-starline { color:var(--text2); opacity:.55; }

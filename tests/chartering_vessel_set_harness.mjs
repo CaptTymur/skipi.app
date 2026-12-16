@@ -486,14 +486,33 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   // crewing
   kind = 'crewing';
   h = open(DATA, null);
-  ok(JSON.stringify(tabsOf(h)) === '["overview*","reviews","management","history"]' && /data-qa="vdb-tiles"[\s\S]*?Смена экипажа<[\s\S]*?>3\.4<[\s\S]*?по отзывам<[\s\S]*?Зарплата<[\s\S]*?>4\.2<[\s\S]*?Оценка<[\s\S]*?3\.9 ★</.test(h),
+  ok(JSON.stringify(tabsOf(h)) === '["overview*","vacancies","reviews","management","history"]' && h.includes('>Мои вакансии<') && /data-qa="vdb-tiles"[\s\S]*?Смена экипажа<[\s\S]*?>3\.4<[\s\S]*?по отзывам<[\s\S]*?Зарплата<[\s\S]*?>4\.2<[\s\S]*?Оценка<[\s\S]*?3\.9 ★</.test(h),
     '733: crewing opens a vessel on Overview; its tiles are the crew change, the salary and the rating');
   ok(!h.includes('vdb-write-review') && !h.includes('vdb-assess') && h.includes('data-qa="vdb-copy"') && !h.includes('>Мой стаж<'), '733: crewing has no Sea Service buttons or tab');
+  // «My vacancies» and «Hire for this vessel»: the home reads the account's requirement profiles for this vessel
+  ok(!h.includes('vdb-hire'), '733: a home that cannot start a profile draws no «Нанять на судно»');
+  let crewRows = null; const crewAsked = [], crewHired = [];
+  box.crewVesselProfiles = (imo, done, force) => { crewAsked.push([imo, typeof done, !!force]); return crewRows; };
+  box.crewVesselHire = (imo, name) => crewHired.push([imo, name]);
+  h = open(DATA, null);
+  ok(/data-qa="vdb-actions"[^>]*><button[^>]*data-qa="vdb-hire" onclick="vdbCardHire\(\)">Нанять на судно<\/button><button[^>]*data-qa="vdb-copy"/.test(h), '733: crewing gets «Нанять на судно» and «Скопировать ИМО»');
+  box.vdbCardHire();
+  ok(JSON.stringify(crewHired) === '[["9123456","SKIPI <MERIDIAN>"]]', '733: «Нанять на судно» hands the IMO and the name of the vessel to the home');
+  ok(crewAsked.length === 0, '733: the profiles are not read until the tab is opened');
+  box.vdbCardTab('vacancies');
+  ok(shown().includes('data-qa="vdb-pane-vacancies"') && shown().includes('data-qa="vdb-vacancies-wait"') && JSON.stringify(crewAsked) === '[["9123456","function",false]]', '733: «Мои вакансии» asks the home and says it is reading');
+  crewRows = false; box.vdbCardRepaint();
+  ok(shown().includes('data-qa="vdb-vacancies-failed"') && shown().includes('data-qa="vdb-reload"'), '733: a failed reading says so and offers to try again');
+  crewAsked.length = 0; crewRows = []; box.vdbCardReload();
+  ok(crewAsked[0][2] === true && shown().includes('data-qa="vdb-vacancies-none"') && shown().includes('«Нанять на судно» создаст первый'), '733: «Повторить» reads again; no profile for this vessel — said in words with the way to the first one');
+  crewRows = [{ id: "p'1", title: '2/E <tanker>', meta: 'посадка 15.01.2027 · опубликован' }, { id: 'p2', title: 'Master', meta: 'не опубликован' }]; box.vdbCardRepaint();
+  ok((shown().match(/data-qa="vdb-vacancy-row"/g) || []).length === 2 && /onclick="crewVesselProfileOpen\('p\\&#39;1'\)"[^>]*><div class="vdb-row-title">2\/E &lt;tanker&gt;<\/div><div class="vdb-row-meta">посадка 15\.01\.2027 · опубликован</.test(shown()),
+    '733: each profile for this vessel is a row that opens it; the texts are text');
 
   // chartering
   kind = 'chartering'; shipCalls.length = 0;
   h = open(DATA, null);
-  ok(JSON.stringify(tabsOf(h)) === '["ttx*","equipment","commerce","history","management","reviews"]' && h.includes('>Риски и история<') && /data-qa="vdb-pane-ttx"><div id="ch-ship-set" data-tab="ttx">/.test(h) && JSON.stringify(shipCalls) === '[["9123456","ttx"]]',
+  ok(JSON.stringify(tabsOf(h)) === '["ttx*","equipment","commerce","positions","history","management","reviews"]' && h.includes('>Позиции<') && h.includes('>Риски и история<') && /data-qa="vdb-pane-ttx"><div id="ch-ship-set" data-tab="ttx">/.test(h) && JSON.stringify(shipCalls) === '[["9123456","ttx"]]',
     '733: chartering gets the tabs of the account\'s set first — ТТХ · Оснащение · Коммерция — then Risks and history, Management, Crew reviews; the pane of a set tab is the home\'s block for that tab');
   ok(!h.includes('data-qa="vdb-tiles"') && !h.includes('vdb-own-action'), '733: nothing kept and nothing read yet — no tiles and no button of the set');
   ownTiles = [{ label: 'Дедвейт', value: '56 720 т', sub: 'осадка 12.8 м' }, { label: 'Empty', value: '' }]; ownLabel = 'Изменить данные';
@@ -502,6 +521,27 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
     '733: when the set is read the tiles and the button follow it');
   box.vdbCardTab('reviews');
   ok(shown().includes('data-qa="vdb-pane-reviews"') && !shown().includes('ch-ship-set'), '733: the crew reviews are a tab of their own for chartering too');
+  // «Positions» and «Open a position»
+  ok(shown().includes('data-qa="vdb-copy"') && !shown().includes('vdb-open-position'), '733: a home that cannot open a position keeps the buttons as they were');
+  let posRows = null; const posAsked = [], posNew = [];
+  box.charteringShipPositions = (imo, done, force) => { posAsked.push([imo, typeof done, !!force]); return posRows; };
+  box.charteringShipPositionNew = (card) => posNew.push(card.imo);
+  h = open(DATA, null);
+  ok(/data-qa="vdb-actions"[^>]*><button[^>]*data-qa="vdb-own-action"[^>]*>Изменить данные<\/button><button[^>]*data-qa="vdb-open-position" onclick="vdbCardPosition\(\)">Открыть позицию<\/button><\/div>/.test(h),
+    '733: chartering gets the two buttons of the mock-up — «Изменить данные» and «Открыть позицию»');
+  box.vdbCardPosition();
+  ok(JSON.stringify(posNew) === '["9123456"]' && posAsked.length === 0, '733: «Открыть позицию» hands the card to the home; the positions are not read until the tab is opened');
+  box.vdbCardTab('positions');
+  ok(shown().includes('data-qa="vdb-pane-positions"') && shown().includes('data-qa="vdb-positions-wait"') && !shown().includes('ch-ship-set'), '733: «Позиции» asks the home and says it is reading');
+  posRows = false; box.vdbCardRepaint();
+  ok(shown().includes('data-qa="vdb-positions-failed"') && shown().includes('data-qa="vdb-reload"'), '733: a failed reading of the positions says so and offers to try again');
+  posAsked.length = 0; posRows = { own: [], market: [] }; box.vdbCardReload();
+  ok(posAsked[0][2] === true && shown().includes('data-qa="vdb-positions-none"'), '733: no open position of this ship — said in words');
+  posRows = { own: [{ id: '7', title: 'Constanta · 20.12–25.12', meta: 'На Базаре' }], market: [{ id: 'm12', title: 'Izmir · 22.12', meta: 'Sample Shipping · SK-M-0012' }] }; box.vdbCardRepaint();
+  ok(/Ваши<\/div><div class="vdb-list"><div class="vdb-row vdb-row-link" data-qa="vdb-position-own"[^>]*onclick="charteringShipPositionOpen\('7'\)"[\s\S]*?Constanta · 20\.12–25\.12[\s\S]*?На Базаре<\/div><div class="vdb-list"><div class="vdb-row vdb-row-link" data-qa="vdb-position-market"[^>]*onclick="charteringShipPositionOpen\('m12'\)"[\s\S]*?Sample Shipping · SK-M-0012/.test(shown()),
+    '733: the account\'s own positions come first, the market\'s after them; a row opens the position');
+  posRows = { own: [], market: [{ id: 'm12', title: 'Izmir', meta: '' }] }; box.vdbCardRepaint();
+  ok(!shown().includes('>Ваши<') && shown().includes('>На Базаре<'), '733: an empty half has no heading');
 
   // the home's side of the chartering tabs
   ok(same(run('charteringShipTabs().map(function(x){ return x[0]; })'), ['ttx', 'equipment', 'commerce']), '733: the home names the three tabs of the set');
@@ -509,6 +549,113 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   const byTab = run('CH_SHIP_TABS.reduce(function(a,t){ return a.concat(chShipTabFields(t)); },[])');
   ok(byTab.length === all.length && all.every((k) => byTab.includes(k)) && run('chShipTabFields(CH_SHIP_TABS[0])').every((k) => all.includes(k)) && run('chShipTabFields(CH_SHIP_TABS[1])').every((k) => all.includes(k)),
     '733: every field of the set is on exactly one tab, and the tabs name no field the set does not have');
+}
+
+// ---- Case 733, the home's side: the positions of a ship and «Open a position» (chartering) -------------------------
+{
+  let positions = [{ id: 7, imo: '9123456', status: 'open', open_place: ' Constanta ', open_from: '2026-12-20', open_to: '2026-12-25', published_at: new Date(Date.now() - 3600000).toISOString().slice(0, 16) },
+    { id: 8, imo: '9123456', status: 'open', open_from: '2026-12-28', published_at: '2026-11-01T10:00' }, { id: 9, imo: '9123456', status: 'fixed', open_place: 'Fixed' }, { id: 10, imo: '9000001', status: 'open', open_place: 'Other ship' }];
+  let market = [{ id: 'm12', imo: '9123456', status: 'open', open_place: 'Izmir', open_from: '2026-12-22', company: 'Sample Shipping', ref: 'SK-M-0012', shared: true }, { id: 'm13', imo: '', status: 'open', open_place: 'No IMO' }];
+  let failPos = false, failMarket = false, asked = 0, painted = 0;
+  const baseInvoke = sandbox.invoke;
+  sandbox.invoke = (cmd, args) => {
+    if (cmd === 'chartering_positions') { asked += 1; return failPos ? Promise.reject('offline') : Promise.resolve({ positions }); }
+    if (cmd === 'chartering_market') return failMarket ? Promise.reject('offline') : Promise.resolve({ cargoes: [], positions: market });
+    return baseInvoke(cmd, args);
+  };
+  sandbox.done733 = () => { painted += 1; };
+  sandbox.currentAccountType = 'broker';
+  failPos = true;
+  ok(run("charteringShipPositions('9123456',done733)") === null, '733: the positions are being read — the home answers null');
+  await tick(); await tick();
+  ok(painted === 1 && run("charteringShipPositions('9123456',done733)") === false && asked === 1, '733: a failed reading answers false and is not repeated on every repaint');
+  failPos = false;
+  ok(run("charteringShipPositions('9123456',done733,true)") === null, '733: «Try again» reads again');
+  await tick(); await tick();
+  const got = run("charteringShipPositions('9123456',done733)");
+  ok(painted === 2 && asked === 2 && same(got.own.map((x) => x.id), ['7', '8']) && same(got.market.map((x) => x.id), ['m12']),
+    '733: the open positions of this ship only — the account\'s own and the market\'s; a fixed one, another ship and a record without IMO are left out');
+  ok(got.own[0].title === 'Constanta · 20.12–25.12' && got.own[0].meta === 'На Базаре — видят аккаунты «Фрахтования»' && got.own[1].title === '28.12' && got.own[1].meta === 'Не на Базаре — видите только вы'
+    && got.market[0].title === 'Izmir · 22.12' && got.market[0].meta === 'Sample Shipping · SK-M-0012', '733: a row says where and when the ship opens; an own one — whether it is on Bazar (96 hours), a market one — whose it is');
+  ok(same(run("charteringShipPositions('',done733)"), { own: [], market: [] }) && asked === 2, '733: without an IMO nothing is asked');
+  run('chShipPos.tried=0'); failMarket = true; run("charteringShipPositions('9123456',done733)"); await tick(); await tick();
+  ok(run("charteringShipPositions('9123456',done733)").own.length === 2 && run("charteringShipPositions('9123456',done733)").market.length === 0, '733: Bazar did not answer — the account\'s own positions are still shown');
+  sandbox.currentAccountType = 'crewing';
+  ok(same(run("charteringShipPositions('9123456',done733)"), { own: [], market: [] }), '733: another profile gets no positions');
+  sandbox.currentAccountType = 'broker';
+
+  // into the module: the section is opened first, the step is done once when the module stands there
+  const went = [], steps = []; let section = 'bazar', mounted = false;
+  sandbox.charteringGo = (id) => { went.push(id); setTimeout(() => { mounted = true; section = id; }, 5); };
+  els['chartering-root'] = { querySelector: (q) => (mounted && q === '.scm-shell' ? {} : null) };
+  sandbox.window = { SkipiChartering: { section: () => section, newPos: (seed) => steps.push(['new', seed]), openPos: (id) => steps.push(['open', id]) } };
+  const real = sandbox.setTimeout; sandbox.setTimeout = (fn, ms) => real(fn, Math.min(ms, 8));
+  run("chShips=[{id:3,imo:'9123456',name:'OWN NAME',dwt:'56000',manager:'Own Manager',gear:'4 x 30 t',contact_email:'desk@example.com'}]");
+  run("charteringShipPositionNew({imo:'9123456',name_current:'BASE NAME',vessel_type:'bulk_carrier',vessel_subtype:'supramax',dwt:56720,built_year:2012,flag_current:'Malta'})");
+  ok(steps.length === 0 && same(went, ['circ']), '733: «Open a position» goes to «My Circulations» and waits for the module');
+  await new Promise((r) => real(r, 60));
+  ok(steps.length === 1 && same(steps[0], ['new', { imo: '9123456', source: 'mine', ship_name: 'OWN NAME', ship_type: 'bulk carrier / supramax', dwt: '56000', built: '2012', flag: 'Malta', company: 'Own Manager', gear: '4 x 30 t', contact_email: 'desk@example.com' }]),
+    '733: the form of a new position opens once with the ship in it — the account\'s own figures first, the shared base\'s where it keeps none');
+  steps.length = 0; went.length = 0; mounted = false;
+  run("chShips=[]"); run("charteringShipPositionNew({imo:'9000001',name_current:'BASE NAME',dwt:null})");
+  await new Promise((r) => real(r, 60));
+  ok(same(steps, [['new', { imo: '9000001', source: 'mine', ship_name: 'BASE NAME' }]]), '733: a ship the account does not keep goes with what the shared base knows; nothing empty is handed over');
+  steps.length = 0; went.length = 0;
+  failMarket = false; run('chShipPos.tried=0'); run("charteringShipPositions('9123456',done733)"); await tick(); await tick();   // Bazar answers again
+  run("charteringShipPositionOpen('m12')"); run("charteringShipPositionOpen('nope')");
+  await new Promise((r) => real(r, 60));
+  ok(same(went, ['bazar']) && same(steps, [['open', 'm12']]), '733: a row of «Positions» opens that position in Bazar with the id as the module gave it; an unknown id does nothing');
+  steps.length = 0; run("charteringShipPositionOpen('7')"); await new Promise((r) => real(r, 60));
+  ok(same(steps, [['open', 7]]), '733: an own position keeps its numeric id');
+  steps.length = 0; run("charteringShipPositionNew({imo:'12'})"); await new Promise((r) => real(r, 30));
+  ok(steps.length === 0, '733: no IMO — no form');
+  sandbox.setTimeout = real; sandbox.invoke = baseInvoke;
+  ok(/chShips=null; chShipPos\.own=null; chShipPos\.market=\[\]; chShipPos\.tried=0;/.test(html), '733: opening Vessel DB reads the positions again');
+}
+
+// ---- Case 733, the home's side: «My vacancies» and «Hire for this vessel» (crewing) --------------------------------
+{
+  const shown = []; let mobile733 = false, refuse = false, loads = 0, painted = 0;
+  const PROFILES = [{ id: 'p1', status: 'active', name: '2/E tanker', rank: 'Second Engineer', vessel_imo: '9123456', embarkation_date: '2027-01-15', publication_state: 'published' },
+    { id: 'p2', status: 'active', name: '', rank: 'Master', vessel_imo: 9123456, publication_state: 'draft' }, { id: 'p3', status: 'archived', name: 'Old', vessel_imo: '9123456' },
+    { id: 'p4', status: 'active', name: 'Pool', vessel_imo: null }, { id: 'p5', status: 'active', name: 'Hidden', rank: 'Cook', vessel_imo: '9123456', publication_state: 'published', hidden: true }];
+  const crew = vm.createContext({ console, Promise, String, Date, setTimeout,
+    crewState: { complianceProfiles: [], complianceProfilesLoaded: false }, normalizeImo: sandbox.normalizeImo, citizenshipT: (en, ru) => ru, profileIsHidden: (p) => !!p.hidden,
+    logError: () => {}, shouldUseMobileShell: () => mobile733, roleShowModule: (k) => shown.push(['module', k]), crewShowView: (v) => shown.push(['view', v]),
+    cpFlagCodes: () => [], cpRender: () => shown.push(['render']), cpImoLookup: () => shown.push(['lookup']) });
+  crew.refreshComplianceProfiles = () => { loads += 1; return refuse ? Promise.reject('offline') : Promise.resolve().then(() => { crew.crewState.complianceProfiles = PROFILES; crew.crewState.complianceProfilesLoaded = true; }); };
+  vm.runInContext('var crewVessel={busy:false,failed:false,seed:null}; var cpW=null;\n' + ['activeComplianceProfiles', 'crewVesselProfiles', 'crewVesselProfileOpen', 'crewVesselHire', 'crewFindSeafarer', 'cpStart'].map((n) => fnSource(html, n)).join('\n'), crew);
+  crew.done = () => { painted += 1; };
+  const ask = (force) => vm.runInContext("crewVesselProfiles('9123456',done," + (force ? 'true' : 'false') + ')', crew);
+  refuse = true;
+  ok(ask() === null && ask() === null && loads === 1, '733: the profiles are read once — the home answers null meanwhile');
+  await tick(); await tick();
+  ok(painted === 1 && ask() === false && loads === 1, '733: a failed reading answers false and is not repeated on every repaint');
+  refuse = false;
+  ok(ask(true) === null && loads === 2, '733: «Try again» reads again');
+  await tick(); await tick();
+  const rows = ask();
+  ok(painted === 2 && same(rows, [{ id: 'p1', title: '2/E tanker', meta: 'Second Engineer · посадка 15.01.2027 · опубликован' }, { id: 'p2', title: 'Master', meta: 'не опубликован' }, { id: 'p5', title: 'Hidden', meta: 'Cook · не опубликован' }]) && loads === 2,
+    '733: the active profiles for this vessel — the name, the rank, the joining date, whether it is published; archived ones and profiles for no vessel are left out');
+  ok(same(vm.runInContext("crewVesselProfiles('9000001',done)", crew), []) && same(vm.runInContext("crewVesselProfiles('',done)", crew), []), '733: another vessel and no IMO — no rows');
+  vm.runInContext("crewVesselProfileOpen('p2')", crew);
+  ok(crew.crewState.selectedComplianceProfile.id === 'p2' && same(shown, [['view', 'compliance']]), '733: on a computer a row opens that profile in «Compliance profiles»');
+  shown.length = 0; mobile733 = true; vm.runInContext("crewVesselProfileOpen('p1'); crewVesselProfileOpen('nope')", crew);
+  ok(crew.crewState.selectedComplianceProfile.id === 'p1' && crew.crewState.mobileOpenProfile === true && same(shown, [['module', 'compliance']]), '733: on the phone it opens the module with that profile; an unknown id does nothing');
+  ok(/else if\(key==='compliance'&&crewState\.mobileOpenProfile\)\{ crewState\.mobileOpenProfile=false; crewMobileProfile\(\); \}/.test(html), '733: the phone module shows the profile it was asked for');
+  // «Hire for this vessel»
+  shown.length = 0; mobile733 = false; vm.runInContext("crewVesselHire('9123456','SKIPI MERIDIAN'); crewVesselHire('12','x')", crew);
+  ok(same(shown, [['view', 'new_profile']]), '733: «Hire for this vessel» starts a new profile the way «Find a seafarer» does; no IMO — nothing');
+  shown.length = 0; vm.runInContext('cpStart(null,false)', crew);
+  let d = vm.runInContext('cpW.draft', crew);
+  ok(d.search === 'vessel' && d.vessel_imo === '9123456' && d.name_imo === '9123456' && d.vessel_name === 'SKIPI MERIDIAN' && same(shown, [['render'], ['lookup']]) && vm.runInContext('crewVessel.seed', crew) === null,
+    '733: the new profile opens as a search for a vessel with the IMO in it; the name and the type are then looked up in Vessel DB');
+  shown.length = 0; vm.runInContext('cpStart(null,false)', crew); d = vm.runInContext('cpW.draft', crew);
+  ok(d.search === '' && d.vessel_imo === '' && same(shown, [['render']]), '733: the vessel is handed over once — the next «New» is empty');
+  vm.runInContext("crewVesselHire('9123456','X'); cpStart({id:'p1',name:'Kept',vessel_imo:'9000001',status:'active'},false)", crew); d = vm.runInContext('cpW.draft', crew);
+  ok(d.vessel_imo === '9000001' && d.name === 'Kept' && vm.runInContext('crewVessel.seed', crew) === null, '733: an existing profile is never overwritten by the hand-over');
+  vm.runInContext("crewVesselHire('9123456','X'); crewVessel.seed.at-=60000; cpStart(null,true)", crew); d = vm.runInContext('cpW.draft', crew);
+  ok(d.vessel_imo === '' && d.search === '', '733: a hand-over that waited too long (the workplace did not connect) does not surprise a later «New»');
 }
 
 console.log('chartering_vessel_set_harness: ' + pass + ' passed, ' + fail + ' failed');

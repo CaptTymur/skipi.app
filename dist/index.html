@@ -16990,8 +16990,47 @@ function cpStandardSet(rank){
     });
   }).map(function(c){ return c.id; });
 }
+// Case 733 (owner 16.12.2026): the card of a vessel for crewing — the tab «My vacancies» is the account's own active
+// requirement profiles for this vessel (only this account sees them; a vacancy does not name the vessel), and
+// «Hire for this vessel» starts a new profile with the vessel already in it.
+var crewVessel={busy:false,failed:false,seed:null};
+function crewVesselProfiles(imo,done,force){   // null — being read, false — could not be read, else the rows of the tab
+  var n=normalizeImo(imo);
+  if(force)crewVessel.failed=false;
+  if(!crewState.complianceProfilesLoaded){
+    if(crewVessel.failed)return false;
+    if(!crewVessel.busy){
+      crewVessel.busy=true;
+      refreshComplianceProfiles(true).then(function(){ crewVessel.busy=false; if(done)done(); },
+        function(e){ crewVessel.busy=false; crewVessel.failed=true; logError('crew_vessel_profiles',e); if(done)done(); });
+    }
+    return null;
+  }
+  return activeComplianceProfiles().filter(function(p){ return !!n&&normalizeImo(p.vessel_imo)===n; }).map(function(p){
+    var d=String(p.embarkation_date||''), published=p.publication_state==='published'&&!profileIsHidden(p);
+    return {id:String(p.id),title:p.name||p.rank||citizenshipT('Untitled','Без названия'),
+      meta:[p.name&&p.rank?p.rank:'',d?citizenshipT('joining ','посадка ')+d.split('-').reverse().join('.'):'',
+        published?citizenshipT('published','опубликован'):citizenshipT('not published','не опубликован')].filter(Boolean).join(' · ')};
+  });
+}
+function crewVesselProfileOpen(id){
+  var p=(crewState.complianceProfiles||[]).find(function(x){ return String(x.id)===String(id); });
+  if(!p)return;
+  crewState.selectedComplianceProfile=p;
+  if(shouldUseMobileShell()){ crewState.mobileOpenProfile=true; roleShowModule('compliance'); return; }
+  crewShowView('compliance');
+}
+function crewVesselHire(imo,name){
+  var n=normalizeImo(imo);
+  if(!n)return;
+  crewVessel.seed={imo:n,name:String(name||''),at:Date.now()};
+  crewFindSeafarer();
+}
 function cpStart(profile,mobile){
   var p=profile||{};
+  // the vessel handed over by «Hire for this vessel»; it does not wait for a later «New» (the workplace may not have connected)
+  var seed=!profile&&crewVessel.seed&&Date.now()-crewVessel.seed.at<20000?crewVessel.seed:null;
+  crewVessel.seed=null;
   cpW={id:profile?p.id:null,mobile:!!mobile,step:0,readonly:!!(profile&&p.status==='archived'),autoName:'',standard:false,
     draft:{name:p.name||'',rank:p.rank||'',vessel_type:p.vessel_type||'',description:p.description||'',
       nationalities:Array.isArray(p.nationalities)?p.nationalities.slice():[],citAny:!!profile&&!(Array.isArray(p.nationalities)&&p.nationalities.length),
@@ -16999,7 +17038,9 @@ function cpStart(profile,mobile){
       flag_endorsements:cpFlagCodes(p),experience:p.experience?JSON.parse(JSON.stringify(p.experience)):null,
       search:(p.embarkation_date||p.vessel_imo)?'vessel':(profile?'pool':''),vessel_imo:p.vessel_imo||'',name_imo:p.vessel_imo||'',lookup:null,
       vessel_name:p.vessel_name||'',embarkation_date:p.embarkation_date||''}};
+  if(seed){ cpW.draft.search='vessel'; cpW.draft.vessel_imo=cpW.draft.name_imo=seed.imo; cpW.draft.vessel_name=seed.name; }   // the name stays if Vessel DB does not answer
   cpRender();
+  if(seed)cpImoLookup();   // the name and the type of the vessel come from Vessel DB, as when the number is typed
 }
 function cpAutoName(rank,vessel){ return [rank,vessel].filter(Boolean).join(' · '); }
 function cpField(id){
@@ -24169,7 +24210,8 @@ async function crewMobileMount(key){
     crewMobileNav('','');
     if(!(await crewConnect(key))||crewState.view!==v)return;
     // tasks/106: «Find a seafarer» on the phone lands straight in the wizard of a new compliance profile.
-    if(key==='compliance'&&crewState.mobileNewProfile){ crewState.mobileNewProfile=false; crewMobileProfileForm(null); }
+    if(key==='compliance'&&crewState.mobileNewProfile){ crewState.mobileNewProfile=false; crewState.mobileOpenProfile=false; crewMobileProfileForm(null); }
+    else if(key==='compliance'&&crewState.mobileOpenProfile){ crewState.mobileOpenProfile=false; crewMobileProfile(); }   // case 733: a profile opened from the card of a vessel
     else if(key==='compliance')crewMobileCompliance(); else if(key==='seafarers')sfDbRender(); else mobileRenderCrewFlow();
 }
 // Crew Flow: the queue, or the card of the opened candidate with the operator actions above it.
@@ -24675,6 +24717,60 @@ function charteringShipActionRun(){
     vdbCardTab(CH_SHIP_TABS[0].key);
     setTimeout(chShipEdit,0); // after the block of the tab is on the page
 }
+// Case 733 (owner 16.12.2026): the tab «Positions» of a vessel's card — the open positions of this ship, the account's own
+// (My Circulations) and the market's (Bazar) — and the button «Open a position». Read with the module's own requests;
+// what was read is shown at once and read again when it is older than half a minute.
+var chShipPos={own:null,market:[],busy:false,failed:false,tried:0};
+function chShipPosDay(v){ var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||'')); return m?m[3]+'.'+m[2]:''; }
+function chShipPosRow(p,own){
+    var days=[chShipPosDay(p.open_from),chShipPosDay(p.open_to)].filter(Boolean).join('–');
+    var at=own&&p.published_at?Date.parse(String(p.published_at).slice(0,16)+':00Z'):NaN, live=isFinite(at)&&Date.now()-at<96*3600000;
+    return {id:String(p.id),title:[String(p.open_place||'').trim(),days].filter(Boolean).join(' · ')||chT('Открытая позиция','Open position'),
+        meta:own?(live?chT('На Базаре — видят аккаунты «Фрахтования»','On Bazar — chartering accounts see it'):chT('Не на Базаре — видите только вы','Not on Bazar — only you see it'))
+            :[String(p.company||'').trim(),String(p.ref||'').trim()].filter(Boolean).join(' · ')};
+}
+function charteringShipPositions(imo,done,force){   // null — being read, false — could not be read, else {own:[rows],market:[rows]}
+    var n=normalizeImo(imo);
+    if(!charteringVesselRole()||!n)return {own:[],market:[]};
+    if((force||Date.now()-chShipPos.tried>30000)&&!chShipPos.busy){
+        chShipPos.busy=true; chShipPos.tried=Date.now(); chShipPos.failed=false;
+        Promise.all([invoke('chartering_positions'),invoke('chartering_market').then(null,function(){ return null; })]).then(function(r){
+            chShipPos.own=(r[0]&&r[0].positions)||[]; chShipPos.market=(r[1]&&r[1].positions)||[]; chShipPos.busy=false; if(done)done();
+        },function(){ chShipPos.busy=false; chShipPos.failed=true; if(done)done(); });
+    }
+    if(chShipPos.own===null)return chShipPos.failed?false:null;
+    function ofShip(p){ return !!p&&normalizeImo(p.imo)===n&&(!p.status||p.status==='open'); }
+    return {own:chShipPos.own.filter(ofShip).map(function(p){ return chShipPosRow(p,true); }),
+        market:chShipPos.market.filter(ofShip).map(function(p){ return chShipPosRow(p,false); })};
+}
+// The workplace may still be mounting: the step is done once, when the module stands in the section asked for.
+function chShipInModule(section,step){
+    var tries=0;
+    charteringGo(section);
+    (function wait(){
+        var C=window.SkipiChartering, root=document.getElementById('chartering-root');
+        if(C&&root&&typeof root.querySelector==='function'&&root.querySelector('.scm-shell')&&C.section()===section){ try{ step(C); }catch(e){} return; }
+        if(++tries<40)setTimeout(wait,150);
+    })();
+}
+function charteringShipPositionOpen(id){
+    var rec=(chShipPos.own||[]).concat(chShipPos.market||[]).filter(function(p){ return String(p.id)===String(id); })[0];
+    if(rec)chShipInModule('bazar',function(C){ C.openPos(rec.id); });
+}
+// «Open a position»: the form of a new position in «My Circulations» with the ship already in it — the account's own
+// figures first, the shared base's where the account keeps none (module 1.12.0, newPos(prefill)).
+function charteringShipPositionNew(card){
+    var n=normalizeImo(card&&card.imo), rec=n&&chShips?chShipByImo(n):null, seed={imo:n,source:'mine'};
+    if(!charteringVesselRole()||!n)return;
+    function put(k,v){ if(v!==null&&v!==undefined&&String(v).trim())seed[k]=String(v).trim(); }
+    put('ship_name',card.name_current); put('ship_type',[card.vessel_type,card.vessel_subtype].filter(Boolean).join(' / ').replace(/_/g,' '));
+    put('dwt',card.dwt); put('built',card.built_year); put('flag',card.flag_current);
+    if(rec){
+        put('ship_name',rec.name); put('company',rec.manager||rec.owner);
+        ['ship_type','dwt','dwcc','capacity','gear','built','flag','contact_email','loa','beam','draft','crane','ice_class','fit','hire_idea'].forEach(function(k){ put(k,rec[k]); });
+    }
+    chShipInModule('circ',function(C){ C.newPos(seed); });
+}
 // the account's set changed: the tiles and the button of the card follow it
 function chShipRepaint(){
     if(chShipCtx&&chShipCtx.imo&&typeof vdbCardRepaint==='function'&&document.getElementById('vdb-card'))vdbCardRepaint();
@@ -24848,7 +24944,7 @@ function charteringShowVesselDb(){
         document.getElementById('scr-content').innerHTML='<div class="editor-narrow vdb-lookup-shell" data-qa="ch-vessel-db">'+chVesselSearchHtml(false)+'<div class="vdb-result" id="vdb-result"></div><div id="vdb-recent-reviews"></div><div id="ch-my-ships"></div></div>';
         show('scr-content'); updateTabs(chT('База судов','Vessel DB'));
     }
-    chShips=null;
+    chShips=null; chShipPos.own=null; chShipPos.market=[]; chShipPos.tried=0;   // the screen opens: the account's records are read again
     chShipsLoad(true).then(chMyShipsRender,chMyShipsRender);
     // Case 563 (owner 05.12.2026): the shared module opens the same way in every profile - the feed of the
     // latest rated vessels with its type filters is on the screen at once, an empty «My ships» does not hide it.
