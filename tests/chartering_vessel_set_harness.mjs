@@ -479,6 +479,10 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   h = open({ imo: '9000003', name_current: 'NO REVIEWS' }, []);
   ok(!h.includes('data-qa="vdb-tiles"') && !h.includes('vdb-head-rating') && h.includes('data-qa="vdb-pane-reviews"'), '733: a vessel without reviews has no tiles and no rating in the head');
 
+  // smoke on the emulator 16.12.2026 (DA TONG YUN): a rating without sections left one lone tile that repeated the head
+  h = open({ imo: '9000004', name_current: 'RATED ONLY', average_overall: 4.5, review_count: 2 }, []);
+  ok(!h.includes('data-qa="vdb-tiles"') && h.includes('vdb-head-rating'), '733: a rating without sections draws no lone tile — the rating stands in the head');
+
   // crewing
   kind = 'crewing';
   h = open(DATA, null);
