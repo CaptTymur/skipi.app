@@ -965,12 +965,10 @@ function vdbCardTiles(data){
     }else if(kind==='crewing'){
         h=section('crew_change_travel',rvText('Смена экипажа','Crew change'))+section('salary_benefits',rvText('Зарплата','Salary'))
             +(rated?vdbTile(rvText('Оценка','Rating'),n.toFixed(1)+' ★',reviewsText):'');
-    }else if(rated){
-        h=vdbTile(rvText('Оценка','Rating'),n.toFixed(1)+' ★',reviewsText);
-        if(rows.length>=2){
-            h+=vdbTile(rvText('Лучшее','Best'),rows[0][1].toFixed(1),vdbSectionName(rows[0][0]).toLowerCase())
-                +vdbTile(rvText('Слабое','Weakest'),rows[rows.length-1][1].toFixed(1),vdbSectionName(rows[rows.length-1][0]).toLowerCase());
-        }
+    }else if(rated&&rows.length>=2){   // a rating alone already stands in the head: no lone tile
+        h=vdbTile(rvText('Оценка','Rating'),n.toFixed(1)+' ★',reviewsText)
+            +vdbTile(rvText('Лучшее','Best'),rows[0][1].toFixed(1),vdbSectionName(rows[0][0]).toLowerCase())
+            +vdbTile(rvText('Слабое','Weakest'),rows[rows.length-1][1].toFixed(1),vdbSectionName(rows[rows.length-1][0]).toLowerCase());
     }
     return h?'<div class="vdb-tiles" data-qa="vdb-tiles">'+h+'</div>':'';
 }
