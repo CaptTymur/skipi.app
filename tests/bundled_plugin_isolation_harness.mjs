@@ -10229,7 +10229,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   const block = (HTML.match(/\/\/ \[support-489:begin\][\s\S]*?\/\/ \[support-489:end\]/) || [''])[0];
   const newer = (HTML.match(/function notifVersionNewer\(a,b\)\{[\s\S]*?\n\}/) || [''])[0];
   ok(block.length > 1000 && newer.length > 50, '489: the support block and the version comparison were located in dist/index.html');
-  const store = {}, toasts = [], opened = [], asked = [], body = [];
+  const store = {}, toasts = [], opened = [], asked = [], body = [], bars = [];
   const box = {
     Date, JSON, Math, Number, String, Object, Promise, isNaN,
     hostPlatform: 'android', APP_VERSION: '0.4.223', getUiLang: () => 'ru',
@@ -10240,7 +10240,8 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     document: {
       body: { appendChild: (el) => body.push(el) },
       getElementById: (id) => { const at = body.findIndex((el) => el.html.includes('id="' + id + '"')); return at < 0 ? null : { parentNode: { removeChild: () => body.splice(at, 1) } }; },
-      createElement: () => { const el = { html: '', get firstChild() { return el.html ? el : null; } }; Object.defineProperty(el, 'innerHTML', { set(v) { el.html = v; }, get() { return el.html; } }); return el; },
+      querySelectorAll: () => bars,
+      createElement: () => { const el = { html: '', style: {}, get firstChild() { return el.html ? el : null; } }; Object.defineProperty(el, 'innerHTML', { set(v) { el.html = v; }, get() { return el.html; } }); return el; },
     },
   };
   vm.createContext(box);
@@ -10335,8 +10336,13 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(body.length === 0 && JSON.parse(store['skipi-support-seen-v1']).banner === '2027-01-31', '489: «Позже» puts the banner away for the day');
   at('2027-02-14'); vm.runInContext('supportPaint()', box);
   ok(body.length === 1 && /id="support-ended"[\s\S]*?Обновите Skipi<[\s\S]*?поддерживалась до 13\.02\.2027\.[\s\S]*?их можно смотреть, но не менять[\s\S]*?data-qa="support-ended-update"[\s\S]*?data-qa="support-ended-peek"[^>]*>Смотреть мои данные</.test(body[0].html), '489: after the term the screen «Обновите Skipi» stands over the app');
+  bars.push({ offsetHeight: 0 }, { offsetHeight: 60 });
   box.supportLook();
   ok(body.length === 1 && /id="support-strip"[\s\S]*?Только чтение/.test(body[0].html) && box.supportBellItems(day('2027-02-14')).length === 0, '489: «Смотреть мои данные» leaves a strip «Только чтение» with «Обновить»');
+  // smoke on the emulator 16.12.2026: at the very bottom the strip covered the bottom bar of the phone
+  ok(body[0].style.bottom === '60px', '489: the strip stands above the bottom bar of the phone, not over it');
+  bars.length = 0; vm.runInContext('supportPaint()', box);
+  ok(body[0].style.bottom === '0px', '489: where there is no bottom bar it stands at the bottom');
   box.supportUpdate();
   ok(JSON.stringify(opened) === '["https://play.example/skipi"]', '489: «Обновить» opens the store of the phone');
   box.hostPlatform = 'linux'; box.supportUpdate();

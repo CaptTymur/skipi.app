@@ -4057,7 +4057,7 @@ function supportEndedHtml(st){
         +'<button class="btn btn-outline" type="button" data-qa="support-ended-peek" style="min-height:46px;" onclick="supportLook()">'+esc(notifT('Look at my data','Смотреть мои данные'))+'</button></div></div>';
 }
 function supportStripHtml(){
-    return '<div id="support-strip" data-qa="support-strip" role="status" style="position:fixed;left:0;right:0;bottom:0;z-index:9000;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 8px);background:var(--accent,#004766);color:#fff;font-size:13px;">'
+    return '<div id="support-strip" data-qa="support-strip" role="status" style="position:fixed;left:0;right:0;bottom:0;z-index:9000;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px;background:var(--accent,#004766);color:#fff;font-size:13px;">'
         +'<span>'+esc(notifT('Read-only: this version of Skipi is no longer supported.','Только чтение: эта версия Skipi больше не поддерживается.'))+'</span>'
         +'<button type="button" data-qa="support-strip-update" onclick="supportUpdate()" style="font:inherit;font-weight:600;color:var(--accent,#004766);background:#fff;border:0;border-radius:8px;padding:6px 12px;min-height:32px;">'+esc(notifT('Update','Обновить'))+'</button></div>';
 }
@@ -4077,7 +4077,16 @@ function supportPaint(){
     if(!view)return;
     var box=document.createElement('div');
     box.innerHTML=view==='ended'?supportEndedHtml(st):view==='strip'?supportStripHtml():supportBannerHtml(st);
-    if(box.firstChild)document.body.appendChild(box.firstChild);
+    var el=box.firstChild; if(!el)return;
+    document.body.appendChild(el);
+    if(view==='strip'&&el.style)el.style.bottom=supportStripBottom()+'px';
+}
+// The strip «read-only» stands right above the bottom bar of the phone (smoke on the emulator 16.12.2026: at the very
+// bottom it covered Home · Jobs · My Vessel · Apps · Profile); on a computer, where there is no such bar — at the bottom.
+function supportStripBottom(){
+    var bars=document.querySelectorAll?document.querySelectorAll('.hood-tabbar,.mobile-bottom-nav'):[], h=0;
+    Array.prototype.forEach.call(bars,function(b){ if(b&&b.offsetHeight>h)h=b.offsetHeight; });
+    return h;
 }
 // [support-489:end]
 // Case 579 (owner 06-07.12.2026): the seafarer's own review is not news to him - and nobody else's review is hidden.
