@@ -85,3 +85,14 @@
 .pdb-bar-bad{background:var(--red,#b3261e);}
 .pdb-bar-n{flex:0 0 28px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;}
 .pdb-note-box{background:var(--surface,var(--hover));border-radius:10px;padding:10px 12px;}
+/* Case 733-30, the search: pills of the filters in one row, short cards of the latest reviews. */
+.pdb-search .pdb-input{flex:1 1 auto;}
+.pdb-filters{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:-4px;}
+.pdb-filters::-webkit-scrollbar{display:none;}
+#pdb-type-slot{display:contents;}
+.pdb-pill{flex:0 0 auto;font:inherit;font-size:13px;color:var(--text);background:var(--surface,var(--bg));border:1px solid var(--border);border-radius:999px;padding:7px 12px;min-height:36px;max-width:220px;cursor:pointer;white-space:nowrap;}
+.pdb-pill.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+.pdb-feed-card{flex-direction:column;align-items:stretch;gap:4px;text-align:left;cursor:pointer;}
+.pdb-feed-card .pdb-review-head{align-items:center;gap:8px;}
+.pdb-feed-card .pdb-row-name{color:var(--text);}
+select.pdb-pill{max-width:160px;text-overflow:ellipsis;}

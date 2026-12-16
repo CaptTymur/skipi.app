@@ -71,7 +71,7 @@
 
   var root = null;
   var deps = {};
-  var state = { query: '', country: '', code: null, tab: null, data: 'idle', ratings: {}, ratingsAt: 0, ratingsBusy: false, slots: {} };
+  var state = { query: '', country: '', reviewed: false, code: null, tab: null, data: 'idle', ratings: {}, ratingsAt: 0, ratingsBusy: false, slots: {} };
 
   function ru() { try { return deps.lang && deps.lang() === 'ru'; } catch (e) { return false; } }
   function t(en, rus) { return ru() ? rus : en; }
@@ -166,38 +166,46 @@
       if (!state.code) renderResults();
     }, function () { feed.busy = false; });
   }
-  function feedChipsHtml() {
-    var seen = {}, types = [], chosen = feedChosen();
+  // Case 733-30 (owner 16.12.2026): the vessel type is one pill of the filter row — «Vessel type: all ▾» — next to the
+  // country; one type at a time (the chips of case 505 let several be on at once). The choice is still kept on the device.
+  function feedTypes() {
+    var seen = {}, types = [];
     if (feed.own) { seen[typeKey(feed.own)] = 1; types.push(feed.own); }
     feed.items.forEach(function (x) { var k = typeKey(x && x.vessel_type); if (k && !seen[k]) { seen[k] = 1; types.push(String(x.vessel_type)); } });
+    return types;
+  }
+  function typePillHtml() {
+    var types = feedTypes(), chosen = feedChosen()[0] || '';
     if (!types.length) return '';
-    function chip(on, label, call, qa) {
-      return '<button type="button" class="pdb-chip' + (on ? ' on' : '') + '" data-qa="' + qa + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="' + call + '">' + esc(label) + '</button>';
-    }
-    var h = '<div class="pdb-chips" data-qa="port-feed-types">' + chip(!chosen.length, t('All types', 'Все типы'), 'SkipiPortDb.feedAll()', 'port-feed-type-all');
-    types.forEach(function (name) {
-      var k = typeKey(name);
-      h += chip(chosen.indexOf(k) >= 0, typeName(name) + (feed.own && k === typeKey(feed.own) ? t(' · my type', ' · мой тип') : ''), 'SkipiPortDb.feedType(\'' + esc(k) + '\')', 'port-feed-type');
-    });
-    return h + '</div>';
+    return '<select class="pdb-pill" data-qa="port-feed-types" aria-label="' + esc(t('Vessel type', 'Тип судна')) + '" onchange="SkipiPortDb.feedPick(this.value)">'
+      + '<option value=""' + (chosen ? '' : ' selected') + '>' + esc(t('Vessel type: all', 'Тип судна: все')) + '</option>'
+      + types.map(function (name) {
+        var k = typeKey(name);
+        return '<option value="' + esc(k) + '"' + (k === chosen ? ' selected' : '') + '>' + esc(typeName(name) + (feed.own && k === typeKey(feed.own) ? t(' · my type', ' · мой тип') : '')) + '</option>';
+      }).join('') + '</select>';
+  }
+  function shortDate(iso) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(iso || '')); return m ? m[3] + '.' + m[2] : ''; }
+  // «14.12 · Chief Officer · Tanker · Active participant» — a short line of the feed; never a name
+  function feedLine(x) {
+    return [shortDate(x.updated_at), x.rank ? String(x.rank) : '', x.vessel_type ? typeName(x.vessel_type) : '', levelWord(x.author_level), x.mine ? t('yours', 'ваш') : ''].filter(Boolean).join(' · ');
   }
   function feedHtml() {
     if (!feed.items.length) return '';
     var chosen = feedChosen();
     var shown = chosen.length ? feed.items.filter(function (x) { return chosen.indexOf(typeKey(x && x.vessel_type)) >= 0; }) : feed.items;
-    var h = '<div class="pdb-section-title" data-qa="port-feed">' + esc(t('Latest reviews', 'Свежие отзывы')) + '</div>' + feedChipsHtml();
+    var h = '<div class="pdb-section-title" data-qa="port-feed">' + esc(t('Latest reviews', 'Свежие отзывы')) + '</div>';
     if (!shown.length) {
-      return h + '<div class="pdb-note" data-qa="port-feed-none">' + esc(t('No recent reviews from the vessel types you chose yet. Reviews from other types: ' + feed.items.length + '.',
-        'От выбранных типов судов свежих отзывов пока нет. Отзывов от других типов: ' + feed.items.length + '.'))
+      return h + '<div class="pdb-note" data-qa="port-feed-none">' + esc(t('No recent reviews from this vessel type yet. Reviews from other types: ' + feed.items.length + '.',
+        'От этого типа судов свежих отзывов пока нет. Отзывов от других типов: ' + feed.items.length + '.'))
         + ' <button type="button" class="pdb-link" onclick="SkipiPortDb.feedAll()">' + esc(t('Show all', 'Показать все')) + '</button></div>';
     }
     shown.forEach(function (x) {
       var code = String(x.code || ''), p = null; try { p = ports().lookup(code); } catch (e) {}
       if (!p) return;
-      h += '<div class="pdb-row" role="button" tabindex="0" data-qa="port-feed-row" style="flex-direction:column;align-items:stretch;gap:4px;text-align:left;cursor:pointer;" onclick="SkipiPortDb.open(\'' + esc(p.code) + '\')" onkeydown="if(event.key===\'Enter\')SkipiPortDb.open(\'' + esc(p.code) + '\')">'
-        + '<span class="pdb-review-head"><span><span class="pdb-row-name">' + esc(p.name) + '</span> <span class="pdb-row-sub">' + esc(countryName(p.country)) + '</span></span>'
-        + '<span><span class="pdb-review-stars">' + starsText(x.stars) + '</span> ' + esc(dateText(x.updated_at)) + '</span></span>'
-        + '<span class="pdb-review-by">' + esc(signature(x) + (x.mine ? t(' · yours', ' · ваш') : '')) + '</span>'
+      h += '<div class="pdb-row pdb-feed-card" role="button" tabindex="0" data-qa="port-feed-row" onclick="SkipiPortDb.open(\'' + esc(p.code) + '\')" onkeydown="if(event.key===\'Enter\')SkipiPortDb.open(\'' + esc(p.code) + '\')">'
+        + '<span class="pdb-review-head"><span class="pdb-head-main"><span class="pdb-row-name">' + esc(p.name) + '</span> <span class="pdb-badge">' + esc(ports().formatCode(p.code) || p.code) + '</span></span>'
+        + '<span class="pdb-review-stars">' + starsText(x.stars) + '</span></span>'
+        + '<span class="pdb-review-by">' + esc(feedLine(x)) + '</span>'
         + chipsText(x.tags) + (x.text ? '<span class="pdb-review-text">' + esc(x.text) + '</span>' : '') + '</div>';
     });
     return h;
@@ -223,7 +231,8 @@
     if (!q && !state.country) return null;
     var opts = { limit: LIMIT };
     if (state.country) opts.country = state.country;
-    return P.search(q, opts);
+    var list = P.search(q, opts);
+    return state.reviewed ? list.filter(function (p) { return !!ratingOf(p.code); }) : list;
   }
   function reviewedPorts() {
     var P = ports(), out = [];
@@ -249,12 +258,13 @@
     if (list === null) {
       var rated = reviewedPorts();
       var latest = state.data === 'ready' ? feedHtml() : '';
-      var h = '<div class="pdb-note">' + esc(t('Type a port name or a UN/LOCODE code, or pick a country.', 'Введите название порта или код UN/LOCODE либо выберите страну.')) + '</div>';
+      var h = latest ? '' : '<div class="pdb-note">' + esc(t('Type a port name or a UN/LOCODE code, or pick a country.', 'Введите название порта или код UN/LOCODE либо выберите страну.')) + '</div>';
       h += latest;
       if (rated.length) h += '<div class="pdb-section-title">' + esc(t('Ports with reviews', 'Порты с отзывами')) + '</div>' + rated.map(rowHtml).join('');
       return h;
     }
-    if (!list.length) return '<div class="pdb-note" data-qa="port-none">' + esc(t('No port found. Check the spelling or try the code, e.g. NL RTM.', 'Порт не найден. Проверьте написание или введите код, например NL RTM.')) + '</div>';
+    if (!list.length) return '<div class="pdb-note" data-qa="port-none">' + esc(state.reviewed ? t('No port with reviews found. Switch «Only with reviews» off to see every port.', 'Портов с отзывами не найдено. Выключите «Только с отзывами», чтобы увидеть все порты.')
+      : t('No port found. Check the spelling or try the code, e.g. NL RTM.', 'Порт не найден. Проверьте написание или введите код, например NL RTM.')) + '</div>';
     return list.map(rowHtml).join('')
       + (list.length >= LIMIT ? '<div class="pdb-note">' + esc(t('First ' + LIMIT + ' shown — refine the search.', 'Показаны первые ' + LIMIT + ' — уточните запрос.')) + '</div>' : '');
   }
@@ -263,8 +273,8 @@
     if (state.data !== 'ready' || !P) return '';
     var list = P.countries().map(function (c) { return { code: c.code, name: countryName(c.code), ports: c.ports }; });
     list.sort(function (a, b) { return a.name.localeCompare(b.name, ru() ? 'ru' : 'en'); });
-    return '<select class="pdb-country" data-qa="port-country" aria-label="' + esc(t('Country', 'Страна')) + '" onchange="SkipiPortDb.country(this.value)">'
-      + '<option value="">' + esc(t('All countries', 'Все страны')) + '</option>'
+    return '<select class="pdb-pill" data-qa="port-country" aria-label="' + esc(t('Country', 'Страна')) + '" onchange="SkipiPortDb.country(this.value)">'
+      + '<option value="">' + esc(t('Country: all', 'Страна: все')) + '</option>'
       + list.map(function (c) { return '<option value="' + esc(c.code) + '"' + (c.code === state.country ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.ports + ')</option>'; }).join('')
       + '</select>';
   }
@@ -272,9 +282,13 @@
     var release = ''; try { release = ports() && state.data === 'ready' ? ports().dataVersion() : ''; } catch (e) {}
     return '<div class="pdb-wrap" data-qa="port-db">'
       + '<div class="pdb-search"><input type="search" class="pdb-input" id="pdb-q" data-qa="port-search" autocomplete="off" autocapitalize="off" spellcheck="false" '
-      + 'placeholder="' + esc(t('Port name or code', 'Название порта или код')) + '" value="' + esc(state.query) + '" oninput="SkipiPortDb.search(this.value)">'
-      + countriesHtml() + '</div>'
-      + '<div id="pdb-results" class="pdb-results">' + resultsHtml() + '</div>' + extra('listExtra')
+      + 'placeholder="' + esc(t('Port name or UN/LOCODE', 'Название порта или UN/LOCODE')) + '" value="' + esc(state.query) + '" oninput="SkipiPortDb.search(this.value)"></div>'
+      // case 733-30: the filters are pills in one row that scrolls sideways
+      + '<div class="pdb-filters" data-qa="port-filters">' + countriesHtml() + '<span id="pdb-type-slot">' + typePillHtml() + '</span>'
+      + '<button type="button" class="pdb-pill' + (state.reviewed ? ' on' : '') + '" data-qa="port-only-reviewed" aria-pressed="' + (state.reviewed ? 'true' : 'false') + '" onclick="SkipiPortDb.onlyReviewed()">' + esc(t('Only with reviews', 'Только с отзывами')) + '</button></div>'
+      // a chartering account's own ports come first (table of the mock-up: My ports · Latest reviews · Ports with reviews)
+      + (profile() === 'chartering' ? extra('listExtra') : '')
+      + '<div id="pdb-results" class="pdb-results">' + resultsHtml() + '</div>' + (profile() === 'chartering' ? '' : extra('listExtra'))
       + (release ? '<div class="pdb-foot">' + esc(t('Port list: UN/LOCODE ' + release, 'Список портов: UN/LOCODE ' + release)) + '</div>' : '')
       + '</div>';
   }
@@ -497,7 +511,8 @@
     if (state.code && typeof deps.railReveal === 'function') { try { deps.railReveal(root); } catch (e) {} }
   }
   function renderResults() {
-    var box = root && global.document.getElementById('pdb-results');
+    var box = root && global.document.getElementById('pdb-results'), pill = root && global.document.getElementById('pdb-type-slot');
+    if (pill) pill.innerHTML = typePillHtml();
     if (box) box.innerHTML = resultsHtml(); else rerender();
   }
   function fail(err) {
@@ -546,11 +561,8 @@
     // case 727: the host asks whether a port card is open, so the system Back can close it first
     current: function () { return state.code || null; },
     feedAll: function () { feed.types = []; feedKeep(); renderResults(); },
-    feedType: function (key) {
-      var chosen = feedChosen().slice(), at = chosen.indexOf(key);
-      if (at >= 0) chosen.splice(at, 1); else chosen.push(key);
-      feed.types = chosen; feedKeep(); renderResults();
-    },
+    feedPick: function (key) { feed.types = key ? [String(key)] : []; feedKeep(); renderResults(); },
+    onlyReviewed: function () { state.reviewed = !state.reviewed; if (!state.code) rerender(); },
     reload: function () { if (state.code) { loadPort(state.code); rerender(); } },
     stars: function (n) {
       var s = slot(state.code), allowed = tagsFor(n).map(function (x) { return x.key; });

@@ -52,13 +52,14 @@ function boot(lang, server, storage, more) {
   const rootEl = { innerHTML: '', isConnected: true };
   const results = { innerHTML: '' };
   const mine = { scrolled: 0, scrollIntoView() { mine.scrolled += 1; } };
+  const typeSlot = { innerHTML: '' };
   const sandbox = {
     console, Intl, Promise, Date, setTimeout,
     JSON, Array, localStorage: storage || { getItem: () => null, setItem() {}, removeItem() {} },
     document: {
       head: { appendChild(s) { vm.runInContext(read('dist', 'skipi-ports.data.js'), ctx); s.onload(); } },
       createElement: () => ({}),
-      getElementById: (id) => (id === 'pdb-results' && rootEl.innerHTML.includes('id="pdb-results"') ? results : id === 'pdb-mine' && rootEl.innerHTML.includes('id="pdb-mine"') ? mine : null),
+      getElementById: (id) => (id === 'pdb-results' && rootEl.innerHTML.includes('id="pdb-results"') ? results : id === 'pdb-mine' && rootEl.innerHTML.includes('id="pdb-mine"') ? mine : id === 'pdb-type-slot' && rootEl.innerHTML.includes('id="pdb-type-slot"') ? typeSlot : null),
     },
   };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
@@ -73,7 +74,7 @@ function boot(lang, server, storage, more) {
     invoke: (cmd, args) => { calls.push([cmd, args]); return server(cmd, args || {}); },
     rail: sandbox.skipiRailHtml, copy: (text) => copied.push(text),
   }, more || {}));
-  return { api: sandbox.SkipiPortDb, rootEl, results, calls, toasts, copied, mine, rail: sandbox.skipiRailHtml };
+  return { api: sandbox.SkipiPortDb, rootEl, results, calls, toasts, copied, mine, typeSlot, rail: sandbox.skipiRailHtml };
 }
 
 function fakeServer(signedIn) {
@@ -264,11 +265,12 @@ function fakeServer(signedIn) {
   let s = await open('en');
   ok(asked && asked.limit === 30 && s.results.innerHTML.includes('Latest reviews'), 'case 505: the list opens on the feed of the latest reviews');
   ok(rows(s) === 2 && s.results.innerHTML.includes('Odesa') && s.results.innerHTML.includes('Poti') && !s.results.innerHTML.includes('Rotterdam'), 'case 505: by default only reviews from the reader\'s own vessel type, whatever the spelling');
-  ok(s.results.innerHTML.includes('&lt;i&gt;long&lt;/i&gt; wait') && !s.results.innerHTML.includes('<i>long</i>') && s.results.innerHTML.includes('Skipi · SK-111111 · Master · Bulk Carrier') && s.results.innerHTML.includes('>Bribes<'), 'case 505: a row carries the port, the stars, the chips, the text as text and the nameless signature');
-  ok(/Bulk Carrier · my type/.test(s.results.innerHTML) && s.results.innerHTML.includes('data-qa="port-feed-type-all"'), 'case 505: his type is marked and «All types» is one tap away');
-  ok(s.results.innerHTML.includes('Skipi · SK-111111 · Master · Bulk Carrier · Active participant') && /Skipi · SK-333333 · bulk carrier(?! ·)/.test(s.results.innerHTML.replace(/ · yours/g, '')) && !/made_up|\d+\s*(points|pts|%)/.test(s.results.innerHTML), 'case 505: the signature ends with the word of the author\'s trust level — no points; an unknown level is not shown');
-  s.api.feedType('container');
-  ok(rows(s) === 3 && s.results.innerHTML.includes('Rotterdam') && JSON.parse(kept['skipi-pdb-feed-types-v1']).length === 2, 'case 505: another type is added by a tap and the choice is kept on the device');
+  // case 733-30 (owner 16.12.2026): a row of the feed is a short card — «port [code] ★★ / date · rank · type · level», no account code
+  ok(s.results.innerHTML.includes('&lt;i&gt;long&lt;/i&gt; wait') && !s.results.innerHTML.includes('<i>long</i>') && /class="pdb-row-name">Odesa<\/span> <span class="pdb-badge">UA ODS<[\s\S]*?★★☆☆☆[\s\S]*?>03\.12 · Master · Bulk Carrier · Active participant</.test(s.results.innerHTML) && s.results.innerHTML.includes('>Bribes<') && !s.results.innerHTML.includes('SK-111111'), 'case 505: a row carries the port, the stars, the chips, the text as text and a nameless line (case 733: short — date, rank, vessel type, level)');
+  ok(/<select class="pdb-pill" data-qa="port-feed-types"[^>]*><option value="">Vessel type: all<\/option><option value="bulk_carrier" selected>Bulk Carrier · my type<\/option><option value="container">Container<\/option><\/select>/.test(s.typeSlot.innerHTML), 'case 505: his type is marked and «all types» is one tap away (case 733: a pill of the filter row)');
+  ok(/>01\.12 · bulk carrier · yours</.test(s.results.innerHTML) && !/made_up|\d+\s*(points|pts|%)/.test(s.results.innerHTML), 'case 505: the line ends with the word of the author\'s trust level — no points; an unknown level is not shown');
+  s.api.feedPick('container');
+  ok(rows(s) === 1 && s.results.innerHTML.includes('Rotterdam') && kept['skipi-pdb-feed-types-v1'] === '["container"]' && /value="container" selected/.test(s.typeSlot.innerHTML), 'case 505: another type is chosen by a tap and the choice is kept on the device (case 733: one type at a time)');
   s.api.feedAll();
   ok(rows(s) === 4 && s.results.innerHTML.includes('no type given'), 'case 505: «All types» shows every review, also those without a vessel type');
   s.api.search('NLRTM'); ok(rows(s) === 0, 'case 505: a search replaces the feed with the found ports');
@@ -280,13 +282,28 @@ function fakeServer(signedIn) {
   ok(rows(s) === 0 && s.results.innerHTML.includes('data-qa="port-feed-none"') && s.results.innerHTML.includes('Reviews from other types: 4.') && s.results.innerHTML.includes('SkipiPortDb.feedAll()'), 'case 505: nothing from his type - said so, with the count of the others and «Show all»');
   personal = { preferred_vessel_types: 'bulk_carrier' };
   s = await open('en');
-  ok(rows(s) === 2 && s.results.innerHTML.includes('>Bulk Carrier · my type<') && !s.results.innerHTML.includes('bulk_carrier ·'), 'case 505: a type saved as a key matches the same type written in words and is shown in words');
+  ok(rows(s) === 2 && s.typeSlot.innerHTML.includes('>Bulk Carrier · my type<') && !s.typeSlot.innerHTML.includes('bulk_carrier ·'), 'case 505: a type saved as a key matches the same type written in words and is shown in words');
   personal = null;
   s = await open('en');
   ok(rows(s) === 4, 'case 505: an account without a seafarer profile sees all the reviews');
   feedOff = true;
   s = await open('en');
   ok(rows(s) === 0 && !s.results.innerHTML.includes('Latest reviews') && s.results.innerHTML.includes('Type a port name'), 'case 505: without the feed the list opens as before');
+  // ---- case 733-30: the search — one field, the filters as pills in a row ----
+  s = boot('ru', fakeServer(true)); await tick();
+  ok(/placeholder="Название порта или UN\/LOCODE"/.test(s.rootEl.innerHTML) && /data-qa="port-filters"><select class="pdb-pill" data-qa="port-country"[^>]*><option value="">Страна: все<[\s\S]*?id="pdb-type-slot"[\s\S]*?data-qa="port-only-reviewed" aria-pressed="false"[^>]*>Только с отзывами</.test(s.rootEl.innerHTML), 'case 733: under the search field — the pills «Страна», «Тип судна», «Только с отзывами»');
+  s.api.country('UA');
+  const all = (s.results.innerHTML.match(/data-qa="port-row-/g) || []).length;
+  s.api.onlyReviewed();
+  ok(all > 1 && (s.rootEl.innerHTML.match(/data-qa="port-row-/g) || []).length === 1 && s.rootEl.innerHTML.includes('port-row-UAODS') && /data-qa="port-only-reviewed" aria-pressed="true"/.test(s.rootEl.innerHTML), 'case 733: «Только с отзывами» leaves the ports people have rated');
+  s.api.country('GE');
+  ok(s.results.innerHTML.includes('data-qa="port-none"') && s.results.innerHTML.includes('Выключите «Только с отзывами»'), 'case 733: nothing rated in the country — said so, with the way out');
+  s.api.onlyReviewed();
+  ok(s.rootEl.innerHTML.includes('port-row-GEPTI') && /data-qa="port-only-reviewed" aria-pressed="false"/.test(s.rootEl.innerHTML), 'case 733: switched off, every port is back');
+  s = boot('ru', fakeServer(true), null, { profile: () => 'chartering', listExtra: () => '<div id="ch-my-ports"></div>' }); await tick();
+  ok(s.rootEl.innerHTML.indexOf('id="ch-my-ports"') > 0 && s.rootEl.innerHTML.indexOf('id="ch-my-ports"') < s.rootEl.innerHTML.indexOf('id="pdb-results"'), 'case 733: a chartering account sees «Мои порты» first, the reviews after them');
+  s = boot('ru', fakeServer(true), null, { listExtra: () => '<div id="x-extra"></div>' }); await tick();
+  ok(s.rootEl.innerHTML.indexOf('id="x-extra"') > s.rootEl.innerHTML.indexOf('id="pdb-results"'), 'case 733: for the other profiles the order of the list is as before');
 }
 
 console.log('\nport_db_harness: ' + pass + ' passed, ' + fail + ' failed');
