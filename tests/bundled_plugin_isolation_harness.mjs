@@ -1083,27 +1083,16 @@ function bootMobile(opts) {
 }
 
 {
-  section('mobile-home-assistant — demo vault: the demo banner + create-profile CTA stay on the first screen, above the home grid (DECISIONS 249 kept under owner 07.10, no src-tauri change)');
+  section('case 311 — the demo is retired: the home carries no demo banner and the page has no demo flag, loader or door');
   const consent = { 'skipi-assistant-consent': '1' };
   const { sandbox, doc } = bootMobile({ seed: consent });
   await settleVm();
-  sandbox.mobileIsDemo = true;
   sandbox.mobileShow('home');
   const mm = mobileHtml(doc);
-  ok(mm.includes('data-qa="assistant-demo-banner"') && mm.includes('mobileCreateProfile()'), 'demo banner with «create my profile» renders on home (through step 0 since 06.09 — see ONB1)');
-  ok(mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 12, 'demo home keeps the full 12-icon grid under the banner (no dead end; three modules stand in the bottom bar, tasks/105)');
-  sandbox.mobileIsDemo = false;
-  sandbox.mobileShow('home');
-  ok(!mobileHtml(doc).includes('data-qa="assistant-demo-banner"'), 'no demo banner on a real vault');
-  // The demo flag may arrive AFTER the first render (loadVault async get_profile_status, dist ~:8856):
-  // the in-render self-check must flip the banner in place without changing mobileView.
-  const late = bootMobile({ seed: consent });
-  await settleVm();
-  const baseInvoke = late.sandbox.invoke;
-  late.sandbox.invoke = async (cmd, args) => (cmd === 'get_profile_status' ? { is_demo: '1' } : baseInvoke(cmd, args));
-  late.sandbox.mobileShow('home');
-  await settleVm();
-  ok(late.sandbox.mobileIsDemo === true && late.sandbox.mobileView === 'home' && mobileHtml(late.doc).includes('data-qa="assistant-demo-banner"'), 'async is_demo from get_profile_status re-renders home with the banner (mobileView stays home)');
+  ok(!mm.includes('assistant-demo') && mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 12, 'home is the full 12-icon grid with no demo banner above it (three modules stand in the bottom bar, tasks/105)');
+  ok(['mobileIsDemo', 'loadDemoVault', 'entryForkDemo', 'entryForkDemoChoice', 'entryForkDemoOpen', 'entryForkLeaveDemo', 'mobileAssistantDemoBannerHtml', 'demoSignInBarSync', '_efDemoNoLogin'].every((n) => typeof sandbox[n] === 'undefined'),
+    'the demo flag, loader, doors, banner, sign-in bar and gate exception do not exist');
+  ok(!/create_demo_vault|assistant-demo-|demo-signin|account\.skipi\.app\/app\/(crewing|broker)\/demo/.test(HTML), 'the page neither creates a demo profile nor links to a web demo');
 }
 
 {
@@ -1172,9 +1161,17 @@ function bootMobile(opts) {
   // 2026-12-16 (case 554 follow-up, the owner's screenshot of 05.12: «version EMBED-TEST» under the tagline): the version
   // line under the welcome tagline starts hidden and empty until the build is known. The pin is re-based and kept honest
   // the same way: put ONLY the old line back and the previous pin 49eae920 must come back byte for byte.
-  const liveNowVer = lines.slice(start, end + 1).join('\n') + '\n';
+  // 2026-12-16 (case 311, owner: «убрать демо с развилки вообще и демо как часть архитектуры»): the first-run profile
+  // form lost ONE button of its escape row, «Open demo». The pin is re-based and kept honest the same way: put ONLY
+  // that line back and the previous pin c7315d55 must come back byte for byte.
+  const liveNow311 = lines.slice(start, end + 1).join('\n') + '\n';
+  const FP_BACK_311 = '            <button type="button" class="btn btn-outline btn-sm" onclick="fpBackToVaults()">&larr; Back to vault selection</button>\n';
+  const FP_DEMO_311 = '            <button type="button" class="btn btn-outline btn-sm" onclick="fpUseExisting(\'de' + 'mo\')">Open de' + 'mo</button>\n';
+  ok(sha256Text(liveNow311) === 'fe31171677ac812f99173dc3c94ad663c960cd797fd2fa35f7d8e6c6f5e36b2e', 'desktop static markup region sha256 == the re-based pin (case 311: no «Open demo» in the first-run profile form)');
+  ok(liveNow311.split(FP_BACK_311).length === 2 && !/demo/i.test(liveNow311), 'case 311: the desktop markup does not mention a demo at all');
+  const liveNowVer = liveNow311.replace(FP_BACK_311, FP_BACK_311 + FP_DEMO_311);
   const VERSION_LINE_554 = '<p id="welcome-version-line" hidden style="margin-top:-4px;margin-bottom:14px;font-size:11px;color:var(--text2);opacity:0.7;">version <span id="welcome-version"></span></p>';
-  ok(sha256Text(liveNowVer) === 'c7315d55d55d2723e9c37fe37e4ad2791019f6d6b8128537e08c112614857fc2', 'desktop static markup region sha256 == the re-based pin (case 554: no «EMBED-TEST» under the tagline)');
+  ok(sha256Text(liveNowVer) === 'c7315d55d55d2723e9c37fe37e4ad2791019f6d6b8128537e08c112614857fc2', 'undoing ONLY the case 311 removal restores the previous pin c7315d55 byte for byte (case 554: no «EMBED-TEST» under the tagline)');
   ok(liveNowVer.split(VERSION_LINE_554).length === 2, 'case 554: the hidden version line is in the desktop markup exactly once');
   const liveNow101 = liveNowVer.replace(VERSION_LINE_554, '<p style="margin-top:-4px;margin-bottom:14px;font-size:11px;color:var(--text2);opacity:0.7;">version <span id="welcome-version">EMBED-' + 'TEST</span></p>');
   const PROFILE_TAB_101 = "    <div class=\"mod-tab\" onclick=\"showView('profile')\" id=\"mt-profile\" title=\"Seafarer profile\" style=\"display:none;\"><span>Profile</span></div>\n";
@@ -1310,7 +1307,7 @@ function bootMobile(opts) {
 }
 
 // ---------------------------------------------------------------------------
-// Entry fork «Sign in · Register · Demo» (canon (295), OWNER 06.09; card
+// Entry screen «Sign in · Register» (canon (295), OWNER 06.09; demo retired 16.12.2026, case 311; card
 // TASKCARD-2026-09-06-seafarer-mobile-entry-fork) — runtime drills D1–D12 of the
 // Supervisor prep audit ff9dc253, driven through the REAL init() on 'android'.
 // init() is kicked off synchronously by the last inline script and parks on its
@@ -1363,13 +1360,13 @@ const efCalled = (calls, cmd, pred) => calls.filter(([c, a]) => c === cmd && (!p
 const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), HTML.indexOf('id="update-banner"'));
 
 {
-  section('entry fork (D1/D1b) — S1 fresh install, no session: opaque fork with exactly three doors; header unreachable');
+  section('entry fork (D1/D1b) — S1 fresh install, no session: opaque fork with exactly two doors; header unreachable');
   const { doc, spies } = await efBoot({});
   ok(efForkShown(doc), 'D1: the fork overlay is shown on a fresh native start with no session');
   ok(spies.showEntryFork.length === 1, 'D1: showEntryFork() called exactly once');
   const f = String((efFork(doc) || {}).innerHTML || '');
-  for (const door of ['sign-in', 'register', 'demo']) ok((f.match(new RegExp(`data-qa="${door}"`, 'g')) || []).length === 1, `D1: door "${door}" rendered exactly once`);
-  ok((f.match(/<button\b/g) || []).length === 3, 'D1: exactly three buttons — no fourth door, no dismiss');
+  for (const door of ['sign-in', 'register']) ok((f.match(new RegExp(`data-qa="${door}"`, 'g')) || []).length === 1, `D1: door "${door}" rendered exactly once`);
+  ok((f.match(/<button\b/g) || []).length === 2 && !/demo|демо/i.test(f), 'D1: exactly two buttons — Sign in and Register; no Demo door (case 311), no dismiss');
   ok(!efGateShown(doc) && spies.showLoginGate.length === 0, 'D1: the login gate is NOT raised first (the fork comes first, natively)');
   // applyMobileMode() paints the idle welcome into #mobile-main before the token check (as it did under
   // the gate); what must NOT happen before a session is the landing / profile wizard being STARTED.
@@ -1400,7 +1397,7 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
 }
 
 {
-  section('entry fork (D3) — S2-cold with last vault = DEMO: demo is not a session → close_vault{forget:true} → fork');
+  section('entry fork (D3) — S2-cold with last vault = a DEMO left by an earlier version (case 311): never resumed → close_vault{forget:true} → fork');
   const { doc, spies, sandbox, calls } = await efBoot({ get_last_vault: '/demo', open_vault: EF_DEMO, get_profile_status: { is_demo: '1' } });
   ok(efForkShown(doc), 'D3: fork shown (no auto-demo on cold start)');
   ok(efCalled(calls, 'close_vault', (a) => a && a.forget === true).length === 1, 'D3: the remembered demo vault is closed AND forgotten (close_vault{forget:true})');
@@ -1439,22 +1436,18 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
 }
 
 {
-  section('entry fork (D7) — Demo door OFFLINE: demo vault opens WITHOUT a token, home with demo banner, no gate, no error-state');
-  const app = await efBoot({ create_demo_vault_auto: EF_DEMO, get_profile_status: { is_demo: '1' } }, { seed: { 'skipi-assistant-consent': '1' }, onLine: false });
-  const { doc, spies, sandbox, calls } = app;
-  sandbox.fetch = async () => { throw new Error('offline'); };
-  ok(efForkShown(doc), 'D7: fork shown first');
-  ok(typeof sandbox.entryForkDemo === 'function', 'D7: the Demo door handler exists');
-  if (typeof sandbox.entryForkDemo === 'function') { await sandbox.entryForkDemo(); await efSettle(); }
-  ok(efCalled(calls, 'create_demo_vault_auto').length === 1, 'D7: Demo creates the demo vault (create_demo_vault_auto) — no network involved');
-  ok(!efForkShown(doc), 'D7: fork hidden after Demo');
-  ok(spies.showLoginGate.length === 0 && !efGateShown(doc), 'D7: NO login gate for the demo vault (canon (295) п.3 exception, keyed on is_demo only)');
-  const h = mobileHtml(doc);
-  ok(spies.renderMobileShell.length >= 1 && h.includes('data-qa="assistant-demo-banner"'), 'D7: demo home rendered with the demo banner');
-  ok(h.includes('data-qa="mobile-menu-screen"') && !h.includes('data-qa="assistant-offline"'), 'D7: the offline demo home is the grid under the banner (navigator.onLine=false, fetch rejecting) — modules keep working, no chat error-state');
-  ok(!spies.showToast.some((a) => a[1] === 'error') && spies.err.length === 0, 'D7: no error toast / red error strip while offline');
-  ok(h.includes('data-qa="assistant-demo-signin"') && h.includes('entryForkLeaveDemo()'), 'D7: the demo banner offers the way back to the fork (Sign in)');
-  ok(sandbox.mobileIsDemo === true, 'D7: mobileIsDemo is true synchronously (info.is_demo stamped by loadDemoVault)');
+  section('case 311 (D7) — a demo profile left on the device, opened mid-session by a signed-in account: closed + forgotten, the account goes on to its own profile');
+  const app = await efBoot({ get_last_vault: '/v', open_vault: EF_REAL, app_login_status: { logged_in: true } }, { seed: { 'skipi-assistant-consent': '1' } });
+  const { doc, spies, sandbox, calls, base } = app;
+  let closed = false;
+  sandbox.invoke = async (cmd, args) => { calls.push([cmd, args]); if (cmd === 'get_profile_status') return { is_demo: closed ? '' : '1' }; if (cmd === 'close_vault') { closed = true; return {}; } return base(cmd, args); };
+  calls.length = 0; spies.initNoVaultLanding.length = 0;
+  await sandbox.loadVault({ ...EF_DEMO });
+  await efSettle();
+  ok(efCalled(calls, 'close_vault', (a) => a && a.forget === true).length === 1, 'D7: the leftover demo profile is closed AND forgotten');
+  ok(spies.initNoVaultLanding.length === 1 && spies.initNoVaultLanding[0][0] === true, 'D7: the signed-in account goes on to its own profile (initNoVaultLanding)');
+  ok(spies.showLoginGate.length === 0 && !efGateShown(doc) && !mobileHtml(doc).includes('assistant-demo'), 'D7: no sign-in form over it and no demo home');
+  ok(doc.getElementById('scr-content').style.display === 'none' || spies.initNoVaultLanding.length === 1, 'D7: the demo shell is hidden before the account is opened');
 }
 
 {
@@ -1475,10 +1468,9 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
 }
 
 {
-  section('entry fork (D8b) — Sign out while the DEMO is open: demo closed + forgotten, nothing parked');
-  const app = await efBoot({ create_demo_vault_auto: EF_DEMO, get_profile_status: { is_demo: '1' }, get_current_vault_path: '/demo', open_vault: EF_DEMO }, { seed: { 'skipi-assistant-consent': '1' } });
+  section('entry fork (D8b) — Sign out while a leftover DEMO profile is open (case 311): closed + forgotten, nothing parked');
+  const app = await efBoot({ get_profile_status: { is_demo: '1' }, get_current_vault_path: '/demo', open_vault: EF_DEMO }, { seed: { 'skipi-assistant-consent': '1' } });
   const { doc, sandbox, calls } = app;
-  if (typeof sandbox.entryForkDemo === 'function') { await sandbox.entryForkDemo(); await efSettle(); }
   calls.length = 0;
   await sandbox.appLogoutToGate();
   await efSettle();
@@ -1536,38 +1528,16 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
 }
 
 {
-  section('entry fork (D11) — demo → Sign in: close_vault{forget:true} FIRST, fork with NO vault open, login parks (never written into the demo)');
-  const app = await efBoot({ create_demo_vault_auto: EF_DEMO, get_profile_status: { is_demo: '1' } }, { seed: { 'skipi-assistant-consent': '1' } });
-  const { doc, sandbox, calls, spies, base } = app;
-  if (typeof sandbox.entryForkDemo === 'function') { await sandbox.entryForkDemo(); await efSettle(); }
-  ok(mobileHtml(doc).includes('data-qa="assistant-demo-signin"'), 'D11: demo home shows the Sign in way back');
-  calls.length = 0;
-  ok(typeof sandbox.entryForkLeaveDemo === 'function', 'D11: the leave-demo handler exists');
-  if (typeof sandbox.entryForkLeaveDemo === 'function') { await sandbox.entryForkLeaveDemo(); await efSettle(); }
-  ok(efCalled(calls, 'close_vault', (a) => a && a.forget === true).length === 1, 'D11: leaving the demo closes + forgets it');
-  ok(efForkShown(doc) && !efGateShown(doc), 'D11: fork shown (not the gate) after leaving the demo');
-  ok(sandbox._loginGatePending === null, 'D11: nothing parked — Sign in must NOT resume the demo vault');
-  ok(doc.getElementById('scr-content').style.display === 'none', 'D11: shell hidden behind the fork');
-  // Sign in with no vault open → app_login parks the login (pending:true) → continuation, not the demo.
-  sandbox.invoke = async (cmd, args) => { calls.push([cmd, args]); if (cmd === 'app_login') return { pending: true }; if (cmd === 'app_login_status') return { logged_in: true, pending: true }; return base(cmd, args); };
-  if (typeof sandbox.entryForkSignIn === 'function') sandbox.entryForkSignIn();
-  doc.getElementById('lg-email').value = 'qa@example.com'; doc.getElementById('lg-password').value = 'x';
-  await sandbox.doAppLogin();
-  await efSettle();
-  ok(efCalled(calls, 'app_login').length === 1 && efCalled(calls, 'create_demo_vault_auto').length === 0 && efCalled(calls, 'open_vault').length === 0, 'D11: login goes through app_login with no vault re-opened (token parked, lands in the first REAL vault)');
-  ok(spies.showWelcome.length === 0 && mobileHtml(doc).includes('data-account-restore-retry') && !mobileHtml(doc).includes('data-qa="assistant-demo-banner"'), 'D11 (№976): continuation = the account screen — not the demo home, not the create/open choice');
-}
-
-{
-  // Дело № 310 (owner 28.11.2026: «тот экран войти, регистрация, демо актуален для всех профилей… унификация»):
+  // Дело № 310 (owner 28.11.2026: «тот экран войти, регистрация, демо актуален для всех профилей… унификация»;
+  // the Demo door itself was retired on 16.12.2026, case 311):
   // the desktop used to raise the bare sign-in form; the entry screen is now ONE for the phone and the desktop.
-  section('entry fork (D12, дело № 310) — desktop (linux): the SAME entry screen Sign in · Register · Demo; only the web shell keeps the plain gate');
+  section('entry fork (D12, дело № 310) — desktop (linux): the SAME entry screen Sign in · Register; only the web shell keeps the plain gate');
   const { doc, spies, sandbox } = await efBoot({}, { platform: 'linux' });
   ok(spies.showEntryFork.length === 1 && efForkShown(doc), 'D12: the entry screen is the first screen on desktop');
   ok(spies.showLoginGate.length === 0 && !efGateShown(doc), 'D12: the sign-in form is not raised until Sign in is chosen');
-  ok(['sign-in', 'register', 'demo'].every((qa) => String(efFork(doc).innerHTML).includes('data-qa="' + qa + '"')), 'D12: three doors — Sign in, Register, Demo');
+  ok(['sign-in', 'register'].every((qa) => String(efFork(doc).innerHTML).includes('data-qa="' + qa + '"')) && (String(efFork(doc).innerHTML).match(/<button\b/g) || []).length === 2 && !/demo|демо/i.test(String(efFork(doc).innerHTML)), 'D12: two doors — Sign in and Register; no Demo (case 311)');
   // owner 28.11.2026: «на телефоне выглядит лучше всего… писать one app for seafarers, crewing and charterers не нужно»
-  ok(!/mobile-entry-fork-sub|One app for|Одно приложение/.test(String(efFork(doc).innerHTML)) && /<div class="mobile-entry-fork-title"[^>]*>Skipi<\/div>/.test(String(efFork(doc).innerHTML)), 'D12: the entry screen is the name and the three doors — no line under the name');
+  ok(!/mobile-entry-fork-sub|One app for|Одно приложение/.test(String(efFork(doc).innerHTML)) && /<div class="mobile-entry-fork-title"[^>]*>Skipi<\/div>/.test(String(efFork(doc).innerHTML)), 'D12: the entry screen is the name and the two doors — no line under the name');
   {
     const phone = await efBoot({});
     ok(String(efFork(phone.doc).innerHTML) === String(efFork(doc).innerHTML), 'D12: the phone and the desktop render the entry screen byte for byte the same');
@@ -1575,43 +1545,24 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
   ok(!doc.body.classList.contains('mobile-mode') && !doc.body.classList.contains('mobile-native'), 'D12: no mobile-mode on desktop');
   sandbox.entryForkSignIn(); await efSettle();
   ok(efGateShown(doc) && !efForkShown(doc) && !!doc.getElementById('lg-back'), 'D12: Sign in opens the form with «← Back» to the entry screen');
-  // Owner 28.11.2026: «как мы узнаем, какое демо показывать… нужно дать ему развилку — моряковское, чартеринг
-  // или крюинг», the same on the phone and the desktop.
+  // Case 311 (owner 16.12.2026: «убрать демо с развилки вообще и демо как часть архитектуры»): the choice of three
+  // demos behind the Demo door is gone together with the door — on the phone and on the desktop.
   for (const platform of ['linux', 'android']) {
-    const app = await efBoot({ create_demo_vault_auto: () => ({ ...EF_DEMO }), get_profile_status: { is_demo: '1' } }, { platform });
+    const app = await efBoot({}, { platform });
     const fork0 = String(efFork(app.doc).innerHTML);
-    ok(/data-qa="demo" onclick="entryForkDemoChoice\(\)"/.test(fork0), platform + ' demo choice: the Demo door opens the choice, not a demo');
-    app.sandbox.entryForkDemoChoice(); await efSettle();
-    const h = String(efFork(app.doc).innerHTML);
-    ok(efForkShown(app.doc) && efCalled(app.calls, 'create_demo_vault_auto').length === 0, platform + ' demo choice: nothing is opened until a profile is chosen');
-    ok(['demo-seafarer', 'demo-crewing', 'demo-chartering'].every((qa) => h.includes('data-qa="' + qa + '"')) && (h.match(/class="mobile-primary-action"/g) || []).length === 3,
-      platform + ' demo choice: exactly three doors — Seafarer, Crewing, Chartering');
-    ok(/data-qa="demo-seafarer" onclick="entryForkDemo\(\)"/.test(h) && h.includes('data-qa="demo-choice-back"') && !/Broker|брокер/i.test(h), platform + ' demo choice: the seafarer door is the in-app demo; «← Back» is there; no «Broker» wording');
-    await app.sandbox.entryForkDemoOpen('crewing'); await app.sandbox.entryForkDemoOpen('chartering'); await efSettle();
-    const opened = efCalled(app.calls, 'open_external_url').map(([, a]) => a && a.url);
-    ok(opened.length === 2 && opened[0] === 'https://account.skipi.app/app/crewing/demo' && opened[1] === 'https://account.skipi.app/app/broker/demo' && efForkShown(app.doc),
-      platform + ' demo choice: Crewing and Chartering open their web demos in the browser, the choice stays on screen');
-    app.sandbox.entryForkDemoBack(); await efSettle();
-    ok(String(efFork(app.doc).innerHTML) === fork0, platform + ' demo choice: «← Back» returns to the entry screen');
-    app.sandbox.entryForkDemoChoice(); await app.sandbox.entryForkDemo(); await efSettle();
-    ok(efCalled(app.calls, 'create_demo_vault_auto').length === 1 && !efForkShown(app.doc) && !efGateShown(app.doc), platform + ' demo choice: Seafarer opens the demo without a sign-in form');
-    if (platform === 'linux') {
-      const phone = await efBoot({});
-      app.sandbox.showEntryFork(); app.sandbox.entryForkDemoChoice(); phone.sandbox.entryForkDemoChoice();
-      ok(String(efFork(phone.doc).innerHTML) === String(efFork(app.doc).innerHTML), 'demo choice: the phone and the desktop render it byte for byte the same');
-    }
+    ok(!/demo|демо/i.test(fork0) && !app.doc.querySelector('[data-qa="demo-choice"]') && efCalled(app.calls, 'open_external_url').length === 0, platform + ': no Demo door, no choice of demos, nothing opened in the browser');
   }
   const web = bootApp({ platform: 'linux' });
   web.sandbox.__SKIPI_WEBDESKTOP__ = true;
-  ok(web.sandbox._efEntryHere() === false && web.sandbox._efDemoNoLogin({ is_demo: '1' }) === false && sandbox._efEntryHere() === true,
-    'D12: the web shell is the one exception — it signs in on account.skipi.app, no entry screen and no session-less demo there');
+  ok(web.sandbox._efEntryHere() === false && sandbox._efEntryHere() === true,
+    'D12: the web shell is the one exception — it signs in on account.skipi.app, no entry screen there');
 }
 
 {
   // Owner 24.11 (desktop): signed in and landed in «Skipi Demo» with an empty profile and «Open your own profile
   // to enable synchronization». init() handed a remembered DEMO to loadVault(); the gate went up OVER it, Sign in
   // resumed the demo and app_login wrote the token into it — so even later starts reopened the demo, «signed in».
-  section('desktop cold start with last vault = DEMO: the demo is never resumed → close_vault{forget:true} → entry screen → Sign in downloads the account');
+  section('desktop cold start with last vault = a DEMO left by an earlier version (case 311): never resumed → close_vault{forget:true} → entry screen → Sign in downloads the account');
   for (const tokenInDemo of [false, true]) {
     const tag = tokenInDemo ? '(token already written into the demo)' : '(no token)';
     let closed = false;
@@ -1679,16 +1630,9 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
     ok(reloads === 1 && !web.calls.some(([c]) => c === 'get_account_sync_status' || c === 'restore_account_profile'), 'web shell: Retry reloads the page (the server reads the account again)');
   }
   {
-    // the desktop demo opens from the entry screen without a session and carries its own way back
-    const app = await efBoot({ create_demo_vault_auto: () => ({ ...EF_DEMO }), get_profile_status: { is_demo: '1' } }, { platform: 'linux' });
-    await app.sandbox.entryForkDemo(); await efSettle();
-    const bar = app.doc.getElementById('demo-signin-bar');
-    ok(!efGateShown(app.doc) && !efForkShown(app.doc) && app.spies.showLoginGate.length === 0, 'desktop demo: opens with no sign-in form');
-    ok(!!bar && bar.style.display === 'flex' && String(bar.innerHTML).includes('entryForkLeaveDemo()'), 'desktop demo: the «Sign in» bar is on screen');
-    await app.sandbox.entryForkLeaveDemo(); await efSettle();
-    ok(efForkShown(app.doc) && bar.style.display === 'none' && efCalled(app.calls, 'close_vault', (a) => a && a.forget === true).length === 1, 'desktop demo: Sign in closes and forgets the demo and returns to the entry screen');
+    // case 311: the desktop «Sign in» bar of the demo is gone with the demo
     const real = await efBoot({ app_login_status: { logged_in: true, email: 'synthetic@example.invalid' }, get_last_vault: '/v', open_vault: { ...EF_REAL } }, { platform: 'linux' });
-    ok(!real.doc.getElementById('demo-signin-bar') || real.doc.getElementById('demo-signin-bar').style.display === 'none', 'a real signed-in profile shows no demo bar');
+    ok(!real.doc.getElementById('demo-signin-bar') && !/demo-signin-bar/.test(HTML), 'no demo sign-in bar exists on the desktop');
   }
 }
 
@@ -1699,11 +1643,9 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
   // scanning app_data_dir/vaults. init() then fed that vault straight to loadVault() with no native
   // check: VaultInfo carries no is_demo, so the demo exception was false and a BARE login gate went
   // up OVER an OPEN demo vault — app_login would have written the token into the demo (the very thing
-  // the card forbids), and the next Demo tap wipes it with remove_dir_all.
-  // A FRESH object on purpose: loadDemoVault() stamps is_demo='1' onto whatever
-  // create_demo_vault_auto returned, so the shared EF_DEMO constant is already stamped by the
-  // drills above — while Rust's VaultInfo (db.rs) carries NO is_demo field at all. What
-  // open_vault() hands back for a demo found on disk is exactly this: an unstamped info.
+  // the card forbids).
+  // Rust's VaultInfo (db.rs) carries NO is_demo field at all: what open_vault() hands back for a demo
+  // found on disk is exactly this — an unstamped info; the demo is recognised by get_profile_status.
   const diskDemo = { name: 'Skipi Demo', account_type: 'seafarer', position: 'master', vessel_category: 'tanker' };
   const { doc, spies, sandbox, calls } = await efBoot({ get_recent_vaults: ['/demo'], open_vault: diskDemo, get_profile_status: { is_demo: '1' } });
   ok(efForkShown(doc) && spies.showEntryFork.length === 1, 'D13: a recent DEMO on a cold start with no session lands on the fork');
@@ -4830,7 +4772,9 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
 
 {
   section('ONB1 — «Create my profile» no longer walks into the nine-step wizard: step 0 «Account first» stands between (OWNER 06.09, DECISIONS (351))');
-  // The complaint, proved in the code before it was fixed: the demo banner's «Create my
+  // The complaint, proved in the code before it was fixed: the «Create my profile» button (it stood in
+  // the banner of the demo, retired on 16.12.2026 with the demo itself — case 311)
+  // — «Create my
   // profile» called mobileStartVaultWizard() directly, the wizard is MOBILE_SETUP_TOTAL_STEPS
   // = 9 screens of forms, its last step creates a LOCAL vault — and loadVault() then raises
   // the HARD LOGIN GATE (№117) over the whole shell. Nine steps of typing, then a wall.
@@ -4846,28 +4790,25 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   const directOpeners = CODE_HTML.match(/onclick="[^"]*mobileStartVaultWizard/g) || [];
   ok(directOpeners.length === 0,
     'no control in the shipped dist opens the wizard directly — every «create my profile» goes through mobileCreateProfile() (offenders: ' + JSON.stringify(directOpeners) + ')');
-  ok(/data-qa="assistant-demo-create-profile" onclick="mobileCreateProfile\(\)"/.test(HTML),
-    'and the button from the complaint — «Create my profile» in the demo banner — is one of them');
+  ok((CODE_HTML.match(/mobileCreateProfile\(\)/g) || []).length === 2 && /await mobileCreateProfile\(\);/.test(CODE_HTML),
+    'and the one remaining «create my profile» call in the page goes through that door (the button of the demo banner is gone with the demo, case 311)');
   ok(/async function mobileCreateProfile\(\)\{\s*\n\s*if\(await _hasLoginToken\(\)\)\{ hideAccountFirst\(\); return mobileStartVaultWizard\(\); \}\s*\n\s*showAccountFirst\(\);/.test(HTML),
     'mobileCreateProfile() is the gate itself: a live account passes straight through to the wizard, no account raises step 0');
   ok(/MOBILE_SETUP_TOTAL_STEPS\s*=\s*9\b/.test(HTML), 'the wizard behind it is untouched — still the same 9 steps (PRESERVE)');
-  // live: demo home → tap «Create my profile» → step 0, and the wizard is NOT started
-  const app = await efBoot({ create_demo_vault_auto: EF_DEMO, get_profile_status: { is_demo: '1' } }, { seed: { 'skipi-assistant-consent': '1' } });
+  // live: no session → «create my profile» → step 0, and the wizard is NOT started
+  const app = await efBoot({}, { seed: { 'skipi-assistant-consent': '1' } });
   const { doc, sandbox, spies, calls } = app;
-  await sandbox.entryForkDemo();
-  await efSettle();
-  ok(mobileHtml(doc).includes('data-qa="assistant-demo-create-profile"'), 'ONB1 (render): the demo home really carries the button the complaint is about');
   ok(!afShown(doc), 'ONB1 (render): step 0 is not on screen before it is asked for');
   spies.mobileStartVaultWizard.length = 0;
   await sandbox.mobileCreateProfile();
   await efSettle();
-  ok(afShown(doc), 'ONB1 (render): tapping it raises step 0 «Account first»');
+  ok(afShown(doc), 'ONB1 (render): asking to create a profile raises step 0 «Account first»');
   ok(spies.mobileStartVaultWizard.length === 0, 'ONB1 (render): and the nine-step wizard is NOT started — that is the whole fix');
   ok(afHtml(doc).includes('Account first'), 'ONB1 (render): the screen says what it wants and why');
   // negative: put the old direct call back
-  const backDirect = HTML.replace('data-qa="assistant-demo-create-profile" onclick="mobileCreateProfile()"', 'onclick="mobileStartVaultWizard()"');
+  const backDirect = HTML.replace('data-qa="empty-profile-fill" onclick="openForcedProfile(true)"', 'onclick="mobileStartVaultWizard()"');
   ok(backDirect !== HTML && (stripCodeComments(backDirect).match(/onclick="[^"]*mobileStartVaultWizard/g) || []).length === 1,
-    'NEGATIVE: restoring the direct «Create my profile» → wizard call turns this drill red (that is B2 coming back)');
+    'NEGATIVE: a control that opens the wizard directly turns this drill red (that is B2 coming back)');
   // and with a live account step 0 must NOT appear — otherwise the fix is a wall of its own
   {
     const signedIn = await efBoot({ app_login_status: { logged_in: true, pending: true } });
@@ -4889,13 +4830,12 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   }
   ok(!/mobileStartVaultWizard\(|mobileCreateProfile\(/.test(af), 'no control inside step 0 leads into the wizard — the only ways on are the two doors');
   ok(/data-qa="account-first-back"/.test(af) && !/<button[^>]*account-first-back/.test(af),
-    'the way OUT is a link, not a third door: an overlay a user cannot leave would be a new dead end, and Back returns to the demo, never to the wizard');
-  ok(/data-qa="account-first-demo-note"/.test(af) && /no account needed/.test(af),
-    'and the honest footer is there: the app can still be seen in demo without an account');
+    'the way OUT is a link, not a third door: an overlay a user cannot leave would be a new dead end, and Back never leads to the wizard');
+  ok(!/account-first-demo-note|demo|демо/i.test(af) && !/demo|демо/i.test(HTML.slice(HTML.indexOf('function _afTxt(){'), HTML.indexOf('function showAccountFirst(){'))),
+    'case 311: step 0 no longer points at a demo — in either language');
   // the doors actually work — Register opens exactly the existing external URL, Sign in reaches the gate
   {
-    const reg = await efBoot({ create_demo_vault_auto: EF_DEMO, get_profile_status: { is_demo: '1' } }, { seed: { 'skipi-assistant-consent': '1' } });
-    await reg.sandbox.entryForkDemo(); await efSettle();
+    const reg = await efBoot({}, { seed: { 'skipi-assistant-consent': '1' } });
     await reg.sandbox.mobileCreateProfile(); await efSettle();
     reg.calls.length = 0;
     reg.sandbox.accountFirstRegister();
@@ -4906,15 +4846,12 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
     ok(afShown(reg.doc), 'ONB2 (render): step 0 stays up behind it (registration finishes in the browser; Sign in is the way back)');
   }
   {
-    const si = await efBoot({ create_demo_vault_auto: EF_DEMO, get_profile_status: { is_demo: '1' }, app_login_status: { logged_in: false } }, { seed: { 'skipi-assistant-consent': '1' } });
-    await si.sandbox.entryForkDemo(); await efSettle();
+    const si = await efBoot({ app_login_status: { logged_in: false } }, { seed: { 'skipi-assistant-consent': '1' } });
     await si.sandbox.mobileCreateProfile(); await efSettle();
     si.calls.length = 0; si.spies.mobileStartVaultWizard.length = 0;
     await si.sandbox.accountFirstSignIn();
     await efSettle();
     ok(!afShown(si.doc) && efGateShown(si.doc), 'ONB2 (render): Sign in leads to the login gate — the account really is asked for FIRST');
-    ok(efCalled(si.calls, 'close_vault', (a) => a && a.forget === true).length === 1,
-      'ONB2 (render): and the demo vault is closed AND forgotten on the way — a login token must never land in the vault the next Demo tap wipes');
     ok(si.spies.mobileStartVaultWizard.length === 0, 'ONB2 (render): still no wizard before the account exists');
     // the errand is finished after login, not abandoned on a landing screen
     const timers = [];
@@ -4926,51 +4863,41 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
     ok(si.spies.mobileStartVaultWizard.length === 1, 'ONB2 (render): and THAT continuation is the profile setup the user asked for — it starts once, after the account');
   }
   // negatives
-  const thirdDoor = af.replace('<div class="mobile-entry-fork-sub" data-qa="account-first-demo-note"',
-    '<button data-qa="account-first-skip" onclick="mobileStartVaultWizard()">Continue without an account</button><div class="mobile-entry-fork-sub" data-qa="account-first-demo-note"');
+  const thirdDoor = af + '<button data-qa="account-first-skip" onclick="mobileStartVaultWizard()">Continue without an account</button>';
   ok(thirdDoor !== af && (thirdDoor.match(/<button\b/g) || []).length === 3 && /mobileStartVaultWizard\(/.test(thirdDoor),
     'NEGATIVE: a third door «Continue without an account» that opens the wizard turns both rules of this drill red');
   const noRegister = af.replace(/<button[^>]*data-qa="account-first-register"[\s\S]*?<\/button>/, '');
   ok((noRegister.match(/<button\b/g) || []).length === 1,
     'NEGATIVE: dropping Register (leaving only Sign in) turns it red too — a user with no account would have nowhere to go');
 
-  section('ONB2b — the demo still opens with NO account and NO login: the answer to Guideline 5.1.1(v) must survive step 0');
-  // This is the drill that keeps the fix from becoming a wall. Apple may not be asked to
-  // register to see the app; the demo is what makes requiring an account for a PERSONAL
-  // vault legitimate rather than «data you do not need».
+  section('ONB2b — case 311: nothing opens without an account any more — the demo and its exception at the gate are retired');
+  // Until 16.12.2026 a demo profile opened with no account and no login. The owner retired the demo
+  // («демо наоборот только отталкивает»): the first screen is Sign in · Register, and the gate has no exception.
   {
-    const d = await efBoot({ create_demo_vault_auto: EF_DEMO, get_profile_status: { is_demo: '1' } }, { seed: { 'skipi-assistant-consent': '1' } });
-    ok(efForkShown(d.doc) && String((efFork(d.doc) || {}).innerHTML || '').includes('data-qa="demo"'),
-      'ONB2b: the Demo door is still on the first screen');
-    await d.sandbox.entryForkDemo();
-    await efSettle();
-    ok(!efGateShown(d.doc) && d.spies.showLoginGate.length === 0, 'ONB2b: Demo opens the app with NO login gate at all');
-    ok(!afShown(d.doc), 'ONB2b: and step 0 does not appear for the demo — the account is only asked for a REAL profile');
-    ok(mobileHtml(d.doc).includes('data-qa="assistant-demo-banner"') && d.spies.renderMobileShell.length >= 1, 'ONB2b: the shell really renders on demo data');
-    // the exception is keyed on is_demo alone, and it is load-bearing: prove BOTH branches live
-    ok(d.sandbox._efDemoNoLogin({ is_demo: '1' }) === true && d.sandbox._efDemoNoLogin({ is_demo: '0' }) === false && d.sandbox._efDemoNoLogin({}) === false,
-      'ONB2b: the exception answers to is_demo and to nothing else');
+    const d = await efBoot({}, { seed: { 'skipi-assistant-consent': '1' } });
+    ok(efForkShown(d.doc) && !/demo|демо/i.test(String((efFork(d.doc) || {}).innerHTML || '')), 'ONB2b: the first screen carries no Demo door');
+    ok(typeof d.sandbox._efDemoNoLogin === 'undefined' && typeof d.sandbox.entryForkDemo === 'undefined', 'ONB2b: the exception predicate and the Demo door handler do not exist');
     d.spies.showLoginGate.length = 0;
-    await d.sandbox.loadVault({ ...EF_REAL, is_demo: '0' });
+    await d.sandbox.loadVault({ ...EF_REAL, is_demo: '1' });
     await efSettle();
-    ok(d.spies.showLoginGate.length === 1 && efGateShown(d.doc),
-      'ONB2b (behaviour): a token-less NON-demo vault is still stopped by the gate — the demo exception is an exception, not a hole');
+    ok(d.spies.showLoginGate.length === 1 && efGateShown(d.doc) && d.spies.renderMobileShell.length === 0,
+      'ONB2b (behaviour): a token-less profile is stopped by the gate even when it claims to be a demo — there is no exception left');
   }
 
   section('ONB3 — HARD LOGIN GATE №117 is not weakened by any of this (byte-for-byte)');
-  const GATE_LINE = 'if(!(await _hasLoginToken())&&!_efDemoNoLogin(info)){';
-  ok((HTML.match(new RegExp(GATE_LINE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length === 1,
-    'the gate condition is exactly «' + GATE_LINE + '», once, in loadVault()');
+  const GATE_LINE = 'if(!(await _hasLoginToken())){';
   const loadVaultBody = HTML.slice(HTML.indexOf('async function loadVault(info){'), HTML.indexOf('async function loadVault(info){') + 900);
+  ok(loadVaultBody.split(GATE_LINE).length === 2 && !/_hasLoginToken\(\)\)\s*&&/.test(loadVaultBody),
+    'the gate condition is exactly «' + GATE_LINE + '», once, in loadVault() — the bare token check, nothing beside it (case 311)');
   ok(loadVaultBody.includes(GATE_LINE) && loadVaultBody.indexOf(GATE_LINE) < loadVaultBody.indexOf('show(\'scr-content\')'),
     'and it is the FIRST thing loadVault does — the shell is never shown before it');
   ok(!/showAccountFirst|mobileCreateProfile|accountFirstSignIn/.test(loadVaultBody),
     'step 0 did not wire itself into the gate: the gate is untouched by this slice');
   // negatives
   for (const [label, weakened] of [
-    ['dropping the token check', HTML.replace(GATE_LINE, 'if(!_efDemoNoLogin(info)){')],
-    ['widening the exception to any vault', HTML.replace(GATE_LINE, 'if(!(await _hasLoginToken())&&!isNativeMobile()){')],
-    ['turning the gate off', HTML.replace(GATE_LINE, 'if(false){')],
+    ['putting an exception back beside the token check', loadVaultBody.replace(GATE_LINE, 'if(!(await _hasLoginToken())&&!info.is_demo){')],
+    ['widening the exception to any vault', loadVaultBody.replace(GATE_LINE, 'if(!(await _hasLoginToken())&&!isNativeMobile()){')],
+    ['turning the gate off', loadVaultBody.replace(GATE_LINE, 'if(false){')],
   ]) {
     ok(!weakened.includes(GATE_LINE), 'NEGATIVE: ' + label + ' turns this drill red');
   }
@@ -4983,7 +4910,7 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   ok(afWordHits.length === 0, 'not one purchase word in step 0 copy (offenders: ' + JSON.stringify(afWordHits.map((h) => h.label)) + ')');
   const afHostHits = nopayScan([{ file: 'step0', text: AF_COPY }], 'host').filter((h) => h.count > 0);
   ok(afHostHits.length === 0, 'and no payment host either (offenders: ' + JSON.stringify(afHostHits.map((h) => h.label)) + ')');
-  ok(!/\bfree\b|бесплат/i.test(AF_COPY), 'nor a «free» claim (decision 253) — the demo line says «no account needed», not a price');
+  ok(!/\bfree\b|бесплат/i.test(AF_COPY), 'nor a «free» claim (decision 253)');
   const DATE_WORDS = /\bsoon\b|\bshortly\b|\blater this\b|coming\s+(?:soon|weeks?|months?)|скоро|в ближайш|позже/i;
   ok(!DATE_WORDS.test(AF_COPY), 'and no promise of a date (rule (324))');
   // negatives — the same scan over the same copy with the two things it forbids added
@@ -9401,8 +9328,8 @@ async function s1Boot(map, consent, opts) {
     setAttribute() {} });
   const wipe = () => { for (const k of Object.keys(made)) delete made[k]; };
   let gate = null;
-  const home = { setTimeout, getUiLang: () => 'en', mobileEsc: String, mobileIsDemo: false, mobileProfileEmpty: false, allDocs: [],
-    isNativeMobile: () => true, shouldUseMobileShell: () => true, mobileDemoFlagSelfCheck() {}, mobileCompletenessPercent: () => 0, mobileMenuIconTile: () => '',
+  const home = { setTimeout, getUiLang: () => 'en', mobileEsc: String, mobileProfileEmpty: false, allDocs: [],
+    isNativeMobile: () => true, shouldUseMobileShell: () => true, mobileProfileEmptySelfCheck() {}, mobileCompletenessPercent: () => 0, mobileMenuIconTile: () => '',
     profilePilotAllowed: false, seafarerProfileOpen() { return false; }, mobileMainHtml: wipe, mobileHomeLocalizeModules() {}, mobileHomeApplyLayout() {}, mobileSetProfileMeterPct() {}, TRUST_SCORE_ICON: '', trustScoreRefreshTile() {},
     document: { getElementById: (id) => (/^mhb-(docs|experience)-meter$/.test(id) ? node(id) : null) } };
   home.invoke = async (cmd) => {
@@ -9945,7 +9872,7 @@ for (const pilot of [true, false]) {
     return undefined;
   } });
   await efSettle(); const s = app.sandbox, doc = app.doc;
-  s.currentAccountType = 'seafarer'; s.mobileIsDemo = false; s.profilePilotAllowed = pilot;
+  s.currentAccountType = 'seafarer'; s.profilePilotAllowed = pilot;
   // VmDocument does not match attribute selectors: hand the painted section to the module.
   const qs = doc.querySelector.bind(doc);
   doc.querySelector = (sel) => sel === '[data-profile-pilot]' ? { querySelector: () => null } : qs(sel);
@@ -10082,7 +10009,6 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     ['other role', { ...owner, role: 'crewing' }, false]
   ]) {
     s.resetProfilePilot();
-    s.mobileIsDemo = false;
     s.invoke = async () => session;
     await s.checkProfilePilot(s.profilePilotEpoch);
     s.renderMobileMenu(); s.hoodChrome();
@@ -10094,9 +10020,6 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     // tasks/101: the profile module itself is open to every seafarer vault; only the pilots stay with the named account.
     const profileTab = doc.querySelector('[data-qa="tab-profile"]');
     ok(profileTab && profileTab.style.display !== 'none' && /hoodTab\('profile'\)/.test(profileTab.getAttribute('onclick')) && !menu.includes('SeafarerPilot.open()'), 'seafarer profile module entry is shown to every seafarer: ' + label);
-    s.mobileIsDemo = true; s.renderMobileMenu(); s.hoodChrome();
-    ok(!doc.getElementById('mobile-main').innerHTML.includes('SeafarerPilot.open()') && doc.querySelector('[data-qa="tab-profile"]').style.display === 'none', 'the demo vault has no profile module entry: ' + label);
-    s.mobileIsDemo = false;
   }
   let unlock;
   s.invoke = () => new Promise(resolve => { unlock = resolve; });
@@ -10173,7 +10096,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     return undefined;
   } });
   await efSettle();
-  s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer'; s.mobileIsDemo = false;
+  s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer';
   const bar = () => doc.getElementById('hood-tabbar');
   const tabs = () => [...doc.querySelectorAll('.hood-tab')].filter((b) => b.style.display !== 'none').sort((a, b) => Number(a.style.order) - Number(b.style.order));
   const active = () => tabs().filter((b) => b.classList.contains('active')).map((b) => b.getAttribute('data-tab'));

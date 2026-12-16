@@ -20,7 +20,6 @@ import subprocess
 import sys
 import time
 import urllib.request
-import zipfile
 from typing import Iterable
 
 
@@ -375,25 +374,6 @@ def backup_zip_static(repo: pathlib.Path) -> Result:
     return Result("backup/restore static gate", PASS, "SQLite backup API, WAL/shm skip, manifest, and safe zip extraction are present.", time.time() - started)
 
 
-def demo_vault_zip_sanity(repo: pathlib.Path) -> Result:
-    started = time.time()
-    path = repo / "src-tauri" / "resources" / "demo-vault.zip"
-    if not path.exists():
-        return Result("packaged demo vault sanity", FAIL, "resources/demo-vault.zip missing", time.time() - started)
-    try:
-        with zipfile.ZipFile(path) as zf:
-            names = zf.namelist()
-            has_db = "skipi.db" in names
-            unsafe = [n for n in names if n.startswith("/") or ".." in pathlib.PurePosixPath(n).parts]
-            if not has_db:
-                return Result("packaged demo vault sanity", FAIL, "demo-vault.zip does not contain skipi.db", time.time() - started)
-            if unsafe:
-                return Result("packaged demo vault sanity", FAIL, "Unsafe zip paths: " + ", ".join(unsafe[:10]), time.time() - started)
-            return Result("packaged demo vault sanity", PASS, f"{len(names)} entries, skipi.db present", time.time() - started)
-    except Exception as exc:  # noqa: BLE001
-        return Result("packaged demo vault sanity", FAIL, str(exc), time.time() - started)
-
-
 def manual_gates() -> list[Result]:
     items = [
         "Fresh install GUI: create vault, close app, open again.",
@@ -463,14 +443,12 @@ def main(argv: Iterable[str]) -> int:
             "attach_large_and_corrupt_pdf_preserves_independent_metadata",
             "synthetic_profile_upload_smoke_keeps_each_certificate_in_place",
             "vault_tree_export_skips_live_db_and_backup_targets",
-            "packaged_demo_vault_has_db_and_no_runtime_secrets",
         ]:
             results.append(cargo_test(repo, test_name, args.timeout))
 
     results.append(network_privacy_static(repo))
     results.append(feedback_eml_static(repo))
     results.append(backup_zip_static(repo))
-    results.append(demo_vault_zip_sanity(repo))
     results.append(config_privacy_scan())
     results.append(vault_integrity_audit(args.vault or default_last_vault()))
     results.append(artifact_sanity(repo, expected_version))
