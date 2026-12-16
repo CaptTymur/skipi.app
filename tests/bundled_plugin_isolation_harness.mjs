@@ -4567,8 +4567,11 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   // tasks/105: the 16th is the phone's view of a vessel file (.vessel-file-view) — z-index 9000, below the toast layer,
   // clear of the notch and the home bar.
   ok(/\.vessel-file-view \{ position:fixed; inset:0; z-index:9000;[^}]*env\(safe-area-inset-top,0px\)[^}]*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the view of a vessel file is a full-screen layer below the toasts, clear of the notch and the home bar');
-  ok(fullScreen.length === 16,
-    'exactly the 16 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
+  // Case 489 (16.12.2026): the 17th is the «Update Skipi» screen of a version past its support term (#support-ended) —
+  // z-index 9500, below the toast layer (the refusal of a change is said by a toast), clear of the notch and the home bar.
+  ok(/id="support-ended"[^>]*style="position:fixed;inset:0;z-index:9500;[^"]*env\(safe-area-inset-top,0px\)[^"]*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the «Update Skipi» screen is a full-screen layer below the toasts, clear of the notch and the home bar');
+  ok(fullScreen.length === 17,
+    'exactly the 17 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
     + fullScreen.length + ': ' + JSON.stringify(fullScreen.map((f) => f.where)) + ')');
   ok(fullScreen.every((f) => Number.isFinite(f.z)),
     'every one of them declares a z-index (an implicit one cannot be compared): ' + JSON.stringify(fullScreen.filter((f) => !Number.isFinite(f.z)).map((f) => f.where)));
@@ -8449,7 +8452,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,shortlisted,updated,vessel_added,vessel_notice,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,shortlisted,support,updated,vessel_added,vessel_notice,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -10216,6 +10219,143 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/mail_client_address_fields\(&recipients\)/.test(disp), '789: the mail-client path takes To/Bcc from mail_client_address_fields');
   ok(/let kind = if bcc_field\.is_empty\(\) \{ "to" \} else \{ "bcc" \};/.test(disp) && /make new \{\} recipient with properties/.test(disp), '789: Mail.app gets the agencies as bcc recipients when there are several');
   ok(/\$m\.BCC = /.test(disp) && /mailto:\{\}\?\{\}subject=/.test(disp), '789: Outlook and mailto carry several agencies in BCC');
+}
+
+// ── Case 489 (owner 16.12.2026, «1»): the support term of app versions ─────────────────────────────────────────────
+// A version is supported for 60 days but never fewer than the two latest; 14 days before the end — the bell and a banner
+// «works until DD.MM — Update»; after it — the screen «Update Skipi» and the user's own data read-only; a version below
+// the floor of the accounts server is closed at once.
+{
+  const block = (HTML.match(/\/\/ \[support-489:begin\][\s\S]*?\/\/ \[support-489:end\]/) || [''])[0];
+  const newer = (HTML.match(/function notifVersionNewer\(a,b\)\{[\s\S]*?\n\}/) || [''])[0];
+  ok(block.length > 1000 && newer.length > 50, '489: the support block and the version comparison were located in dist/index.html');
+  const store = {}, toasts = [], opened = [], asked = [], body = [], bars = [];
+  const box = {
+    Date, JSON, Math, Number, String, Object, Promise, isNaN,
+    hostPlatform: 'android', APP_VERSION: '0.4.223', getUiLang: () => 'ru',
+    notifT: (en, ru) => ru, esc: (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    NOTIF_STORE: { android: 'https://play.example/skipi' },
+    showToast: (t, k) => toasts.push([t, k]), openExternalUrlSafe: (u) => opened.push(u), checkForUpdate: (silent) => asked.push(silent),
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    document: {
+      body: { appendChild: (el) => body.push(el) },
+      getElementById: (id) => { const at = body.findIndex((el) => el.html.includes('id="' + id + '"')); return at < 0 ? null : { parentNode: { removeChild: () => body.splice(at, 1) } }; },
+      querySelectorAll: () => bars,
+      createElement: () => { const el = { html: '', style: {}, get firstChild() { return el.html ? el : null; } }; Object.defineProperty(el, 'innerHTML', { set(v) { el.html = v; }, get() { return el.html; } }); return el; },
+    },
+  };
+  vm.createContext(box);
+  vm.runInContext(newer + '\n' + block, box);
+  const day = (iso) => new Date(iso + 'T12:00:00Z');
+  const TABLE = { days: 60, notice_days: 14, min_version: '', releases: [
+    { version: '0.4.218', published: '2026-12-10T17:35:00' }, { version: '0.4.225', published: '2027-01-20T09:00:00' },
+    { version: '0.4.223', published: '2026-12-20T10:00:00' }, { version: 'nonsense', published: '2026-12-01T00:00:00' }, { version: '0.4.224', published: 'never' },
+    { version: '0.4.221', published: '2026-12-15T10:03:00' }] };
+  const clean = box.supportTableClean(TABLE);
+  ok(JSON.stringify(clean.releases.map((r) => r.version)) === '["0.4.225","0.4.223","0.4.221","0.4.218"]' && clean.days === 60 && clean.notice_days === 14 && clean.min_version === '',
+    '489: the table of the server is taken newest first; a row that is not a version or has no date is dropped');
+  ok(box.supportTableClean(null) === null && box.supportTableClean({ days: 60, notice_days: 14 }) === null && box.supportTableClean({ days: 0, notice_days: 0, releases: [] }) === null && box.supportTableClean({ days: 10, notice_days: 20, releases: [] }) === null,
+    '489: an answer without the table, or with a broken rule, is no table at all');
+  const st = (v, iso, t) => box.supportState(v, t || clean, day(iso));
+  ok(st('0.4.225', '2030-01-01').state === 'ok' && st('0.4.223', '2030-01-01').state === 'ok' && st('0.4.226', '2030-01-01').state === 'ok' && st('0.4.224', '2030-01-01').state === 'ok',
+    '489: the two latest versions are supported without a term — and so is a version newer than the list, and one between the two');
+  ok(JSON.stringify(st('0.4.221', '2027-01-29')) === '{"state":"ok","until":"2027-02-13","security":false}', '489: an older version works for 60 days from its release — 0.4.221 of 15.12 until 13.02');
+  ok(st('0.4.221', '2026-12-16').state === 'ok' && st('0.4.221', '2027-01-29').state === 'ok' && st('0.4.221', '2027-01-30').state === 'ending' && st('0.4.221', '2027-02-13').state === 'ending' && st('0.4.221', '2027-02-13').until === '2027-02-13',
+    '489: the warning starts 14 days before the end and lasts through the last day');
+  ok(JSON.stringify(st('0.4.221', '2027-02-14')) === '{"state":"ended","until":"2027-02-13","security":false}', '489: the day after the last one the term has ended');
+  ok(st('0.4.222', '2027-02-13').until === '2027-02-13' && st('0.4.219', '2027-02-08').until === '2027-02-08' && st('0.4.219', '2027-02-08').state === 'ending' && st('0.4.219', '2027-02-09').state === 'ended',
+    '489: a version the table does not list lives by the date of the listed release before it (0.4.222 as 0.4.221, 0.4.219 as 0.4.218)');
+  ok(st('0.4.200', '2027-02-08').until === '2027-02-08' && st('0.4.200', '2027-02-09').state === 'ended', '489: a version older than everything listed lives by the oldest listed release');
+  ok(st('dev', '2030-01-01').state === 'ok' && st('', '2030-01-01').state === 'ok' && box.supportState('0.4.100', null, day('2030-01-01')).state === 'ok', '489: no table, or a build without a version number — nothing is closed');
+  const two = box.supportTableClean({ days: 60, notice_days: 14, releases: [{ version: '0.4.223', published: '2026-12-20T10:00:00' }] });
+  ok(st('0.4.223', '2030-01-01', two).state === 'ok' && st('0.4.222', '2030-01-01', two).state === 'ended', '489: with one release listed, only it has no term');
+  const floor = box.supportTableClean(Object.assign({}, TABLE, { min_version: '0.4.224' }));
+  ok(JSON.stringify(st('0.4.223', '2026-12-21', floor)) === '{"state":"ended","until":"","security":true}' && st('0.4.224', '2026-12-21', floor).state === 'ok' && st('0.4.225', '2026-12-21', floor).state === 'ok',
+    '489: a version below the floor of the server is closed at once, whatever its age; the floor itself and newer are not');
+
+  // the term is kept on the device and read without a network; Skipi in the browser has no term
+  box.supportKeep(TABLE);
+  ok(JSON.parse(store['skipi-support-v1']).releases.length === 4, '489: the table is kept on the device');
+  box.supportKeep({ nonsense: true });
+  ok(JSON.parse(store['skipi-support-v1']).releases.length === 4, '489: an answer without a table (an older server) keeps what was known');
+  box.APP_VERSION = '0.4.221';
+  const RealDate = Date;
+  const at = (iso) => { box.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(iso + 'T12:00:00Z'); } static now() { return new RealDate(iso + 'T12:00:00Z').getTime(); } }; vm.runInContext('_supportTable=null;_supportPeek=false;_supportSaid=0;', box); };
+  at('2027-02-14');
+  ok(box.supportNow().state === 'ended', '489: the app works out the term of its own version from the kept table');
+  box.hostPlatform = 'web';
+  ok(box.supportNow().state === 'ok', '489: Skipi in the browser is always the latest version — no term');
+  box.hostPlatform = 'android';
+
+  // read-only: every command the app registers is either named as reading or refused
+  const LIB = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'lib.rs'), 'utf8');
+  const from = LIB.indexOf('generate_handler!['), to = LIB.indexOf('])', from);
+  const commands = [...new Set((LIB.slice(from + 18, to).replace(/\/\/[^\n]*/g, '').match(/[a-z_0-9]+\s*(?=,|\s*$)/g) || []).map((x) => x.trim()).filter(Boolean))];
+  const read = commands.filter((c) => box.supportReadOnlyCommand(c)), refused = commands.filter((c) => !box.supportReadOnlyCommand(c));
+  ok(commands.length > 250 && read.length > 100 && refused.length > 100, '489: the commands of the app were read from lib.rs (' + commands.length + ': ' + read.length + ' reading, ' + refused.length + ' refused)');
+  const mustRefuse = ['add_catalog_doc', 'add_custom_doc', 'add_work_history', 'update_work_history', 'delete_work_entry', 'delete_doc', 'update_doc_field', 'update_expiry', 'attach_file', 'attach_file_bytes', 'set_seafarer_personal',
+    'upload_profile_photo', 'clear_profile_photo', 'create_package', 'delete_package', 'dispatch_package', 'send_email_smtp', 'save_smtp_config', 'port_review_save', 'port_review_delete', 'plugin_review_save', 'record_local_vessel_review',
+    'vessel_review_via_account', 'vessel_file_upload', 'vessel_file_remove', 'vessel_notice_post', 'vessel_case_add', 'vessel_space_checkin', 'vessel_space_leave', 'chartering_item_save', 'chartering_item_remove', 'chartering_position_save',
+    'crewing_seafarers_save', 'crewing_seafarers_remove', 'submit_profile_response', 'apply_via_e2e', 'job_apply_click', 'store_purchase', 'import_vault_backup', 'delete_vault', 'create_vault', 'restore_account_profile', 'enable_account_sync',
+    'disable_account_sync', 'salary_survey_answer', 'document_link_create', 'document_access_answer', 'ai_recognize', 'cv_import_recognize', 'assistant_chat', 'send_encrypted_message'];
+  ok(mustRefuse.every((c) => commands.includes(c)) && mustRefuse.every((c) => !box.supportReadOnlyCommand(c)), '489: nothing that adds, changes, deletes, sends or buys is among the reading commands' + (mustRefuse.filter((c) => !commands.includes(c) || box.supportReadOnlyCommand(c)).length ? ' — wrong: ' + mustRefuse.filter((c) => !commands.includes(c) || box.supportReadOnlyCommand(c)).join(', ') : ''));
+  const mustRead = ['get_documents', 'get_work_history', 'get_seafarer_personal', 'get_cv_data', 'get_packages', 'notifications_list', 'port_reviews_list', 'fetch_jobs', 'vessel_files_list', 'chartering_items', 'app_login', 'app_logout', 'open_vault',
+    'open_document_file', 'render_document_pdf_preview', 'export_cv_pdf', 'export_documents_bundle', 'export_vault_backup', 'open_external_url', 'install_deb_update', 'sync_account_now', 'delete_account', 'get_platform', 'get_build_info'];
+  ok(mustRead.every((c) => commands.includes(c)) && mustRead.every((c) => box.supportReadOnlyCommand(c)), '489: reading, signing in, opening and taking out one\'s own files, synchronising, updating and deleting the account stay open');
+  const also = (block.match(/var SUPPORT_READ_ALSO='([\s\S]*?)';\nfunction/) || ['', ''])[1].replace(/'\s*\n\s*\+'/g, '').split(' ').filter(Boolean);
+  ok(also.length > 50 && also.every((c) => commands.includes(c)), '489: every command named as reading exists in the app' + (also.filter((c) => !commands.includes(c)).length ? ' — unknown: ' + also.filter((c) => !commands.includes(c)).join(', ') : ''));
+  ok(!box.supportReadOnlyCommand('brand_new_command') && !box.supportReadOnlyCommand(''), '489: a command the list does not name is refused');
+
+  // the wrapper of invoke
+  const sent = [];
+  box.invoke = (c, a) => { sent.push([c, a]); return Promise.resolve('ran'); };
+  box.invoke._accountSyncWrapped = true;
+  vm.runInContext('supportInstall()', box);
+  const wrapped = box.invoke;
+  vm.runInContext('supportInstall()', box);
+  ok(box.invoke === wrapped && box.invoke._supportWrapped === true && box.invoke._accountSyncWrapped === true, '489: invoke is wrapped once, and the mark of the sync wrapper under it is kept');
+  let refusedWith = null;
+  await box.invoke('update_doc_field', { id: 1 }).catch((e) => { refusedWith = e; });
+  ok(refusedWith === 'update_required' && sent.length === 0 && toasts.length === 1 && /только для чтения/.test(toasts[0][0]) && toasts[0][1] === 'warn', '489: past the term a changing command is refused before it leaves the page, and the user is told why');
+  await box.invoke('delete_doc', {}).catch(() => {});
+  ok(toasts.length === 1, '489: the reason is not repeated on every refusal');
+  ok(await box.invoke('get_documents', { a: 1 }) === 'ran' && JSON.stringify(sent) === '[["get_documents",{"a":1}]]', '489: a reading command goes through untouched');
+  at('2027-01-31');
+  ok(await box.invoke('update_doc_field', {}) === 'ran', '489: while the term is only ending everything works');
+
+  // what stands on the screen
+  ok(box.supportView({ state: 'ok' }, {}, '2027-01-31', false) === '' && box.supportView({ state: 'ending' }, {}, '2027-01-31', false) === 'banner' && box.supportView({ state: 'ending' }, { banner: '2027-01-31' }, '2027-01-31', false) === ''
+    && box.supportView({ state: 'ending' }, { banner: '2027-01-31' }, '2027-02-01', false) === 'banner' && box.supportView({ state: 'ended' }, { banner: '2027-02-14' }, '2027-02-14', false) === 'ended' && box.supportView({ state: 'ended' }, {}, '2027-02-14', true) === 'strip',
+    '489: nothing while supported; the banner while ending — again the next day after «Позже»; the «Обновите Skipi» screen after the term; the strip «только чтение» after «Смотреть мои данные»');
+  body.length = 0; vm.runInContext('supportPaint()', box);
+  ok(body.length === 1 && /id="support-banner"[\s\S]*?Эта версия Skipi работает до 13\.02\.2027\.[\s\S]*?data-qa="support-banner-update" onclick="supportUpdate\(\)">Обновить<[\s\S]*?data-qa="support-banner-later"/.test(body[0].html), '489: 14 days before the end the banner names the last day and offers «Обновить»');
+  const bell = box.supportBellItems(day('2027-01-31'));
+  ok(JSON.stringify(bell) === '[{"id":"support:2027-02-13","kind":"support","at":"2027-01-31T00:00:00","until":"2027-02-13","seen":false}]', '489: and the bell gets a row, unread until the bell is opened');
+  box.supportBellSeen(); ok(box.supportBellItems(day('2027-01-31'))[0].seen === true, '489: opened — read');
+  box.supportBannerLater();
+  ok(body.length === 0 && JSON.parse(store['skipi-support-seen-v1']).banner === '2027-01-31', '489: «Позже» puts the banner away for the day');
+  at('2027-02-14'); vm.runInContext('supportPaint()', box);
+  ok(body.length === 1 && /id="support-ended"[\s\S]*?Обновите Skipi<[\s\S]*?поддерживалась до 13\.02\.2027\.[\s\S]*?их можно смотреть, но не менять[\s\S]*?data-qa="support-ended-update"[\s\S]*?data-qa="support-ended-peek"[^>]*>Смотреть мои данные</.test(body[0].html), '489: after the term the screen «Обновите Skipi» stands over the app');
+  bars.push({ offsetHeight: 0 }, { offsetHeight: 60 });
+  box.supportLook();
+  ok(body.length === 1 && /id="support-strip"[\s\S]*?Только чтение/.test(body[0].html) && box.supportBellItems(day('2027-02-14')).length === 0, '489: «Смотреть мои данные» leaves a strip «Только чтение» with «Обновить»');
+  // smoke on the emulator 16.12.2026: at the very bottom the strip covered the bottom bar of the phone
+  ok(body[0].style.bottom === '60px', '489: the strip stands above the bottom bar of the phone, not over it');
+  bars.length = 0; vm.runInContext('supportPaint()', box);
+  ok(body[0].style.bottom === '0px', '489: where there is no bottom bar it stands at the bottom');
+  box.supportUpdate();
+  ok(JSON.stringify(opened) === '["https://play.example/skipi"]', '489: «Обновить» opens the store of the phone');
+  box.hostPlatform = 'linux'; box.supportUpdate();
+  ok(JSON.stringify(asked) === '[false]', '489: on a computer it asks the updater the app already has');
+  ok(/Эта версия Skipi закрыта: в ней есть уязвимость/.test(box.supportEndedHtml({ state: 'ended', until: '', security: true })), '489: a version closed by the floor says why');
+  box.Date = RealDate;
+
+  // the wiring
+  ok(/var r=await invoke\('notifications_list'\);\s*netStateSet\(false\);\s*supportKeep\(r&&r\.support\);/.test(HTML), '489: the table comes with the bell\'s list');
+  ok(/setTimeout\(oneAccountSyncInstall,0\);\s*setTimeout\(supportInstall,0\);/.test(HTML), '489: the read-only wrapper is put on at the start, over the sync wrapper');
+  ok(/concat\(own,supportBellItems\(\)\)/.test(HTML) && /x\.kind==='updated'\|\|x\.kind==='support'\)\?!x\.seen/.test(HTML) && /notifUpdatedSeen\(\); supportBellSeen\(\);/.test(HTML) && /x\.kind==='support'\)\{[\s\S]{0,400}notif-support-update/.test(HTML),
+    '489: the bell draws the row of the ending term with «Обновить» and counts it unread until opened');
+  ok(/notifPaint\(\);\s*try\{ supportPaint\(\); \}catch\(e\)\{\}\s*return _notif;/.test(HTML), '489: the banner and the screen follow every refresh of the list');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');

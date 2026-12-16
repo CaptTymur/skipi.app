@@ -3944,10 +3944,10 @@ function notifUpdatedSeen(){
     o.notes.forEach(function(x){ if(x)x.seen=true; }); notifUpdatedWrite(o);
 }
 // a row is new when it is newer than «read up to»; a note of this device - until the bell has been opened
-function notifFresh(x,seen){ return x&&x.kind==='updated'?!x.seen:String((x&&x.at)||'')>String(seen||''); }
+function notifFresh(x,seen){ return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
 function notifWithUpdated(items){
     var o=notifUpdatedRead(), own=((o&&o.notes)||[]).filter(function(x){ return x&&x.version&&x.at; }).map(function(x){ return {id:'updated:'+x.version,kind:'updated',at:String(x.at),version:String(x.version),seen:!!x.seen}; });
-    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'; }).concat(own).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
+    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'&&x.kind!=='support'; }).concat(own,supportBellItems()).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
 }
 // «1.2.10» is newer than «1.2.9»: numbers, not text.
 function notifVersionNewer(a,b){
@@ -3955,6 +3955,140 @@ function notifVersionNewer(a,b){
     for(var i=0;i<Math.max(x.length,y.length);i++){ var p=parseInt(x[i],10)||0,q=parseInt(y[i],10)||0; if(p!==q)return p>q; }
     return false;
 }
+// [support-489:begin] Case 489 (owner 16.12.2026, «1»): a version of the app is supported for 60 days, but never fewer than
+// the two latest; 14 days before the end the bell and a banner say «works until DD.MM — Update»; after it the screen
+// «Update Skipi» stands over the app and the user's own data is read-only; a version below the floor the accounts server
+// names (a vulnerability, the owner's word) is closed at once. The table {days, notice_days, min_version, releases} comes
+// with the bell's list (webapp/notifications.py) and is kept on the device, so the term is known without a network.
+// A version the table does not list (replaced within a day) lives by the date of the listed release before it.
+// Skipi in the browser is always the latest version.
+var SUPPORT_KEY='skipi-support-v1', SUPPORT_SEEN_KEY='skipi-support-seen-v1';
+var _supportTable=null, _supportPeek=false, _supportSaid=0;
+function supportTableClean(t){
+    if(!t||typeof t!=='object'||!Array.isArray(t.releases))return null;
+    var days=Number(t.days), notice=Number(t.notice_days), ver=/^\d+(\.\d+){1,3}$/;
+    if(!(days>=1&&days<=3650)||!(notice>=0&&notice<=days))return null;
+    var rel=t.releases.filter(function(r){ return r&&ver.test(String(r.version||''))&&!isNaN(Date.parse(String(r.published||'')+'Z')); })
+        .map(function(r){ return {version:String(r.version),published:String(r.published)}; });
+    rel.sort(function(a,b){ return notifVersionNewer(a.version,b.version)?-1:(notifVersionNewer(b.version,a.version)?1:0); });
+    return {days:Math.floor(days),notice_days:Math.floor(notice),min_version:ver.test(String(t.min_version||''))?String(t.min_version):'',releases:rel};
+}
+function supportRead(){ try{ return supportTableClean(JSON.parse(localStorage.getItem(SUPPORT_KEY)||'null')); }catch(e){ return null; } }
+function supportKeep(t){
+    var c=supportTableClean(t); if(!c)return;   // an older server or a broken answer keeps what was known
+    _supportTable=c; try{ localStorage.setItem(SUPPORT_KEY,JSON.stringify(c)); }catch(e){}
+}
+// {state:'ok'|'ending'|'ended', until:'YYYY-MM-DD' (the last day the version works), security:true for the floor}
+function supportState(version,table,now){
+    var fine={state:'ok',until:'',security:false}, v=String(version||'');
+    if(!table||!/^\d+(\.\d+){1,3}$/.test(v))return fine;
+    if(table.min_version&&notifVersionNewer(table.min_version,v))return {state:'ended',until:'',security:true};
+    var rel=table.releases;
+    if(!rel.length||!notifVersionNewer(rel[Math.min(1,rel.length-1)].version,v))return fine;   // one of the two latest, or newer than the list
+    var base=rel[rel.length-1];                                                              // older than everything listed
+    for(var i=0;i<rel.length;i++){ if(!notifVersionNewer(rel[i].version,v)){ base=rel[i]; break; } }
+    var until=new Date(Date.parse(base.published+'Z')+table.days*86400000).toISOString().slice(0,10), today=now.toISOString().slice(0,10);
+    if(today>until)return {state:'ended',until:until,security:false};
+    var left=Math.round((Date.parse(until+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000);
+    return {state:left<=table.notice_days?'ending':'ok',until:until,security:false};
+}
+function supportNow(){
+    if(hostPlatform==='web')return {state:'ok',until:'',security:false};
+    if(!_supportTable)_supportTable=supportRead();
+    return supportState(APP_VERSION,_supportTable,new Date());
+}
+function supportDay(iso){ var m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(String(iso||'')); return m?m[3]+'.'+m[2]+'.'+m[1]:''; }
+// Read-only: what a version past its term may still ask of the native side — reading, signing in and out, opening and
+// taking out the user's own files, sending what is not yet synchronised, updating, deleting the account. Anything the
+// list does not name is refused: a new command is closed until it is named here.
+var SUPPORT_READ_RE=/^(get_|list_|load_|read_|check_|search_|find_|is_|has_|fetch_|ensure_)|(_list|_status|_get|_read|_info|_recent|_ratings|_state|_items|_feed|_catalog|_lookup|_seen)$/;
+var SUPPORT_READ_ALSO=' app_login app_logout app_social_claim app_social_start app_heartbeat init_app_diagnostics record_app_diagnostic mark_app_shutdown set_window_title open_vault close_vault install_deb_update open_external_url'
+    +' open_document_file open_file_in_default open_path_with_default open_work_file open_work_evidence_folder render_document_pdf_preview render_document_thumbnail'
+    +' export_cv_pdf export_cv_docx export_documents_bundle export_package export_vault_backup pilot_documents_zip pilot_package_document_ids'
+    +' category_has_template compute_local_experience_hash agency_mailing_database_path seafarer_identity_of_account messaging_proof sign_self_session_challenge'
+    +' chartering_access chartering_cargoes chartering_cargo chartering_positions chartering_counterparts chartering_counterpart chartering_market chartering_pulse chartering_circulation_stats'
+    +' crewing_connection crewing_seafarer_documents crewing_intake_response_messages crewing_intake_attachment_download crewing_intake_object_download crewing_intake_open_saved'
+    +' jobs_my_responses jobs_response_receipts jobs_response_endpoint vessel_space_me vessel_file_content vessel_file_text vessel_file_open download_encrypted_attachment academy_code'
+    +' notifications_own_review delete_account_options delete_account delete_account_social_start delete_account_social_finish sync_account_now'
+    +' plugin_keep_awake plugin_motion_start plugin_motion_stop plugin_motion_drain plugin_speak plugin_speech_stop plugin_vibrate ';
+function supportReadOnlyCommand(command){ var c=String(command||''); return SUPPORT_READ_RE.test(c)||SUPPORT_READ_ALSO.indexOf(' '+c+' ')>=0; }
+function supportSay(){
+    var now=Date.now(); if(now-_supportSaid<20000)return; _supportSaid=now;
+    try{ showToast(notifT('This version of Skipi is no longer supported: your data is read-only. Update Skipi to change it.','Эта версия Skipi больше не поддерживается: данные только для чтения. Обновите Skipi, чтобы менять их.'),'warn'); }catch(e){}
+}
+function supportInstall(){
+    if(typeof invoke!=='function'||invoke._supportWrapped)return;
+    var raw=invoke;
+    invoke=function(command,args){
+        if(supportNow().state==='ended'&&!supportReadOnlyCommand(command)){ supportSay(); return Promise.reject('update_required'); }
+        return raw(command,args);
+    };
+    invoke._supportWrapped=true;
+    if(raw._accountSyncWrapped)invoke._accountSyncWrapped=true;
+    supportPaint();
+}
+function supportUpdate(){
+    if(NOTIF_STORE[hostPlatform])openExternalUrlSafe(NOTIF_STORE[hostPlatform]);
+    else checkForUpdate(false);
+}
+function supportSeenRead(){ try{ var v=JSON.parse(localStorage.getItem(SUPPORT_SEEN_KEY)||'null'); return v&&typeof v==='object'?v:{}; }catch(e){ return {}; } }
+function supportSeenWrite(patch){ try{ localStorage.setItem(SUPPORT_SEEN_KEY,JSON.stringify(Object.assign(supportSeenRead(),patch))); }catch(e){} }
+// the row of the bell while the term is ending; unread until the bell has been opened
+function supportBellItems(now){
+    var st=supportNow(); if(st.state!=='ending')return [];
+    return [{id:'support:'+st.until,kind:'support',at:(now||new Date()).toISOString().slice(0,10)+'T00:00:00',until:st.until,seen:supportSeenRead().bell===st.until}];
+}
+function supportBellSeen(){ var st=supportNow(); if(st.state==='ending')supportSeenWrite({bell:st.until}); }
+function supportBannerHtml(st){
+    return '<div id="support-banner" data-qa="support-banner" role="status" style="position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 60px);z-index:9000;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--bg,#fff);color:var(--text,#1e1e1e);border:1px solid var(--accent,#004766);box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:14px;">'
+        +'<span style="flex:1 1 180px;min-width:0;">'+esc(notifT('This version of Skipi works until '+supportDay(st.until)+'.','Эта версия Skipi работает до '+supportDay(st.until)+'.'))+'</span>'
+        +'<button class="btn btn-accent btn-sm" type="button" data-qa="support-banner-update" onclick="supportUpdate()">'+esc(notifT('Update','Обновить'))+'</button>'
+        +'<button class="btn btn-outline btn-sm" type="button" data-qa="support-banner-later" onclick="supportBannerLater()">'+esc(notifT('Later','Позже'))+'</button></div>';
+}
+function supportEndedHtml(st){
+    var why=st.security
+        ?notifT('This version of Skipi is closed: it has a vulnerability that the new version fixes.','Эта версия Skipi закрыта: в ней есть уязвимость, которую исправляет новая версия.')
+        :notifT('This version of Skipi was supported until '+supportDay(st.until)+'.','Эта версия Skipi поддерживалась до '+supportDay(st.until)+'.');
+    return '<div id="support-ended" data-qa="support-ended" role="dialog" aria-modal="true" style="position:fixed;inset:0;z-index:9500;display:flex;flex-direction:column;overflow:auto;box-sizing:border-box;padding:calc(env(safe-area-inset-top,0px) + 24px) 24px calc(env(safe-area-inset-bottom,0px) + 24px);background:var(--bg,#fff);color:var(--text,#1e1e1e);">'
+        +'<div style="max-width:420px;margin:auto;display:flex;flex-direction:column;gap:14px;text-align:center;">'
+        +'<h2 style="margin:0;font-size:22px;">'+esc(notifT('Update Skipi','Обновите Skipi'))+'</h2>'
+        +'<p style="margin:0;font-size:15px;line-height:1.45;">'+esc(why)+' '+esc(notifT('Update the app to go on working. Your data is in place: you can look at it, but not change it.','Обновите приложение, чтобы продолжить работу. Ваши данные на месте: их можно смотреть, но не менять.'))+'</p>'
+        +'<button class="btn btn-accent" type="button" data-qa="support-ended-update" style="min-height:46px;" onclick="supportUpdate()">'+esc(notifT('Update','Обновить'))+'</button>'
+        +'<button class="btn btn-outline" type="button" data-qa="support-ended-peek" style="min-height:46px;" onclick="supportLook()">'+esc(notifT('Look at my data','Смотреть мои данные'))+'</button></div></div>';
+}
+function supportStripHtml(){
+    return '<div id="support-strip" data-qa="support-strip" role="status" style="position:fixed;left:0;right:0;bottom:0;z-index:9000;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px;background:var(--accent,#004766);color:#fff;font-size:13px;">'
+        +'<span>'+esc(notifT('Read-only: this version of Skipi is no longer supported.','Только чтение: эта версия Skipi больше не поддерживается.'))+'</span>'
+        +'<button type="button" data-qa="support-strip-update" onclick="supportUpdate()" style="font:inherit;font-weight:600;color:var(--accent,#004766);background:#fff;border:0;border-radius:8px;padding:6px 12px;min-height:32px;">'+esc(notifT('Update','Обновить'))+'</button></div>';
+}
+function supportBannerLater(){ supportSeenWrite({banner:new Date().toISOString().slice(0,10)}); supportPaint(); }
+function supportLook(){ _supportPeek=true; supportPaint(); }
+// what stands on the screen for the present state: nothing, the banner (once a day until «Later»), the «Update Skipi»
+// screen, or — after «Look at my data» — the strip «read-only»
+function supportView(st,seen,today,peek){
+    if(st.state==='ended')return peek?'strip':'ended';
+    if(st.state==='ending'&&seen.banner!==today)return 'banner';
+    return '';
+}
+function supportPaint(){
+    if(typeof document==='undefined'||!document.body||!document.getElementById)return;
+    var st=supportNow(), view=supportView(st,supportSeenRead(),new Date().toISOString().slice(0,10),_supportPeek);
+    ['support-banner','support-ended','support-strip'].forEach(function(id){ var el=document.getElementById(id); if(el&&el.parentNode)el.parentNode.removeChild(el); });
+    if(!view)return;
+    var box=document.createElement('div');
+    box.innerHTML=view==='ended'?supportEndedHtml(st):view==='strip'?supportStripHtml():supportBannerHtml(st);
+    var el=box.firstChild; if(!el)return;
+    document.body.appendChild(el);
+    if(view==='strip'&&el.style)el.style.bottom=supportStripBottom()+'px';
+}
+// The strip «read-only» stands right above the bottom bar of the phone (smoke on the emulator 16.12.2026: at the very
+// bottom it covered Home · Jobs · My Vessel · Apps · Profile); on a computer, where there is no such bar — at the bottom.
+function supportStripBottom(){
+    var bars=document.querySelectorAll?document.querySelectorAll('.hood-tabbar,.mobile-bottom-nav'):[], h=0;
+    Array.prototype.forEach.call(bars,function(b){ if(b&&b.offsetHeight>h)h=b.offsetHeight; });
+    return h;
+}
+// [support-489:end]
 // Case 579 (owner 06-07.12.2026): the seafarer's own review is not news to him - and nobody else's review is hidden.
 // Every review in the feed is an event with a mark that names no author; the main server hands the author the mark
 // of his own review when he sends it. The device keeps its marks ({marks:{mark:told?}, work:{entry id:mark}}), leaves
@@ -4022,6 +4156,7 @@ async function notifRefresh(){
         try{ await notifOwnSync(work); }catch(e){}
         var r=await invoke('notifications_list');
         netStateSet(false);
+        supportKeep(r&&r.support);   // case 489: the term of app versions comes with the list
         var seen=String((r&&r.seen_at)||'');
         var items=notifWithUpdated(notifDropOwn((r&&r.items)||[]));
         // tasks/084: to whom his documents are open - read with the list; an older server or no network keeps what was known
@@ -4034,6 +4169,7 @@ async function notifRefresh(){
         kept.items=notifWithUpdated(kept.items); kept.unread=kept.items.filter(function(x){ return notifFresh(x,kept.seen_at); }).length; _notif=kept;
     }
     notifPaint();
+    try{ supportPaint(); }catch(e){}
     return _notif;
 }
 // agents-cases #18 / case 795 (owner 15.12.2026): without a connection Skipi says so — a sign in the header next to the bell.
@@ -4245,6 +4381,7 @@ function notifWhen(at){
 }
 var NOTIF_ICONS={
     release:'<path d="M12 19V6"/><path d="M6 11l6-6 6 6"/>',
+    support:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     updated:'<circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l3 3 5-6"/>',
     vessel_review:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/>',
     vessel_added:'<path d="M3 17.5l1.6 3h14.8l1.6-3"/><path d="M5.5 17.5v-6l6.5-3 6.5 3v6"/><path d="M12 8.5V4"/>',
@@ -4269,6 +4406,11 @@ function notifItemHtml(x,seen){
         if(hostPlatform==='web')sub=notifT('Skipi in the browser is always the latest version.','Skipi в браузере — всегда последняя версия.');
         else if(notifVersionNewer(x.version,APP_VERSION)){ sub=notifT('You have ','У вас ')+APP_VERSION+'.'; act=btn('notif-update','update','','',notifT('Update','Обновить')); }
         else sub=notifT('You have this version.','У вас эта версия.');
+    }else if(x.kind==='support'){
+        // case 489: the term of this version is ending
+        title=notifT('This version of Skipi works until '+supportDay(x.until),'Эта версия Skipi работает до '+supportDay(x.until));
+        sub=notifT('Update the app: after that day your data stays, but only for reading.','Обновите приложение: после этого дня данные останутся, но только для чтения.');
+        act=btn('notif-support-update','update','','',notifT('Update','Обновить'));
     }else if(x.kind==='updated'){
         title=notifT('Skipi has been updated to version '+x.version,'Skipi обновлён до версии '+x.version);
     }else if(x.kind==='vessel_review'){
@@ -4414,7 +4556,7 @@ async function notifOpen(){
     var shown={items:n.items,seen_at:n.seen_at,access:n.access||[]};
     if(n.unread>0){
         // opened = read: the bubble goes out now, the rows keep their «new» dot while the list is on the screen
-        _notif={items:n.items,unread:0,seen_at:n.seen_at,access:n.access||[]}; notifPaint(); notifUpdatedSeen();
+        _notif={items:n.items,unread:0,seen_at:n.seen_at,access:n.access||[]}; notifPaint(); notifUpdatedSeen(); supportBellSeen();
         invoke('notifications_seen').then(function(r){ if(r&&r.seen_at){ _notif.seen_at=String(r.seen_at); notifCacheWrite(); } }).catch(function(){});
     }
     await uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
@@ -6018,6 +6160,7 @@ async function init() {
     if(!window.__TAURI__||!window.__TAURI__.core){err('Tauri API not available');return;}
     invoke=window.__TAURI__.core.invoke;
     setTimeout(oneAccountSyncInstall,0);
+    setTimeout(supportInstall,0);   // case 489: after the sync wrapper, so a version past its term is read-only for every caller
     if(window.__TAURI__.dialog){open=window.__TAURI__.dialog.open;saveDlg=window.__TAURI__.dialog.save;}
     await loadBuildInfo();
     convertFileSrc=window.__TAURI__.core.convertFileSrc||function(p){return p;};
