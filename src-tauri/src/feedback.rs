@@ -481,8 +481,31 @@ fn parse_previous_exit(text: &str) -> (Option<String>, serde_json::Map<String, s
     (os_version, fields)
 }
 
+/// Case 808: a report is sent with a blocking request (4 s to connect, 8 s in all). Ordinary commands share one queue, so
+/// a command that sends held every other one — after a run that did not end cleanly the start-up waited for the server
+/// before the first screen. The three senders hand their work to a worker thread and the queue stays free.
+async fn off_the_command_queue<T, F>(work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
-pub fn init_app_diagnostics(
+pub async fn init_app_diagnostics(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    app_version: String,
+    locale: Option<String>,
+    context: Option<String>,
+) -> Result<(), String> {
+    off_the_command_queue(move || init_app_diagnostics_blocking(app, window, app_version, locale, context)).await
+}
+
+fn init_app_diagnostics_blocking(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     app_version: String,
@@ -557,7 +580,20 @@ pub fn mark_app_shutdown(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn record_app_diagnostic(
+pub async fn record_app_diagnostic(
+    app: tauri::AppHandle,
+    app_version: String,
+    event_type: String,
+    severity: String,
+    message: String,
+    locale: Option<String>,
+    context: Option<String>,
+    details_json: Option<String>,
+) -> Result<DiagnosticSubmitResult, String> {
+    off_the_command_queue(move || record_app_diagnostic_blocking(app, app_version, event_type, severity, message, locale, context, details_json)).await
+}
+
+fn record_app_diagnostic_blocking(
     app: tauri::AppHandle,
     app_version: String,
     event_type: String,
@@ -591,7 +627,18 @@ pub fn postpone_app_feedback(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn submit_app_feedback(
+pub async fn submit_app_feedback(
+    app: tauri::AppHandle,
+    app_version: String,
+    rating: i64,
+    comment: String,
+    locale: Option<String>,
+    context: Option<String>,
+) -> Result<FeedbackSubmitResult, String> {
+    off_the_command_queue(move || submit_app_feedback_blocking(app, app_version, rating, comment, locale, context)).await
+}
+
+fn submit_app_feedback_blocking(
     app: tauri::AppHandle,
     app_version: String,
     rating: i64,
