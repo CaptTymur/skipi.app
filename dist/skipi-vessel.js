@@ -18,7 +18,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.2.1';
+  var VERSION = '0.2.2';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
   var CASE_TEXT_MAX = 4000;
@@ -244,8 +244,8 @@
   }
   function rightsHtml() {
     return '<label class="svm-check" data-qa="vessel-rights"><input type="checkbox"' + (state.rights ? ' checked' : '') + ' onchange="SkipiVessel.rights(this.checked)"> <span>'
-      + esc(t('I may pass these files to the next crews of this vessel and I am responsible for what I upload. Nobody sees who uploaded them — the crew, the company or an AI assistant; Skipi reads their text so they can be asked about.',
-        'Я вправе передать эти файлы следующим экипажам судна и отвечаю за то, что загружаю. Кто загрузил, не увидит никто — ни экипаж, ни компания, ни ИИ-ассистент; Skipi читает их текст, чтобы о них можно было спросить.'))
+      + esc(t('I may pass these files to the next crews of this vessel and I am responsible for what I upload. Others do not see who uploaded them — not the crew, the company or an AI assistant; Skipi knows, so that you can remove your own file and a complaint can be looked into. Skipi reads their text so they can be asked about.',
+        'Я вправе передать эти файлы следующим экипажам судна и отвечаю за то, что загружаю. Другие не видят, кто загрузил, — ни экипаж, ни компания, ни ИИ-ассистент; Skipi знает — чтобы вы могли убрать своё и чтобы разобрать жалобу. Skipi читает их текст, чтобы о них можно было спросить.'))
       + '</span></label>';
   }
   // Files picked for a new case, an update, the vessel's Files or a new revision: name, title, section, date.
