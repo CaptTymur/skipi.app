@@ -303,7 +303,7 @@
     var n = members.length, size = n < 10 ? 26 : n < 100 ? 32 : 38;
     var marker = L.marker(at, { riseOnHover: true, icon: L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
       html: '<div class="chmap-cluster" data-qa="chmap-cluster" style="width:' + size + 'px;height:' + size + 'px;line-height:' + size + 'px;">' + n + '</div>' }) });
-    marker.bindTooltip(esc(clusterTitle(members)), { className: 'chmap-label', direction: 'top', offset: [0, -size / 2] });
+    if (!phone()) marker.bindTooltip(esc(clusterTitle(members)), { className: 'chmap-label', direction: 'top', offset: [0, -size / 2] });   // under a finger the label only repeats the sheet
     marker.on('click', function () {
       var same = members.every(function (m) { return m.at[0] === members[0].at[0] && m.at[1] === members[0].at[1]; });
       // marks of one port never part, and at the closest view there is nowhere further to go: show what is there
