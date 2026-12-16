@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.11.3';
+  var VERSION = '1.12.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -2443,7 +2443,17 @@
     },
     closePos: function () { state.pos = null; state.removing = null; rerender(); },
     // Case 335: no source until the person picks it — a received offer must not become «Mine» unnoticed.
-    newPos: function () { if (join('add', 'pos')) return; state.posform = pick({ status: 'open', source: '' }, POS_FIELDS); state.errors = {}; rerender(); },
+    // v1.12 (case 733): the home may hand over what it already knows about the ship (the card of a vessel → «Open a
+    // position»); only fields of a position are taken, the rest of the form is typed by the person as before.
+    newPos: function (prefill) {
+      if (join('add', 'pos')) return;
+      var seed = { status: 'open', source: '' };
+      if (prefill && typeof prefill === 'object') POS_FIELDS.forEach(function (k) {
+        var v = prefill[k];
+        if ((typeof v === 'string' || typeof v === 'number') && clean(v)) seed[k] = clean(v).slice(0, 200);
+      });
+      state.posform = pick(seed, POS_FIELDS); state.pos = prefill && typeof prefill === 'object' ? null : state.pos; state.errors = {}; rerender();
+    },
     editPos: function () { if (!state.pos) return; state.posform = pick(state.pos, POS_FIELDS); state.posform.id = state.pos.id; state.errors = {}; rerender(); },
     savePos: function () {
       var f = state.posform; if (!f) return;
