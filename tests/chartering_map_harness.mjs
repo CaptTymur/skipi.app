@@ -90,6 +90,25 @@ M.mode('map'); await tick();
 M.open('cargo', 'm1'); M.open('ship', 'm7');
 ok(same(opened, [['cargo', 'm1'], ['ship', 'm7']]), 'a record of the map is handed to the home to open on Bazar');
 
+// ---- case 782, step 2 (owner 16.12.2026): close marks are one mark with their number; on a phone the card is a sheet below
+{
+  const pts = [{ px: 0, py: 0 }, { px: 10, py: 5 }, { px: 0, py: 0 }, { px: 200, py: 0 }, { px: 215, py: 10 }, { px: 500, py: 500 }];
+  ok(same(M._clusters(pts, 26), [[0, 1, 2], [3, 4], [5]]), 'marks within the radius are gathered, a mark alone stays alone, and each mark is in exactly one group');
+  ok(same(M._clusters(pts, 5), [[0, 2], [1], [3], [4], [5]]) && same(M._clusters([], 26), []), 'a closer view parts them — only marks of the very same place stay together');
+  const members = [{ kind: 'cargo', x: market.cargoes[0], at: [44.17, 28.65] }, { kind: 'cargo', x: market.cargoes[3], at: [44.1, 28.6] }, { kind: 'ship', x: { id: 'm7', ship_name: 'TRADER', dwt: '7200', open_place: 'Constanta' }, at: [44.17, 28.65] }];
+  ok(M._clusterTitle(members) === 'Constanta and nearby · cargo 2 · ships 1' && M._clusterTitle(members.slice(0, 1)) === 'Constanta · cargo 1', 'the gathered mark says where it is and how many cargoes and ships it holds');
+  const listHtml = M._clusterHtml(members);
+  ok((listHtml.match(/data-qa="chmap-cluster-row"/g) || []).length === 3 && listHtml.includes("SkipiCharteringMap.open('cargo','m1')") && listHtml.includes("SkipiCharteringMap.open('ship','m7')"),
+    'its card lists every record, each one opens on Bazar');
+  ok(listHtml.includes('Urea &lt;b&gt;') && !listHtml.includes('Urea <b>'), 'and a name from a circular stays text there too');
+  ok(rootEl.innerHTML.includes('data-qa="chmap-card"') && /id="chmap-card"[^>]*style="display:none;"/.test(rootEl.innerHTML), 'the sheet for a phone is part of the map and starts hidden');
+  const card = node('chmap-card');
+  ok(/function phone\(\)[\s\S]*?w < 640/.test(code) && /if \(phone\(\)\) marker\.on\('click'/.test(code) && /else marker\.bindPopup\(/.test(code), 'a mark opens the sheet on a narrow map and the bubble on a wide one');
+  ok(/map\.on\('zoomend', function \(\) \{ if \(st\.mode !== 'flows'\) redraw\(\); \}\)/.test(code), 'the marks are gathered again after every zoom');
+  ok(/if \(same \|\| map\.getZoom\(\) >= map\.getMaxZoom\(\)\) \{ showCard\(clusterHtml\(members\), at\); return; \}\s*\n\s*map\.fitBounds\(/.test(code), 'a gathered mark of one port opens its list; of several places — moves the map closer');
+  M.closeCard(); ok(card.style.display === 'none' && card.innerHTML === '', 'closing the sheet empties it');
+}
+
 refuse = true; M.mount(rootEl, deps); await tick();
 ok(rootEl.innerHTML.includes('data-qa="chmap-failed"'), 'with no connection the screen says so');
 M.unmount();
