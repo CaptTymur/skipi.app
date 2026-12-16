@@ -292,6 +292,8 @@
       try { if (map) map.closePopup(); } catch (e) { /* none open */ }
       card.innerHTML = '<button type="button" class="chmap-card-close" data-qa="chmap-card-close" aria-label="' + esc(t('Close', 'Закрыть')) + '" onclick="SkipiCharteringMap.closeCard()">&times;</button>' + content;
       card.style.display = ''; cardAt = Date.now();
+      // the map may be taller than the screen: bring the sheet into view
+      try { if (card.scrollIntoView) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* an old browser: the sheet is still there */ }
       return;
     }
     hideCard();
