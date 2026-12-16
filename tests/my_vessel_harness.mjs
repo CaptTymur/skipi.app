@@ -32,7 +32,9 @@ ok(sha('skipi-vessel.css') === pin['css-sha256'], 'dist/skipi-vessel.css matches
 ok(moduleJs.includes("var VERSION = '" + pinLines[0] + "'"), 'and the pinned version is the one the module reports (' + pinLines[0] + ')');
 ok(!/token|Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module holds no account token, makes no network calls and knows nothing of Tauri');
 // 0.2.1 (owner 14.12.2026, tasks/105): the pill next to the vessel's name says «I am active crew member», not «Checked in»
-ok(pinLines[0] === '0.2.1' && moduleJs.includes("t('I am active crew member', 'Я в действующем экипаже')") && !moduleJs.includes("t('Checked in'"), '0.2.1: the pill says «I am active crew member»');
+ok(moduleJs.includes("t('I am active crew member', 'Я в действующем экипаже')") && !moduleJs.includes("t('Checked in'"), '0.2.1: the pill says «I am active crew member»');
+// 0.2.2 (owner 16.12.2026, case 743): the upload line says plainly that others do not see the uploader and Skipi knows
+ok(pinLines[0] === '0.2.2' && moduleJs.includes('Другие не видят, кто загрузил') && moduleJs.includes('Skipi знает') && !moduleJs.includes('не увидит никто'), '0.2.2: the upload line says «others do not see who uploaded, Skipi knows»');
 
 // ---- the home loads and shows it ------------------------------------------
 const html = read('dist', 'index.html');
