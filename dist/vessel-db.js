@@ -915,20 +915,24 @@ function renderVesselDbBiography(data){
 // the one tab rail of Skipi (733-33, skipiRailHtml of the page). The set of tabs depends on the profile (the table of
 // the mock-up):
 //   seafarer   — Crew reviews · Overview · My sea service · Management · History
-//   crewing    — Overview · Crew reviews · Management · History
-//   chartering — the account's set of the ship (Particulars · Fitted · Commerce, charteringShipTabs) · Risks and history ·
-//                Management · Crew reviews
+//   crewing    — Overview · My vacancies · Crew reviews · Management · History
+//   chartering — the account's set of the ship (Particulars · Fitted · Commerce, charteringShipTabs) · Positions ·
+//                Risks and history · Management · Crew reviews
+// «My vacancies» (the account's own requirement profiles for this vessel) and «Positions» (the open positions of this
+// ship, the account's and the market's) are read by the home: crewVesselProfiles / charteringShipPositions answer null
+// while reading, false when it could not be read, otherwise rows {id,title,meta}.
 var vdbCard={data:null,tab:null,entries:null,entriesBusy:false};
 function vdbProfile(){ return typeof portDbProfile==='function'?portDbProfile():(typeof charteringVesselRole==='function'&&charteringVesselRole()?'chartering':'seafarer'); }
 function vdbCardTabs(){
     var kind=vdbProfile();
     var L={reviews:rvText('Отзывы экипажей','Crew reviews'),overview:rvText('Обзор','Overview'),mine:rvText('Мой стаж','My sea service'),
-        management:rvText('Управление','Management'),history:rvText('История','History'),risks:rvText('Риски и история','Risks and history')};
+        management:rvText('Управление','Management'),history:rvText('История','History'),risks:rvText('Риски и история','Risks and history'),
+        vacancies:rvText('Мои вакансии','My vacancies'),positions:rvText('Позиции','Positions')};
     function own(keys){ return keys.map(function(k){ return [k,L[k]]; }); }
-    if(kind==='crewing')return own(['overview','reviews','management','history']);
+    if(kind==='crewing')return own(['overview','vacancies','reviews','management','history']);
     if(kind==='chartering'){
         var host=typeof charteringShipTabs==='function'?charteringShipTabs():[];
-        return host.concat([['history',L.risks]],own(['management','reviews']));
+        return host.concat(own(['positions']),[['history',L.risks]],own(['management','reviews']));
     }
     return own(['reviews','overview','mine','management','history']);
 }
@@ -984,9 +988,15 @@ function vdbCardActions(data){
     }else if(kind==='chartering'){
         var label=typeof charteringShipAction==='function'?charteringShipAction(data.imo):'';
         if(label)h+=button(label,'charteringShipActionRun()','vdb-own-action');
+        if(typeof charteringShipPositionNew==='function')   // the mock-up: «Изменить данные» · «Открыть позицию»
+            return '<div class="vdb-actions" data-qa="vdb-actions">'+h+button(rvText('Открыть позицию','Open a position'),'vdbCardPosition()','vdb-open-position')+'</div>';
+    }else if(kind==='crewing'&&typeof crewVesselHire==='function'){
+        h+=button(rvText('Нанять на судно','Hire for this vessel'),'vdbCardHire()','vdb-hire');
     }
     return '<div class="vdb-actions" data-qa="vdb-actions">'+h+button(rvText('Скопировать ИМО','Copy the IMO'),'vdbCardCopy()','vdb-copy')+'</div>';
 }
+function vdbCardHire(){ if(vdbCard.data)crewVesselHire(String(vdbCard.data.imo||''),String(vdbCard.data.name_current||'')); }
+function vdbCardPosition(){ if(vdbCard.data)charteringShipPositionNew(vdbCard.data); }
 function vdbCardCopy(){ if(vdbCard.data&&typeof portDbCopy==='function')portDbCopy(String(vdbCard.data.imo||'')); }
 function vdbBars(title,rows){
     var h='<div class="vdb-pane-title">'+esc(title)+'</div>';
@@ -1035,6 +1045,42 @@ function vdbPaneMine(data){
     });
     return '<div class="vdb-list">'+h+'</div>';
 }
+// The rows the home read for a tab: a row opens its record in the home's own module.
+function vdbLinkRows(rows,call,qa){
+    var h='';
+    rows.forEach(function(r){
+        var run=call+'(\''+escAttr(jsString(String(r.id)))+'\')';
+        h+='<div class="vdb-row vdb-row-link" data-qa="'+qa+'" role="button" tabindex="0" onclick="'+run+'" onkeydown="if(event.key===\'Enter\'){'+run+'}"><div class="vdb-row-title">'+esc(r.title||'')+'</div><div class="vdb-row-meta">'+esc(r.meta||'')+'</div></div>';
+    });
+    return '<div class="vdb-list">'+h+'</div>';
+}
+function vdbPaneWait(qa,text,failed){
+    return '<div class="vdb-row-meta" data-qa="'+qa+'">'+esc(text)+'</div>'
+        +(failed?'<div class="vdb-foot"><button class="btn btn-outline btn-sm" data-qa="vdb-reload" onclick="vdbCardReload()">'+esc(rvText('Повторить','Try again'))+'</button></div>':'');
+}
+function vdbCardReload(){
+    if(!vdbCard.data)return;
+    if(vdbCard.tab==='vacancies'&&typeof crewVesselProfiles==='function')crewVesselProfiles(vdbCard.data.imo,vdbCardRepaint,true);
+    if(vdbCard.tab==='positions'&&typeof charteringShipPositions==='function')charteringShipPositions(vdbCard.data.imo,vdbCardRepaint,true);
+    vdbCardRepaint();
+}
+function vdbPaneVacancies(data){
+    var rows=typeof crewVesselProfiles==='function'?crewVesselProfiles(data.imo,vdbCardRepaint):[];
+    if(rows===null)return vdbPaneWait('vdb-vacancies-wait',rvText('Читаю ваши профили требований…','Reading your requirement profiles…'));
+    if(rows===false)return vdbPaneWait('vdb-vacancies-failed',rvText('Не удалось прочитать ваши профили требований. Проверьте связь.','Could not read your requirement profiles. Check the connection.'),true);
+    if(!rows.length)return '<div class="vdb-row-meta" data-qa="vdb-vacancies-none">'+esc(rvText('Под это судно у вас нет профилей требований. «Нанять на судно» создаст первый. Название судна в объявлении морякам не показывается.','You have no requirement profiles for this vessel. «Hire for this vessel» starts the first one. The vessel name is not shown to seafarers in the vacancy.'))+'</div>';
+    return vdbLinkRows(rows,'crewVesselProfileOpen','vdb-vacancy-row');
+}
+function vdbPanePositions(data){
+    var r=typeof charteringShipPositions==='function'?charteringShipPositions(data.imo,vdbCardRepaint):{own:[],market:[]};
+    if(r===null)return vdbPaneWait('vdb-positions-wait',rvText('Читаю позиции…','Reading the positions…'));
+    if(r===false)return vdbPaneWait('vdb-positions-failed',rvText('Не удалось прочитать позиции. Проверьте связь.','Could not read the positions. Check the connection.'),true);
+    if(!r.own.length&&!r.market.length)return '<div class="vdb-row-meta" data-qa="vdb-positions-none">'+esc(rvText('Открытых позиций этого судна нет — ни ваших, ни на Базаре.','This ship has no open positions — neither yours nor on Bazar.'))+'</div>';
+    var h='';
+    if(r.own.length)h+='<div class="vdb-pane-title">'+esc(rvText('Ваши','Yours'))+'</div>'+vdbLinkRows(r.own,'charteringShipPositionOpen','vdb-position-own');
+    if(r.market.length)h+='<div class="vdb-pane-title">'+esc(rvText('На Базаре','On Bazar'))+'</div>'+vdbLinkRows(r.market,'charteringShipPositionOpen','vdb-position-market');
+    return h;
+}
 function vdbCardInner(data){
     var name=data.name_current||('IMO '+data.imo), tabs=vdbCardTabs(), on=tabs[0];
     tabs.forEach(function(x){ if(x[0]===vdbCard.tab)on=x; });
@@ -1046,6 +1092,8 @@ function vdbCardInner(data){
     else if(key==='mine')pane=vdbPaneMine(data);
     else if(key==='management')pane=renderVesselDbManagers(data);
     else if(key==='history')pane=renderVesselDbBiography(data);
+    else if(key==='vacancies')pane=vdbPaneVacancies(data);
+    else if(key==='positions')pane=vdbPanePositions(data);
     else pane=chartering&&typeof charteringVesselBlock==='function'?charteringVesselBlock(data.imo,data,key):''; // a tab of the account's set of the ship (tasks/039)
     var h='<div class="vdb-head" data-qa="vdb-head"><div class="vdb-head-main"><h2>'+esc(name)+'</h2><span class="vdb-code">IMO '+esc(data.imo)+'</span>'+(data.status?'<span class="badge badge-valid">'+esc(vdbLabel(data.status))+'</span>':'')+'</div>'
         +(rated?'<div class="vdb-head-rating"><strong>★ '+n.toFixed(1)+'</strong><small>'+esc(count?rvText('отзывов: '+count,count+' review'+(count===1?'':'s')):'')+'</small></div>':'')+'</div>';
