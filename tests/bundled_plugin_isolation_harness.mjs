@@ -6711,7 +6711,8 @@ for (const lang of ['en','ru']) {
       await c.app.sandbox.mobileSavePdfBuilder();
       await new Promise(r=>setTimeout(r,0));
       const cls=c.sent.find(x=>x[0]==='ai_classify_file');
-      ok(cls&&cls[1].dataBase64==='QQ=='&&!names(c.sent).includes('attach_pdf_pages'),'228 a scan of several pages from «+» is recognised first (page 1), nothing is attached yet '+lang);
+      ok(cls&&cls[1].dataBase64==='QQ=='&&!names(c.sent).includes('attach_pdf_pages'),'228 a scan of several pages from «+» is recognised first, nothing is attached yet '+lang);
+      ok(cls&&Array.isArray(cls[1].pages)&&cls[1].pages.length===2&&JSON.stringify(cls[1].pages)===JSON.stringify(pages),'575 every collected page goes to recognition in the order collected — the back of a certificate is read too '+lang);
       ok(c.modal().includes('data-qa="doc-intake-overlay"')&&c.modal().includes('value="AB123"'),'228 and goes to the same confirmation screen '+lang);
       ok(vm.runInContext('mobileAddMode',c.app.sandbox)!=='attach_pdf','228 the seafarer is not sent to pick a slot from a list '+lang);
       Object.assign(c.values,{'doc-intake-type':'passport','doc-intake-doc_number':'AB123'});
@@ -6720,6 +6721,19 @@ for (const lang of ['en','ru']) {
       const att=c.sent.find(x=>x[0]==='attach_pdf_pages');
       ok(att&&att[1].docId==='slot-passport'&&att[1].pages.length===2&&/\.pdf$/.test(att[1].fileName)&&!names(c.sent).includes('attach_file_bytes'),'228 on Confirm all pages become one PDF in the slot of the confirmed type '+lang);
       ok(!c.toasts.some(x=>x[1]==='error'),'228 scan: no error on the way '+lang);
+    }
+    // case 575: a scan of one page is recognised as the image it is
+    {
+      const c=await boot([]);
+      c.app.sandbox.invoke=async(cmd,args)=>{c.sent.push([cmd,args]);
+        if(cmd==='get_document_catalog')return [{id:'passport',title:'Passport (Travel)',category:'Passport',has_expiry:true}];
+        if(cmd==='ai_classify_file')return {template_id:'passport',doc_number:'AB123'};
+        if(cmd==='get_documents')return c.app.sandbox.allDocs;return {};};
+      vm.runInContext('docIntakeCatalog=null;mobilePdfBuilder={docId:null,pages:[{fileName:"p1.jpg",dataBase64:"QQ=="}]};',c.app.sandbox);
+      await c.app.sandbox.mobileSavePdfBuilder();
+      await new Promise(r=>setTimeout(r,0));
+      const one=c.sent.find(x=>x[0]==='ai_classify_file');
+      ok(one&&one[1].dataBase64==='QQ=='&&one[1].fileName==='p1.jpg'&&one[1].pages===null,'575 one page goes as the image it is, no PDF is built for recognition '+lang);
     }
   }catch(e){ok(false,'228 confirmation everywhere '+e.message);}
   // Owner 27.11.2026: «возможность сгруппировать значки плиток. чтобы можно было зацепить пальцем и двигать»;

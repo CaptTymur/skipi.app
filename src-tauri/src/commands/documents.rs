@@ -1290,7 +1290,7 @@ fn render_decoded_images_pdf(
     Ok(pdf)
 }
 
-fn render_image_pages_pdf(pages: &[PdfPageImage]) -> Result<Vec<u8>, String> {
+pub(crate) fn render_image_pages_pdf(pages: &[PdfPageImage]) -> Result<Vec<u8>, String> {
     if pages.is_empty() {
         return Err("Add at least one page before creating PDF.".to_string());
     }
