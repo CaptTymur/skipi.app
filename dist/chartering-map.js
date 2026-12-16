@@ -241,7 +241,7 @@
     if (st.state === 'failed') return '<div class="chmap-note" data-qa="chmap-failed">' + esc(t('The map could not read the market. Check the connection and open it again.', 'Карта не смогла прочитать рынок. Проверьте связь и откройте её ещё раз.')) + '</div>';
     return '<div class="chmap-shell"><button type="button" class="chmap-filter-btn" data-qa="chmap-filter-btn" onclick="SkipiCharteringMap.toggleFilters()">' + esc(t('Filters', 'Фильтры')) + '</button>'
       + '<div class="chmap-side" id="chmap-side" data-qa="chmap-side">' + panelHtml() + '</div>'
-      + '<div class="chmap-wrap"><div id="chmap-canvas" class="chmap-canvas" data-qa="chmap-canvas"></div><div class="chmap-hint" id="chmap-hint" data-qa="chmap-hint" style="display:none;"></div>'
+      + '<div class="chmap-wrap"><div id="chmap-canvas" class="chmap-canvas" data-qa="chmap-canvas"></div><div class="chmap-hint" id="chmap-hint" data-qa="chmap-hint" style="display:none;"></div><div class="chmap-card" id="chmap-card" data-qa="chmap-card" style="display:none;"></div>'
       + (st.mode === 'timeline' ? timelineHtml() : '') + '</div></div>';
   }
   function listRow(kind, x, title, sub) {
@@ -253,6 +253,77 @@
       + '<br><a href="#" data-qa="chmap-open" onclick="SkipiCharteringMap.open(\'' + kind + '\',\'' + esc(String(x.id)).replace(/[^m0-9]/g, '') + '\');return false;">' + esc(t('Open in Bazar', 'Открыть на Базаре')) + '</a></div>';
   }
 
+  // ---- case 782, step 2 (owner 16.12.2026): marks that stand close together become one mark with their number, and on
+  // a phone the card of a mark comes up from the bottom of the map instead of a bubble beside the dot ----------------
+  var CLUSTER_PX = 26, cardAt = 0;
+  // pure: points [{px, py}] → groups of their indexes; a point joins the first group whose first point is within the radius
+  function clusters(points, radius) {
+    var groups = [];
+    points.forEach(function (p, i) {
+      for (var g = 0; g < groups.length; g++) {
+        var o = points[groups[g][0]], dx = o.px - p.px, dy = o.py - p.py;
+        if (dx * dx + dy * dy <= radius * radius) { groups[g].push(i); return; }
+      }
+      groups.push([i]);
+    });
+    return groups;
+  }
+  function placeOf(m) { return m.kind === 'cargo' ? (m.x.load_port || '') : (m.x.open_place || ''); }
+  function clusterTitle(members) {
+    var by = {}, top = '', cargo = 0, ships = 0;
+    members.forEach(function (m) { var n = placeOf(m); by[n] = (by[n] || 0) + 1; if (!top || by[n] > by[top]) top = n; if (m.kind === 'cargo') cargo += 1; else ships += 1; });
+    var parts = []; if (cargo) parts.push(t('cargo ', 'грузы ') + cargo); if (ships) parts.push(t('ships ', 'суда ') + ships);
+    return (top ? top + (Object.keys(by).length > 1 ? t(' and nearby', ' и рядом') : '') + ' · ' : '') + parts.join(' · ');
+  }
+  function clusterHtml(members) {
+    return '<div class="chmap-pop chmap-pop-list" data-qa="chmap-cluster-list"><b>' + esc(clusterTitle(members)) + '</b>' + members.map(function (m) {
+      var x = m.x, title = m.kind === 'cargo' ? cargoTitle(x) : shipTitle(x), sub = m.kind === 'cargo' ? route(x) : (x.open_place || '');
+      return '<a href="#" class="chmap-pop-row" data-qa="chmap-cluster-row" onclick="SkipiCharteringMap.open(\'' + m.kind + '\',\'' + esc(String(x.id)).replace(/[^m0-9]/g, '') + '\');return false;"><span class="chmap-pop-row-title">' + esc(title) + '</span><span class="chmap-pop-row-sub">' + esc(sub + (ageText(x) ? ' · ' + ageText(x) : '')) + '</span></a>';
+    }).join('') + '</div>';
+  }
+  function phone() {
+    try { var c = el('chmap-canvas'), w = (c && c.clientWidth) || (typeof window !== 'undefined' && window.innerWidth) || 1024; return w < 640; } catch (e) { return false; }
+  }
+  function hideCard() { var card = el('chmap-card'); if (card) { card.style.display = 'none'; card.innerHTML = ''; } }
+  // the card of a mark: a bubble at the mark on a wide screen, a sheet at the bottom of the map on a phone
+  function showCard(content, at) {
+    if (phone()) {
+      var card = el('chmap-card'); if (!card) return;
+      try { if (map) map.closePopup(); } catch (e) { /* none open */ }
+      card.innerHTML = '<button type="button" class="chmap-card-close" data-qa="chmap-card-close" aria-label="' + esc(t('Close', 'Закрыть')) + '" onclick="SkipiCharteringMap.closeCard()">&times;</button>' + content;
+      card.style.display = ''; cardAt = Date.now();
+      return;
+    }
+    hideCard();
+    if (map && typeof L !== 'undefined') L.popup({ maxWidth: 300 }).setLatLng(at).setContent(content).openOn(map);
+  }
+  function drawCluster(members, at) {
+    var n = members.length, size = n < 10 ? 26 : n < 100 ? 32 : 38;
+    var marker = L.marker(at, { riseOnHover: true, icon: L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+      html: '<div class="chmap-cluster" data-qa="chmap-cluster" style="width:' + size + 'px;height:' + size + 'px;line-height:' + size + 'px;">' + n + '</div>' }) });
+    marker.bindTooltip(esc(clusterTitle(members)), { className: 'chmap-label', direction: 'top', offset: [0, -size / 2] });
+    marker.on('click', function () {
+      var same = members.every(function (m) { return m.at[0] === members[0].at[0] && m.at[1] === members[0].at[1]; });
+      // marks of one port never part, and at the closest view there is nowhere further to go: show what is there
+      if (same || map.getZoom() >= map.getMaxZoom()) { showCard(clusterHtml(members), at); return; }
+      map.fitBounds(L.latLngBounds(members.map(function (m) { return m.at; })), { padding: [40, 40], maxZoom: map.getMaxZoom() });
+    });
+    layer.addLayer(marker);
+  }
+  // the cargo and ship marks of this view: alone as before, close together as one mark with their number
+  function drawMarks(cargoes, ships, plain) {
+    var marks = cargoes.map(function (c) { return { kind: 'cargo', x: c, at: portCoords(c.load_port, c.load_country) }; })
+      .concat(ships.map(function (p) { return { kind: 'ship', x: p, at: portCoords(p.open_place, p.open_country) }; }));
+    var zoom = map.getZoom(), points = marks.map(function (m) { var q = map.project(m.at, zoom); return { px: q.x, py: q.y }; });
+    clusters(points, CLUSTER_PX).forEach(function (g) {
+      var first = marks[g[0]];
+      if (g.length === 1) { if (first.kind === 'cargo') drawCargo(first.x, plain); else drawShip(first.x); return; }
+      var members = g.map(function (i) { return marks[i]; }), lat = 0, lon = 0;
+      members.forEach(function (m) { lat += m.at[0]; lon += m.at[1]; if (m.kind === 'cargo') drawCargoRoute(m.x); });
+      drawCluster(members, [lat / members.length, lon / members.length]);
+    });
+  }
+
   // ---- the map (Leaflet), carried over: skipi-broker dist/map.js:614 (_vizInitMap) ---------------------------------
   function initMap() {
     if (map || typeof L === 'undefined' || !el('chmap-canvas')) return map;
@@ -261,6 +332,9 @@
     map.setView([30, 25], 3);
     var land = L.layerGroup().addTo(map);
     layer = L.layerGroup().addTo(map);
+    // case 782: what stands close together depends on the view — the marks are gathered again after every zoom
+    map.on('zoomend', function () { if (st.mode !== 'flows') redraw(); });
+    map.on('click', function () { if (Date.now() - cardAt > 400) hideCard(); });   // a tap on a dot reaches the map too
     // Sea is the background, land comes from the bundled outline: no tiles, nothing asked from the network.
     fetch('leaflet/world.geojson').then(function (r) { return r.json(); }).then(function (gj) {
       var light = document.documentElement.getAttribute('data-theme') !== 'dark';
@@ -271,23 +345,30 @@
     return map;
   }
   function drawCargo(c, plain) {
-    var from = portCoords(c.load_port, c.load_country), to = portCoords(c.discharge_port, c.discharge_country), color = flowColor(c.cargo_name);
+    var from = portCoords(c.load_port, c.load_country), color = flowColor(c.cargo_name);
     var marker = plain ? L.circleMarker(from, { radius: 6, color: color, weight: 2, fillColor: color, fillOpacity: 0.55 })
       : L.marker(from, { riseOnHover: true, icon: L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7],
         html: '<div class="chmap-pulse"><div class="ring" style="border-color:' + color + ';"></div><div class="core" style="background:' + color + ';box-shadow:0 0 6px ' + rgba(color, 0.55) + ';"></div></div>' }) });
     marker.bindTooltip(esc(cargoTitle(c)) + '<br>' + esc(route(c)), { className: 'chmap-label', direction: 'top', offset: [0, -10] });
-    marker.bindPopup(popupHtml('cargo', c));
-    layer.addLayer(marker); c._marker = marker;
+    bindCard(marker, 'cargo', c, from);
+    layer.addLayer(marker);
+    drawCargoRoute(c);
+  }
+  function bindCard(marker, kind, x, at) {
+    if (phone()) marker.on('click', function () { showCard(popupHtml(kind, x), at); }); else marker.bindPopup(popupHtml(kind, x));
+  }
+  function drawCargoRoute(c) {
+    var from = portCoords(c.load_port, c.load_country), to = portCoords(c.discharge_port, c.discharge_country), color = flowColor(c.cargo_name);
     if (to) {
       layer.addLayer(L.polyline([from, to], { color: color, weight: 1.6, opacity: 0.55, dashArray: '4 6' }));
       layer.addLayer(L.circleMarker(to, { radius: 3.5, color: color, weight: 1.2, fillColor: color, fillOpacity: 0.45 }).bindTooltip('↓ ' + esc(c.discharge_port || '?'), { className: 'chmap-label', direction: 'top', offset: [0, -4] }));
     }
   }
   function drawShip(p) {
-    var marker = L.circleMarker(portCoords(p.open_place, p.open_country), { radius: 5, color: SHIP_COLOR, weight: 2, fillColor: SHIP_COLOR, fillOpacity: 0.55 });
+    var at = portCoords(p.open_place, p.open_country), marker = L.circleMarker(at, { radius: 5, color: SHIP_COLOR, weight: 2, fillColor: SHIP_COLOR, fillOpacity: 0.55 });
     marker.bindTooltip(esc(shipTitle(p)) + '<br>@ ' + esc(p.open_place || '?'), { className: 'chmap-label', direction: 'top', offset: [0, -6] });
-    marker.bindPopup(popupHtml('ship', p));
-    layer.addLayer(marker); p._marker = marker;
+    bindCard(marker, 'ship', p, at);
+    layer.addLayer(marker);
   }
   function redraw() {
     var until = st.mode === 'timeline' ? timelineMoment() : null, cargoes = visibleCargo(until), ships = st.mode === 'flows' ? [] : visibleShips(until);
@@ -306,8 +387,9 @@
       count = t('Port pairs: ', 'Пар портов: ') + fl.length;
       if (!fl.length) hint = t('No cargo signals with both ports known in this selection.', 'В этой выборке нет грузов, у которых известны оба порта.');
     } else {
-      cargoes.forEach(function (c) { rows += listRow('cargo', c, cargoTitle(c), route(c) + (ageText(c) ? ' · ' + ageText(c) : '')); if (map && layer) drawCargo(c, st.mode === 'timeline'); });
-      ships.forEach(function (p) { rows += listRow('ship', p, shipTitle(p), (p.open_place || '') + (ageText(p) ? ' · ' + ageText(p) : '')); if (map && layer) drawShip(p); });
+      cargoes.forEach(function (c) { rows += listRow('cargo', c, cargoTitle(c), route(c) + (ageText(c) ? ' · ' + ageText(c) : '')); });
+      ships.forEach(function (p) { rows += listRow('ship', p, shipTitle(p), (p.open_place || '') + (ageText(p) ? ' · ' + ageText(p) : '')); });
+      if (map && layer) drawMarks(cargoes, ships, st.mode === 'timeline');
       count = t('Cargo ', 'Грузы ') + cargoes.length + ' · ' + t('ships ', 'суда ') + ships.length;
       // said plainly: a signal whose port is not in the table of coordinates is on Bazar but not on the map
       var off = (st.cargo ? st.data.cargoes.filter(function (c) { return !portCoords(c.load_port, c.load_country); }).length : 0) + (st.ships ? st.data.positions.filter(function (p) { return !portCoords(p.open_place, p.open_country); }).length : 0);
@@ -336,7 +418,7 @@
   }
 
   window.SkipiCharteringMap = {
-    VERSION: '1.0.0',
+    VERSION: '1.1.0',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
@@ -373,11 +455,13 @@
       var x = find(kind === 'cargo' ? 'cargo' : 'ship', id); if (!x || !map) return;
       var at = kind === 'cargo' ? portCoords(x.load_port, x.load_country) : portCoords(x.open_place, x.open_country); if (!at) return;
       map.setView(at, Math.max(map.getZoom(), 5));
-      if (x._marker && x._marker.openPopup) x._marker.openPopup();
+      // the mark itself may stand inside a gathered one: the card is shown for the record, not for its dot
+      showCard(popupHtml(kind === 'cargo' ? 'cargo' : 'ship', x), at);
       var side = el('chmap-side'); if (side && side.classList) side.classList.remove('open');
     },
+    closeCard: hideCard,
     open: function (kind, id) { if (typeof deps.open === 'function') deps.open(kind === 'cargo' ? 'cargo' : 'ship', id); },
     // for tests and for the home: the pure parts
-    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _state: st
+    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _clusters: clusters, _clusterTitle: clusterTitle, _clusterHtml: clusterHtml, _state: st
   };
 })();

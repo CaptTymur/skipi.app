@@ -33,6 +33,20 @@
 .chmap-pop { font-size:12px; line-height:1.4; }
 .chmap-pop a { color:#004564; font-weight:600; }
 .chmap-pop-age { color:#6b7780; }
+/* case 782, step 2: marks that stand close together are one mark with their number; its card lists them */
+.chmap-cluster { border-radius:50%; background:#004564; color:#fff; font-size:12px; font-weight:700; text-align:center; border:2px solid #fff; box-shadow:0 1px 6px rgba(0,0,0,.35); box-sizing:border-box; cursor:pointer; }
+.chmap-cluster:hover { background:#00607f; }
+.chmap-pop-list { display:flex; flex-direction:column; gap:2px; max-height:260px; overflow-y:auto; min-width:220px; }
+.chmap-pop-row { display:block; padding:6px 2px; border-top:1px solid rgba(0,0,0,.1); text-decoration:none; }
+.chmap-pop .chmap-pop-row-title { display:block; color:#004564; font-weight:600; overflow-wrap:anywhere; }
+.chmap-pop .chmap-pop-row-sub { display:block; color:#6b7780; font-weight:400; font-size:11px; overflow-wrap:anywhere; }
+/* on a phone the card of a mark is a sheet at the bottom of the map */
+.chmap-card { position:absolute; left:8px; right:8px; bottom:8px; z-index:660; background:#fff; color:#1e1e1e; border:1px solid var(--border); border-radius:12px; padding:14px 44px 14px 14px; box-shadow:0 6px 24px rgba(0,0,0,.3); max-height:55%; overflow-y:auto; box-sizing:border-box; }
+.chmap-card .chmap-pop { font-size:14px; }
+.chmap-card .chmap-pop-list { max-height:none; }
+.chmap-card .chmap-pop-row { padding:10px 2px; }
+.chmap-card .chmap-pop > a[data-qa="chmap-open"] { display:inline-block; margin-top:10px; padding:9px 14px; border-radius:8px; background:#004564; color:#fff; text-decoration:none; }
+.chmap-card-close { position:absolute; top:6px; right:6px; width:36px; height:36px; border:none; background:transparent; color:#6b7780; font-size:24px; line-height:1; cursor:pointer; }
 .chmap-tl { position:absolute; left:12px; right:12px; bottom:12px; z-index:600; display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 12px; box-shadow:0 4px 14px rgba(0,0,0,.18); }
 .chmap-tl-btn { background:transparent; border:1px solid var(--border); color:var(--text); padding:4px 10px; border-radius:4px; cursor:pointer; font-size:13px; font-weight:600; min-width:34px; }
 .chmap-tl-slider { flex:1; min-width:80px; }
