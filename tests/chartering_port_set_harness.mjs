@@ -112,6 +112,30 @@ calls.length = 0; mount(); await tick(); await tick();
 ok(rootEl.innerHTML.includes('id="ch-my-ports"') && calls.some((c) => c[0] === 'chartering_items' && c[1].kind === 'ports'), 'the list of a chartering account carries «My ports», read from the account\'s port records');
 ok(el('ch-my-ports').innerHTML.includes('Old Anchorage') && el('ch-my-ports').innerHTML.includes('без кода UN/LOCODE'), 'a record kept by the module\'s former «Ports» is in the list, marked as having no code');
 
+// The private chartering panel stays visible while the public reviews are loading.
+{
+  const regularInvoke = sandbox.invoke;
+  let finishReviews;
+  sandbox.invoke = (cmd, args) => cmd === 'port_reviews_list'
+    ? new Promise(resolve => { finishReviews = resolve; })
+    : regularInvoke(cmd, args);
+  mount();
+  run("SkipiPortDb.open('UAIZM')");
+  const loading = () => rootEl.innerHTML.includes('Загружаю отзывы')
+    && !rootEl.innerHTML.includes('port-feedback-off') && rootEl.innerHTML.includes('id="ch-port-set"');
+  ok(loading(), 'case 719: chartering opens Izmail with its private panel and reviews loading');
+  await tick();
+  ok(loading(), 'case 719: pending reviews do not show a connection error');
+  finishReviews({rating: null, reviews: []});
+  await tick();
+  ok(rootEl.innerHTML.includes('Оценок пока нет.') && rootEl.innerHTML.includes('id="ch-port-set"'),
+    'case 719: empty public reviews preserve the private panel');
+  run('SkipiPortDb.back()');
+  sandbox.invoke = regularInvoke;
+  mount();
+  await tick();
+}
+
 // ---- a port of the list: add it with the list's data ------------------------------
 run("SkipiPortDb.open('NLRTM')"); await tick(); await tick();
 ok(rootEl.innerHTML.includes('data-qa="port-page"') && rootEl.innerHTML.includes('id="ch-port-set"') && rootEl.innerHTML.indexOf('id="ch-port-set"') < rootEl.innerHTML.indexOf('pdb-block', rootEl.innerHTML.indexOf('id="ch-port-set"') + 20),
