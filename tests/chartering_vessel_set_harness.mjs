@@ -105,7 +105,7 @@ ok(/x\.id!=='settings'&&x\.id!=='ships'/.test(html), 'the home rail and the phon
 ok(/async function showVesselDatabase\(\)\{\n\s*if\(typeof charteringVesselRole==='function'&&charteringVesselRole\(\)\)return charteringShowVesselDb\(\);/.test(vdb)
   && /async function renderMobileVessels\(\)\{\n\s*if\(typeof charteringVesselRole==='function'&&charteringVesselRole\(\)\)return charteringShowVesselDb\(\);/.test(vdb),
   'Vessel DB opens the chartering screen for a chartering account, on a computer and on a phone');
-ok(/if\(chartering\)h\+=charteringVesselBlock\(data\.imo,data\);/.test(vdb), 'the card of a ship carries the chartering block');
+ok(/else pane=chartering&&typeof charteringVesselBlock==='function'\?charteringVesselBlock\(data\.imo,data,key\):'';/.test(vdb), 'the card of a ship carries the chartering block (case 733: as the pane of the account\'s tabs)');
 
 // ---- other profiles see nothing of it ----------------------------------------
 sandbox.currentAccountType = '';
@@ -407,9 +407,104 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   box.mobileView = 'vesselDb';
   box.vesselDbRefresh('9731389');
   ok(refreshCalls.length === 1 && refreshCalls[0][0] === 'desktop' && refreshCalls[0][1] === true, '731: on a computer Refresh stays with the desktop search');
-  const summary = fnSource(vdb, 'renderVesselDbSummary');
+  const summary = fnSource(vdb, 'vdbCardInner');
   ok(/onclick="vesselDbRefresh\(\\''\+escAttr\(data\.imo\)\+'\\'\)">Refresh</.test(summary) && !/lookupVesselByImo\(true\)/.test(summary),
     '731: the card\'s Refresh names the vessel it shows');
+}
+
+// ---- Case 733-30 «Сводка сверху» (owner 16.12.2026): the card of a vessel — head, tiles, buttons, tabs by profile ----
+{
+  const railSrc = (html.match(/\/\/ \[skipi-rail:begin\][\s\S]*?\/\/ \[skipi-rail:end\]/) || [''])[0];
+  const pageEls = {};
+  const pel = (id) => (pageEls[id] = pageEls[id] || { id, innerHTML: '', querySelector: () => null });
+  const copied = [], shipCalls = [];
+  let kind = 'seafarer', view = 'vessels', history = [{ id: 'w1', imo: '9123456', position: 'Chief Officer', sign_on: '2024-01-10', sign_off: '2024-07-02' }, { id: 'w2', imo: '9000001', position: 'Master' }];
+  let ownTiles = [], ownLabel = '';
+  const box = {
+    console, Promise, Object, String, Number, Math, JSON, isFinite, setTimeout,
+    getUiLang: () => 'ru', mobileView: 'vessels',
+    esc: sandbox.esc, escAttr: sandbox.escAttr, normalizeImo: sandbox.normalizeImo, jsString: (v) => String(v || '').replace(/['\\]/g, '\\$&'),
+    portDbProfile: () => kind, portDbCopy: (t) => copied.push(t),
+    invoke: (cmd) => (cmd === 'get_work_history' ? Promise.resolve(history) : Promise.reject('x')),
+    charteringVesselRole: () => kind === 'chartering',
+    charteringShipTabs: () => (kind === 'chartering' ? [['ttx', 'ТТХ'], ['equipment', 'Оснащение'], ['commerce', 'Коммерция']] : []),
+    charteringShipTiles: () => ownTiles, charteringShipAction: () => ownLabel, charteringShipActionRun: () => shipCalls.push('run'),
+    charteringVesselBlock: (imo, card, tab) => { shipCalls.push([imo, tab]); return '<div id="ch-ship-set" data-tab="' + tab + '"></div>'; },
+    document: { getElementById: (id) => (id === 'vdb-card' && pel('host').innerHTML.includes('id="vdb-card"') ? pel('vdb-card') : null) },
+  };
+  box.window = box; vm.createContext(box);
+  vm.runInContext(vdb, box); vm.runInContext(railSrc, box);
+  const DATA = { imo: '9123456', name_current: 'SKIPI <MERIDIAN>', status: 'active', vessel_type: 'bulk_carrier', vessel_subtype: 'supramax', flag_current: 'Malta', built_year: 2012, dwt: 56720, gross_tonnage: 31250, class_society: 'DNV',
+    builder_yard: 'Sample Yard', builder_origin: 'China', owner_company: 'Meridian Example Shipping', operator_company: 'North Sample Management', average_overall: 3.9, review_count: 14,
+    manager_epochs: [{ id: 'e1', is_current: true, manager_name: 'North Sample Management', manager_role: 'technical_manager', valid_from: '2019-03-01' }],
+    reviews: { by_epoch: [{ manager_epoch_id: 'e0', n: 3, section_breakdown: [{ id: 'food_galley', avg: 1 }] }, { manager_epoch_id: 'e1', n: 14, indices: { overall: 3.9 },
+      section_breakdown: [{ id: 'food_galley', avg: 4.5 }, { id: 'salary_benefits', avg: 4.2 }, { id: 'crew_change_travel', avg: 3.4 }, { id: 'internet_communication', avg: 2.1 }, { id: 'made_up', avg: 5 }, { id: 'workload', avg: 'x' }] }],
+      warning_flag_prevalence: [{ flag: 'bad_internet', pct: 0.43 }, { flag: 'excessive_paperwork', pct: 0.21 }] },
+    sanctions: [{ list_name: 'ofac', status: 'listed', designation_date: '2020-01-01' }], events: [], facts: [] };
+  const open = (data, entries) => { box.vdbCard.entries = entries === undefined ? null : entries; pel('host').innerHTML = box.renderVesselDbSummary(data); pel('vdb-card').innerHTML = pel('host').innerHTML.replace(/^<div id="vdb-card"[^>]*>/, '').replace(/<\/div>$/, ''); return pel('vdb-card').innerHTML; };
+  const tabsOf = (h) => (h.match(/data-rail-tab="[a-z_]+" aria-selected="(?:true|false)"/g) || []).map((m) => m.replace(/data-rail-tab="([a-z_]+)" aria-selected="(true|false)"/, (a, k, on) => k + (on === 'true' ? '*' : '')));
+  const shown = () => pel('vdb-card').innerHTML;
+
+  // a seafarer on the phone, the vessel is in his Sea Service
+  let h = open(DATA, history);
+  ok(/data-qa="vdb-head"[\s\S]*?<h2>SKIPI &lt;MERIDIAN&gt;<\/h2><span class="vdb-code">IMO 9123456<[\s\S]*?★ 3\.9<[\s\S]*?отзывов: 14</.test(h) && h.includes('class="vdb-sub">Bulk Carrier · Supramax · Malta · 2012<') && !h.includes('<MERIDIAN>'),
+    '733: the head of the card is the name, the IMO, the rating and one line «type · subtype · flag · year»; the name is text');
+  ok(/data-qa="vdb-tiles"[\s\S]*?Оценка<[\s\S]*?3\.9 ★<[\s\S]*?отзывов: 14<[\s\S]*?Лучшее<[\s\S]*?>4\.5<[\s\S]*?питание<[\s\S]*?Слабое<[\s\S]*?>2\.1<[\s\S]*?интернет</.test(h) && (h.match(/class="vdb-tile"/g) || []).length === 3,
+    '733: a seafarer sees three tiles — the rating, the best and the weakest section under the current manager (an earlier manager, an unknown section and a broken figure are not counted)');
+  ok(/data-qa="vdb-actions"[\s\S]*?data-qa="vdb-assess" onclick="mobileStartAssessment\('w1'\)">Оценить судно<[\s\S]*?data-qa="vdb-copy"[^>]*>Скопировать ИМО</.test(h), '733: with the vessel in his Sea Service the first button assesses that contract; the second copies the IMO');
+  ok(JSON.stringify(tabsOf(h)) === '["reviews*","overview","mine","management","history"]' && h.includes('>Отзывы экипажей<') && h.includes('>Мой стаж<') && h.indexOf('data-qa="vdb-actions"') < h.indexOf('class="sk-rail"'),
+    '733: a seafarer\'s tabs are Crew reviews · Overview · My sea service · Management · History on the rail of Skipi');
+  ok(/data-qa="vdb-pane-reviews"[\s\S]*?Разделы<[\s\S]*?data-qa="vdb-bar-food_galley"[\s\S]*?vdb-bar-good" style="width:90%"[\s\S]*?>4\.5<[\s\S]*?data-qa="vdb-bar-internet_communication"[\s\S]*?vdb-bar-bad" style="width:42%"[\s\S]*?Часто отмечают<[\s\S]*?bad internet · 43 %[\s\S]*?Как работает оценка/.test(h) && !h.includes('vdb-bar-made_up'),
+    '733: the reviews tab draws the sections as bars — weak ones in red — and what is often named');
+  box.vdbCardTab('overview');
+  ok(JSON.stringify(tabsOf(shown())) === '["reviews","overview*","mine","management","history"]' && /data-qa="vdb-overview"[\s\S]*?Дедвейт<[\s\S]*?56[\s\u00a0,.]?720[\s\S]*?Владелец<[\s\S]*?Meridian Example Shipping/.test(shown()) && shown().includes('data-qa="vdb-tiles"'), '733: Overview is the vessel data in two columns; the head and the tiles stay');
+  box.vdbCardTab('mine');
+  ok(/data-qa="vdb-pane-mine"[\s\S]*?data-qa="vdb-mine-row"[\s\S]*?Chief Officer[\s\S]*?2024-01-10 → 2024-07-02 · не оценено/.test(shown()) && (shown().match(/data-qa="vdb-mine-row"/g) || []).length === 1, '733: «Мой стаж» lists his own contracts on this vessel only');
+  box.vdbCardTab('management');
+  ok(/data-qa="vdb-pane-management"[\s\S]*?North Sample Management/.test(shown()), '733: Management is the history of managers');
+  box.vdbCardTab('history');
+  ok(/data-qa="vdb-pane-history"[\s\S]*?Ofac sanction: Listed/.test(shown()), '733: History is sanctions, events and facts');
+  box.vdbCardCopy();
+  ok(JSON.stringify(copied) === '["9123456"]', '733: «Скопировать ИМО» hands the number to the home');
+  h = open(Object.assign({}, DATA, { imo: '9000002' }), history);
+  ok(JSON.stringify(tabsOf(h))[2] === 'r' && /data-qa="vdb-add-service" onclick="mobileShowExperienceForm\('',\{imo:'9000002'/.test(h) && !h.includes('vdb-assess'), '733: another vessel opens on its first tab; not in his Sea Service — the first button adds it');
+  box.vdbCardTab('mine');
+  ok(shown().includes('data-qa="vdb-mine-none"'), '733: and «Мой стаж» says so');
+  box.mobileView = 'home';
+  h = open(DATA, null);
+  ok(/data-qa="vdb-write-review" onclick="openReviewFromImo\('9123456'\)">Написать отзыв</.test(h), '733: on a computer the first button writes a review');
+  box.vdbCardTab('mine'); ok(shown().includes('Читаю ваш стаж'), '733: on a computer the sea service is read when the tab opens');
+  await tick(); await tick();
+  ok((shown().match(/data-qa="vdb-mine-row"/g) || []).length === 1, '733: and shown when it has come');
+  h = open({ imo: '9000003', name_current: 'NO REVIEWS' }, []);
+  ok(!h.includes('data-qa="vdb-tiles"') && !h.includes('vdb-head-rating') && h.includes('data-qa="vdb-pane-reviews"'), '733: a vessel without reviews has no tiles and no rating in the head');
+
+  // crewing
+  kind = 'crewing';
+  h = open(DATA, null);
+  ok(JSON.stringify(tabsOf(h)) === '["overview*","reviews","management","history"]' && /data-qa="vdb-tiles"[\s\S]*?Смена экипажа<[\s\S]*?>3\.4<[\s\S]*?по отзывам<[\s\S]*?Зарплата<[\s\S]*?>4\.2<[\s\S]*?Оценка<[\s\S]*?3\.9 ★</.test(h),
+    '733: crewing opens a vessel on Overview; its tiles are the crew change, the salary and the rating');
+  ok(!h.includes('vdb-write-review') && !h.includes('vdb-assess') && h.includes('data-qa="vdb-copy"') && !h.includes('>Мой стаж<'), '733: crewing has no Sea Service buttons or tab');
+
+  // chartering
+  kind = 'chartering'; shipCalls.length = 0;
+  h = open(DATA, null);
+  ok(JSON.stringify(tabsOf(h)) === '["ttx*","equipment","commerce","history","management","reviews"]' && h.includes('>Риски и история<') && /data-qa="vdb-pane-ttx"><div id="ch-ship-set" data-tab="ttx">/.test(h) && JSON.stringify(shipCalls) === '[["9123456","ttx"]]',
+    '733: chartering gets the tabs of the account\'s set first — ТТХ · Оснащение · Коммерция — then Risks and history, Management, Crew reviews; the pane of a set tab is the home\'s block for that tab');
+  ok(!h.includes('data-qa="vdb-tiles"') && !h.includes('vdb-own-action'), '733: nothing kept and nothing read yet — no tiles and no button of the set');
+  ownTiles = [{ label: 'Дедвейт', value: '56 720 т', sub: 'осадка 12.8 м' }, { label: 'Empty', value: '' }]; ownLabel = 'Изменить данные';
+  box.vdbCardRepaint();
+  ok(/data-qa="vdb-tiles"[\s\S]*?Дедвейт<[\s\S]*?56 720 т<[\s\S]*?осадка 12\.8 м</.test(shown()) && (shown().match(/class="vdb-tile"/g) || []).length === 1 && /data-qa="vdb-own-action" onclick="charteringShipActionRun\(\)">Изменить данные</.test(shown()),
+    '733: when the set is read the tiles and the button follow it');
+  box.vdbCardTab('reviews');
+  ok(shown().includes('data-qa="vdb-pane-reviews"') && !shown().includes('ch-ship-set'), '733: the crew reviews are a tab of their own for chartering too');
+
+  // the home's side of the chartering tabs
+  ok(same(run('charteringShipTabs().map(function(x){ return x[0]; })'), ['ttx', 'equipment', 'commerce']), '733: the home names the three tabs of the set');
+  const all = run('CH_SHIP_GROUPS.reduce(function(a,g){ return a.concat(g.fields.map(function(f){ return f[0]; })); },[])');
+  const byTab = run('CH_SHIP_TABS.reduce(function(a,t){ return a.concat(chShipTabFields(t)); },[])');
+  ok(byTab.length === all.length && all.every((k) => byTab.includes(k)) && run('chShipTabFields(CH_SHIP_TABS[0])').every((k) => all.includes(k)) && run('chShipTabFields(CH_SHIP_TABS[1])').every((k) => all.includes(k)),
+    '733: every field of the set is on exactly one tab, and the tabs name no field the set does not have');
 }
 
 console.log('chartering_vessel_set_harness: ' + pass + ' passed, ' + fail + ' failed');

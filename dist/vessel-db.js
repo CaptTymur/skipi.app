@@ -75,7 +75,8 @@ function mobileRenderVesselLookupResult(entry,imo,entries){
     if(entry.status==='not_found'||!entry.payload){
         return '<div class="mobile-card"><div class="mobile-card-title">No vessel found</div><div class="mobile-card-sub">Skipi does not have a public record for IMO '+mobileEsc(imo)+' yet. You can still add the vessel to Sea Service and assess your contract.</div></div>'+mobileVesselResultActions(imo,entries,null);
     }
-    return mobileVesselResultActions(imo,entries,entry.payload)+'<div class="mobile-card mobile-db-result">'+renderVesselDbSummary(entry.payload)+'</div>';
+    vdbCard.entries=entries; // case 733: the buttons «Assess» / «Add to Sea Service» stand in the card, under the tiles
+    return '<div class="mobile-card mobile-db-result">'+renderVesselDbSummary(entry.payload)+'</div>';
 }
 async function mobileLookupVesselByImo(force){
     var input=document.getElementById('mobile-vdb-imo');
@@ -909,37 +910,166 @@ function renderVesselDbBiography(data){
     h+='</div></div>';
     return h;
 }
-function renderVesselDbSummary(data){
-    var name=data.name_current||('IMO '+data.imo);
-    var h='<div class="vdb-hero">';
-    h+='<h2>'+esc(name)+'</h2>';
-    h+='<div class="vdb-badges">';
-    h+='<span class="badge badge-none">IMO '+esc(data.imo)+'</span>';
-    if(data.status)h+='<span class="badge badge-valid">'+esc(vdbLabel(data.status))+'</span>';
-    if(data.flag_current)h+='<span class="badge badge-none">'+esc(data.flag_current)+'</span>';
-    if(data.vessel_type)h+='<span class="badge badge-none">'+esc(vdbLabel(data.vessel_type))+'</span>';
-    h+='</div></div>';
-    h+='<div class="review-impact-strip"><strong>'+esc(rvText('Как работает оценка','How ratings work'))+'</strong><br>'+esc(rvText('Базовые данные видны всем. Отзывы от моряков, у которых это судно есть в Sea Service, учитываются как подтверждённые и не раскрывают личность автора.','Basic vessel data is visible to everyone. Reviews from seafarers who have this vessel in Sea Service count as verified and do not disclose the author.'))+'</div>';
-    h+='<div class="vdb-section"><h3>Vessel data</h3><div class="vdb-kv">';
-    h+=vdbKv('Type',data.vessel_type? vdbLabel(data.vessel_type):'');
-    h+=vdbKv('Subtype',data.vessel_subtype? vdbLabel(data.vessel_subtype):'');
-    h+=vdbKv('Flag',data.flag_current);
-    h+=vdbKv('Built year',data.built_year);
-    h+=vdbKv('DWT',data.dwt!==null&&data.dwt!==undefined?vdbNumber(data.dwt):'');
-    h+=vdbKv('Gross tonnage',data.gross_tonnage!==null&&data.gross_tonnage!==undefined?vdbNumber(data.gross_tonnage):'');
-    h+=vdbKv('Class society',data.class_society);
-    h+=vdbKv('Builder',[(data.builder_yard||''),(data.builder_origin||'')].filter(Boolean).join(', '));
-    h+=vdbKv('Owner company',data.owner_company);
-    h+=vdbKv('Operator company',data.operator_company);
-    h+='</div></div>';
-    var chartering=typeof charteringVesselRole==='function'&&charteringVesselRole(); // tasks/039: the chartering set of the ship
-    if(chartering)h+=charteringVesselBlock(data.imo,data);
-    h+=renderVesselDbRatings(data);
-    h+=renderVesselDbManagers(data);
-    h+=renderVesselDbBiography(data);
-    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;">'+(chartering?'':'<button class="btn btn-outline btn-sm" onclick="openReviewFromImo(\''+escAttr(data.imo)+'\')">Write review</button>')+'<button class="btn btn-outline btn-sm" onclick="vesselDbRefresh(\''+escAttr(data.imo)+'\')">Refresh</button></div>';
+// ---- Case 733-30 «Сводка сверху» (owner 16.12.2026) ---------------------------------------------------------------
+// The card of a vessel: a short head (name, IMO, rating), three tiles with what matters to the profile, two buttons and
+// the one tab rail of Skipi (733-33, skipiRailHtml of the page). The set of tabs depends on the profile (the table of
+// the mock-up):
+//   seafarer   — Crew reviews · Overview · My sea service · Management · History
+//   crewing    — Overview · Crew reviews · Management · History
+//   chartering — the account's set of the ship (Particulars · Fitted · Commerce, charteringShipTabs) · Risks and history ·
+//                Management · Crew reviews
+var vdbCard={data:null,tab:null,entries:null,entriesBusy:false};
+function vdbProfile(){ return typeof portDbProfile==='function'?portDbProfile():(typeof charteringVesselRole==='function'&&charteringVesselRole()?'chartering':'seafarer'); }
+function vdbCardTabs(){
+    var kind=vdbProfile();
+    var L={reviews:rvText('Отзывы экипажей','Crew reviews'),overview:rvText('Обзор','Overview'),mine:rvText('Мой стаж','My sea service'),
+        management:rvText('Управление','Management'),history:rvText('История','History'),risks:rvText('Риски и история','Risks and history')};
+    function own(keys){ return keys.map(function(k){ return [k,L[k]]; }); }
+    if(kind==='crewing')return own(['overview','reviews','management','history']);
+    if(kind==='chartering'){
+        var host=typeof charteringShipTabs==='function'?charteringShipTabs():[];
+        return host.concat([['history',L.risks]],own(['management','reviews']));
+    }
+    return own(['reviews','overview','mine','management','history']);
+}
+function vdbCurrentEpoch(data){
+    var by=(data.reviews&&data.reviews.by_epoch)||[], current={};
+    (data.manager_epochs||[]).forEach(function(ep){ if(ep&&ep.is_current)current[ep.id]=true; });
+    for(var i=0;i<by.length;i++){ if(by[i]&&by[i].manager_epoch_id&&current[by[i].manager_epoch_id])return by[i]; }
+    return by[0]||null;
+}
+// the sections of the reviews under the current manager, best first: [[id, average], …]
+function vdbSectionRows(data){
+    var epoch=vdbCurrentEpoch(data), rows=[];
+    ((epoch&&epoch.section_breakdown)||[]).forEach(function(r){
+        var v=Number(r&&r.avg);
+        if(r&&VDB_RECENT_SECTIONS[r.id]&&isFinite(v)&&v>=1&&v<=5)rows.push([r.id,v]);
+    });
+    rows.sort(function(a,b){ return b[1]-a[1]||(a[0]<b[0]?-1:1); });
+    return rows;
+}
+function vdbSectionName(id){ return VDB_RECENT_SECTIONS[id][getUiLang()==='ru'?1:0]; }
+function vdbTile(label,value,sub){
+    return '<div class="vdb-tile"><span class="vdb-tile-label">'+esc(label)+'</span><span class="vdb-tile-value">'+esc(value)+'</span><span class="vdb-tile-sub">'+esc(sub||'')+'</span></div>';
+}
+function vdbCardTiles(data){
+    var kind=vdbProfile(), h='', rows=vdbSectionRows(data), n=Number(data.average_overall), count=Number(data.review_count||0);
+    var rated=isFinite(n)&&data.average_overall!==null&&data.average_overall!==undefined&&data.average_overall!=='';
+    var reviewsText=count?rvText('отзывов: '+count,count+' review'+(count===1?'':'s')):rvText('по отзывам','by reviews');
+    function section(id,label){
+        for(var i=0;i<rows.length;i++){ if(rows[i][0]===id)return vdbTile(label,rows[i][1].toFixed(1),rvText('по отзывам','by reviews')); }
+        return '';
+    }
+    if(kind==='chartering'){
+        (typeof charteringShipTiles==='function'?charteringShipTiles(data.imo,data):[]).slice(0,3).forEach(function(x){ if(x&&x.value)h+=vdbTile(x.label,x.value,x.sub); });
+    }else if(kind==='crewing'){
+        h=section('crew_change_travel',rvText('Смена экипажа','Crew change'))+section('salary_benefits',rvText('Зарплата','Salary'))
+            +(rated?vdbTile(rvText('Оценка','Rating'),n.toFixed(1)+' ★',reviewsText):'');
+    }else if(rated){
+        h=vdbTile(rvText('Оценка','Rating'),n.toFixed(1)+' ★',reviewsText);
+        if(rows.length>=2){
+            h+=vdbTile(rvText('Лучшее','Best'),rows[0][1].toFixed(1),vdbSectionName(rows[0][0]).toLowerCase())
+                +vdbTile(rvText('Слабое','Weakest'),rows[rows.length-1][1].toFixed(1),vdbSectionName(rows[rows.length-1][0]).toLowerCase());
+        }
+    }
+    return h?'<div class="vdb-tiles" data-qa="vdb-tiles">'+h+'</div>':'';
+}
+function vdbCardEntry(imo){ return vdbCard.entries?mobileLatestEntryForImo(vdbCard.entries,imo):null; }
+function vdbCardActions(data){
+    var kind=vdbProfile(), imo=escAttr(data.imo), h='', phone=typeof mobileView!=='undefined'&&mobileView==='vessels';
+    function button(label,call,qa){ return '<button type="button" class="vdb-btn" data-qa="'+qa+'" onclick="'+call+'">'+esc(label)+'</button>'; }
+    if(kind==='seafarer'){
+        var entry=vdbCardEntry(data.imo);
+        if(phone&&entry)h+=button(rvText('Оценить судно','Assess this vessel'),'mobileStartAssessment(\''+escAttr(entry.id)+'\')','vdb-assess');
+        else if(phone&&vdbCard.entries)h+=button(rvText('Добавить в стаж','Add to Sea Service'),'mobileShowExperienceForm(\'\',{imo:\''+imo+'\',vessel_name:\''+escAttr(jsString(data.name_current||''))+'\'})','vdb-add-service');
+        else h+=button(rvText('Написать отзыв','Write review'),'openReviewFromImo(\''+imo+'\')','vdb-write-review');
+    }else if(kind==='chartering'){
+        var label=typeof charteringShipAction==='function'?charteringShipAction(data.imo):'';
+        if(label)h+=button(label,'charteringShipActionRun()','vdb-own-action');
+    }
+    return '<div class="vdb-actions" data-qa="vdb-actions">'+h+button(rvText('Скопировать ИМО','Copy the IMO'),'vdbCardCopy()','vdb-copy')+'</div>';
+}
+function vdbCardCopy(){ if(vdbCard.data&&typeof portDbCopy==='function')portDbCopy(String(vdbCard.data.imo||'')); }
+function vdbBars(title,rows){
+    var h='<div class="vdb-pane-title">'+esc(title)+'</div>';
+    rows.forEach(function(r){
+        h+='<div class="vdb-bar-row" data-qa="vdb-bar-'+esc(r[0])+'"><span class="vdb-bar-name">'+esc(vdbSectionName(r[0]))+'</span><span class="vdb-bar"><i class="'+(r[1]<3.5?'vdb-bar-bad':'vdb-bar-good')+'" style="width:'+Math.round(r[1]*20)+'%"></i></span><span class="vdb-bar-n">'+r[1].toFixed(1)+'</span></div>';
+    });
     return h;
 }
+function vdbPaneReviews(data){
+    var rows=vdbSectionRows(data), flags=((data.reviews&&data.reviews.warning_flag_prevalence)||[]).slice(0,4), chips='';
+    var h=renderVesselDbRatings(data);
+    if(rows.length)h+=vdbBars(rvText('Разделы','Sections'),rows);
+    flags.forEach(function(f){ if(f&&f.flag)chips+='<span class="vdb-flag">'+esc(vrevFlagLabel(f.flag))+' · '+Math.round(Number(f.pct||0)*100)+' %</span>'; });
+    if(chips)h+='<div class="vdb-pane-title">'+esc(rvText('Часто отмечают','Often named'))+'</div><div class="vdb-flags" data-qa="vdb-flags">'+chips+'</div>';
+    return h+'<div class="review-impact-strip"><strong>'+esc(rvText('Как работает оценка','How ratings work'))+'</strong><br>'+esc(rvText('Базовые данные видны всем. Отзывы от моряков, у которых это судно есть в Sea Service, учитываются как подтверждённые и не раскрывают личность автора.','Basic vessel data is visible to everyone. Reviews from seafarers who have this vessel in Sea Service count as verified and do not disclose the author.'))+'</div>';
+}
+function vdbPaneOverview(data){
+    var h='<div class="vdb-kv vdb-kv2" data-qa="vdb-overview">';
+    h+=vdbKv(rvText('Тип','Type'),data.vessel_type? vdbLabel(data.vessel_type):'');
+    h+=vdbKv(rvText('Подтип','Subtype'),data.vessel_subtype? vdbLabel(data.vessel_subtype):'');
+    h+=vdbKv(rvText('Флаг','Flag'),data.flag_current);
+    h+=vdbKv(rvText('Год постройки','Built year'),data.built_year);
+    h+=vdbKv(rvText('Дедвейт','DWT'),data.dwt!==null&&data.dwt!==undefined?vdbNumber(data.dwt):'');
+    h+=vdbKv(rvText('Валовая вместимость','Gross tonnage'),data.gross_tonnage!==null&&data.gross_tonnage!==undefined?vdbNumber(data.gross_tonnage):'');
+    h+=vdbKv(rvText('Класс','Class society'),data.class_society);
+    h+=vdbKv(rvText('Верфь','Builder'),[(data.builder_yard||''),(data.builder_origin||'')].filter(Boolean).join(', '));
+    h+=vdbKv(rvText('Владелец','Owner company'),data.owner_company);
+    h+=vdbKv(rvText('Оператор','Operator company'),data.operator_company);
+    return h+'</div>';
+}
+// «My sea service»: the seafarer's own contracts on this vessel. On a computer the list is read when the tab opens.
+function vdbPaneMine(data){
+    if(!vdbCard.entries){
+        if(!vdbCard.entriesBusy){
+            vdbCard.entriesBusy=true;
+            Promise.resolve().then(function(){ return invoke('get_work_history'); }).then(function(list){ vdbCard.entries=list||[]; vdbCard.entriesBusy=false; vdbCardRepaint(); },function(){ vdbCard.entries=[]; vdbCard.entriesBusy=false; vdbCardRepaint(); });
+        }
+        return '<div class="vdb-row-meta">'+esc(rvText('Читаю ваш стаж…','Reading your sea service…'))+'</div>';
+    }
+    var imo=normalizeImo(data.imo), mine=vdbCard.entries.filter(function(e){ return normalizeImo(e&&e.imo)===imo; }), h='';
+    if(!mine.length)return '<div class="vdb-row-meta" data-qa="vdb-mine-none">'+esc(rvText('Этого судна нет в вашем стаже. Добавьте контракт — и сможете оценить судно.','This vessel is not in your Sea Service. Add the contract and you can assess the vessel.'))+'</div>';
+    mine.sort(function(a,b){ return String(b.sign_on||b.sign_off||'').localeCompare(String(a.sign_on||a.sign_off||'')); });
+    mine.forEach(function(e){
+        h+='<div class="vdb-row" data-qa="vdb-mine-row"><div class="vdb-row-title">'+esc(e.position||e.rank||rvText('Контракт','Contract'))+'</div><div class="vdb-row-meta">'+esc((e.sign_on||'?')+' → '+(e.sign_off||rvText('сейчас','present')))
+            +(vesselReviewHasLocal(e)?' · '+esc(localReviewRatingText(e.local_review.overall_rating)):' · '+esc(rvText('не оценено','not assessed yet')))+'</div></div>';
+    });
+    return '<div class="vdb-list">'+h+'</div>';
+}
+function vdbCardInner(data){
+    var name=data.name_current||('IMO '+data.imo), tabs=vdbCardTabs(), on=tabs[0];
+    tabs.forEach(function(x){ if(x[0]===vdbCard.tab)on=x; });
+    var n=Number(data.average_overall), count=Number(data.review_count||0), rated=isFinite(n)&&data.average_overall!==null&&data.average_overall!==undefined&&data.average_overall!=='';
+    var sub=[data.vessel_type?vdbLabel(data.vessel_type):'',data.vessel_subtype?vdbLabel(data.vessel_subtype):'',data.flag_current||'',data.built_year||''].filter(Boolean).join(' · ');
+    var chartering=vdbProfile()==='chartering', key=on?on[0]:'overview', pane;
+    if(key==='reviews')pane=vdbPaneReviews(data);
+    else if(key==='overview')pane=vdbPaneOverview(data);
+    else if(key==='mine')pane=vdbPaneMine(data);
+    else if(key==='management')pane=renderVesselDbManagers(data);
+    else if(key==='history')pane=renderVesselDbBiography(data);
+    else pane=chartering&&typeof charteringVesselBlock==='function'?charteringVesselBlock(data.imo,data,key):''; // a tab of the account's set of the ship (tasks/039)
+    var h='<div class="vdb-head" data-qa="vdb-head"><div class="vdb-head-main"><h2>'+esc(name)+'</h2><span class="vdb-code">IMO '+esc(data.imo)+'</span>'+(data.status?'<span class="badge badge-valid">'+esc(vdbLabel(data.status))+'</span>':'')+'</div>'
+        +(rated?'<div class="vdb-head-rating"><strong>★ '+n.toFixed(1)+'</strong><small>'+esc(count?rvText('отзывов: '+count,count+' review'+(count===1?'':'s')):'')+'</small></div>':'')+'</div>';
+    if(sub)h+='<div class="vdb-sub">'+esc(sub)+'</div>';
+    h+=vdbCardTiles(data)+vdbCardActions(data);
+    h+=typeof skipiRailHtml==='function'?skipiRailHtml(tabs,key,'vdbCardTab','vdb-rail'):'';
+    h+='<div class="vdb-pane" data-qa="vdb-pane-'+esc(key)+'">'+pane+'</div>';
+    h+='<div class="vdb-foot"><button class="btn btn-outline btn-sm" onclick="vesselDbRefresh(\''+escAttr(data.imo)+'\')">Refresh</button></div>';
+    return h;
+}
+function renderVesselDbSummary(data){
+    if(!vdbCard.data||String(vdbCard.data.imo)!==String(data.imo))vdbCard.tab=null; // another vessel opens on its first tab
+    vdbCard.data=data;
+    return '<div id="vdb-card" class="vdb-card733" data-qa="vdb-card">'+vdbCardInner(data)+'</div>';
+}
+function vdbCardRepaint(){
+    var host=document.getElementById('vdb-card');
+    if(!host||!vdbCard.data)return;
+    host.innerHTML=vdbCardInner(vdbCard.data);
+    if(typeof skipiRailReveal==='function')skipiRailReveal(host);
+}
+function vdbCardTab(key){ vdbCard.tab=String(key||''); vdbCardRepaint(); }
 
 // --- extracted from seafarer dist/index.html:11807-12004 (VESSEL_DB_UI_DEMO_PREVIEW,vesselDbDemoSelectedId,vesselDbDemoAttachOpen,vesselDbDemoMobileStep,vesselDbDemoMobileSelectedId,vesselDbDemoAttachState,vesselDbDemoEnabled,vesselDbDemoFixture,vesselDbDemoSelected,vesselDbDemoKv,vesselDbDemoIdentityMismatch,vesselDbDemoSelect,vesselDbDemoShowAttach,vesselDbDemoCloseAttach,vesselDbDemoAttachPreview,vesselDbDemoHeader,vesselDbDemoResults,vesselDbDemoDetail,vesselDbDemoStateMatrix,vesselDbDemoModal,renderVesselDbDemo,mobileVesselDbDemoSet,mobileVesselDbDemoResult,mobileRenderVesselDbDemoSearch,mobileRenderVesselDbDemoDetail,mobileRenderVesselDbDemoAttach,renderMobileVesselDbDemo) ---
 var VESSEL_DB_UI_DEMO_PREVIEW=false;

@@ -24640,10 +24640,56 @@ function chSetCollect(groups,pre){
     return body;
 }
 // The block under the card of a ship. `card` is the record of the shared base, or null when the base has none.
-function charteringVesselBlock(imo,card){
+// Case 733 (owner 16.12.2026, table of the mock-up): in the card of a vessel the account's set is three tabs of the rail —
+// Particulars · Fitted · Commerce; each shows its own fields, the form still holds them all. What is in neither of the
+// first two belongs to Commerce, so no field of the set is left without a tab.
+var CH_SHIP_TABS=[
+    {key:'ttx',en:'Particulars',ru:'ТТХ',fields:['dwt','dwcc','capacity','grain','bale','teu','gt','canal_tonnage','loa','lbp','beam','depth','draft','tpc','constants','load_lines',
+        'holds','gear','crane','deck_area','strength','hold_dims','hatch_dims','gear_detail']},
+    {key:'equipment',en:'Fitted',ru:'Оснащение',fields:['fit','ice_class','scrubber','bunkers','engine_location','speed_cons','trade']},
+    {key:'commerce',en:'Commerce',ru:'Коммерция',fields:null}
+];
+function chShipTabFields(tab){
+    if(tab.fields)return tab.fields;
+    var taken={}, out=[];
+    CH_SHIP_TABS.forEach(function(x){ (x.fields||[]).forEach(function(k){ taken[k]=true; }); });
+    CH_SHIP_GROUPS.forEach(function(g){ g.fields.forEach(function(f){ if(!taken[f[0]])out.push(f[0]); }); });
+    return out;
+}
+function charteringShipTabs(){ return charteringVesselRole()?CH_SHIP_TABS.map(function(x){ return [x.key,chT(x.ru,x.en)]; }):[]; }
+// The three tiles over the rail: what a ship is fixed on. The account's figure first, the shared base's deadweight if there is none.
+function charteringShipTiles(imo,card){
+    var rec=charteringVesselRole()&&chShips?chShipByImo(imo):null, out=[], v=function(k){ return rec&&rec[k]?String(rec[k]):''; };
+    var dwt=v('dwt')||(card&&card.dwt!==null&&card.dwt!==undefined&&card.dwt!==''?String(card.dwt):'');
+    if(dwt)out.push({label:chT('Дедвейт','Deadweight'),value:dwt+chT(' т',' mt'),sub:v('draft')?chT('осадка ','draft ')+v('draft')+chT(' м',' m'):''});
+    if(v('grain')||v('bale'))out.push({label:v('grain')?'Grain':'Bale',value:(v('grain')||v('bale'))+chT(' м³',' m³'),sub:v('grain')&&v('bale')?'bale '+v('bale'):''});
+    if(v('gear')||v('crane'))out.push({label:chT('Краны','Gear'),value:v('gear')||(v('crane')+chT(' т',' t')),sub:v('gear')&&v('crane')?chT('подъём ','lift ')+v('crane')+chT(' т',' t'):''});
+    return out;
+}
+function charteringShipAction(imo){
+    if(!charteringVesselRole()||chShips===null)return '';
+    return chShipByImo(imo)?chT('Изменить данные','Edit the data'):chT('Добавить в мои суда','Add to my ships');
+}
+function charteringShipActionRun(){
+    if(!charteringVesselRole()||typeof vdbCardTab!=='function')return;
+    vdbCardTab(CH_SHIP_TABS[0].key);
+    setTimeout(chShipEdit,0); // after the block of the tab is on the page
+}
+// the account's set changed: the tiles and the button of the card follow it
+function chShipRepaint(){
+    if(chShipCtx&&chShipCtx.imo&&typeof vdbCardRepaint==='function'&&document.getElementById('vdb-card'))vdbCardRepaint();
+    else chShipRender();
+}
+function charteringVesselBlock(imo,card,tab){
     if(!charteringVesselRole())return '';
+    var n=normalizeImo(imo)||'';
+    if(tab!==undefined&&chShipCtx&&n&&chShipCtx.imo===n&&!chShipPendingId){ // another tab of the same card: what is typed and found stays
+        chShipCtx.tab=tab||''; if(card)chShipCtx.card=card;
+        setTimeout(chShipRender,0);
+        return '<div class="vdb-section chs" id="ch-ship-set" data-qa="ch-ship-set"></div>';
+    }
     var id=chShipPendingId; chShipPendingId=null;
-    chShipCtx={imo:normalizeImo(imo)||'',card:card||null,id:id,form:null,confirm:false,failed:false};
+    chShipCtx={imo:n,card:card||null,id:id,form:null,confirm:false,failed:false,tab:tab||''};
     setTimeout(chShipRender,0);
     return '<div class="vdb-section chs" id="ch-ship-set" data-qa="ch-ship-set"></div>';
 }
@@ -24658,7 +24704,7 @@ function chShipRender(){
         }
         host.innerHTML=head+'<p class="chs-note">'+esc(chT('Читаю ваши суда…','Reading your ships…'))+'</p>';
         var ctx=chShipCtx;
-        chShipsLoad(false).then(function(){ chShipRender(); chMyShipsRender(); },function(){ if(chShipCtx===ctx){ ctx.failed=true; chShipRender(); } });
+        chShipsLoad(false).then(function(){ chShipRepaint(); chMyShipsRender(); },function(){ if(chShipCtx===ctx){ ctx.failed=true; chShipRender(); } });
         return;
     }
     var rec=chShipRecord();
@@ -24669,7 +24715,16 @@ function chShipRender(){
         h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-add" onclick="chShipEdit()">'+esc(chT('Добавить в мои суда','Add to my ships'))+'</button></div>';
         host.innerHTML=h; return;
     }
-    h+=chSetViewHtml(CH_SHIP_GROUPS,rec,'ch-ship-view');
+    var pane=null; CH_SHIP_TABS.forEach(function(x){ if(x.key===chShipCtx.tab)pane=x; });
+    if(pane){ // one tab of the card: its fields only, without the headings of the form
+        var rows='', mine=chShipTabFields(pane);
+        CH_SHIP_GROUPS.forEach(function(g){ g.fields.forEach(function(f){
+            var shown=mine.indexOf(f[0])>=0?chSetShown(f,rec[f[0]]):'';
+            if(shown)rows+='<div><span>'+esc(chT(f[2],f[1]))+'</span><strong>'+esc(shown)+'</strong></div>';
+        }); });
+        h+=rows?'<div class="vdb-kv" data-qa="ch-ship-view">'+rows+'</div>'
+            :'<p class="chs-note" data-qa="ch-ship-tab-empty">'+esc(chT('На этой вкладке пока ничего не заполнено.','Nothing is filled in on this tab yet.'))+'</p>';
+    }else h+=chSetViewHtml(CH_SHIP_GROUPS,rec,'ch-ship-view');
     if(chShipCtx.confirm){
         h+='<p class="chs-note" style="margin-top:12px;">'+esc(chT('Убрать судно из ваших судов? Ваши данные по нему будут удалены; карточка в общей базе останется.','Remove the ship from your ships? Your data on it will be deleted; the card in the shared base stays.'))+'</p>';
         h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-remove-yes" onclick="chShipRemove(true)">'+esc(chT('Да, убрать','Yes, remove'))+'</button>'
@@ -24718,7 +24773,7 @@ function chShipSave(){
         if(r&&r.item){ ctx.id=r.item.id; if(!chShipById(ctx.id)){ chShips=(chShips||[]).concat([r.item]); } }
         ctx.form=null;
         showToast(chT('Сохранено.','Saved.'));
-        if(chShipCtx===ctx)chShipRender();
+        if(chShipCtx===ctx)chShipRepaint();
         chMyShipsRender();
     },function(err){ ctx.busy=false; chShipSayError(err); });
 }
@@ -24733,7 +24788,7 @@ function chShipRemove(yes){
         ctx.id=null;
         showToast(chT('Судно убрано из ваших судов.','The ship is removed from your ships.'));
         if(chShipCtx===ctx){
-            if(ctx.imo)chShipRender();
+            if(ctx.imo)chShipRepaint();
             else { var host=document.getElementById('ch-ship-set'); if(host)host.outerHTML=''; chShipCtx=null; }
         }
         chMyShipsRender();
