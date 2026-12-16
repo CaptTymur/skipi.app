@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.12.0';
+  var VERSION = '1.12.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -283,7 +283,9 @@
   function qty(c) {
     var a = num(c.qty_min), b = num(c.qty_max), u = c.unit === 'm3' ? 'm3' : 'mt';
     if (!a && !b) return '';
-    return (a && b && a !== b ? thousands(a) + ' – ' + thousands(b) : thousands(a || b)) + ' ' + u;
+    // case 820: only the upper figure («any upto 6,000 mts») is a limit, not a quantity — it reads «up to»
+    if (!a) return t('up to ', 'до ') + thousands(b) + ' ' + u;
+    return (b && a !== b ? thousands(a) + ' – ' + thousands(b) : thousands(a)) + ' ' + u;
   }
   function stepName(s) {
     return {
@@ -1315,7 +1317,8 @@
 
   // ---- Bazar filters ----------------------------------------------------------
   function passCargo(c, f) {
-    var need = num(c.qty_max) || num(c.qty_min), least = num(c.qty_min) || num(c.qty_max);
+    // case 820: a cargo with only an upper limit has no least quantity — «up to 6,000» is also a 3,000 mt cargo
+    var need = num(c.qty_max) || num(c.qty_min), least = num(c.qty_min);
     if (f.area && c.load_area !== f.area) return false;
     if (num(f.min) && need < num(f.min)) return false;
     if (num(f.max) && least > num(f.max)) return false;
@@ -1460,12 +1463,12 @@
     // the list, and a candidate missing the same thing is not «to confirm» for it — that comparison could not be made anyway)
     var score = 0, why = [], fit = true, check = [], gapC = [], gapP = [];
     function gap(side, key) { var w = gapWord(side, key); if (check.indexOf(w) < 0) check.push(w); (side === 'c' ? gapC : gapP).push(key); }
-    var need = c.unit === 'm3' ? 0 : (num(c.qty_max) || num(c.qty_min)), least = c.unit === 'm3' ? 0 : (num(c.qty_min) || num(c.qty_max)), dwcc = num(p.dwcc), dwt = num(p.dwt) || dwcc, takes = intakeOf(p);
+    var need = c.unit === 'm3' ? 0 : (num(c.qty_max) || num(c.qty_min)), least = c.unit === 'm3' ? 0 : num(c.qty_min), upTo = !least && !!need, dwcc = num(p.dwcc), dwt = num(p.dwt) || dwcc, takes = intakeOf(p);   // case 820: only an upper limit — no least quantity
     if (!need || !dwt) { if (c.unit !== 'm3') { why.push(t('size not compared', 'размер не сравнивался')); if (!need) gap('c', 'size'); if (!dwt) gap('p', 'size'); } }
     else if (dwt < least) { fit = false; why.push(t('deadweight too small', 'мало дедвейта')); }
     else if (dwcc && dwcc < least) { fit = false; why.push(t('DWCC too small', 'мала чистая грузоподъёмность (DWCC)')); }
     else if (takes < least) { why.push(t('may not take the minimum: deadweight or DWCC?', 'может не взять минимум: дедвейт или DWCC?')); gap('p', 'dwcc'); }
-    else if (takes < need) { score += 20; why.push(t('takes the minimum quantity', 'берёт минимум партии')); }
+    else if (takes < need) { score += 20; why.push(upTo ? t('within the upper limit of the cargo', 'в пределах верхней границы партии') : t('takes the minimum quantity', 'берёт минимум партии')); }
     else if (need / dwt >= 0.6) { score += 30; why.push(t('right size', 'по размеру подходит')); }
     else if (need / dwt >= 0.3) { score += 15; why.push(t('larger than needed', 'крупнее нужного')); }
     else { fit = false; why.push(t('much larger than needed', 'намного крупнее нужного')); } // case 677: no panamax for 3,000 mt
@@ -2066,6 +2069,7 @@
     requestMail: requestMail,
     offerMail: offerMail,
     match: match,
+    passCargo: passCargo,
     matchOrder: matchOrder,
     intakeOf: intakeOf,
     portOf: portOf,
