@@ -18,7 +18,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.2.2';
+  var VERSION = '0.2.3';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
   var CASE_TEXT_MAX = 4000;
@@ -237,8 +237,8 @@
     return { crew: t('Crew', 'Экипаж'), cases: t('Cases', 'Кейсы'), files: t('Files', 'Файлы'), board: t('Board', 'Доска') }[id];
   }
   function tabsHtml() {
-    return '<div class="svm-tabs" role="tablist" data-qa="vessel-tabs">' + TABS.map(function (id) {
-      return '<button type="button" role="tab" class="svm-tab' + (state.tab === id ? ' svm-tab-on' : '') + '" data-qa="vessel-tab-' + id + '"'
+    return '<div class="svm-tabs sk-rail" role="tablist" data-qa="vessel-tabs">' + TABS.map(function (id) {
+      return '<button type="button" role="tab" class="svm-tab sk-rail-tab' + (state.tab === id ? ' svm-tab-on' : '') + '" data-qa="vessel-tab-' + id + '"'
         + ' aria-selected="' + (state.tab === id) + '" onclick="SkipiVessel.tab(\'' + id + '\')">' + esc(tabLabel(id)) + '</button>';
     }).join('') + '</div>';
   }

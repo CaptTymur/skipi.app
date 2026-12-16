@@ -32,8 +32,11 @@
 .svm-notice-text{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;}
 .svm-link{align-self:flex-start;font:inherit;font-size:12px;color:var(--text2);background:none;border:0;padding:6px 0;cursor:pointer;text-decoration:underline;}
 /* 0.2.0 — tabs, cases, handover notes, files (tasks/105) */
-.svm-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);overflow-x:auto;}
-.svm-tab{font:inherit;font-size:14px;font-weight:600;padding:10px 14px;border:0;border-bottom:2px solid transparent;background:none;color:var(--text2);cursor:pointer;white-space:nowrap;}
+/* 0.2.3, case 733-33: the one tab rail of Skipi. In the home the look comes from its .sk-rail / .sk-rail-tab (= the rail of
+   the Professional profile); these rules repeat it value for value for a page without that rail. */
+.svm-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
+.svm-tabs::-webkit-scrollbar{display:none;}
+.svm-tab{flex:0 0 auto;font:inherit;font-size:14px;line-height:20px;font-weight:400;min-height:46px;padding:8px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--text2);cursor:pointer;white-space:nowrap;}
 .svm-tab.svm-tab-on{color:var(--accent);border-bottom-color:var(--accent);}
 .svm-case{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;font:inherit;color:var(--text);background:none;border:0;border-top:1px solid var(--border);padding:12px 0 4px;cursor:pointer;}
 .svm-case-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
