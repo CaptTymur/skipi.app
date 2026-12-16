@@ -6774,7 +6774,9 @@ async function docIntakeBegin(source){
             return;
         }
         try{
-            var result=await invoke('ai_classify_file',{fileName:current.fileName,dataBase64:current.dataBase64||null,sourcePath:current.sourcePath||null,apiKey:key||''});
+            // case 575: several collected pages are recognised together, as the one PDF that will be saved — not page 1 alone
+            var pages=current.pages&&current.pages.length>1?current.pages.map(function(p){return {fileName:p.fileName,dataBase64:p.dataBase64};}):null;
+            var result=await invoke('ai_classify_file',{fileName:current.fileName,dataBase64:current.dataBase64||null,sourcePath:current.sourcePath||null,apiKey:key||'',pages:pages});
             if(docIntake!==current)return;
             current.result=result||{};
         }catch(e){

@@ -909,6 +909,24 @@ fn classify_result(content_text: &str) -> Result<AiClassifyResult, String> {
 /// Recognise a file that is not attached to any document yet. Cloud only (the
 /// seafarer's own key, else the Skipi server proxy); writes nothing. The file
 /// comes as bytes (phone picker) or as a path (desktop file dialog).
+/// Case 575: what goes to recognition. Several collected pages go as the one PDF
+/// that will be saved (the same builder and the same limits as `attach_pdf_pages`),
+/// so the back of a certificate is read too. If that PDF cannot be built (too many
+/// pages, too large) the reason is returned — a page is never dropped silently.
+fn classify_input(
+    file_name: String,
+    data_base64: String,
+    pages: Option<Vec<super::documents::PdfPageImage>>,
+) -> Result<(String, String), String> {
+    match pages {
+        Some(pages) if pages.len() > 1 => {
+            let pdf = super::documents::render_image_pages_pdf(&pages)?;
+            Ok(("scan.pdf".to_string(), crate::base64_encode(&pdf)))
+        }
+        _ => Ok((file_name, data_base64)),
+    }
+}
+
 #[tauri::command]
 pub async fn ai_classify_file(
     app: tauri::AppHandle,
@@ -916,6 +934,7 @@ pub async fn ai_classify_file(
     data_base64: Option<String>,
     source_path: Option<String>,
     api_key: String,
+    pages: Option<Vec<super::documents::PdfPageImage>>,
 ) -> Result<AiClassifyResult, String> {
     const MAX_BYTES: u64 = 25 * 1024 * 1024;
     let (file_name, data_base64) = match source_path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
@@ -939,6 +958,11 @@ pub async fn ai_classify_file(
         }
         None => (file_name, data_base64.unwrap_or_default()),
     };
+    // building the PDF of the pages is heavy work: off the async runtime
+    let (file_name, data_base64) =
+        tauri::async_runtime::spawn_blocking(move || classify_input(file_name, data_base64, pages))
+            .await
+            .map_err(|e| format!("AI task failed: {}", e))??;
     let ext = file_name.rsplit('.').next().unwrap_or("").to_lowercase();
     let is_pdf = ext == "pdf";
     let media_type: &'static str = if is_pdf {
@@ -1521,6 +1545,44 @@ mod tests {
         }
         assert!(item2.contains("date of issue"), "label-less institution line near the date of issue rule");
         assert!(!item2.to_lowercase().contains("guess"), "no 'guess' wording in issued_by rule");
+    }
+
+    fn page_575(rgb: [u8; 3]) -> crate::commands::documents::PdfPageImage {
+        let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb(rgb)));
+        let mut bytes = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageOutputFormat::Png).unwrap();
+        crate::commands::documents::PdfPageImage { file_name: Some("page.png".to_string()), data_base64: crate::base64_encode(&bytes) }
+    }
+
+    #[test]
+    fn several_pages_are_recognised_as_the_one_pdf_that_is_saved_575() {
+        let front = page_575([220, 230, 255]);
+        let first = front.data_base64.clone();
+        let (name, data) = classify_input("p1.jpg".into(), first.clone(), Some(vec![front, page_575([235, 255, 230])])).unwrap();
+        assert_eq!(name, "scan.pdf");
+        assert_ne!(data, first, "not page 1 alone");
+        let pdf = data_encoding::BASE64.decode(data.as_bytes()).unwrap();
+        assert!(pdf.starts_with(b"%PDF"));
+        let both = crate::commands::documents::render_image_pages_pdf(&[page_575([220, 230, 255]), page_575([235, 255, 230])]).unwrap();
+        let one = crate::commands::documents::render_image_pages_pdf(&[page_575([220, 230, 255])]).unwrap();
+        assert_eq!(pdf.len(), both.len(), "the same PDF the save builds from these pages");
+        assert!(pdf.len() > one.len(), "the second page is inside");
+    }
+
+    #[test]
+    fn one_page_or_a_ready_file_goes_as_it_is_575() {
+        let page = page_575([1, 2, 3]);
+        let b64 = page.data_base64.clone();
+        assert_eq!(classify_input("p1.jpg".into(), b64.clone(), Some(vec![page])).unwrap(), ("p1.jpg".to_string(), b64.clone()));
+        assert_eq!(classify_input("ready.pdf".into(), "QQ==".into(), None).unwrap(), ("ready.pdf".to_string(), "QQ==".to_string()));
+        assert_eq!(classify_input("x.jpg".into(), "QQ==".into(), Some(vec![])).unwrap().0, "x.jpg");
+    }
+
+    #[test]
+    fn too_many_pages_are_refused_aloud_not_cut_575() {
+        let pages: Vec<_> = (0..41).map(|_| page_575([9, 9, 9])).collect();
+        let err = classify_input("p1.jpg".into(), "QQ==".into(), Some(pages)).unwrap_err();
+        assert!(err.contains("40 pages"), "{}", err);
     }
 
     #[test]
