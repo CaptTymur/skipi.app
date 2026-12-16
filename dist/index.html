@@ -1736,8 +1736,8 @@ body.hood-menu .mobile-brand-title { font-size:20px; font-weight:700; letter-spa
 .sp-verify,.sp-panel {background:var(--pbg);border:1px solid var(--pline);padding:16px;border-radius:14px;margin:14px 0}
 .sp-verify p {margin:5px 0 9px}
 /* [skipi-rail:css:begin] Case 733-33 (owner 15–16.12.2026): one tab rail for every module of Skipi. The reference is the
-   rail of the Professional profile, so the profile's own .sp-tabs/.sp-tab ARE the component: a module only marks its
-   tabs as .sk-rail / .sk-rail-tab with aria-selected, the look and the horizontal scroll are set here. */
+   rail of the Professional profile, so the profile's own .sp-tabs/.sp-tab ARE the component: a module marks its tabs
+   as .sk-rail / .sk-rail-tab with aria-selected or builds them with skipiRailHtml; the look and the scroll are set here. */
 .sp-tabs,.sk-rail {display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-bottom:1px solid var(--border,#dde2e4)}
 .sp-tabs::-webkit-scrollbar,.sk-rail::-webkit-scrollbar {display:none}
 .sp-tabs {position:sticky;top:0;z-index:2;background:var(--bg)}
@@ -24640,10 +24640,56 @@ function chSetCollect(groups,pre){
     return body;
 }
 // The block under the card of a ship. `card` is the record of the shared base, or null when the base has none.
-function charteringVesselBlock(imo,card){
+// Case 733 (owner 16.12.2026, table of the mock-up): in the card of a vessel the account's set is three tabs of the rail —
+// Particulars · Fitted · Commerce; each shows its own fields, the form still holds them all. What is in neither of the
+// first two belongs to Commerce, so no field of the set is left without a tab.
+var CH_SHIP_TABS=[
+    {key:'ttx',en:'Particulars',ru:'ТТХ',fields:['dwt','dwcc','capacity','grain','bale','teu','gt','canal_tonnage','loa','lbp','beam','depth','draft','tpc','constants','load_lines',
+        'holds','gear','crane','deck_area','strength','hold_dims','hatch_dims','gear_detail']},
+    {key:'equipment',en:'Fitted',ru:'Оснащение',fields:['fit','ice_class','scrubber','bunkers','engine_location','speed_cons','trade']},
+    {key:'commerce',en:'Commerce',ru:'Коммерция',fields:null}
+];
+function chShipTabFields(tab){
+    if(tab.fields)return tab.fields;
+    var taken={}, out=[];
+    CH_SHIP_TABS.forEach(function(x){ (x.fields||[]).forEach(function(k){ taken[k]=true; }); });
+    CH_SHIP_GROUPS.forEach(function(g){ g.fields.forEach(function(f){ if(!taken[f[0]])out.push(f[0]); }); });
+    return out;
+}
+function charteringShipTabs(){ return charteringVesselRole()?CH_SHIP_TABS.map(function(x){ return [x.key,chT(x.ru,x.en)]; }):[]; }
+// The three tiles over the rail: what a ship is fixed on. The account's figure first, the shared base's deadweight if there is none.
+function charteringShipTiles(imo,card){
+    var rec=charteringVesselRole()&&chShips?chShipByImo(imo):null, out=[], v=function(k){ return rec&&rec[k]?String(rec[k]):''; };
+    var dwt=v('dwt')||(card&&card.dwt!==null&&card.dwt!==undefined&&card.dwt!==''?String(card.dwt):'');
+    if(dwt)out.push({label:chT('Дедвейт','Deadweight'),value:dwt+chT(' т',' mt'),sub:v('draft')?chT('осадка ','draft ')+v('draft')+chT(' м',' m'):''});
+    if(v('grain')||v('bale'))out.push({label:v('grain')?'Grain':'Bale',value:(v('grain')||v('bale'))+chT(' м³',' m³'),sub:v('grain')&&v('bale')?'bale '+v('bale'):''});
+    if(v('gear')||v('crane'))out.push({label:chT('Краны','Gear'),value:v('gear')||(v('crane')+chT(' т',' t')),sub:v('gear')&&v('crane')?chT('подъём ','lift ')+v('crane')+chT(' т',' t'):''});
+    return out;
+}
+function charteringShipAction(imo){
+    if(!charteringVesselRole()||chShips===null)return '';
+    return chShipByImo(imo)?chT('Изменить данные','Edit the data'):chT('Добавить в мои суда','Add to my ships');
+}
+function charteringShipActionRun(){
+    if(!charteringVesselRole()||typeof vdbCardTab!=='function')return;
+    vdbCardTab(CH_SHIP_TABS[0].key);
+    setTimeout(chShipEdit,0); // after the block of the tab is on the page
+}
+// the account's set changed: the tiles and the button of the card follow it
+function chShipRepaint(){
+    if(chShipCtx&&chShipCtx.imo&&typeof vdbCardRepaint==='function'&&document.getElementById('vdb-card'))vdbCardRepaint();
+    else chShipRender();
+}
+function charteringVesselBlock(imo,card,tab){
     if(!charteringVesselRole())return '';
+    var n=normalizeImo(imo)||'';
+    if(tab!==undefined&&chShipCtx&&n&&chShipCtx.imo===n&&!chShipPendingId){ // another tab of the same card: what is typed and found stays
+        chShipCtx.tab=tab||''; if(card)chShipCtx.card=card;
+        setTimeout(chShipRender,0);
+        return '<div class="vdb-section chs" id="ch-ship-set" data-qa="ch-ship-set"></div>';
+    }
     var id=chShipPendingId; chShipPendingId=null;
-    chShipCtx={imo:normalizeImo(imo)||'',card:card||null,id:id,form:null,confirm:false,failed:false};
+    chShipCtx={imo:n,card:card||null,id:id,form:null,confirm:false,failed:false,tab:tab||''};
     setTimeout(chShipRender,0);
     return '<div class="vdb-section chs" id="ch-ship-set" data-qa="ch-ship-set"></div>';
 }
@@ -24658,7 +24704,7 @@ function chShipRender(){
         }
         host.innerHTML=head+'<p class="chs-note">'+esc(chT('Читаю ваши суда…','Reading your ships…'))+'</p>';
         var ctx=chShipCtx;
-        chShipsLoad(false).then(function(){ chShipRender(); chMyShipsRender(); },function(){ if(chShipCtx===ctx){ ctx.failed=true; chShipRender(); } });
+        chShipsLoad(false).then(function(){ chShipRepaint(); chMyShipsRender(); },function(){ if(chShipCtx===ctx){ ctx.failed=true; chShipRender(); } });
         return;
     }
     var rec=chShipRecord();
@@ -24669,7 +24715,16 @@ function chShipRender(){
         h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-add" onclick="chShipEdit()">'+esc(chT('Добавить в мои суда','Add to my ships'))+'</button></div>';
         host.innerHTML=h; return;
     }
-    h+=chSetViewHtml(CH_SHIP_GROUPS,rec,'ch-ship-view');
+    var pane=null; CH_SHIP_TABS.forEach(function(x){ if(x.key===chShipCtx.tab)pane=x; });
+    if(pane){ // one tab of the card: its fields only, without the headings of the form
+        var rows='', mine=chShipTabFields(pane);
+        CH_SHIP_GROUPS.forEach(function(g){ g.fields.forEach(function(f){
+            var shown=mine.indexOf(f[0])>=0?chSetShown(f,rec[f[0]]):'';
+            if(shown)rows+='<div><span>'+esc(chT(f[2],f[1]))+'</span><strong>'+esc(shown)+'</strong></div>';
+        }); });
+        h+=rows?'<div class="vdb-kv" data-qa="ch-ship-view">'+rows+'</div>'
+            :'<p class="chs-note" data-qa="ch-ship-tab-empty">'+esc(chT('На этой вкладке пока ничего не заполнено.','Nothing is filled in on this tab yet.'))+'</p>';
+    }else h+=chSetViewHtml(CH_SHIP_GROUPS,rec,'ch-ship-view');
     if(chShipCtx.confirm){
         h+='<p class="chs-note" style="margin-top:12px;">'+esc(chT('Убрать судно из ваших судов? Ваши данные по нему будут удалены; карточка в общей базе останется.','Remove the ship from your ships? Your data on it will be deleted; the card in the shared base stays.'))+'</p>';
         h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-ship-remove-yes" onclick="chShipRemove(true)">'+esc(chT('Да, убрать','Yes, remove'))+'</button>'
@@ -24718,7 +24773,7 @@ function chShipSave(){
         if(r&&r.item){ ctx.id=r.item.id; if(!chShipById(ctx.id)){ chShips=(chShips||[]).concat([r.item]); } }
         ctx.form=null;
         showToast(chT('Сохранено.','Saved.'));
-        if(chShipCtx===ctx)chShipRender();
+        if(chShipCtx===ctx)chShipRepaint();
         chMyShipsRender();
     },function(err){ ctx.busy=false; chShipSayError(err); });
 }
@@ -24733,7 +24788,7 @@ function chShipRemove(yes){
         ctx.id=null;
         showToast(chT('Судно убрано из ваших судов.','The ship is removed from your ships.'));
         if(chShipCtx===ctx){
-            if(ctx.imo)chShipRender();
+            if(ctx.imo)chShipRepaint();
             else { var host=document.getElementById('ch-ship-set'); if(host)host.outerHTML=''; chShipCtx=null; }
         }
         chMyShipsRender();
@@ -24854,14 +24909,47 @@ function chPortRecord(){
     if(!chPortCtx)return null;
     return chPortCtx.id!=null?chPortById(chPortCtx.id):chPortByCode(chPortCtx.code);
 }
-// Port DB (dist/port-db.js) asks for this under the card of a port; `p` is the port of the UN/LOCODE list.
-function charteringPortBlock(p,countryName){
+// Case 733 (owner 16.12.2026, table of the mock-up): in the card of a port the account's set is three tabs of the rail —
+// Restrictions · Berths · Costs and notes; each shows its own fields, the form still holds them all.
+var CH_PORT_TABS=[
+    {key:'limits',en:'Restrictions',ru:'Ограничения',fields:['max_draft','max_loa','max_beam','waiting','cranes','area','restrictions']},
+    {key:'berths',en:'Berths',ru:'Причалы',fields:['berths','facilities']},
+    {key:'costs',en:'Costs and notes',ru:'Расходы и заметки',fields:['costs','tags','note']}
+];
+function charteringPortTabs(){ return charteringVesselRole()?CH_PORT_TABS.map(function(x){ return {key:x.key,en:x.en,ru:x.ru}; }):[]; }
+function chPortOfList(p){ return charteringVesselRole()&&p&&chPorts?chPortByCode(chLocode(p.code)):null; }
+// The three tiles over the rail: what a fixture is checked against first. Only what the account has filled in.
+function charteringPortTiles(p){
+    var rec=chPortOfList(p), own=chT('ваши данные','your data'), out=[];
+    if(!rec)return out;
+    if(rec.max_draft)out.push({label:chT('Макс. осадка','Max draft'),value:rec.max_draft+chT(' м',' m'),sub:own});
+    if(rec.max_loa)out.push({label:chT('Макс. длина','Max length'),value:rec.max_loa+chT(' м',' m'),sub:own});
+    if(rec.waiting)out.push({label:chT('Ожидание','Waiting'),value:rec.waiting+chT(' сут',' d'),sub:chT('у причала','for a berth')});
+    return out;
+}
+function charteringPortAction(p){
+    if(!charteringVesselRole()||!p||chPorts===null)return '';
+    return chPortOfList(p)?chT('Изменить данные','Edit the data'):chT('Добавить в мои порты','Add to my ports');
+}
+function charteringPortActionRun(){
+    if(!charteringVesselRole()||!window.SkipiPortDb)return;
+    window.SkipiPortDb.tab(CH_PORT_TABS[0].key);
+    setTimeout(chPortEdit,0); // after the block of the tab is on the page
+}
+// the account's set changed: the tiles and the button of the card follow it
+function chPortRepaint(){
+    if(chPortCtx&&chPortCtx.code&&window.SkipiPortDb&&window.SkipiPortDb.refresh&&window.SkipiPortDb.current())window.SkipiPortDb.refresh();
+    else chPortRender();
+}
+// Port DB (dist/port-db.js) asks for this as the pane of a tab of the card; `p` is the port of the UN/LOCODE list.
+function charteringPortBlock(p,countryName,tab){
     if(!charteringVesselRole()||!p)return '';
     var code=chLocode(p.code);
     if(!chPortCtx||chPortCtx.code!==code||!code){
         var shown=code; try{ shown=window.SkipiPorts.formatCode(code)||code; }catch(e){}
         chPortCtx={code:code,port:{name:p.name||'',locode:shown,country:countryName||p.country||''},id:null,form:null,confirm:false,failed:false};
     }
+    chPortCtx.tab=tab||'';
     setTimeout(chPortRender,0);
     return '<div class="pdb-block chs" id="ch-port-set" data-qa="ch-port-set"></div>';
 }
@@ -24886,7 +24974,7 @@ function chPortRender(){
         }
         host.innerHTML=head+'<p class="chs-note">'+esc(chT('Читаю ваши порты…','Reading your ports…'))+'</p>';
         var ctx=chPortCtx;
-        chPortsLoad(false).then(function(){ chPortRender(); },function(){ if(chPortCtx===ctx){ ctx.failed=true; chPortRender(); } });
+        chPortsLoad(false).then(function(){ chPortRepaint(); },function(){ if(chPortCtx===ctx){ ctx.failed=true; chPortRender(); } });
         return;
     }
     var rec=chPortRecord();
@@ -24902,7 +24990,16 @@ function chPortRender(){
         h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-port-add" onclick="chPortEdit()">'+esc(chT('Добавить в мои порты','Add to my ports'))+'</button></div>';
         host.innerHTML=h; return;
     }
-    h+=chSetViewHtml(CH_PORT_GROUPS,rec,'ch-port-view');
+    var pane=null; CH_PORT_TABS.forEach(function(x){ if(x.key===chPortCtx.tab)pane=x; });
+    if(pane){ // one tab of the card: its fields only, without the headings of the form
+        var rows='';
+        CH_PORT_GROUPS.forEach(function(g){ g.fields.forEach(function(f){
+            var shown=pane.fields.indexOf(f[0])>=0?chSetShown(f,rec[f[0]]):'';
+            if(shown)rows+='<div><span>'+esc(chT(f[2],f[1]))+'</span><strong>'+esc(shown)+'</strong></div>';
+        }); });
+        h+=rows?'<div class="vdb-kv" data-qa="ch-port-view">'+rows+'</div>'
+            :'<p class="chs-note" data-qa="ch-port-tab-empty">'+esc(chT('На этой вкладке пока ничего не заполнено.','Nothing is filled in on this tab yet.'))+'</p>';
+    }else h+=chSetViewHtml(CH_PORT_GROUPS,rec,'ch-port-view');
     if(chPortCtx.confirm){
         h+='<p class="chs-note" style="margin-top:12px;">'+esc(chT('Убрать порт из ваших портов? Ваши данные по нему будут удалены; порт в общей базе останется.','Remove the port from your ports? Your data on it will be deleted; the port in the shared base stays.'))+'</p>';
         h+='<div class="chs-actions"><button class="btn btn-accent btn-sm" type="button" data-qa="ch-port-remove-yes" onclick="chPortRemove(true)">'+esc(chT('Да, убрать','Yes, remove'))+'</button>'
@@ -24936,7 +25033,7 @@ function chPortSave(){
         if(r&&r.item){ ctx.id=r.item.id; if(!chPortById(ctx.id)){ chPorts=(chPorts||[]).concat([r.item]); } }
         ctx.form=null;
         showToast(chT('Сохранено.','Saved.'));
-        if(chPortCtx===ctx)chPortRender();
+        if(chPortCtx===ctx)chPortRepaint();
         chMyPortsRender();
     },function(){ ctx.busy=false; showToast(chT('Не удалось сохранить. Проверьте связь и повторите.','Could not save. Check the connection and try again.'),'warn'); });
 }
@@ -24951,7 +25048,7 @@ function chPortRemove(yes){
         ctx.id=null;
         showToast(chT('Порт убран из ваших портов.','The port is removed from your ports.'));
         if(chPortCtx===ctx){
-            if(ctx.code)chPortRender();
+            if(ctx.code)chPortRepaint();
             else { chPortCtx=null; var own=document.getElementById('ch-port-own'); if(own)own.innerHTML=''; }
         }
         chMyPortsRender();
@@ -25853,7 +25950,30 @@ function myVesselInnerHtml(){
 // Port DB («База портов», owner 26.11.2026): the screen is dist/port-db.js over @skipi/ports
 // (dist/skipi-ports.js + data, pin dist/PORTS_VERSION). Shown to every account type. The page
 // never holds the account token — the native commands (commands/port_reviews.rs) do.
-function portDbDeps(){ return { invoke: invoke, lang: getUiLang, toast: showToast, portExtra: charteringPortBlock, listExtra: charteringPortList }; } // tasks/040: the chartering set of a port
+// [skipi-rail:begin] Case 733-33 (owner 15–16.12.2026): the one tab rail of Skipi. A module hands over the list of tabs
+// [[key,label],…], the active key and the name of its handler; the look is the .sk-rail of this page (= the rail of the
+// Professional profile). skipiRailReveal scrolls the chosen tab into the visible part of the rail.
+function skipiRailHtml(tabs,active,handler,qa){
+    var e=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+    if(!/^[A-Za-z_$][\w$.]*$/.test(String(handler||'')))return '';
+    return '<nav class="sk-rail" role="tablist"'+(qa?' data-qa="'+e(qa)+'"':'')+'>'+(tabs||[]).filter(function(x){return x&&/^[a-z][a-z0-9_]*$/.test(String(x[0]));}).map(function(x){
+        return '<button type="button" role="tab" class="sk-rail-tab" data-rail-tab="'+e(x[0])+'" aria-selected="'+(String(x[0])===String(active)?'true':'false')+'" onclick="'+handler+'(\''+e(x[0])+'\')">'+e(x[1])+'</button>';
+    }).join('')+'</nav>';
+}
+function skipiRailReveal(scope){
+    var a=scope&&scope.querySelector?scope.querySelector('.sk-rail [aria-selected=true]'):null, rail=a&&a.parentNode;
+    if(rail)rail.scrollLeft=a.offsetLeft-(rail.clientWidth-a.offsetWidth)/2;
+}
+// [skipi-rail:end]
+function portDbProfile(){ return currentAccountType==='broker'?'chartering':currentAccountType==='crewing'?'crewing':'seafarer'; }
+function portDbCopy(text){
+    try{ navigator.clipboard.writeText(String(text||'')).then(function(){ showToast(getUiLang()==='ru'?'Скопировано':'Copied','success'); },function(){ showToast(getUiLang()==='ru'?'Скопируйте код вручную: '+text:'Copy the code by hand: '+text,'warn'); }); }
+    catch(e){ showToast(getUiLang()==='ru'?'Скопируйте код вручную: '+text:'Copy the code by hand: '+text,'warn'); }
+}
+// tasks/040: the chartering set of a port; case 733: the card of a port is tiles, buttons and tabs (733-30) on the one rail (733-33)
+function portDbDeps(){ return { invoke: invoke, lang: getUiLang, toast: showToast, portExtra: charteringPortBlock, listExtra: charteringPortList,
+    profile: portDbProfile, rail: skipiRailHtml, railReveal: skipiRailReveal, copy: portDbCopy,
+    portTabs: charteringPortTabs, portTiles: charteringPortTiles, portAction: charteringPortAction, portActionRun: charteringPortActionRun }; }
 function showPortDb(){
     var content=document.getElementById('scr-content');
     if(!content)return;

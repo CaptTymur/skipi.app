@@ -70,7 +70,12 @@ vm.runInContext(read('dist', 'port-db.js'), ctx);
 vm.runInContext(html.slice(start, end), ctx);
 const run = (code) => vm.runInContext(code, ctx);
 const fields = () => run('CH_PORT_GROUPS.reduce(function(a,g){ return a.concat(g.fields.map(function(f){ return f[0]; })); },[])');
-const mount = () => run('SkipiPortDb.mount')(rootEl, { invoke: sandbox.invoke, lang: sandbox.getUiLang, toast: sandbox.showToast, portExtra: run('charteringPortBlock'), listExtra: run('charteringPortList') });
+// case 733: the home hands the screen the profile, the one tab rail and the chartering tabs, tiles and button of a port
+vm.runInContext((html.match(/\/\/ \[skipi-rail:begin\][\s\S]*?\/\/ \[skipi-rail:end\]/) || [''])[0], ctx);
+const mount = () => run('SkipiPortDb.mount')(rootEl, { invoke: sandbox.invoke, lang: sandbox.getUiLang, toast: sandbox.showToast, portExtra: run('charteringPortBlock'), listExtra: run('charteringPortList'),
+  profile: () => (sandbox.currentAccountType === 'broker' ? 'chartering' : sandbox.currentAccountType === 'crewing' ? 'crewing' : 'seafarer'), rail: run('skipiRailHtml'),
+  portTabs: run('charteringPortTabs'), portTiles: run('charteringPortTiles'), portAction: run('charteringPortAction'), portActionRun: run('charteringPortActionRun') });
+const railTabs = () => (rootEl.innerHTML.match(/data-rail-tab="[a-z_]+" aria-selected="(?:true|false)"/g) || []).map((m) => m.replace(/data-rail-tab="([a-z_]+)" aria-selected="(true|false)"/, (a, k, on) => k + (on === 'true' ? '*' : '')));
 
 // ---- the structure taken from the module's port record ------------------------
 {
@@ -98,11 +103,11 @@ const mount = () => run('SkipiPortDb.mount')(rootEl, { invoke: sandbox.invoke, l
 ok(/x\.id!=='settings'&&x\.id!=='ships'&&x\.id!=='ports'/.test(html), 'the home rail and the phone home screen get no «Ports» tile of the module');
 ok(/\{k:'ports',view:'ports',ru:'База портов',en:'Port DB'\}/.test(html), 'the «Port DB» tile of a chartering account opens the port base, not a «coming soon» page');
 ok(/if\(roleModules\(\)\)\{[\s\S]{0,400}if\(mobileView==='ports'\)return renderMobilePorts\(\);[\s\S]{0,200}mobileView='home';/.test(html), 'on a phone the tile opens the port base for a role account too');
-ok(html.includes('portExtra: charteringPortBlock, listExtra: charteringPortList'), 'the home hands the chartering block to the Port DB screen');
+ok(html.includes('portExtra: charteringPortBlock, listExtra: charteringPortList') && html.includes('portTabs: charteringPortTabs, portTiles: charteringPortTiles, portAction: charteringPortAction, portActionRun: charteringPortActionRun'), 'the home hands the chartering block, tabs, tiles and button to the Port DB screen');
 
 // ---- other profiles see nothing of it -------------------------------------------
 sandbox.currentAccountType = '';
-ok(run("charteringPortBlock({code:'NLRTM',name:'Rotterdam'},'Netherlands')") === '' && run('charteringPortList()') === '', 'a seafarer gets no chartering block and no «My ports»');
+ok(run("charteringPortBlock({code:'NLRTM',name:'Rotterdam'},'Netherlands')") === '' && run('charteringPortList()') === '' && run('charteringPortTabs().length') === 0 && run("charteringPortTiles({code:'NLRTM'}).length") === 0 && run("charteringPortAction({code:'NLRTM'})") === '', 'a seafarer gets no chartering block, tabs, tiles or button and no «My ports»');
 mount(); await tick();
 ok(!rootEl.innerHTML.includes('ch-my-ports') && rootEl.innerHTML.includes('data-qa="port-db"'), 'and the Port DB screen of a seafarer is as it was');
 sandbox.currentAccountType = 'broker';
@@ -114,8 +119,13 @@ ok(el('ch-my-ports').innerHTML.includes('Old Anchorage') && el('ch-my-ports').in
 
 // ---- a port of the list: add it with the list's data ------------------------------
 run("SkipiPortDb.open('NLRTM')"); await tick(); await tick();
-ok(rootEl.innerHTML.includes('data-qa="port-page"') && rootEl.innerHTML.includes('id="ch-port-set"') && rootEl.innerHTML.indexOf('id="ch-port-set"') < rootEl.innerHTML.indexOf('pdb-block', rootEl.innerHTML.indexOf('id="ch-port-set"') + 20),
-  'the page of a port carries the chartering block, above the reviews');
+ok(rootEl.innerHTML.includes('data-qa="port-page"') && /data-qa="port-pane-limits"><div class="pdb-block chs" id="ch-port-set"/.test(rootEl.innerHTML) && JSON.stringify(railTabs()) === '["limits*","berths","costs","overview","reviews"]'
+  && rootEl.innerHTML.includes('>Ограничения<') && rootEl.innerHTML.includes('>Причалы<') && rootEl.innerHTML.includes('>Расходы и заметки<') && !rootEl.innerHTML.includes('data-qa="port-reviews"'),
+  'the page of a port carries the chartering block (case 733: as the first tabs of the card — Restrictions · Berths · Costs and notes; the reviews are a tab after them)');
+ok(!rootEl.innerHTML.includes('data-qa="port-tiles"') && /data-qa="port-own-action"[^>]*>Добавить в мои порты</.test(rootEl.innerHTML), 'case 733: a port not yet kept has no tiles; the first button of the card offers to add it');
+run('SkipiPortDb.act()'); await tick();
+ok(el('ch-port-set').innerHTML.includes('data-qa="ch-port-form"'), 'case 733: that button opens the form of the set');
+run('chPortCancel()');
 ok(el('ch-port-set').innerHTML.includes('data-qa="ch-port-add"') && el('ch-port-set').innerHTML.includes('только ваш аккаунт'), 'a port not yet kept offers «Add to my ports» and says who sees the data');
 run('chPortEdit()');
 const form = el('ch-port-set').innerHTML;
@@ -126,12 +136,25 @@ fill({ locode: 'NL RTM' });
 calls.length = 0; toasts.length = 0; run('chPortSave()'); await tick();
 ok(calls.length === 0 && toasts.length === 1 && toasts[0][1] === 'warn', 'a port with no name is refused before anything is sent');
 fill({ name: 'Rotterdam', locode: 'NL RTM', country: 'Netherlands', area: 'nwe', max_draft: '22.5', berths: 'EMO: coal, 1200 m, 23 m', tags: 'coal, deep' });
-run('chPortSave()'); await tick();
+run('chPortSave()'); await tick(); await tick();
 const saved = calls.find((c) => c[0] === 'chartering_item_save');
 ok(saved && saved[1].kind === 'ports' && saved[1].body.id === undefined && saved[1].body.locode === 'NL RTM' && saved[1].body.area === 'nwe' && saved[1].body.max_draft === '22.5',
   'the set is saved as the account\'s port record');
 ok(el('ch-port-set').innerHTML.includes('data-qa="ch-port-edit"') && el('ch-port-set').innerHTML.includes('22.5') && el('ch-port-set').innerHTML.includes('Северо-Западная Европа') && !el('ch-port-set').innerHTML.includes('ch-port-form'),
   'after the save the block shows what is kept, the area by its name');
+// ---- case 733: the tiles, the button and the tabs follow the account's set --------------------
+ok(/data-qa="port-tiles"[\s\S]*?Макс\. осадка<[\s\S]*?>22\.5 м<[\s\S]*?ваши данные</.test(rootEl.innerHTML) && (rootEl.innerHTML.match(/class="pdb-tile"/g) || []).length === 1 && /data-qa="port-own-action"[^>]*>Изменить данные</.test(rootEl.innerHTML),
+  'case 733: after the save the card shows a tile for what is filled in — the max draft — and the button reads «Изменить данные»');
+ok(!el('ch-port-set').innerHTML.includes('EMO: coal') && !el('ch-port-set').innerHTML.includes('coal, deep') && !el('ch-port-set').innerHTML.includes('chs-group'), 'case 733: the Restrictions tab shows its own fields only, without the headings of the form');
+run("SkipiPortDb.tab('berths')"); await tick();
+ok(JSON.stringify(railTabs()) === '["limits","berths*","costs","overview","reviews"]' && el('ch-port-set').innerHTML.includes('EMO: coal, 1200 m, 23 m') && !el('ch-port-set').innerHTML.includes('22.5') && el('ch-port-set').innerHTML.includes('data-qa="ch-port-edit"'), 'case 733: the Berths tab shows the berths, and the set can be edited from any of its tabs');
+run("SkipiPortDb.tab('costs')"); await tick();
+ok(el('ch-port-set').innerHTML.includes('coal, deep') && !el('ch-port-set').innerHTML.includes('EMO: coal'), 'case 733: the Costs and notes tab shows the tags, the costs and the note');
+run("SkipiPortDb.tab('overview')"); await tick();
+ok(/data-qa="port-pane-overview"[\s\S]*?NL RTM/.test(rootEl.innerHTML) && !rootEl.innerHTML.includes('id="ch-port-set"') && rootEl.innerHTML.includes('data-qa="port-tiles"'), 'case 733: Overview is the port of the list; the tiles stay above every tab');
+run('SkipiPortDb.act()'); await tick();
+ok(JSON.stringify(railTabs()) === '["limits*","berths","costs","overview","reviews"]' && el('ch-port-set').innerHTML.includes('data-qa="ch-port-form"') && el('ch-port-set').innerHTML.includes('id="chp-f-berths"'), 'case 733: «Изменить данные» opens the whole form on the first tab of the set');
+run('chPortCancel()');
 
 // ---- typed values survive a redraw of the screen; found again by the code ----------
 run('SkipiPortDb.stars(4)'); await tick();
