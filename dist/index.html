@@ -1987,6 +1987,10 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .ai-svc-icon { display:inline-flex; width:20px; height:20px; color:var(--accent); }
 .ai-svc-icon svg { width:20px; height:20px; }
 .ai-svc-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+.ai-svc-focus { outline:2px solid var(--accent); outline-offset:4px; border-radius:6px; }
+/* Case 816 (Montline 16.12.2026): Leaflet's panes carry z-index 200-1000, the windows of the home sit at 100-120 - the map was
+   painted over Settings and took its clicks. The map's host is its own stacking context: nothing of the map rises above the home. */
+.chmap-host { isolation:isolate; }
 .ai-howto { margin:10px 0 14px; font-size:13px; color:var(--text2); }
 .ai-howto summary { cursor:pointer; color:var(--text); font-weight:600; }
 .ai-howto p { margin:8px 0; line-height:1.45; }
@@ -5634,12 +5638,21 @@ function aiAssistantsBodyHtml(){
     if(!isNativeMobile())h+='<div class="setting-row" data-qa="ai-done-by-assistant"><div class="setting-info"><div class="setting-label">'+esc(aiT('Done by the assistant','Сделано ассистентом'))+'</div><div class="setting-desc">'+esc(aiT('What the assistant entered at your request, with “Put it back” — on the account page.','Что ассистент внёс по вашей просьбе, с кнопкой «Вернуть как было», — в личном кабинете.'))+'</div></div><div class="setting-control"><button class="btn btn-outline btn-sm" type="button" onclick="openExternalUrlSafe(\'https://account.skipi.app/app/account\')">'+aiT('Open','Открыть')+'</button></div></div>';
     return h;
 }
-function aiAssistantsPaint(){var el=document.getElementById('ai-assistants-body');if(el)el.innerHTML=aiAssistantsBodyHtml();}
+function aiAssistantsPaint(){
+    var el=document.getElementById('ai-assistants-body');if(!el)return;
+    el.innerHTML=aiAssistantsBodyHtml();
+    // case 714: opened from a quick action of the rail - the row of that service is the one in view
+    var row=roleAiFocus&&aiSettings.data&&typeof el.querySelector==='function'?el.querySelector('[data-qa="ai-svc-'+roleAiFocus+'"]'):null;
+    if(!row)return;
+    row.classList.add('ai-svc-focus');
+    try{ row.scrollIntoView({block:'center'}); var b=row.querySelector('button'); if(b)b.focus(); }catch(e){}
+}
 async function aiAssistantsRefresh(){
     aiSettings.error='';aiAssistantsPaint();
     try{aiSettings.data=await invoke('ai_connections_list');}
     catch(e){aiSettings.error=String(e||'')==='sign_in'?'sign_in':'failed';}
     aiAssistantsPaint();
+    roleAiFocus='';
 }
 async function aiRevoke(ids){
     if(aiSettings.busy)return false;
@@ -16017,12 +16030,26 @@ var ROLE_TRUST_MODULE={k:'trust',ru:'Рейтинг доверия',en:'Trust ra
 function roleAcademyModules(){ return academyKinds().map(function(kind){ var m=ACADEMY_MODULES[kind]; return {k:m.k,ru:m.ru,en:m.en,academy:kind}; }); }
 function roleModules(){
     var own=ROLE_MODULES[currentAccountType];
-    if(currentAccountType==='broker'){
+    own=own?own.concat([ROLE_TRUST_MODULE],roleAcademyModules()):null;
+    if(own&&currentAccountType==='broker'){
+        own=own.filter(function(m){ return CHARTERING_HIDDEN_753.indexOf(m.k)<0; });
+        // Case 714 (owner 16.12.2026, replaces the decision of case 652): ChatGPT and Claude are back in the chartering
+        // rail as quick actions - after the seven sections of case 753, which keep their order.
         own=own.concat(SKIPI_AI_ASSISTANTS.map(function(a){ return {k:a.id,view:a.id,ru:a.name,en:a.name}; }));
     }
-    own=own?own.concat([ROLE_TRUST_MODULE],roleAcademyModules()):null;
-    if(own&&currentAccountType==='broker')own=own.filter(function(m){ return CHARTERING_HIDDEN_753.indexOf(m.k)<0; });
     return own;
+}
+// Case 714 (owner 16.12.2026): the quick action of the rail asks the account itself, every time - so after a change of
+// profile or account nothing of the previous one is used. Connected to this account: the chat of that service.
+// Not connected, or the answer did not come: Settings -> AI assistants, on that service - connecting stays the person's own step.
+var roleAiFocus='';
+async function roleAiOpen(id){
+    if(!aiAssistant(id))return;
+    var known=false;
+    try{ aiSettings.data=await invoke('ai_connections_list'); aiSettings.error=''; known=true; }catch(e){}
+    if(known&&aiServiceState(id))return aiTileOpen(id);
+    roleAiFocus=id;
+    openUnifiedSettings('ai-assistants');
 }
 function roleModule(k){
     var mods=roleModules()||[];
@@ -24395,7 +24422,7 @@ function roleShellApply(){
 function roleShowModule(k){
     var m=roleModule(k);
     if(!m)return;
-    if(aiAssistant(k))return aiTileOpen(k);
+    if(aiAssistant(k))return roleAiOpen(k);
     if(m.academy&&shouldUseMobileShell()){ academyOpen(m.academy); return; }   // tasks/065: a phone-width screen shows the module full screen
     roleCurrentKey=k;
     if(!m.live)crewFlowLeave(false);
@@ -24499,7 +24526,8 @@ var CHARTERING_NO_TILE=['voyages','calcs','rates']; // case 568
 // Case 753 (owner 14.12.2026): the chartering profile shows exactly seven sections, in this order - Bazar, Counterparties,
 // My Circulations, Map, Vessel DB, Port DB, Trust rating. The rest is out of its menu for now, with no «More»: the data and
 // the rights stay, the module still opens them from inside. Bringing them back = emptying this list.
-var CHARTERING_HIDDEN_753=['mails','docs','apps','claude','chatgpt','academy-learner','academy-author'];
+// Case 714 (owner 16.12.2026): Claude and ChatGPT are out of this list again - quick actions after the seven sections.
+var CHARTERING_HIDDEN_753=['mails','docs','apps','academy-learner','academy-author'];
 function charteringHomeRail(){ return !!(window.SkipiChartering&&typeof window.SkipiChartering.sections==='function'); }
 function charteringRailSections(){
     // tasks/039, tasks/040: ships live in Vessel DB and ports in Port DB, so the module's «Fleet» and «Ports» sections get no tile
