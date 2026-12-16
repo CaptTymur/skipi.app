@@ -1735,9 +1735,15 @@ body.hood-menu .mobile-brand-title { font-size:20px; font-weight:700; letter-spa
 .sp-icon {border:0;background:transparent;color:var(--pa);font-size:19px;min-width:44px;min-height:44px}
 .sp-verify,.sp-panel {background:var(--pbg);border:1px solid var(--pline);padding:16px;border-radius:14px;margin:14px 0}
 .sp-verify p {margin:5px 0 9px}
-.sp-tabs {display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--pline);position:sticky;top:0;z-index:2;background:var(--bg)}
-.sp-tab {border:0;border-bottom:2px solid transparent;background:transparent;white-space:nowrap;min-height:46px;padding:8px 12px;color:var(--text2)}
-.sp-tab[aria-selected=true]{border-color:var(--pa);color:var(--pa)}
+/* [skipi-rail:css:begin] Case 733-33 (owner 15–16.12.2026): one tab rail for every module of Skipi. The reference is the
+   rail of the Professional profile, so the profile's own .sp-tabs/.sp-tab ARE the component: a module only marks its
+   tabs as .sk-rail / .sk-rail-tab with aria-selected, the look and the horizontal scroll are set here. */
+.sp-tabs,.sk-rail {display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-bottom:1px solid var(--border,#dde2e4)}
+.sp-tabs::-webkit-scrollbar,.sk-rail::-webkit-scrollbar {display:none}
+.sp-tabs {position:sticky;top:0;z-index:2;background:var(--bg)}
+.sp-tab,.sk-rail-tab {flex:0 0 auto;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;white-space:nowrap;min-height:46px;padding:8px 12px;color:var(--text2);font-family:var(--font-ui);font-size:14px;line-height:20px;font-weight:400;cursor:pointer}
+.sp-tab[aria-selected=true],.sk-rail-tab[aria-selected=true] {border-bottom-color:var(--accent);color:var(--accent)}
+/* [skipi-rail:css:end] */
 .sp-toolbar,.sp-heading {margin:16px 0 8px}
 .sp-row {border:0;border-bottom:1px solid var(--pline);border-radius:0;background:transparent;text-align:left;width:100%;padding:13px 2px;min-height:58px;overflow-wrap:anywhere}
 .sp-row .sp-mark {width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--pbg);border:1px solid var(--pline);color:var(--text2);flex:none}

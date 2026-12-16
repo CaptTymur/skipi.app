@@ -34,7 +34,14 @@ ok(!/token|Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the m
 // 0.2.1 (owner 14.12.2026, tasks/105): the pill next to the vessel's name says «I am active crew member», not «Checked in»
 ok(moduleJs.includes("t('I am active crew member', 'Я в действующем экипаже')") && !moduleJs.includes("t('Checked in'"), '0.2.1: the pill says «I am active crew member»');
 // 0.2.2 (owner 16.12.2026, case 743): the upload line says plainly that others do not see the uploader and Skipi knows
-ok(pinLines[0] === '0.2.2' && moduleJs.includes('Другие не видят, кто загрузил') && moduleJs.includes('Skipi знает') && !moduleJs.includes('не увидит никто'), '0.2.2: the upload line says «others do not see who uploaded, Skipi knows»');
+ok(moduleJs.includes('Другие не видят, кто загрузил') && moduleJs.includes('Skipi знает') && !moduleJs.includes('не увидит никто'), '0.2.2: the upload line says «others do not see who uploaded, Skipi knows»');
+// 0.2.3 (owner 15–16.12.2026, case 733-33): one tab rail for every module of Skipi; the reference is the rail of the
+// Professional profile, so the profile's .sp-tabs/.sp-tab and the modules' .sk-rail/.sk-rail-tab are one set of styles.
+const pageHtml = read('dist', 'index.html');
+ok(pinLines[0] === '0.2.3' && moduleJs.includes('class="svm-tabs sk-rail" role="tablist"') && moduleJs.includes('class="svm-tab sk-rail-tab\'') && moduleJs.includes("aria-selected=\"' + (state.tab === id)"), '0.2.3: the tabs of My Vessel are marked as the one tab rail of Skipi');
+ok(/\.sp-tabs,\.sk-rail \{[^}]*overflow-x:auto[^}]*scrollbar-width:none/.test(pageHtml) && /\.sp-tab,\.sk-rail-tab \{[^}]*min-height:46px;padding:8px 12px;color:var\(--text2\);[^}]*font-size:14px;line-height:20px;font-weight:400/.test(pageHtml) && /\.sp-tab\[aria-selected=true\],\.sk-rail-tab\[aria-selected=true\] \{border-bottom-color:var\(--accent\);color:var\(--accent\)\}/.test(pageHtml), '733-33: the rail of the Professional profile and the rail of the modules are one set of styles in the page');
+const vesselCss = read('dist', 'skipi-vessel.css');
+ok(/\.svm-tab\{[^}]*font-size:14px;line-height:20px;font-weight:400;min-height:46px;padding:8px 12px;/.test(vesselCss) && !/\.svm-tab\{[^}]*font-weight:600/.test(vesselCss), '733-33: the module\'s own styles repeat the same look — regular weight, 46 px, 8 × 12 px');
 
 // ---- the home loads and shows it ------------------------------------------
 const html = read('dist', 'index.html');
