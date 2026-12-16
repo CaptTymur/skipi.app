@@ -6782,11 +6782,28 @@ for (const lang of ['en','ru']) {
     const sb=app.sandbox;
     sb.writeClipboardText=async s=>{copied.push(s);};
     sb.currentAccountType='broker';
-    // Case 753 (owner 14.12.2026): the chartering menu is exactly seven sections for now - the assistant tiles of case 714 are out of it
-    const assistants=sb.roleModules().filter(m=>sb.aiAssistant(m.k));
-    ok(assistants.length===0,'753 the chartering menu carries no assistant tiles for now '+lang);
+    // Case 714 (owner 16.12.2026, replaces case 652): Claude and ChatGPT are quick actions of the chartering rail, after the
+    // seven sections of case 753. A tap asks the account: connected - the chat; not connected - Settings -> AI assistants on that service.
+    const mods714=sb.roleModules().map(m=>m.k);
+    ok(mods714.slice(-3).join()==='trust,claude,chatgpt'&&mods714.filter(k=>sb.aiAssistant(k)).length===2,'714 the chartering rail ends on the seven sections and then Claude and ChatGPT '+lang);
+    const settings714=[];let list714={email:'b@example.com',available:true,items:[]};
+    sb.openUnifiedSettings=id=>{settings714.push(id);};
+    const base714=sb.invoke;
+    sb.invoke=async(cmd,a)=>cmd==='ai_connections_list'?JSON.parse(JSON.stringify(list714)):base714(cmd,a);
     await sb.roleShowModule('claude');await sb.roleShowModule('chatgpt');
-    ok(opened.length===0,'753 a hidden tile cannot be opened by its name either '+lang);
+    ok(opened.length===0&&J577(settings714)===J577(['ai-assistants','ai-assistants'])&&sb.roleAiFocus==='chatgpt','714 a service not connected to this account: the tap leads to Settings -> AI assistants on that service, no chat, nothing connected by itself '+lang);
+    list714.items=[{id:5,service:'claude',name:'Claude',access:'read',connected_at:'2026-12-10T10:00:00',last_used_at:null}];
+    settings714.length=0;
+    await sb.roleShowModule('claude');await sb.roleShowModule('chatgpt');
+    ok(opened.length===1&&opened[0].startsWith('https://claude.ai/new?q=')&&J577(settings714)===J577(['ai-assistants']),'714 the connected service opens its chat; the other one still leads to connecting '+lang);
+    list714.items=[];opened.length=0;settings714.length=0;
+    await sb.roleShowModule('claude');
+    ok(opened.length===0&&settings714.length===1,'714 the account is asked on every tap: a connection of the previous account is not used after a switch '+lang);
+    sb.invoke=async(cmd,a)=>{if(cmd==='ai_connections_list')throw 'sign_in';return base714(cmd,a);};
+    settings714.length=0;
+    await sb.roleShowModule('chatgpt');
+    ok(opened.length===0&&settings714.length===1,'714 no answer from the account: Settings says why, no chat is opened on a guess '+lang);
+    sb.invoke=base714;opened.length=0;
     sb.currentAccountType='crewing';
     ok(!sb.roleModules().some(m=>sb.aiAssistant(m.k)),'714 Crewing has its own module list '+lang);
     sb.currentAccountType='seafarer';
@@ -9074,7 +9091,8 @@ async function s1Boot(map, consent, opts) {
   ok(last === 'trust,academy-learner,academy-author' && s.roleModuleIconPaths(mods[mods.length - 2]) === s.ACADEMY_ICON && s.roleModuleIconPaths(mods[mods.length - 1]) === s.ACADEMY_AUTHOR_ICON
     && s.roleModuleLabel(mods[mods.length - 2]) === 'My courses' && s.roleModuleLabel(mods[mods.length - 1]) === 'Course author', 'tasks/065: role profiles get the two tiles too');
   s.currentAccountType = 'broker';
-  ok(s.roleModules().slice(-1)[0].k === 'trust', 'case 753: the chartering menu ends on «Trust rating» - its courses are not in it for now');
+  ok(s.roleModules().filter((m) => !s.aiAssistant(m.k)).slice(-1)[0].k === 'trust' && !s.roleModules().some((m) => m.academy), 'case 753: the chartering sections end on «Trust rating» - its courses are not in the menu for now');
+  ok(/\n\.chmap-host \{ isolation:isolate; \}/.test(HTML), 'case 816: the map is its own stacking context - no pane, marker, popup or control of it rises above a window of the home');
   s.currentAccountType = 'crewing';
   // a computer: the role rail draws the module in the work area, like its other modules
   ok(/data-module="learner"/.test(s.roleStubHtml(mods[mods.length - 2])) && /data-module="author"/.test(s.roleStubHtml(mods[mods.length - 1])) && !/academy-close/.test(s.roleStubHtml(mods[mods.length - 1])), 'tasks/065: each tile draws its own module in the work area');
