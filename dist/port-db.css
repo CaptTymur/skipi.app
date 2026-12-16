@@ -55,3 +55,33 @@
 .pdb-chip:disabled{opacity:.5;cursor:default;}
 .pdb-chip-static{cursor:default;font-size:12px;padding:4px 10px;min-height:0;color:var(--text2);}
 .pdb-review-by{font-size:12px;color:var(--text2);}
+/* Case 733-30 «Сводка сверху»: head, three tiles, two buttons, the tab rail of Skipi (.sk-rail lives in the home) and panes. */
+.pdb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
+.pdb-head-main{min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
+.pdb-badge{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:2px 6px;white-space:nowrap;}
+.pdb-head-rating{display:flex;flex-direction:column;align-items:flex-end;flex:0 0 auto;}
+.pdb-head-rating .pdb-avg{color:var(--accent);}
+.pdb-head-count{font-size:12px;color:var(--text2);white-space:nowrap;}
+.pdb-head + .pdb-alt{margin-top:-8px;}
+.pdb-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.pdb-tile{display:flex;flex-direction:column;gap:2px;min-width:0;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface,var(--bg));}
+.pdb-tile-label,.pdb-tile-sub{font-size:12px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pdb-tile-value{font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pdb-actions-row{flex-wrap:nowrap;}
+.pdb-btn.pdb-outline{flex:1 1 0;min-width:0;min-height:44px;font-weight:600;color:var(--accent);border-color:var(--accent);background:transparent;}
+.pdb-pane{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.pdb-pane .pdb-section-title{margin-top:10px;}
+.pdb-pane .pdb-note-box{margin-top:8px;}
+.pdb-pane .pdb-block{border:0;padding:0;border-radius:0;background:transparent;}
+.pdb-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;}
+.pdb-kv-item{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--border);min-width:0;}
+.pdb-kv-item .pdb-label{flex:none;font-size:12px;}
+.pdb-kv-item .pdb-value{font-size:14px;font-weight:600;}
+.pdb-bar-row{display:flex;align-items:center;gap:10px;font-size:14px;min-height:28px;}
+.pdb-bar-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}
+.pdb-bar{flex:0 0 84px;height:6px;border-radius:3px;background:var(--border);overflow:hidden;}
+.pdb-bar i{display:block;height:100%;border-radius:3px;}
+.pdb-bar-good{background:var(--accent);}
+.pdb-bar-bad{background:var(--red,#b3261e);}
+.pdb-bar-n{flex:0 0 28px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;}
+.pdb-note-box{background:var(--surface,var(--hover));border-radius:10px;padding:10px 12px;}

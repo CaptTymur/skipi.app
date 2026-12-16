@@ -44,30 +44,36 @@ ok(COMMANDS.filter((c) => c !== 'port_survey_save').every((c) => screen.includes
 ok(!/token|Authorization|fetch\(|XMLHttpRequest/.test(screen), 'the screen holds no account token and makes no network calls of its own');
 
 // ---- the screen itself -----------------------------------------------------
-function boot(lang, server, storage) {
+// Case 733-33: the one tab rail of Skipi lives in the page; the screen gets it through `deps.rail`, and so does this harness.
+const railSrc = (html.match(/\/\/ \[skipi-rail:begin\][\s\S]*?\/\/ \[skipi-rail:end\]/) || [''])[0];
+ok(/function skipiRailHtml\(/.test(railSrc) && /function skipiRailReveal\(/.test(railSrc), 'case 733-33: the page carries the one tab rail of Skipi (skipiRailHtml, skipiRailReveal)');
+function boot(lang, server, storage, more) {
   const calls = [];
   const rootEl = { innerHTML: '', isConnected: true };
   const results = { innerHTML: '' };
+  const mine = { scrolled: 0, scrollIntoView() { mine.scrolled += 1; } };
   const sandbox = {
     console, Intl, Promise, Date, setTimeout,
     JSON, Array, localStorage: storage || { getItem: () => null, setItem() {}, removeItem() {} },
     document: {
       head: { appendChild(s) { vm.runInContext(read('dist', 'skipi-ports.data.js'), ctx); s.onload(); } },
       createElement: () => ({}),
-      getElementById: (id) => (id === 'pdb-results' && rootEl.innerHTML.includes('id="pdb-results"') ? results : null),
+      getElementById: (id) => (id === 'pdb-results' && rootEl.innerHTML.includes('id="pdb-results"') ? results : id === 'pdb-mine' && rootEl.innerHTML.includes('id="pdb-mine"') ? mine : null),
     },
   };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   const ctx = vm.createContext(sandbox);
   vm.runInContext(read('dist', 'skipi-ports.js'), ctx);
   vm.runInContext(screen, ctx);
-  const toasts = [];
-  sandbox.SkipiPortDb.mount(rootEl, {
+  vm.runInContext(railSrc, ctx);
+  const toasts = [], copied = [];
+  sandbox.SkipiPortDb.mount(rootEl, Object.assign({
     lang: () => lang,
     toast: (m, k) => toasts.push([k, m]),
     invoke: (cmd, args) => { calls.push([cmd, args]); return server(cmd, args || {}); },
-  });
-  return { api: sandbox.SkipiPortDb, rootEl, results, calls, toasts };
+    rail: sandbox.skipiRailHtml, copy: (text) => copied.push(text),
+  }, more || {}));
+  return { api: sandbox.SkipiPortDb, rootEl, results, calls, toasts, copied, mine, rail: sandbox.skipiRailHtml };
 }
 
 function fakeServer(signedIn) {
@@ -113,8 +119,21 @@ function fakeServer(signedIn) {
   void byCodeSpaced;
 
   s.api.open('UAODS'); await tick();
+  const card = s.rootEl.innerHTML;
+  const tabsOf = (h) => (h.match(/data-rail-tab="[a-z_]+" aria-selected="(true|false)"/g) || []).map((x) => x.replace(/data-rail-tab="([a-z_]+)" aria-selected="(true|false)"/, (m, k, on) => k + (on === 'true' ? '*' : '')));
+  // ---- case 733-30 «Сводка сверху» (owner 16.12.2026): head, tiles, buttons, the rail, panes ----
+  ok(/data-qa="port-head"[\s\S]*?Odesa[\s\S]*?class="pdb-badge">UA ODS<[\s\S]*?★ 2\.0[\s\S]*?оценок: 1/.test(card) && /class="pdb-alt">Украина · [а-яё/, ]*морской порт/.test(card), 'case 733: the head of the card is the name, the code, the rating and one line «country · what the place is»');
+  ok(/data-qa="port-tiles"[\s\S]*?Сход на берег<[\s\S]*?да — 1<[\s\S]*?нет — 0<[\s\S]*?Оформление<[\s\S]*?легко — 0<[\s\S]*?сложно — 1<[\s\S]*?Клуб моряков<[\s\S]*?>0<[\s\S]*?отметок нет</.test(card) && (card.match(/class="pdb-tile"/g) || []).length === 3, 'case 733: a seafarer sees three tiles — shore leave, clearance, seamen\'s club — counted from the chips of the reviews');
+  ok(/data-qa="port-actions"[\s\S]*?data-qa="port-rate"[^>]*>Оценить порт<[\s\S]*?data-qa="port-copy"[^>]*>Скопировать код</.test(card), 'case 733: two buttons under the tiles — «Оценить порт» and «Скопировать код»');
+  ok(JSON.stringify(tabsOf(card)) === '["shore*","reviews","overview"]' && card.includes('class="sk-rail"') && card.includes('>Берег и оформление<') && card.indexOf('data-qa="port-actions"') < card.indexOf('class="sk-rail"'), 'case 733: a seafarer\'s tabs are Shore and clearance · Reviews · Overview on the rail of Skipi, the first one open');
+  ok(/data-qa="port-pane-shore"[\s\S]*?>Берег<[\s\S]*?data-qa="port-bar-shore_leave"[\s\S]*?pdb-bar-good" style="width:100%"[\s\S]*?>1<[\s\S]*?>Оформление<[\s\S]*?data-qa="port-bar-bureaucracy"[\s\S]*?pdb-bar-bad" style="width:100%"[\s\S]*?data-qa="port-bar-commercial_pressure"[\s\S]*?style="width:0%"[\s\S]*?Сколько из 1 отзывов отметили пункт/.test(card) && !card.includes('data-qa="port-reviews"'), 'case 733: the first tab draws how many reviews named each point — what is wrong in red — and holds no review form');
+  s.api.copy();
+  ok(JSON.stringify(s.copied) === '["UA ODS"]', 'case 733: «Скопировать код» hands the code to the home as it is written');
+  s.api.tab('overview');
+  ok(JSON.stringify(tabsOf(s.rootEl.innerHTML)) === '["shore","reviews","overview*"]' && /data-qa="port-pane-overview"[\s\S]*?UN\/LOCODE<[\s\S]*?UA ODS[\s\S]*?Страна<[\s\S]*?Украина[\s\S]*?46°\d\d′N 030°\d\d′E[\s\S]*?UN\/LOCODE 2025-1/.test(s.rootEl.innerHTML) && s.rootEl.innerHTML.includes('data-qa="port-tiles"'), 'the port page shows name, code, country and position (case 733: on the Overview tab, the head and the tiles stay)');
+  s.api.rate();
+  ok(JSON.stringify(tabsOf(s.rootEl.innerHTML)) === '["shore","reviews*","overview"]' && s.mine.scrolled === 1, 'case 733: «Оценить порт» opens the Reviews tab at the stars');
   const page = s.rootEl.innerHTML;
-  ok(page.includes('data-qa="port-page"') && page.includes('Odesa') && page.includes('UA ODS') && page.includes('Украина') && /46°\d\d′N 030°\d\d′E/.test(page), 'the port page shows name, code, country and position');
   ok(!page.includes('data-qa="port-survey"') && !page.includes('Бюрократия и ограничения') && page.indexOf('data-qa="port-reviews"') > 0, 'the port page has no separate survey block: the review comes right after the port card');
   ok(page.includes('&lt;b&gt;queue&lt;/b&gt; at the gate') && !page.includes('<b>queue</b>'), 'another person\'s review is shown as text, never as markup');
   // Owner 27.11.2026: «сделал отзыв — кнопка "опубликовать" не активна»; «нужно сделать как в Bolt taxi»:
@@ -157,8 +176,11 @@ function fakeServer(signedIn) {
   const s = boot('en', fakeServer(false));
   await tick();
   s.api.open('AEJEA'); await tick();
+  s.api.tab('overview');
+  const facts = s.rootEl.innerHTML;
+  ok(facts.includes('Jebel Ali') && facts.includes('no coordinates in UN/LOCODE 2025-1') && !/0°00′N/.test(facts), 'a port without coordinates says so and never shows 0/0');
+  s.api.tab('reviews');
   const page = s.rootEl.innerHTML;
-  ok(page.includes('Jebel Ali') && page.includes('no coordinates in UN/LOCODE 2025-1') && !/0°00′N/.test(page), 'a port without coordinates says so and never shows 0/0');
   ok(page.includes('Sign in to your Skipi account to rate this port.') && !page.includes('data-qa="port-review-save"') && !page.includes('pdb-star'), 'without an account the reviews are read-only, with a sign-in line');
 }
 
@@ -169,6 +191,56 @@ function fakeServer(signedIn) {
   ok(s.results.innerHTML.includes('port-row-NLRTM'), 'search works without the network');
   s.api.open('NLRTM'); await tick();
   ok(s.rootEl.innerHTML.includes('Rotterdam') && s.rootEl.innerHTML.includes('data-qa="port-feedback-off"'), 'offline the port page still opens and says the reviews are unavailable');
+}
+
+// ---- case 733 (owner 16.12.2026): the tabs and the tiles depend on the profile; the look does not ----
+{
+  // crewing: Crew change · Overview · Reviews
+  let s = boot('ru', fakeServer(true), null, { profile: () => 'crewing' });
+  await tick(); s.api.open('UAODS'); await tick();
+  let h = s.rootEl.innerHTML;
+  const tabsOf = (x) => (x.match(/data-rail-tab="[a-z_]+" aria-selected="(?:true|false)"/g) || []).map((m) => m.replace(/data-rail-tab="([a-z_]+)" aria-selected="(true|false)"/, (a, k, on) => k + (on === 'true' ? '*' : '')));
+  ok(JSON.stringify(tabsOf(h)) === '["crew*","overview","reviews"]' && h.includes('>Смена экипажа<'), 'case 733: crewing opens a port on «Смена экипажа», then Overview and Reviews');
+  ok(/data-qa="port-tiles"[\s\S]*?Аэропорт<[\s\S]*?по UN\/LOCODE<[\s\S]*?Оформление<[\s\S]*?легко — 0<[\s\S]*?сложно — 1<[\s\S]*?Взятки<[\s\S]*?>1<[\s\S]*?отметок в отзывах</.test(h) && !h.includes('data-qa="port-rate"') && h.includes('data-qa="port-copy"'), 'case 733: crewing tiles are the airport, the clearance and the bribes; one button — copy the code');
+  ok(/data-qa="port-pane-crew"[\s\S]*?Аэропорт<[\s\S]*?коде UN\/LOCODE[\s\S]*?Ж\/д и автотерминал<[\s\S]*?Координаты<[\s\S]*?46°[\s\S]*?Оформление по отзывам<[\s\S]*?data-qa="port-bar-bribes"[\s\S]*?data-qa="port-crew-reviews"[^>]*>Отзывы об оформлении · 1<[\s\S]*?data-qa="port-review-7"/.test(h) && !h.includes('data-qa="port-review-8"'), 'case 733: the crew change tab — what the code says, the clearance by reviews and only the reviews about clearance');
+  s.api.tab('nonsense');
+  ok(JSON.stringify(tabsOf(s.rootEl.innerHTML)) === '["crew*","overview","reviews"]', 'case 733: an unknown tab falls back to the first one');
+
+  // chartering: the home's own tabs first, its tiles and its button
+  const asked = [], ran = [];
+  let record = null;
+  s = boot('en', fakeServer(true), null, {
+    profile: () => 'chartering',
+    portTabs: () => [{ key: 'limits', en: 'Restrictions', ru: 'Ограничения' }, { key: 'berths', en: '<b>Berths</b>', ru: 'Причалы' }, { key: 'reviews', en: 'Fake', ru: 'Fake' }, { key: 'x y', en: 'Bad', ru: 'Bad' }],
+    portExtra: (p, country, tab) => { asked.push([p.code, country, tab]); return '<div id="ch-port-set" data-tab="' + tab + '"></div>'; },
+    portTiles: () => (record ? [{ label: 'Max draft', value: '14.5 m', sub: 'your <data>' }, { label: 'Empty', value: '', sub: '' }] : []),
+    portAction: () => (record ? 'Edit the data' : 'Add to my ports'),
+    portActionRun: (p) => ran.push(p.code),
+  });
+  await tick(); s.api.open('UAODS'); await tick();
+  h = s.rootEl.innerHTML;
+  ok(JSON.stringify(tabsOf(h)) === '["limits*","berths","overview","reviews"]' && h.includes('&lt;b&gt;Berths&lt;/b&gt;') && !h.includes('<b>Berths</b>') && !h.includes('>Fake<') && !h.includes('>Bad<'), 'case 733: chartering gets the home\'s tabs first, then Overview and Reviews; a label is text, a tab cannot take the place of the screen\'s own');
+  ok(/data-qa="port-pane-limits"><div id="ch-port-set" data-tab="limits">/.test(h) && asked.at(-1)[2] === 'limits' && asked.at(-1)[0] === 'UAODS' && asked.at(-1)[1] === 'Ukraine', 'case 733: the pane of a home\'s tab is the home\'s markup for that tab');
+  ok(!h.includes('data-qa="port-tiles"') && /data-qa="port-own-action"[^>]*>Add to my ports<[\s\S]*?data-qa="port-copy"/.test(h), 'case 733: no data of the account — no tiles, and the first button offers to add the port');
+  record = { max_draft: '14.5' }; s.api.refresh(); h = s.rootEl.innerHTML;
+  ok(/data-qa="port-tiles"[\s\S]*?Max draft<[\s\S]*?14\.5 m<[\s\S]*?your &lt;data&gt;</.test(h) && (h.match(/class="pdb-tile"/g) || []).length === 1 && h.includes('>Edit the data<'), 'case 733: when the home says its data changed, the tiles and the button follow; a tile is text, an empty one is not drawn');
+  s.api.act();
+  ok(JSON.stringify(ran) === '["UAODS"]', 'case 733: the first button runs the home\'s action for this port');
+  s.api.tab('berths');
+  ok(asked.at(-1)[2] === 'berths' && s.rootEl.innerHTML.includes('data-qa="port-pane-berths"'), 'case 733: another tab of the home asks the home for its pane');
+  s.api.tab('reviews');
+  ok(s.rootEl.innerHTML.includes('data-qa="port-reviews"') && !s.rootEl.innerHTML.includes('ch-port-set'), 'case 733: the reviews are a tab of their own in every profile');
+
+  // a port nobody has rated: no tiles, the tab says so
+  s = boot('ru', (cmd) => (cmd === 'port_reviews_list' ? Promise.resolve({ signed_in: true, rating: { average: null, count: 0 }, reviews: [], tags: {}, mine: null }) : cmd === 'port_ratings' ? Promise.resolve({ ratings: {} }) : Promise.reject('failed')));
+  await tick(); s.api.open('NLRTM'); await tick();
+  ok(!s.rootEl.innerHTML.includes('data-qa="port-tiles"') && s.rootEl.innerHTML.includes('data-qa="port-shore-none"') && !s.rootEl.innerHTML.includes('pdb-head-rating'), 'case 733: a port without ratings has no tiles and no rating in the head; the first tab invites to rate it');
+
+  // the rail itself
+  ok(s.rail([['a', '<i>A</i>'], ['B!', 'bad'], ['b', 'B']], 'b', 'X.tab', 'q') === '<nav class="sk-rail" role="tablist" data-qa="q"><button type="button" role="tab" class="sk-rail-tab" data-rail-tab="a" aria-selected="false" onclick="X.tab(\'a\')">&lt;i&gt;A&lt;/i&gt;</button><button type="button" role="tab" class="sk-rail-tab" data-rail-tab="b" aria-selected="true" onclick="X.tab(\'b\')">B</button></nav>', 'case 733-33: the rail is built from the list of tabs and the active one; labels are text, a key that is not a plain word is dropped');
+  ok(s.rail([['a', 'A']], 'a', 'alert(1);x') === '', 'case 733-33: a handler that is not a plain name builds nothing');
+  ok(/\.sp-tabs,\.sk-rail \{[^}]*overflow-x:auto[^}]*scrollbar-width:none/.test(html) && /\.sp-tab,\.sk-rail-tab \{[^}]*min-height:46px;padding:8px 12px;color:var\(--text2\);[^}]*font-size:14px;line-height:20px;font-weight:400/.test(html) && /\.sp-tab\[aria-selected=true\],\.sk-rail-tab\[aria-selected=true\] \{border-bottom-color:var\(--accent\);color:var\(--accent\)\}/.test(html), 'case 733-33: the rail of the Professional profile and the rail of the modules are one set of styles');
+  ok(/function portDbDeps\(\)\{[^}]*profile: portDbProfile, rail: skipiRailHtml, railReveal: skipiRailReveal, copy: portDbCopy/.test(html) && html.includes("function portDbProfile(){ return currentAccountType==='broker'?'chartering':currentAccountType==='crewing'?'crewing':'seafarer'; }"), 'case 733: the home tells the screen the profile and hands it the rail');
 }
 
 // ---- case 505 (owner 04.12.2026): the screen opens on the latest reviews, first from the reader's vessel type ----

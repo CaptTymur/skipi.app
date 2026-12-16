@@ -71,7 +71,7 @@
 
   var root = null;
   var deps = {};
-  var state = { query: '', country: '', code: null, data: 'idle', ratings: {}, ratingsAt: 0, ratingsBusy: false, slots: {} };
+  var state = { query: '', country: '', code: null, tab: null, data: 'idle', ratings: {}, ratingsAt: 0, ratingsBusy: false, slots: {} };
 
   function ru() { try { return deps.lang && deps.lang() === 'ru'; } catch (e) { return false; } }
   function t(en, rus) { return ru() ? rus : en; }
@@ -82,9 +82,10 @@
   }
   function ports() { return global.SkipiPorts; }
   function toast(msg, kind) { if (typeof deps.toast === 'function') deps.toast(msg, kind || 'info'); }
-  // tasks/040: the home may put its own markup under the card of a port (`deps.portExtra(port, countryName)`) and under
-  // the list (`deps.listExtra()`) — the chartering set of a port. Both are optional and return ready, escaped HTML.
-  function extra(name, a, b) { try { return typeof deps[name] === 'function' ? String(deps[name](a, b) || '') : ''; } catch (e) { return ''; } }
+  // tasks/040: the home may put its own markup into the card of a port (`deps.portExtra(port, countryName, tabKey)` — the
+  // pane of one of the home's tabs, case 733) and under the list (`deps.listExtra()`) — the chartering set of a port.
+  // Both are optional and return ready, escaped HTML.
+  function extra(name, a, b, c) { try { return typeof deps[name] === 'function' ? String(deps[name](a, b, c) || '') : ''; } catch (e) { return ''; } }
 
   var countryNames = null, countryNamesLang = '';
   function countryName(cc) {
@@ -287,6 +288,17 @@
     }
     return h + '</span>';
   }
+  function reviewItemHtml(x, s, signedIn) {
+    return '<div class="pdb-review" data-qa="port-review-' + esc(x.id) + '"><div class="pdb-review-head"><span class="pdb-review-stars">' + starsText(x.stars) + '</span><span class="pdb-review-date">' + esc(dateText(x.updated_at)) + '</span></div>'
+      + '<div class="pdb-review-by">' + esc(signature(x) + (x.mine ? t(' · yours', ' · ваш') : '')) + '</div>'
+      // A placeholder: the trust rating is a separate case, not built yet.
+      + '<div class="pdb-review-by" data-qa="port-review-trust">' + esc(t('Trust rating: not calculated yet', 'Рейтинг доверия: пока не рассчитан')) + '</div>' + chipsText(x.tags)
+      + (x.text ? '<div class="pdb-review-text">' + esc(x.text) + '</div>' : '')
+      + (signedIn && !x.mine ? (s.reported[x.id]
+        ? '<div class="pdb-hint">' + esc(t('Reported. Thank you.', 'Жалоба отправлена. Спасибо.')) + '</div>'
+        : '<button type="button" class="pdb-link" onclick="SkipiPortDb.report(' + Number(x.id) + ')">' + esc(t('Report', 'Пожаловаться')) + '</button>') : '')
+      + '</div>';
+  }
   function reviewsHtml(code, s) {
     var d = s.data || {}, signedIn = !!d.signed_in, r = ratingOf(code), mine = d.mine;
     var h = '<div class="pdb-block" data-qa="port-reviews"><div class="pdb-block-title">' + esc(t('Ratings and reviews', 'Оценки и отзывы')) + '</div>'
@@ -300,7 +312,7 @@
       h += '<div class="pdb-note">' + esc(t('Sign in to your Skipi account to rate this port.', 'Войдите в аккаунт Skipi, чтобы оценить порт.')) + '</div>';
     } else {
       var picked = s.tags || [];
-      h += '<div class="pdb-mine" data-qa="port-review-start"><div class="pdb-mine-title">' + esc(mine ? t('Your review', 'Ваш отзыв') : t('How was this port?', 'Как вам этот порт?')) + '</div>'
+      h += '<div class="pdb-mine" id="pdb-mine" data-qa="port-review-start"><div class="pdb-mine-title">' + esc(mine ? t('Your review', 'Ваш отзыв') : t('How was this port?', 'Как вам этот порт?')) + '</div>'
         + pickHtml('stars', '', s.stars, s.saving, t('Your rating', 'Ваша оценка'));
       if (!s.stars) {
         h += '<div class="pdb-hint">' + esc(t('Tap a star to start.', 'Нажмите звезду, чтобы начать.')) + '</div></div>';
@@ -323,17 +335,7 @@
     // Every review is listed the way other people see it — the author's own too (owner 27.11.2026).
     var listed = d.reviews || [];
     if (listed.length) h += '<div class="pdb-mine-title" data-qa="port-review-list">' + esc(t('Reviews · ' + listed.length, 'Отзывы · ' + listed.length)) + '</div>';
-    listed.forEach(function (x) {
-      h += '<div class="pdb-review" data-qa="port-review-' + esc(x.id) + '"><div class="pdb-review-head"><span class="pdb-review-stars">' + starsText(x.stars) + '</span><span class="pdb-review-date">' + esc(dateText(x.updated_at)) + '</span></div>'
-        + '<div class="pdb-review-by">' + esc(signature(x) + (x.mine ? t(' · yours', ' · ваш') : '')) + '</div>'
-        // A placeholder: the trust rating is a separate case, not built yet.
-        + '<div class="pdb-review-by" data-qa="port-review-trust">' + esc(t('Trust rating: not calculated yet', 'Рейтинг доверия: пока не рассчитан')) + '</div>' + chipsText(x.tags)
-        + (x.text ? '<div class="pdb-review-text">' + esc(x.text) + '</div>' : '')
-        + (signedIn && !x.mine ? (s.reported[x.id]
-          ? '<div class="pdb-hint">' + esc(t('Reported. Thank you.', 'Жалоба отправлена. Спасибо.')) + '</div>'
-          : '<button type="button" class="pdb-link" onclick="SkipiPortDb.report(' + Number(x.id) + ')">' + esc(t('Report', 'Пожаловаться')) + '</button>') : '')
-        + '</div>';
-    });
+    listed.forEach(function (x) { h += reviewItemHtml(x, s, signedIn); });
     if (d.more) h += '<div class="pdb-note">' + esc(t('The latest 50 reviews are shown.', 'Показаны 50 последних отзывов.')) + '</div>';
     return h + '</div>';
   }
@@ -346,27 +348,154 @@
     }
     return reviewsHtml(code, s);
   }
+  // ---- case 733-30 «Сводка сверху» (owner 16.12.2026) --------------------------------------------------------
+  // The card of a port: a short head (name, code, rating), three tiles with what matters to the profile, two buttons
+  // and the tab rail of Skipi (733-33, `deps.rail` — the home's one component). The set of tabs depends on the profile:
+  //   seafarer   — Shore and clearance · Reviews · Overview
+  //   crewing    — Crew change · Overview · Reviews
+  //   chartering — the home's own tabs of the account's port set (`deps.portTabs`) · Overview · Reviews
+  var SHORE_KEYS = ['shore_leave', 'no_shore_leave', 'shopping', 'seamans_club', 'shuttle_bus', 'not_seafarer_friendly'];
+  var CLEARANCE_KEYS = ['easy_clearance', 'bureaucracy', 'commercial_pressure', 'bribes'];
+  var CREW_KEYS = ['easy_clearance', 'bureaucracy', 'bribes', 'shuttle_bus', 'shore_leave'];
+  var CREW_REVIEW_KEYS = ['easy_clearance', 'bureaucracy', 'bribes'];
+  function profile() {
+    var k = ''; try { k = typeof deps.profile === 'function' ? String(deps.profile() || '') : ''; } catch (e) {}
+    return k === 'crewing' || k === 'chartering' ? k : 'seafarer';
+  }
+  function hostList(name, p) {
+    try { var l = typeof deps[name] === 'function' ? deps[name](p) : null; return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+  function tabsFor(p) {
+    var overview = { key: 'overview', label: t('Overview', 'Обзор') }, reviews = { key: 'reviews', label: t('Reviews', 'Отзывы') };
+    var kind = profile();
+    if (kind === 'crewing') return [{ key: 'crew', label: t('Crew change', 'Смена экипажа') }, overview, reviews];
+    if (kind === 'chartering') {
+      var own = hostList('portTabs', p).filter(function (x) { return x && /^[a-z][a-z0-9_]*$/.test(String(x.key || '')) && x.key !== 'overview' && x.key !== 'reviews'; })
+        .map(function (x) { return { key: String(x.key), label: t(String(x.en || ''), String(x.ru || '')), host: true }; });
+      return own.concat([overview, reviews]);
+    }
+    return [{ key: 'shore', label: t('Shore and clearance', 'Берег и оформление') }, reviews, overview];
+  }
+  function isBad(key) { return TAGS_BAD.some(function (x) { return x.key === key; }); }
+  function named(s) { return (s && s.data && s.data.tags) || {}; }
+  function tile(label, value, sub) {
+    return '<div class="pdb-tile"><span class="pdb-tile-label">' + esc(label) + '</span><span class="pdb-tile-value">' + esc(value) + '</span><span class="pdb-tile-sub">' + esc(sub) + '</span></div>';
+  }
+  function tilesHtml(p, s) {
+    var kind = profile(), n = named(s), h = '';
+    function count(k) { return Number(n[k]) || 0; }
+    function clearance() {
+      return count('easy_clearance') || count('bureaucracy')
+        ? tile(t('Clearance', 'Оформление'), t('easy — ', 'легко — ') + count('easy_clearance'), t('hard — ', 'сложно — ') + count('bureaucracy'))
+        : tile(t('Clearance', 'Оформление'), '—', t('no marks yet', 'отметок нет'));
+    }
+    if (kind === 'chartering') {
+      hostList('portTiles', p).slice(0, 3).forEach(function (x) { if (x && x.value) h += tile(x.label, x.value, x.sub); });
+    } else if (kind === 'crewing') {
+      var air = (p.functions || []).indexOf('4') >= 0;
+      h = tile(t('Airport', 'Аэропорт'), air ? t('yes', 'есть') : t('no', 'нет'), t('by UN/LOCODE', 'по UN/LOCODE')) + clearance()
+        + tile(t('Bribes', 'Взятки'), String(count('bribes')), count('bribes') ? t('marks in reviews', 'отметок в отзывах') : t('no marks', 'отметок нет'));
+    } else {
+      if (!ratingOf(p.code)) return '';
+      h = tile(t('Shore leave', 'Сход на берег'), t('yes — ', 'да — ') + count('shore_leave'), t('no — ', 'нет — ') + count('no_shore_leave')) + clearance()
+        + tile(t('Seamen\'s club', 'Клуб моряков'), String(count('seamans_club')), count('seamans_club') ? t('reviews praise it', 'отзывов хвалят') : t('no marks', 'отметок нет'));
+    }
+    return h ? '<div class="pdb-tiles" data-qa="port-tiles">' + h + '</div>' : '';
+  }
+  function actionsHtml(p) {
+    var kind = profile(), h = '';
+    function button(label, call, qa) { return '<button type="button" class="pdb-btn pdb-outline" data-qa="' + qa + '" onclick="SkipiPortDb.' + call + '()">' + esc(label) + '</button>'; }
+    if (kind === 'seafarer') h += button(t('Rate the port', 'Оценить порт'), 'rate', 'port-rate');
+    if (kind === 'chartering') {
+      var label = ''; try { label = typeof deps.portAction === 'function' ? String(deps.portAction(p) || '') : ''; } catch (e) {}
+      if (label) h += button(label, 'act', 'port-own-action');
+    }
+    return '<div class="pdb-actions pdb-actions-row" data-qa="port-actions">' + h + button(t('Copy the code', 'Скопировать код'), 'copy', 'port-copy') + '</div>';
+  }
+  function kv(items) {
+    var h = '';
+    items.forEach(function (x) { if (x) h += '<div class="pdb-kv-item"' + (x[2] ? ' data-qa="' + x[2] + '"' : '') + '><span class="pdb-label">' + esc(x[0]) + '</span><span class="pdb-value">' + x[1] + '</span></div>'; });
+    return '<div class="pdb-kv">' + h + '</div>';
+  }
+  // «Shore leave ▬▬▬▬▬▬ 6»: how many reviews of this port named the chip; what is wrong is drawn in red.
+  function barsHtml(title, keys, s, total) {
+    var n = named(s), h = '<div class="pdb-section-title">' + esc(title) + '</div>';
+    keys.forEach(function (k) {
+      var c = Number(n[k]) || 0, w = total > 0 ? Math.min(100, Math.round(c * 100 / total)) : 0;
+      h += '<div class="pdb-bar-row" data-qa="port-bar-' + k + '"><span class="pdb-bar-name">' + esc(tagLabel(k)) + '</span>'
+        + '<span class="pdb-bar"><i class="' + (isBad(k) ? 'pdb-bar-bad' : 'pdb-bar-good') + '" style="width:' + w + '%"></i></span><span class="pdb-bar-n">' + c + '</span></div>';
+    });
+    return h;
+  }
+  function coordsValue(p) {
+    return p.coords ? esc(coordText(p.coords)) : '<span class="pdb-muted">' + esc(t('no coordinates in UN/LOCODE ' + ports().dataVersion(), 'координат нет в UN/LOCODE ' + ports().dataVersion())) + '</span>';
+  }
+  function waitingHtml(code) {   // the reviews are still on their way, or did not come
+    var s = slot(code);
+    return s.data ? '' : feedbackHtml(code);
+  }
+  function shoreHtml(p, s) {
+    var wait = waitingHtml(p.code); if (wait) return wait;
+    var r = ratingOf(p.code);
+    if (!r) return '<div class="pdb-note" data-qa="port-shore-none">' + esc(t('Nobody has rated this port yet. Tap «Rate the port» — it takes a minute.', 'Этот порт ещё никто не оценил. Нажмите «Оценить порт» — это займёт минуту.')) + '</div>';
+    return barsHtml(t('Shore', 'Берег'), SHORE_KEYS, s, r.count) + barsHtml(t('Clearance', 'Оформление'), CLEARANCE_KEYS, s, r.count)
+      + '<div class="pdb-note pdb-note-box">' + esc(t('How many of ' + r.count + ' review(s) named each point. Reviews from all vessel types.', 'Сколько из ' + r.count + ' отзывов отметили пункт. Отзывы всех типов судов.')) + '</div>';
+  }
+  function crewHtml(p, s) {
+    var fn = p.functions || [], has = function (f) { return fn.indexOf(f) >= 0; };
+    var h = kv([
+      [t('Airport', 'Аэропорт'), esc(has('4') ? t('yes, in the UN/LOCODE code', 'есть в коде UN/LOCODE') : t('not in the UN/LOCODE code', 'нет в коде UN/LOCODE'))],
+      [t('Rail and road terminal', 'Ж/д и автотерминал'), esc(has('2') || has('3') ? t('yes', 'есть') : t('no', 'нет'))],
+      [t('Position', 'Координаты'), coordsValue(p)]
+    ]);
+    var wait = waitingHtml(p.code); if (wait) return h + wait;
+    var r = ratingOf(p.code), d = s.data || {};
+    if (!r) return h + '<div class="pdb-note" data-qa="port-crew-none">' + esc(t('No reviews of this port yet.', 'Отзывов об этом порте пока нет.')) + '</div>';
+    h += barsHtml(t('Clearance by reviews', 'Оформление по отзывам'), CREW_KEYS, s, r.count);
+    var about = (d.reviews || []).filter(function (x) { return (x.tags || []).some(function (k) { return CREW_REVIEW_KEYS.indexOf(k) >= 0; }); });
+    if (about.length) {
+      h += '<div class="pdb-section-title" data-qa="port-crew-reviews">' + esc(t('Reviews about clearance · ' + about.length, 'Отзывы об оформлении · ' + about.length)) + '</div>';
+      about.forEach(function (x) { h += reviewItemHtml(x, s, !!d.signed_in); });
+    }
+    return h;
+  }
+  function overviewHtml(p) {
+    var P = ports(), release = P.dataVersion();
+    var fns = (p.functions || []).map(function (f) { var n = FUNCTIONS[f]; return n ? t(n[0], n[1]) : f; }).join(', ');
+    return kv([
+      ['UN/LOCODE', esc(P.formatCode(p.code) || p.code)],
+      [t('Country', 'Страна'), esc(countryName(p.country))],
+      [t('Position', 'Координаты'), coordsValue(p), 'port-coords'],
+      fns ? [t('Facilities', 'Функции'), esc(fns)] : null,
+      p.nameAscii && p.nameAscii !== p.name ? [t('Name in Latin letters', 'Название латиницей'), esc(p.nameAscii)] : null
+    ]) + '<div class="pdb-foot">' + esc(t('Port list: UN/LOCODE ' + release, 'Список портов: UN/LOCODE ' + release)) + '</div>';
+  }
   function portHtml() {
     var P = ports(), p = null;
     try { p = P.lookup(state.code); } catch (e) {}
     var back = '<button type="button" class="pdb-back" data-qa="port-back" onclick="SkipiPortDb.back()">‹ ' + esc(t('Ports', 'Порты')) + '</button>';
     if (!p) return '<div class="pdb-wrap">' + back + '<div class="pdb-note">' + esc(t('Port not found.', 'Порт не найден.')) + '</div></div>';
-    var release = P.dataVersion();
-    var fns = (p.functions || []).map(function (f) { var n = FUNCTIONS[f]; return n ? t(n[0], n[1]) : f; }).join(', ');
-    function field(label, value, qa) { return '<div class="pdb-field"' + (qa ? ' data-qa="' + qa + '"' : '') + '><span class="pdb-label">' + esc(label) + '</span><span class="pdb-value">' + value + '</span></div>'; }
+    var s = slot(p.code), r = ratingOf(p.code), tabs = tabsFor(p), on = tabs[0];
+    tabs.forEach(function (x) { if (x.key === state.tab) on = x; });
+    var fns = (p.functions || []).map(function (f) { var n = FUNCTIONS[f]; return n ? t(n[0], n[1]).toLowerCase() : ''; }).filter(Boolean).join(', ');
+    var pane = on.host ? extra('portExtra', p, countryName(p.country), on.key)
+      : on.key === 'shore' ? shoreHtml(p, s) : on.key === 'crew' ? crewHtml(p, s) : on.key === 'reviews' ? feedbackHtml(p.code) : overviewHtml(p);
     return '<div class="pdb-wrap" data-qa="port-page">' + back
-      + '<div class="pdb-card"><div class="pdb-title">' + esc(p.name) + '</div>'
-      + (p.nameAscii && p.nameAscii !== p.name ? '<div class="pdb-alt">' + esc(p.nameAscii) + '</div>' : '')
-      + field('UN/LOCODE', esc(P.formatCode(p.code) || p.code))
-      + field(t('Country', 'Страна'), esc(countryName(p.country)))
-      + field(t('Position', 'Координаты'), p.coords ? esc(coordText(p.coords)) : '<span class="pdb-muted">' + esc(t('no coordinates in UN/LOCODE ' + release, 'координат нет в UN/LOCODE ' + release)) + '</span>', 'port-coords')
-      + (fns ? field(t('Facilities', 'Функции'), esc(fns)) : '')
-      + '</div>' + extra('portExtra', p, countryName(p.country)) + feedbackHtml(p.code) + '</div>';
+      + '<div class="pdb-head" data-qa="port-head"><div class="pdb-head-main"><span class="pdb-title">' + esc(p.name) + '</span> <span class="pdb-badge">' + esc(P.formatCode(p.code) || p.code) + '</span></div>'
+      + (r ? '<div class="pdb-head-rating"><span class="pdb-avg">★ ' + esc(avgLabel(r)) + '</span><span class="pdb-head-count">' + esc(t('ratings: ' + r.count, 'оценок: ' + r.count)) + '</span></div>' : '') + '</div>'
+      + '<div class="pdb-alt">' + esc(countryName(p.country) + (fns ? ' · ' + fns : '')) + '</div>'
+      + tilesHtml(p, s) + actionsHtml(p)
+      + (typeof deps.rail === 'function' ? String(deps.rail(tabs.map(function (x) { return [x.key, x.label]; }), on.key, 'SkipiPortDb.tab', 'port-rail')) : '')
+      + '<div class="pdb-pane" data-qa="port-pane-' + on.key + '">' + pane + '</div></div>';
   }
 
   // ---- rendering and actions ---------------------------------------------
   function html() { return state.code && state.data === 'ready' && ports() ? portHtml() : listHtml(); }
-  function rerender() { if (root && root.isConnected !== false) root.innerHTML = html(); }
+  function rerender() {
+    if (!root || root.isConnected === false) return;
+    root.innerHTML = html();
+    if (state.code && typeof deps.railReveal === 'function') { try { deps.railReveal(root); } catch (e) {} }
+  }
   function renderResults() {
     var box = root && global.document.getElementById('pdb-results');
     if (box) box.innerHTML = resultsHtml(); else rerender();
@@ -396,8 +525,24 @@
     },
     search: function (q) { state.query = String(q || ''); renderResults(); },
     country: function (cc) { state.country = /^[A-Z]{2}$/.test(cc) ? cc : ''; renderResults(); },
-    open: function (code) { state.code = code; rerender(); loadPort(code); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
+    open: function (code) { state.code = code; state.tab = null; rerender(); loadPort(code); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
     back: function () { state.code = null; loadRatings(); loadFeed(); rerender(); },
+    // case 733: the tabs and the buttons of the card
+    tab: function (key) { if (!state.code) return; state.tab = String(key || ''); rerender(); },
+    rate: function () {
+      if (!state.code) return;
+      state.tab = 'reviews'; rerender();
+      var mine = global.document.getElementById('pdb-mine');
+      if (mine && mine.scrollIntoView) { try { mine.scrollIntoView({ block: 'center' }); } catch (e) {} }
+    },
+    copy: function () {
+      if (!state.code) return;
+      var text = state.code; try { text = ports().formatCode(state.code) || state.code; } catch (e) {}
+      if (typeof deps.copy === 'function') deps.copy(text);
+    },
+    act: function () { var p = null; try { p = ports().lookup(state.code); } catch (e) {} if (p && typeof deps.portActionRun === 'function') deps.portActionRun(p); },
+    // the home's own data of the port changed (the chartering set was read, saved or removed)
+    refresh: function () { if (state.code) rerender(); },
     // case 727: the host asks whether a port card is open, so the system Back can close it first
     current: function () { return state.code || null; },
     feedAll: function () { feed.types = []; feedKeep(); renderResults(); },
