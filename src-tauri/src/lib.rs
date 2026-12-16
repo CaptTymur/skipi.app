@@ -8,7 +8,6 @@ mod commands;
 mod account_delete;
 mod cv;
 mod db;
-mod demo;
 mod feedback;
 mod frameworks;
 mod identity;
@@ -314,8 +313,6 @@ pub fn run() {
             profile::get_vessel_required_docs,
             profile::get_vessel_taxonomy,
             profile::create_vessel_profile_vault,
-            profile::create_demo_vault,
-            profile::create_demo_vault_auto,
             vault::get_recent_vaults,
             vault::forget_recent_vault,
             profile::get_matchable_profile,

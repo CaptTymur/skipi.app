@@ -129,31 +129,22 @@ if (doLogin !== null) {
   ok(/if\s*\(\s*resume\s*\)\s*\{\s*await\s+loadVault\(resume\)/.test(signedIn), 'G3: an accepted login still resumes a pending vault');
 }
 
-// G4 — loadVault(): per-vault hard gate preserved for every NON-demo vault.
-// Canon «entry fork» (OWNER 06.09, DECISIONS (295)) п.3: the demo vault is the
-// ONLY exception — it opens without a token, natively only — and the exception
-// lives AT the gate itself: one token check, one predicate keyed on is_demo, no
-// inner-function bypass, no other flag. is_demo is stamped in exactly one place
-// (loadDemoVault, right after create_demo_vault_auto — Rust always writes
-// is_demo=1 there), so no real vault can ever carry the exception.
+// G4 — loadVault(): per-vault hard gate, with NO exception. Case 311 (owner 16.12.2026): the demo is
+// retired — nothing opens without a token any more; the demo door, its loader and the predicate that
+// let a demo profile past the gate are gone, and nothing in dist creates or stamps a demo profile.
 const loadVault = fnBody(html, 'loadVault');
 ok(loadVault !== null, 'G4: loadVault() found');
 if (loadVault !== null) {
-  ok(/if\s*\(\s*!\s*\(\s*await\s+_hasLoginToken\(\)\s*\)\s*&&\s*!\s*_efDemoNoLogin\(\s*info\s*\)\s*\)\s*\{[\s\S]*?showLoginGate\(\)[\s\S]*?return;/.test(loadVault), 'G4: loadVault() still blocks the shell behind the login gate when a NON-demo vault has no token (hard gate preserved; the only exception is the demo predicate at the gate itself)');
+  ok(/if\s*\(\s*!\s*\(\s*await\s+_hasLoginToken\(\)\s*\)\s*\)\s*\{[\s\S]*?showLoginGate\(\)[\s\S]*?return;/.test(loadVault), 'G4: loadVault() blocks the shell behind the login gate whenever there is no token — the bare token check, no exception beside it (case 311)');
   ok((loadVault.match(/_hasLoginToken\(/g) || []).length === 1, 'G4: loadVault() has exactly one token check (no second, weaker path)');
   ok(!/function\s+_loadVault\w*\s*\(/.test(html), 'G4: no inner _loadVault* wrapper that could route a vault around the gate');
 }
-const demoPredicate = fnBody(html, '_efDemoNoLogin');
-ok(demoPredicate !== null, 'G4: _efDemoNoLogin(info) exists (the demo exception predicate)');
-if (demoPredicate !== null) {
-  // Дело № 310 (owner 28.11.2026: the entry screen is one for every profile type and build): the exception
-  // now covers the phone AND the desktop — every build that signs in itself; the web shell stays out.
-  ok(/^\s*return\s+_efEntryHere\(\)\s*&&\s*String\(\(info\s*&&\s*info\.is_demo\)\|\|''\)\s*===\s*'1';\s*$/.test(demoPredicate), 'G4: the demo exception is EXACTLY _efEntryHere() && info.is_demo === "1" — no other flag or store');
-  ok(/^\s*return\s+!\s*window\.__SKIPI_WEBDESKTOP__;\s*$/.test(fnBody(html, '_efEntryHere') || ''), 'G4 (дело № 310): _efEntryHere() is exactly «not the web shell»');
-}
-const demoStamps = html.match(/\.is_demo\s*=\s*'1'/g) || [];
-const demoLoader = fnBody(html, 'loadDemoVault') || '';
-ok(demoStamps.length === 1 && /create_demo_vault_auto'\)[\s\S]*?info\.is_demo\s*=\s*'1'[\s\S]*?loadVault\(info\)/.test(demoLoader), 'G4: is_demo is stamped exactly once in dist — in loadDemoVault(), right after create_demo_vault_auto (the only demo-creating path)');
+ok(fnBody(html, '_efDemoNoLogin') === null && fnBody(html, 'loadDemoVault') === null && fnBody(html, 'entryForkDemo') === null && fnBody(html, 'entryForkDemoChoice') === null,
+  'G4 (case 311): the demo exception predicate, the demo loader and the demo doors do not exist');
+ok(/^\s*return\s+!\s*window\.__SKIPI_WEBDESKTOP__;\s*$/.test(fnBody(html, '_efEntryHere') || ''), 'G4 (дело № 310): _efEntryHere() is exactly «not the web shell»');
+ok((html.match(/\.is_demo\s*=\s*'1'/g) || []).length === 0 && !/create_demo_vault|account\.skipi\.app\/app\/(crewing|broker)\/demo/.test(html),
+  'G4 (case 311): dist neither creates nor stamps a demo profile, and carries no address of a web demo');
+ok(/get_profile_status'\)\.then\(function\(sp\)\{if\(String\(\(sp&&sp\.is_demo\)\|\|''\)==='1'\)retiredDemoClose\(\);\}\)/.test(loadVault || ''), 'G4 (case 311): a demo profile left on the device by an earlier version is closed when it is opened, not worked in');
 
 // G5 — Rust: pre-vault login parked and persisted; app_login runs without a vault.
 ok(/struct\s+PendingLogin\b/.test(rustLogin), 'G5: app_login.rs declares PendingLogin (login accepted before the first vault exists)');
@@ -180,21 +171,21 @@ ok(/persist_pending_login\s*\(/.test(rustFnBody(rustLogin, 'login_status_json') 
 const appState = /struct\s+AppState\s*\{[\s\S]*?\n\}/.exec(rustLib);
 ok(appState !== null && /login_pending\s*:/.test(appState[0]), 'G6: AppState carries the login_pending slot');
 
-// G7 — entry fork «Sign in · Register · Demo» (canon (295), OWNER 06.09; card
+// G7 — entry screen «Sign in · Register» (canon (295), OWNER 06.09; demo retired 16.12.2026, case 311; card
 // TASKCARD-2026-09-06-seafarer-mobile-entry-fork; Supervisor prep audit
 // ff9dc253 П1–П14). Source-level forms the runtime drills (bundled_plugin_isolation
 // harness, D1–D12) cannot see: the EXACT insertion form on both cold-start sites
 // (the desktop gate stays — mutation «replace showLoginGate» must keep G2 red),
-// exactly three doors, one Register URL, no static markup in the PRESERVE region.
+// exactly two doors, one Register URL, no static markup in the PRESERVE region.
 const fork = fnBody(html, 'showEntryFork');
 ok(fork !== null, 'G7: showEntryFork() exists');
 if (fork !== null) {
-  for (const door of ['sign-in', 'register', 'demo']) ok((fork.match(new RegExp(`'${door}'`, 'g')) || []).length === 1, `G7: fork renders the "${door}" door exactly once`);
-  ok((fork.match(/_efDoorHtml\(/g) || []).length === 3, 'G7: fork has exactly three doors (no fourth door, no dismiss)');
+  for (const door of ['sign-in', 'register']) ok((fork.match(new RegExp(`'${door}'`, 'g')) || []).length === 1, `G7: fork renders the "${door}" door exactly once`);
+  ok((fork.match(/_efDoorHtml\(/g) || []).length === 2 && !/demo/i.test(fork), 'G7: the entry screen has exactly two doors — Sign in and Register; no Demo door (case 311), no dismiss');
   ok(/_efTxt\(\)/.test(fork), 'G7: fork copy comes from _efTxt() (UI language, like _lgTxt)');
 }
 const doorHtml = fnBody(html, '_efDoorHtml') || '';
-ok(/data-qa="'\+qa\+'"/.test(doorHtml) && /<button\b/.test(doorHtml) && (doorHtml.match(/<button\b/g) || []).length === 1, 'G7: each door is one <button data-qa=…> (harness hooks sign-in / register / demo)');
+ok(/data-qa="'\+qa\+'"/.test(doorHtml) && /<button\b/.test(doorHtml) && (doorHtml.match(/<button\b/g) || []).length === 1, 'G7: each door is one <button data-qa=…> (harness hooks sign-in / register)');
 ok(/getUiLang\(\)/.test(fnBody(html, '_efTxt') || ''), 'G7: _efTxt() switches on getUiLang()');
 if (init !== null) {
   const calls = init.replace(/_loginGateNext\s*=\s*function\s*\(\)\s*\{[^}]*\};?/g, '');
@@ -224,20 +215,18 @@ if (init !== null) {
 }
 ok((html.match(/'https:\/\/assistant\.skipi\.app\/register'/g) || []).length === 1, 'G7: exactly one Register URL literal in dist (the fork reuses openRegisterPage)');
 ok(/openRegisterPage\(\)/.test(fnBody(html, 'entryForkRegister') || ''), 'G7: the Register door calls openRegisterPage()');
-ok(/loadDemoVault\(\)/.test(fnBody(html, 'entryForkDemo') || ''), 'G7: the Demo door calls the existing loadDemoVault()');
 ok(/_efGateClosed\(\)/.test(fnBody(html, 'hideLoginGate') || ''), 'G7: hideLoginGate() hides the JS «← Back» link + consumes the fork history marker');
 ok(/history\.pushState\(\s*\{\s*skipiEntryFork\s*:\s*true\s*\}/.test(fnBody(html, 'entryForkSignIn') || ''), 'G7: the Sign in door pushes ONE distinct history marker (skipiEntryFork)');
 const popstates = [...html.matchAll(/addEventListener\(\s*['"]popstate['"]\s*,\s*function\s*\([^)]*\)\s*\{([\s\S]*?)\}\s*\)\s*;/g)];
 ok(popstates.some((m) => /_efHistMark/.test(m[1]) && /entryForkGateBack\(\)/.test(m[1])), 'G7: a popstate listener on our marker returns from the gate to the fork (Android Back)');
-const leave = fnBody(html, 'entryForkLeaveDemo') || '';
-ok(/close_vault',\s*\{\s*forget\s*:\s*true\s*\}/.test(leave) && /_loginGatePending\s*=\s*null/.test(leave) && /showEntryFork\(\)/.test(leave) && !/showLoginGate\(\)/.test(leave), 'G7: leaving the demo closes + forgets it and lands on the fork with NO vault parked (the token is never written into the demo)');
-// Owner 07.10 (1015): the banner moved into one builder shared by the chat and the native home grid.
-const banner = fnBody(html, 'mobileAssistantDemoBannerHtml') || '';
-ok(/isNativeMobile\(\)\s*\?[^:]*data-qa="assistant-demo-signin"[^:]*entryForkLeaveDemo\(\)/.test(banner), 'G7: the demo banner offers the way back (assistant-demo-signin → entryForkLeaveDemo) natively only');
-ok(/mobileAssistantDemoBannerHtml\(\)/.test(fnBody(html, 'mobileRenderAssistantChat') || '') && /mobileAssistantDemoBannerHtml\(\)/.test(fnBody(html, 'renderMobileHome') || ''), 'G7: that single banner is what both the chat and the native home grid render (one source, owner 07.10)');
+const retired = fnBody(html, 'retiredDemoClose') || '';
+ok(/close_vault',\s*\{\s*forget\s*:\s*true\s*\}/.test(retired) && /_loginGatePending\s*=\s*null/.test(retired) && /showEntryFork\(\)/.test(retired) && /if\(await _hasLoginToken\(\)\)return initNoVaultLanding\(true\);/.test(retired),
+  'G7 (case 311): a leftover demo profile is closed + forgotten; a live session goes on to its account, no session → the entry screen with NO profile parked');
+ok(fnBody(html, 'mobileAssistantDemoBannerHtml') === null && fnBody(html, 'entryForkLeaveDemo') === null && !/assistant-demo-|demo-signin|mobileIsDemo\s*=/.test(html),
+  'G7 (case 311): no demo banner, no demo sign-in bar and no demo flag are left in dist');
 const logout = fnBody(html, 'appLogoutToGate') || '';
 ok(/if\s*\(\s*_efEntryHere\(\)\s*\)\s*\{[\s\S]*?showEntryFork\(\);[\s\S]*?return;[\s\S]*?\}[\s\S]*?showLoginGate\(\)/.test(logout), 'G7: Sign out → the entry screen (one rule: no session → entry screen), the gate only in the web shell');
-ok(/_efOpenVaultIsDemo\(\)/.test(logout) && /close_vault',\s*\{\s*forget\s*:\s*true\s*\}/.test(logout), 'G7: Sign out while the demo is open closes + forgets it (no token into the demo)');
+ok(/_efOpenVaultIsDemo\(\)/.test(logout) && /close_vault',\s*\{\s*forget\s*:\s*true\s*\}/.test(logout), 'G7: Sign out with a leftover demo profile open closes + forgets it (no token into it)');
 const gateMarkup = html.slice(html.indexOf('id="login-gate-overlay"'), html.indexOf('id="update-banner"'));
 ok(!/lg-back|entry-fork/.test(gateMarkup), 'G7: the gate static markup is untouched — «← Back» is inserted by JS (PRESERVE sha region)');
 ok(!/id="mobile-entry-fork"/.test(html), 'G7: the fork has no static markup — rendered by JS (PRESERVE sha region)');
@@ -368,13 +357,13 @@ if (landing !== null) {
   // №976: the one invitation on the native home — fill the profile INSIDE the app.
   const home = fnBody(html, 'renderMobileHome') || '';
   const banner = fnBody(html, 'mobileEmptyProfileBannerHtml') || '';
-  ok(/mobileProfileEmpty/.test(home) && /mobileEmptyProfileBannerHtml\(\)/.test(home) && home.indexOf('mobileAssistantDemoBannerHtml()') < home.indexOf('mobileEmptyProfileBannerHtml()') && /else\s+if\s*\(\s*mobileProfileEmpty\s*\)/.test(home), 'G9 (№976): the native home shows the empty-profile banner only when the profile is empty AND not the demo (demo banner wins)');
+  ok(/mobileProfileEmpty/.test(home) && /mobileEmptyProfileBannerHtml\(\)/.test(home) && /if\s*\(\s*mobileProfileEmpty\s*\)/.test(home), 'G9 (№976): the native home shows the empty-profile banner only when the profile is empty');
   // Case 403 (owner 02.12.2026): the button opens the three start questions — not the 20-field form, not the vault wizard.
   ok(/data-qa="empty-profile-banner"/.test(banner) && /openForcedProfile\(true\)/.test(banner) && !/openSettings|mobileStartVaultWizard|mobileCreateProfile/.test(banner), 'G9 (№976, 403): the banner\'s one button opens the three start questions inside the app');
   const softOnce = fnBody(html, 'mobileSoftStartOnce') || '';
-  ok(/skipi-soft-start-shown:/.test(softOnce) && /openForcedProfile\(false\)/.test(softOnce) && /mobileIsDemo/.test(softOnce) && /else if\(isSeafarer\)\{ setTimeout\(function\(\)\{ mobileSoftStartOnce\(\); \},600\); \}/.test(html), 'G9 (403): on the phone the three questions come up once per account after sign-in, never in the demo');
+  ok(/skipi-soft-start-shown:/.test(softOnce) && /openForcedProfile\(false\)/.test(softOnce) && /else if\(isSeafarer\)\{ setTimeout\(function\(\)\{ mobileSoftStartOnce\(\); \},600\); \}/.test(html), 'G9 (403): on the phone the three questions come up once per account after sign-in');
   ok(/mobileProfileEmpty\s*=\s*!\(info&&\(info\.rank\|\|info\.position\)\)/.test(fnBody(html, 'loadVault') || ''), 'G9 (№976): the empty verdict is taken from VaultInfo in loadVault() (no rank, no position)');
-  ok(/mobileProfileEmpty/.test(fnBody(html, 'mobileDemoFlagSelfCheck') || ''), 'G9 (№976): the verdict is refreshed with the demo flag from get_profile_status (banner disappears after the first save)');
+  ok(/mobileProfileEmpty/.test(fnBody(html, 'mobileProfileEmptySelfCheck') || ''), 'G9 (№976): the verdict is refreshed from get_profile_status (banner disappears after the first save)');
   // №976 (OWNER 19.11): the download consent after sign-in is ONE tap; the two statements stay in the
   // text; the checkboxes stay for enabling sync from Settings (№193 unchanged there).
   const consent = fnBody(html, 'oneAccountSyncRequestConsent') || '';

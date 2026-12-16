@@ -1,5 +1,5 @@
 use crate::db::{self, VaultInfo};
-use crate::{api, demo, frameworks, identity, profiles, AppState};
+use crate::{api, frameworks, identity, profiles, AppState};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -976,57 +976,6 @@ pub fn create_vessel_profile_vault(
 
     let info = db::get_vault_info(&conn).map_err(|e| e.to_string())?;
     crate::save_last_vault(&path);
-    *state.vault_path.lock().unwrap_or_else(|e| e.into_inner()) = Some(vault_path);
-    *state.conn.lock().unwrap_or_else(|e| e.into_inner()) = Some(conn);
-    Ok(info)
-}
-
-/// Create (or overwrite) a demo vault at the given path and open it.
-#[tauri::command]
-pub fn create_demo_vault(state: State<AppState>, path: String) -> Result<VaultInfo, String> {
-    let vault_path = PathBuf::from(&path);
-    let conn = demo::populate_demo_vault(&vault_path)?;
-    let info = db::get_vault_info(&conn).map_err(|e| e.to_string())?;
-    crate::save_last_vault(&path);
-    *state.vault_path.lock().unwrap_or_else(|e| e.into_inner()) = Some(vault_path);
-    *state.conn.lock().unwrap_or_else(|e| e.into_inner()) = Some(conn);
-    Ok(info)
-}
-
-fn demo_vault_auto_path(_app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    {
-        use tauri::Manager;
-        let base = _app
-            .path()
-            .app_data_dir()
-            .map_err(|e| format!("Could not resolve app data folder: {}", e))?
-            .join("vaults");
-        fs::create_dir_all(&base)
-            .map_err(|e| format!("Could not create mobile Skipi vault folder: {}", e))?;
-        return Ok(base.join("Skipi Demo"));
-    }
-
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        let base = dirs::document_dir()
-            .or_else(dirs::home_dir)
-            .unwrap_or_else(|| PathBuf::from("."));
-        Ok(base.join("Skipi Demo"))
-    }
-}
-
-/// Auto-create a demo vault in the platform default location (no folder picker).
-#[tauri::command]
-pub fn create_demo_vault_auto(
-    state: State<AppState>,
-    app: tauri::AppHandle,
-) -> Result<VaultInfo, String> {
-    let vault_path = demo_vault_auto_path(&app)?;
-    let conn = demo::populate_demo_vault(&vault_path)?;
-    let info = db::get_vault_info(&conn).map_err(|e| e.to_string())?;
-    let path_str = vault_path.to_string_lossy().to_string();
-    crate::save_last_vault(&path_str);
     *state.vault_path.lock().unwrap_or_else(|e| e.into_inner()) = Some(vault_path);
     *state.conn.lock().unwrap_or_else(|e| e.into_inner()) = Some(conn);
     Ok(info)
