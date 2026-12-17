@@ -57,8 +57,8 @@ const deps = { lang: () => 'en', market: () => (refuse ? Promise.reject('offline
 M.mount(rootEl, deps); await tick();
 const list = () => node('chmap-list').innerHTML, count = () => node('chmap-count').textContent;
 
-ok(rootEl.innerHTML.includes('data-qa="chmap-mode-map"') && rootEl.innerHTML.includes('data-qa="chmap-mode-flows"') && rootEl.innerHTML.includes('data-qa="chmap-mode-timeline"'),
-  'the three modes of the old module: Map, Flows, Timeline');
+ok(!rootEl.innerHTML.includes('data-qa="chmap-mode-') && !rootEl.innerHTML.includes('chmap-tabs') && rootEl.innerHTML.includes('data-qa="chmap-show-cargo"') && rootEl.innerHTML.includes('data-qa="chmap-show-ships"'),
+  'the panel has no Flows and Timeline switches (case 866): it opens with the Cargo / Open ships checks');
 ok(same(Array.from(M._tableCoords('CONSTANTA')), [44.17, 28.65]) && same(Array.from(M._tableCoords('Constantza port')), [44.17, 28.65]) && M._tableCoords('Atlantis') === null,
   'the table of port coordinates is the old module\'s, with its forgiving match');
 ok((list().match(/data-qa="chmap-row-cargo"/g) || []).length === 3 && (list().match(/data-qa="chmap-row-ship"/g) || []).length === 2,

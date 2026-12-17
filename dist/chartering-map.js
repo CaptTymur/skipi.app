@@ -218,11 +218,10 @@
   function timelineMoment() { return Date.now() - (WINDOW_HOURS / TL_STEP_HOURS - st.step) * TL_STEP_HOURS * HOUR; }
 
   // ---- the screen -------------------------------------------------------------------------------------------------
-  function tab(mode, label) { return '<button type="button" class="chmap-tab' + (st.mode === mode ? ' on' : '') + '" data-qa="chmap-mode-' + mode + '" onclick="SkipiCharteringMap.mode(\'' + mode + '\')">' + esc(label) + '</button>'; }
   function check(key, label) { return '<label class="chmap-check"><input type="checkbox" data-qa="chmap-show-' + key + '"' + (st[key] ? ' checked' : '') + ' onchange="SkipiCharteringMap.show(\'' + key + '\',this.checked)"> ' + esc(label) + '</label>'; }
   function panelHtml() {
-    var h = '<div class="chmap-tabs">' + tab('map', t('Map', 'Карта')) + tab('flows', t('Flows', 'Грузопотоки')) + tab('timeline', t('Timeline', 'Шкала времени')) + '</div>';
-    h += '<div class="chmap-checks">' + check('cargo', t('Cargo', 'Грузы')) + (st.mode === 'flows' ? '' : check('ships', t('Open ships', 'Открытые суда'))) + '</div>';
+    // Case 866: the panel carries no mode switches — Flows and Timeline are not offered.
+    var h = '<div class="chmap-checks">' + check('cargo', t('Cargo', 'Грузы')) + (st.mode === 'flows' ? '' : check('ships', t('Open ships', 'Открытые суда'))) + '</div>';
     h += '<input type="search" class="chmap-input" data-qa="chmap-search" placeholder="' + esc(t('Cargo, port or ship', 'Груз, порт или судно')) + '" value="' + esc(st.q) + '" oninput="SkipiCharteringMap.search(this.value)">';
     if (st.mode !== 'timeline') {
       h += '<select class="chmap-input" data-qa="chmap-age" onchange="SkipiCharteringMap.age(this.value)">' + [['', t('Last 96 hours', 'Последние 96 часов')], ['6', t('Last 6 hours', 'Последние 6 часов')], ['24', t('Last 24 hours', 'Последние 24 часа')], ['72', t('Last 72 hours', 'Последние 72 часа')]]
@@ -420,7 +419,7 @@
   }
 
   window.SkipiCharteringMap = {
-    VERSION: '1.1.0',
+    VERSION: '1.1.1',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
