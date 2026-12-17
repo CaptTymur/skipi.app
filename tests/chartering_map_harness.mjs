@@ -170,5 +170,34 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   ok(/\.chmap-own \{/.test(read('dist', 'chartering-map.css')) && /\.chmap-col \.chmap-shell \{ flex:1 1 auto;/.test(read('dist', 'chartering-map.css')), '827: the own record has its mark; the banner takes its place above the map');
 }
 
+// ---- case 836: one range with two handles for the size --------------------------------------------------
+{
+  refuse = false; M.mount(rootEl, deps); await tick();
+  M.search(''); M.age(''); M.show('cargo', true); M.show('ships', true); M.sizeReset();
+  const text = () => node('chmap-size-text').textContent;
+  ok(rootEl.innerHTML.includes('data-qa="chmap-size-from"') && rootEl.innerHTML.includes('data-qa="chmap-size-to"') && rootEl.innerHTML.includes('data-qa="chmap-size-reset"')
+    && /Ships by deadweight, cargo by the size of the lot, tons/.test(rootEl.innerHTML), '836: the panel has one size range with two handles, a reset, and says what is measured');
+  ok(text() === 'Size: any' && count().startsWith('Cargo 3 · ships 2') && !/size not stated/.test(count()), '836: untouched it limits nothing and hides nothing — ' + count());
+  M.size(0, 9); M.size(1, 11);   // 6,000 – 8,000 t
+  ok(text() === 'Size: 6,000 – 8,000 t' && node('chmap-size-reset').style.display === '', '836: the chosen range is shown in numbers — ' + text());
+  ok(count() === 'Cargo 1 · ships 1 · not on the map (port unknown): 2 · size not stated, hidden: 1' && list().includes('Wheat · 6,800 mt') && list().includes('TRADER') && !list().includes('NORD'),
+    '836: only the lots and the deadweights inside the range stay; a ship without a deadweight is not taken for zero, it is hidden and counted — ' + count());
+  M.show('cargo', false);
+  ok(count().startsWith('Cargo 0 · ships 1'), '836: it works together with the Cargo / Open ships choice');
+  M.show('cargo', true); M.size(0, 0); M.size(1, 8);   // up to 5,000 t
+  ok(text() === 'Size: up to 5,000 t' && count().startsWith('Cargo 2 · ships 1') && list().includes('NORD'), '836: the lower end of the scale means «no lower limit» — ' + count());
+  M.size(1, 22); M.size(0, 12);
+  ok(text() === 'Size: from 10,000 t' && count().startsWith('Cargo 0 · ships 0'), '836: the upper end means «no upper limit»');
+  M.size(1, 3);
+  ok(M._state.size[0] === 12 && M._state.size[1] === 12, '836: a handle does not pass the other one');
+  ok(same(Array.from(M._sizeOf('cargo', { qty_min: '3000', qty_max: '5,000' })), [3000, 5000]) && same(Array.from(M._sizeOf('cargo', { qty_max: '6000' })), [0, 6000])
+    && M._sizeOf('cargo', { qty_min: '900', unit: 'm3' }) === null && M._sizeOf('ship', { dwt: '' }) === null && same(Array.from(M._sizeOf('ship', { dwt: '7200', dwcc: '6500' })), [7200, 7200]),
+    '836: a cargo given as a range counts by its whole range («up to» from zero); cubic metres and an empty deadweight are «not stated»; a ship counts by deadweight only');
+  M.sizeReset();
+  ok(text() === 'Size: any' && node('chmap-size-reset').style.display === 'none' && count().startsWith('Cargo 3 · ships 2'), '836: Reset brings everything back');
+  ok(/\.chmap-size-range::-webkit-slider-thumb \{[^}]*pointer-events:auto/.test(read('dist', 'chartering-map.css')) && /\.chmap-size-range \{[^}]*pointer-events:none/.test(read('dist', 'chartering-map.css')),
+    '836: the two handles share one track');
+}
+
 console.log('chartering_map_harness: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

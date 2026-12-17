@@ -68,3 +68,15 @@ body.mobile-mode .chmap-col .chmap-shell, .chmap-phone .chmap-col .chmap-shell {
 .chmap-focus-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
 .chmap-focus-btn { border:1px solid var(--accent); background:var(--surface); color:var(--accent); border-radius:999px; padding:7px 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
 .chmap-own { width:26px; height:26px; box-sizing:border-box; border-radius:50%; border:4px solid #fff; background:#12a150; box-shadow:0 0 0 3px #12a150, 0 2px 8px rgba(0,0,0,.4); }
+/* case 836: one range with two handles — the size of ships (deadweight) and of cargo lots */
+.chmap-size { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--text); }
+.chmap-size-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; min-height:24px; }
+.chmap-size-reset { border:0; background:none; color:var(--accent); font:inherit; font-size:12px; font-weight:600; cursor:pointer; padding:2px 0; }
+.chmap-size-track { position:relative; height:28px; }
+.chmap-size-track::before { content:""; position:absolute; left:0; right:0; top:12px; height:4px; border-radius:2px; background:var(--border); }
+.chmap-size-range { position:absolute; left:0; top:0; width:100%; height:28px; margin:0; padding:0; background:none; pointer-events:none; -webkit-appearance:none; appearance:none; }
+.chmap-size-range::-webkit-slider-runnable-track { background:none; height:28px; }
+.chmap-size-range::-moz-range-track { background:none; height:28px; }
+.chmap-size-range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; pointer-events:auto; width:22px; height:22px; margin-top:3px; border-radius:50%; border:2px solid #fff; background:var(--accent); box-shadow:0 1px 4px rgba(0,0,0,.35); cursor:pointer; }
+.chmap-size-range::-moz-range-thumb { pointer-events:auto; width:18px; height:18px; border-radius:50%; border:2px solid #fff; background:var(--accent); box-shadow:0 1px 4px rgba(0,0,0,.35); cursor:pointer; }
+.chmap-size-note { font-size:11px; color:var(--text2); }

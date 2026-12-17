@@ -169,7 +169,41 @@
   var SHIP_COLOR = '#004564', HOUR = 3600000, WINDOW_HOURS = 96, TL_STEP_HOURS = 6;
 
   var root = null, deps = {}, map = null, layer = null, raf = null, asked = {};
-  var st = { mode: 'map', cargo: true, ships: true, age: '', q: '', data: { cargoes: [], positions: [] }, state: 'loading', step: WINDOW_HOURS / TL_STEP_HOURS, playing: false, shown: [] };
+  // ---- case 836 (owner 16.12.2026): one range with two handles for the size — ships by deadweight («Дедвейт. Дедвейт» —
+  // not DWCC, not a conditional intake), cargoes by the size of the lot in metric tons. The scale is the sizes the market
+  // really carries (coasters to capes), in uneven steps; its ends mean «no limit». A cargo given as a range of quantity
+  // passes when its range overlaps the chosen one. An unknown size is not a zero: while a range is set such records are
+  // hidden and counted in plain words.
+  var SIZE_STEPS = [0, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7000, 8000, 10000, 12000, 15000, 20000, 25000, 30000, 40000, 50000, 60000, 80000, Infinity];
+  function sizeSet() { return st.size[0] > 0 || st.size[1] < SIZE_STEPS.length - 1; }
+  function tons(v) { var n = Number(String(v === undefined || v === null ? '' : v).replace(/[\s,]/g, '')); return isFinite(n) && n > 0 ? n : null; }
+  // [from, to] in tons, or null when the size is not known (a cargo in cubic metres has no size in tons)
+  function sizeOf(kind, x) {
+    if (kind === 'ship') { var d = tons(x.dwt); return d === null ? null : [d, d]; }
+    if (x.unit === 'm3') return null;
+    var a = tons(x.qty_min), b = tons(x.qty_max);
+    return a === null && b === null ? null : [a === null ? 0 : a, b === null ? a : Math.max(a === null ? 0 : a, b)];
+  }
+  function sizePasses(kind, x) {
+    if (!sizeSet()) return true;
+    var r = sizeOf(kind, x); if (!r) return false;
+    return r[1] >= SIZE_STEPS[st.size[0]] && r[0] <= SIZE_STEPS[st.size[1]];
+  }
+  function sizeNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function sizeText() {
+    var lo = SIZE_STEPS[st.size[0]], hi = SIZE_STEPS[st.size[1]];
+    if (!sizeSet()) return t('Size: any', 'Размер: любой');
+    return t('Size: ', 'Размер: ') + (hi === Infinity ? t('from ', 'от ') + sizeNum(lo) : lo === 0 ? t('up to ', 'до ') + sizeNum(hi) : sizeNum(lo) + ' – ' + sizeNum(hi)) + ' t';
+  }
+  function sizeHtml() {
+    var max = SIZE_STEPS.length - 1;
+    var one = function (i) { return '<input type="range" class="chmap-size-range" data-qa="chmap-size-' + (i ? 'to' : 'from') + '" min="0" max="' + max + '" step="1" value="' + st.size[i] + '" aria-label="' + esc(i ? t('Size to', 'Размер до') : t('Size from', 'Размер от')) + '" oninput="SkipiCharteringMap.size(' + i + ',this.value)">'; };
+    return '<div class="chmap-size" data-qa="chmap-size"><div class="chmap-size-head"><span id="chmap-size-text" data-qa="chmap-size-text">' + esc(sizeText()) + '</span>'
+      + '<button type="button" class="chmap-size-reset" id="chmap-size-reset" data-qa="chmap-size-reset" onclick="SkipiCharteringMap.sizeReset()"' + (sizeSet() ? '' : ' style="display:none;"') + '>' + esc(t('Reset', 'Сбросить')) + '</button></div>'
+      + '<div class="chmap-size-track">' + one(0) + one(1) + '</div>'
+      + '<div class="chmap-size-note">' + esc(t('Ships by deadweight, cargo by the size of the lot, tons', 'Суда — по дедвейту, грузы — по размеру партии, тонны')) + '</div></div>';
+  }
+  var st = { mode: 'map', cargo: true, ships: true, age: '', q: '', size: [0, SIZE_STEPS.length - 1], data: { cargoes: [], positions: [] }, state: 'loading', step: WINDOW_HOURS / TL_STEP_HOURS, playing: false, shown: [] };
 
   function ru() { try { return typeof deps.lang === 'function' && deps.lang() === 'ru'; } catch (e) { return false; } }
   function t(en, rus) { return ru() ? rus : en; }
@@ -262,10 +296,10 @@
     if (el('chmap-hint')) el('chmap-hint').style.display = 'none';
   }
   function visibleCargo(until) {
-    return !st.cargo ? [] : st.data.cargoes.filter(function (c) { return portCoords(c.load_port, c.load_country) && passes(c, [c.cargo_name, c.load_port, c.discharge_port, c.ref].join(' '), until); });
+    return !st.cargo ? [] : st.data.cargoes.filter(function (c) { return portCoords(c.load_port, c.load_country) && sizePasses('cargo', c) && passes(c, [c.cargo_name, c.load_port, c.discharge_port, c.ref].join(' '), until); });
   }
   function visibleShips(until) {
-    return !st.ships ? [] : st.data.positions.filter(function (p) { return portCoords(p.open_place, p.open_country) && passes(p, [p.ship_name, p.ship_type, p.open_place, p.ref].join(' '), until); });
+    return !st.ships ? [] : st.data.positions.filter(function (p) { return portCoords(p.open_place, p.open_country) && sizePasses('ship', p) && passes(p, [p.ship_name, p.ship_type, p.open_place, p.ref].join(' '), until); });
   }
   // Port-to-port flows of the cargo signals on the map: how many signals, how much cargo, the commonest cargo.
   function flows(cargoes) {
@@ -294,6 +328,7 @@
     if (st.mode !== 'timeline') {
       h += '<select class="chmap-input" data-qa="chmap-age" onchange="SkipiCharteringMap.age(this.value)">' + [['', t('Last 96 hours', 'Последние 96 часов')], ['6', t('Last 6 hours', 'Последние 6 часов')], ['24', t('Last 24 hours', 'Последние 24 часа')], ['72', t('Last 72 hours', 'Последние 72 часа')]]
         .map(function (o) { return '<option value="' + o[0] + '"' + (st.age === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+      h += sizeHtml();
     }
     return h + '<div class="chmap-count" id="chmap-count" data-qa="chmap-count"></div><div class="chmap-list" id="chmap-list" data-qa="chmap-list"></div>';
   }
@@ -464,6 +499,10 @@
       // said plainly: a signal whose port is not in the table of coordinates is on Bazar but not on the map
       var off = (st.cargo ? st.data.cargoes.filter(function (c) { return !portCoords(c.load_port, c.load_country); }).length : 0) + (st.ships ? st.data.positions.filter(function (p) { return !portCoords(p.open_place, p.open_country); }).length : 0);
       if (off && until === null) count += ' · ' + t('not on the map (port unknown): ', 'нет на карте (порт не распознан): ') + off;
+      if (sizeSet()) {
+        var unknown = (st.cargo ? st.data.cargoes.filter(function (c) { return !sizeOf('cargo', c); }).length : 0) + (st.ships ? st.data.positions.filter(function (p) { return !sizeOf('ship', p); }).length : 0);
+        if (unknown) count += ' · ' + t('size not stated, hidden: ', 'размер не указан, скрыто: ') + unknown;
+      }
       if (!cargoes.length && !ships.length) hint = st.state === 'loading' ? t('Loading the market…', 'Загружаю рынок…') : t('Nothing to show for this selection.', 'По этой выборке показать нечего.');
     }
     st.shown = cargoes.concat(ships);
@@ -471,6 +510,15 @@
     if (el('chmap-count')) el('chmap-count').textContent = count;
     if (el('chmap-hint')) { el('chmap-hint').style.display = hint ? '' : 'none'; el('chmap-hint').textContent = hint; }
     if (st.mode === 'timeline' && el('chmap-tl-date')) el('chmap-tl-date').textContent = new Date(until).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  }
+  // the words and the reset button of the range; the handles are put back only when the range was reset or one of them
+  // was stopped by the other (a handle under the finger is not touched otherwise)
+  function sizePaint(handles) {
+    if (el('chmap-size-text')) el('chmap-size-text').textContent = sizeText();
+    if (el('chmap-size-reset')) el('chmap-size-reset').style.display = sizeSet() ? '' : 'none';
+    if (typeof document.querySelectorAll !== 'function') return;
+    var inputs = document.querySelectorAll('.chmap-size-range');
+    for (var i = 0; i < inputs.length && i < 2; i++) if (handles || Number(inputs[i].value) !== st.size[i]) inputs[i].value = st.size[i];
   }
   function render() {
     stop();
@@ -488,7 +536,7 @@
   }
 
   window.SkipiCharteringMap = {
-    VERSION: '1.2.0',
+    VERSION: '1.3.0',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
@@ -505,6 +553,14 @@
     show: function (key, on) { if (key === 'cargo' || key === 'ships') { st[key] = !!on; redraw(); } },
     age: function (v) { st.age = ['', '6', '24', '72'].indexOf(String(v)) >= 0 ? String(v) : ''; redraw(); },
     search: function (v) { st.q = String(v || ''); redraw(); },
+    // case 836: a handle of the size range moved — the marks follow at once, the map itself is not drawn anew
+    size: function (i, v) {
+      var n = Math.round(Number(v)), max = SIZE_STEPS.length - 1; if (!isFinite(n)) return;
+      n = Math.max(0, Math.min(max, n));
+      if (Number(i) === 0) st.size = [Math.min(n, st.size[1]), st.size[1]]; else st.size = [st.size[0], Math.max(n, st.size[0])];
+      sizePaint(); redraw();
+    },
+    sizeReset: function () { st.size = [0, SIZE_STEPS.length - 1]; sizePaint(true); redraw(); },
     toggleFilters: function () { var side = el('chmap-side'); if (side && side.classList) side.classList.toggle('open'); },
     slide: function (v) { var n = Math.round(Number(v)); st.step = Math.max(0, Math.min(WINDOW_HOURS / TL_STEP_HOURS, isFinite(n) ? n : 0)); redraw(); },
     step: function (delta) { this.slide(st.step + delta); if (el('chmap-tl-slider')) el('chmap-tl-slider').value = st.step; },
@@ -539,6 +595,6 @@
     back: function () { if (st.focus && typeof deps.back === 'function') deps.back(st.focus.kind, st.focus.own); },
     open: function (kind, id) { if (typeof deps.open === 'function') deps.open(kind === 'cargo' ? 'cargo' : 'ship', id); },
     // for tests and for the home: the pure parts
-    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _clusters: clusters, _clusterTitle: clusterTitle, _clusterHtml: clusterHtml, _state: st
+    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _clusters: clusters, _clusterTitle: clusterTitle, _clusterHtml: clusterHtml, _sizeOf: sizeOf, _sizeText: sizeText, _state: st
   };
 })();
