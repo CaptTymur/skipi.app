@@ -123,8 +123,9 @@ function mobileVesselDbBack(){
     mobileVesselPendingImo=''; try{ vesselDbPendingImo=''; }catch(e){}
     var host=document.getElementById('mobile-vdb-result'); if(host)host.innerHTML='';
     mobileVesselDbCard(false);
-    var input=document.getElementById('mobile-vdb-imo');   // the IMO stays in the field: the search goes on from the same query
-    try{ if(input&&input.scrollIntoView)input.scrollIntoView({block:'start'}); }catch(e){}
+    // the IMO stays in the field: the search goes on from the same query; the screen returns to its top, with the label of the field in sight
+    var search=document.getElementById('mobile-vdb-search');
+    try{ if(search&&search.scrollIntoView)search.scrollIntoView({block:'start'}); }catch(e){}
     return true;
 }
 // Case 731: Refresh on the vessel card asks the base again for the vessel the card shows — on the phone through the
@@ -162,7 +163,7 @@ async function renderMobileVessels(){
         // Case 858 (owner 17.12.2026): no introductory card — the IMO search stands right under the top bar, the room goes to the results.
         // Case 859 (owner 17.12.2026): an opened vessel takes the screen with «Back to Vessel DB» above it; one tap returns
         // to the search with the same IMO in the field and the lists as they were (they are hidden, not drawn again).
-        var h='<button class="btn btn-outline" type="button" id="mobile-vdb-back" data-qa="mobile-vdb-back" onclick="mobileVesselDbBack()" style="display:none;width:100%;min-height:44px;margin-bottom:12px;justify-content:flex-start;font-weight:600;">&#8249; Back to Vessel DB</button>';
+        var h='<button class="btn btn-outline" type="button" id="mobile-vdb-back" data-qa="mobile-vdb-back" onclick="mobileVesselDbBack()" style="display:none;width:100%;min-height:44px;margin-bottom:12px;align-items:center;justify-content:flex-start;font-weight:600;">&#8249; Back to Vessel DB</button>';
         h+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>IMO number</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" inputmode="numeric" maxlength="7" placeholder="e.g. 9855552" value="'+mobileEsc(mobileVesselPendingImo||'')+'" onkeydown="if(event.key===\'Enter\')mobileLookupVesselByImo(false)"><button class="btn btn-accent" type="button" onclick="mobileLookupVesselByImo(false)">Search</button></div></div></div>';
         h+='<div id="mobile-vdb-result"></div><div id="mobile-vdb-list">';
         // Case 504: the phone opens on the same feed of the latest rated vessels.
