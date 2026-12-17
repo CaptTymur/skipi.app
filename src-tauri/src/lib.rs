@@ -207,6 +207,8 @@ pub fn run() {
             vessel_space::vessel_file_open,
             academy::academy_status,
             academy::academy_code,
+            academy::academy_device_key,
+            academy::academy_unseal,
             cv_import::cv_import_recognize,
             document_links::document_links_list,
             document_links::document_link_create,

@@ -9194,6 +9194,46 @@ async function s1Boot(map, consent, opts) {
     ok(r.ok === true && r.blob.size === 1500 && r.mime === 'video/mp4', 'tasks/066 store: a small record can be taken whole');
     r = await H({ op: 'keys' });
     ok(r.ok && r.keys.length === 1 && r.keys[0].key === K && r.keys[0].size === 1500, 'tasks/066 store: keys lists the kept videos');
+    // case 851, stage B (owner 17.12.2026: «чтобы видео воспроизводилось только в приложении Skipi у этого пользователя»):
+    // a sealed video is kept encrypted; the app opens the key sealed for this device and gives the page decrypted parts
+    {
+      s.crypto = globalThis.crypto; s.TextEncoder = globalThis.TextEncoder; s.atob = globalThis.atob; s.DataView = globalThis.DataView; s.Uint8Array = globalThis.Uint8Array;
+      const vid = 'vbbbbbbbbbbbbbbbb', KS = 'video-sealed/' + vid, chunk = 1000, size = 2500, count = 3;
+      const rawKey = globalThis.crypto.getRandomValues(new Uint8Array(32)), prefix = globalThis.crypto.getRandomValues(new Uint8Array(8));
+      const plainBytes = globalThis.crypto.getRandomValues(new Uint8Array(size));
+      const aes = await globalThis.crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt']);
+      const sealedChunks = [];
+      for (let n = 0; n < count; n++) {
+        const iv = new Uint8Array(12); iv.set(prefix, 0); new DataView(iv.buffer).setUint32(8, n);
+        sealedChunks.push(new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(vid + ':' + n + ':' + count) }, aes, plainBytes.slice(n * chunk, (n + 1) * chunk))));
+      }
+      const b64 = (u) => Buffer.from(u).toString('base64');
+      const unsealed = []; const before851 = s.invoke;
+      s.invoke = async (cmd, a) => {
+        if (cmd === 'academy_device_key') return { key: 'DEVICE-PUBLIC' };
+        if (cmd === 'academy_unseal') { unsealed.push(a.sealed); if (a.sealed !== 'SEALED-FOR-ME') throw 'not_for_this_device'; return { v: 1, id: vid, key: b64(rawKey), prefix: b64(prefix), chunk, size, type: 'video/mp4' }; }
+        return before851(cmd, a);
+      };
+      r = await H({ op: 'ping' });
+      ok(r.sealed === 1 && (await H({ op: 'device' })).key === 'DEVICE-PUBLIC', 'case 851: the store says it opens sealed videos and gives the page the public key of this device');
+      // two sealed chunks in the first part, the last one in the second
+      await H({ op: 'append', key: KS, index: 0, blob: new Blob([sealedChunks[0], sealedChunks[1]]) });
+      await H({ op: 'append', key: KS, index: 1, blob: new Blob([sealedChunks[2]]) });
+      await H({ op: 'commit', key: KS, size: size + 16 * count, mime: 'application/octet-stream' });
+      const kept = new Uint8Array(mem.parts.get(KS + '#0'));
+      ok(!Buffer.from(kept).includes(Buffer.from(plainBytes.slice(0, 32))), 'case 851: what the app keeps is the encrypted video');
+      const p0 = await H({ op: 'plain', key: KS, index: 0, sealed: 'SEALED-FOR-ME' }), p1 = await H({ op: 'plain', key: KS, index: 1, sealed: 'SEALED-FOR-ME' });
+      const opened = new Uint8Array(await new Blob([p0.blob, p1.blob]).arrayBuffer());
+      ok(p0.ok === true && p0.mime === 'video/mp4' && p0.size === size && opened.length === size && Buffer.from(opened).equals(Buffer.from(plainBytes)), 'case 851: the parts come back decrypted, in the order of the video');
+      ok(unsealed.length === 1 && p0.key === undefined && p0.note === undefined, 'case 851: the sealed key is opened once and the page never gets the key');
+      ok((await H({ op: 'plain', key: KS, index: 0, sealed: 'SEALED-FOR-ANOTHER' })).error === 'no_key', 'case 851: a key sealed for another device opens nothing');
+      ok((await H({ op: 'plain', key: K, index: 0, sealed: 'SEALED-FOR-ME' })).error === 'bad_request' && (await H({ op: 'plain', key: KS, index: 0 })).error === 'bad_request' && (await H({ op: 'plain', key: KS, index: 2, sealed: 'SEALED-FOR-ME' })).error === 'not_found',
+        'case 851: the key of one video does not open another record; a request without the sealed key or beyond the last part is refused');
+      const spoiledPart = new Uint8Array(mem.parts.get(KS + '#1')); spoiledPart[5] ^= 1; mem.parts.set(KS + '#1', spoiledPart.buffer);
+      ok((await H({ op: 'plain', key: KS, index: 1, sealed: 'SEALED-FOR-ME' })).error === 'spoiled', 'case 851: a changed part is refused, not played');
+      await H({ op: 'delete', key: KS });
+      s.invoke = before851;
+    }
     // a wrong size at the commit wipes the record
     const K2 = 'video/vaaaaaaaaaaaaaaaa';
     await H({ op: 'append', key: K2, index: 0, blob: part(100, 3) });

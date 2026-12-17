@@ -4776,9 +4776,12 @@ async function academyStoreOp(m){
         try{ await academyStoreOwn(); var all=await academyStoreItems();
             for(var i=0;i<all.length;i++)if(!all[i].item.done&&now-(all[i].item.startedAt||0)>ACADEMY_STORE.stale)await academyStoreDrop(all[i].key,all[i].item);
         }catch(e){ return {ok:false,error:'failed'}; }
-        return {ok:true,v:1,limit:{item:ACADEMY_STORE.item,total:ACADEMY_STORE.total}};
+        return {ok:true,v:1,sealed:1,limit:{item:ACADEMY_STORE.item,total:ACADEMY_STORE.total}};
     }
     await academyStoreOwn();
+    if(op==='device'){
+        try{ var dk=await invoke('academy_device_key'); return {ok:true,key:String(dk&&dk.key||'')}; }catch(e){ return {ok:false,error:'failed'}; }
+    }
     if(op==='keys'){
         var pre=typeof m.prefix==='string'?m.prefix:'';
         return {ok:true,keys:(await academyStoreItems()).filter(function(x){return x.item.done&&x.key.indexOf(pre)===0;}).map(function(x){return {key:x.key,size:x.item.size,savedAt:x.item.savedAt,readAt:x.item.readAt};})};
@@ -4820,6 +4823,24 @@ async function academyStoreOp(m){
         if(!buf)return {ok:false,error:'not_found'};
         return {ok:true,blob:new Blob([buf])};
     }
+    if(op==='plain'){
+        // case 851, stage B: a part of a sealed video, decrypted here; the key itself is never given to the page
+        if(typeof m.sealed!=='string'||!m.sealed||m.sealed.length>4000)return {ok:false,error:'bad_request'};
+        if(!found||!(m.index>=0)||m.index>=item.parts)return {ok:false,error:'not_found'};
+        var note; try{ note=await academySealNote(m.sealed); }catch(e){ return {ok:false,error:'no_key'}; }
+        var step=note.chunk+16, before=0; for(var q=0;q<m.index;q++)before+=item.sizes[q];
+        if(key!=='video-sealed/'+note.id||before%step)return {ok:false,error:'bad_request'};
+        var sealedPart=await b.get('parts',key+'#'+m.index);
+        if(!sealedPart)return {ok:false,error:'not_found'};
+        var plain=[], enc=new TextEncoder();
+        for(var off=0;off<sealedPart.byteLength;off+=step){
+            var n=(before+off)/step, iv=new Uint8Array(12); iv.set(note.prefix,0); new DataView(iv.buffer).setUint32(8,n);
+            try{ plain.push(await crypto.subtle.decrypt({name:'AES-GCM',iv:iv,additionalData:enc.encode(note.id+':'+n+':'+note.count)},note.key,sealedPart.slice(off,Math.min(off+step,sealedPart.byteLength)))); }
+            catch(e){ return {ok:false,error:'spoiled'}; }
+        }
+        if(m.index===0){ item.readAt=now; await b.put('items',key,item); }
+        return {ok:true,blob:new Blob(plain,{type:note.type}),mime:note.type,size:note.size};
+    }
     if(op==='get'){
         if(!found)return {ok:true,blob:null};
         if(item.size>ACADEMY_STORE.whole)return {ok:false,error:'too_large'};
@@ -4829,6 +4850,20 @@ async function academyStoreOp(m){
     }
     return {ok:false,error:'bad_request'};
 }
+// case 851, stage B (owner 17.12.2026: «чтобы видео воспроизводилось только в приложении Skipi у этого пользователя»):
+// the academy gives a video encrypted and its key sealed for this device. The native side opens the sealed key
+// (`academy_unseal`), this page keeps it as a key that cannot be taken out and decrypts the parts; the frame gets pictures.
+var _academySealNotes={};
+function academySealBytes(b64){ var raw=atob(String(b64||'')), out=new Uint8Array(raw.length); for(var i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i); return out; }
+function academySealNote(sealed){
+    if(!_academySealNotes[sealed])_academySealNotes[sealed]=invoke('academy_unseal',{sealed:sealed}).then(async function(n){
+        if(!n||n.v!==1||!/^v[a-z0-9]{16}$/.test(String(n.id))||!(n.chunk>0)||!(n.size>0))throw new Error('bad note');
+        var prefix=academySealBytes(n.prefix); if(prefix.length!==8)throw new Error('bad note');
+        var key=await crypto.subtle.importKey('raw',academySealBytes(n.key),{name:'AES-GCM'},false,['decrypt']);
+        return {id:String(n.id),key:key,prefix:prefix,chunk:n.chunk,size:n.size,count:Math.ceil(n.size/n.chunk),type:String(n.type||'video/mp4').slice(0,100)};
+    }).catch(function(e){ delete _academySealNotes[sealed]; throw e; });
+    return _academySealNotes[sealed];
+}
 // One request after another, so that the parts of one video never overtake each other.
 function academyStoreHandle(m){
     var run=_academyStoreChain.then(function(){ return academyStoreOp(m); }).catch(function(){ return {ok:false,error:'failed'}; });
@@ -4836,7 +4871,7 @@ function academyStoreHandle(m){
     return run;
 }
 function academyStoreWipe(){
-    _academyStoreOwner=null;
+    _academyStoreOwner=null; _academySealNotes={};
     _academyStoreChain=_academyStoreChain.then(function(){ return academyStoreBackend.clear(); }).catch(function(){});
     return _academyStoreChain;
 }
