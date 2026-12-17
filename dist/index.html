@@ -1535,6 +1535,7 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .hood-tab svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .hood-tab span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .hood-tab.active { color:var(--accent); }
+.hood-tab[data-tab="ch-counterparties"] span { font-size:10px; letter-spacing:-.2px; } /* case 867: the longest name fits a 390 px phone */
 .hood-tab:active { transform:translateY(1px); }
 body.hood-bar .mobile-shell { padding-bottom:0; }
 body.hood-menu .mobile-top-home, body.hood-menu .mobile-feedback-btn, body.hood-menu .mobile-brand-sub { display:none !important; }
