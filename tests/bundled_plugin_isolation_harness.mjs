@@ -8637,12 +8637,21 @@ async function s1Boot(map, consent, opts) {
   }
   // case 861 (owner 17.12.2026): opening the list reads nothing; a card is read by its own tap, one at a time, and the mark is kept on the device
   ok(!calls.includes('notifications_seen') && badge.textContent === '2' && s._notif.unread === 2, 'case 861: opening the list reads nothing — the bubble still says 2');
-  ok(/data-qa="notif-head"[^>]*position:sticky;top:env\(safe-area-inset-top,0px\)/.test(shown.h) && /data-qa="notif-close" aria-label="Close" onclick="notifClose\(this\)"[^>]*width:44px;height:44px/.test(shown.h) && shown.h.indexOf('data-qa="notif-close"') < shown.h.indexOf('data-qa="notif-item"'),
+  ok(/data-qa="notif-head"[^>]*position:sticky;top:0;/.test(shown.h) && /data-qa="notif-close" aria-label="Close" onclick="notifClose\(this\)"[^>]*width:44px;height:44px/.test(shown.h) && shown.h.indexOf('data-qa="notif-close"') < shown.h.indexOf('data-qa="notif-item"'),
     'case 860 (owner 17.12.2026): the head of the list carries a «Close» button of a finger size and stays in sight while the list scrolls');
   {
     let pressed = 0; const ov861 = { querySelector: (q) => (q === '#uic-cancel' ? { click: () => { pressed += 1; } } : null) };
     s.notifClose({ closest: (q) => (q === '.skipi-fs-overlay' ? ov861 : null) });
     ok(pressed === 1, 'case 860: the button closes the list the same way as «Close» at its foot');
+    {
+      const st = () => ({ style: {} }); const box860 = st(), body860 = st(), list860 = { parentNode: body860 }; body860.parentNode = box860;
+      const ov860 = { style: {}, querySelector: (q) => (q === '[data-qa="notif-list"]' ? list860 : null) };
+      const keepQ = s.document.querySelectorAll; s.document.querySelectorAll = (q) => (q === '.skipi-fs-overlay' ? [{ style: {}, querySelector: () => null }, ov860] : []);
+      ok(s.notifFit() === true && ov860.style.overflow === 'hidden' && box860.style.maxHeight === '100%' && box860.style.display === 'flex' && body860.style.overflow === 'auto' && body860.style.minHeight === '0',
+        'case 860: the window keeps to the screen and the list scrolls inside it — the head with «Close» never leaves the screen');
+      s.document.querySelectorAll = keepQ;
+      ok(/var closed=uiConfirm\(notifListHtml\(shown\),[^\n]*\);\n\s*notifFit\(\);\n\s*await closed;/.test(HTML), 'case 860: the list is fitted to the screen as soon as it opens');
+    }
     const freshNow = () => s._notif.items.filter((x) => s.notifFresh(x, s._notif.seen_at) && s.notifItemHtml(x, s._notif.seen_at) !== '');
     const first = freshNow()[0], k1 = s.notifKey(first);
     ok(new RegExp('data-new="1" onclick="notifRead\\(this,\'' + k1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\'\\)"').test(s.notifListHtml(s._notif)), 'case 861: a new card is tapped as a whole');

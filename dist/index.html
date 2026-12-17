@@ -3972,6 +3972,19 @@ function notifRead(el,key){
     return true;
 }
 // Case 860 (owner 17.12.2026, iPhone): the list is closed by a button in its head, which stays in sight while the list scrolls.
+// The window keeps to the screen and the list scrolls inside it, so the head and the «Close» at the foot never leave the screen
+// and no card shows above the head.
+function notifFit(){
+    try{
+        var all=document.querySelectorAll('.skipi-fs-overlay'), ov=all[all.length-1], list=ov?ov.querySelector('[data-qa="notif-list"]'):null;
+        if(!list)return false;
+        var body=list.parentNode, box=body.parentNode;
+        ov.style.overflow='hidden';
+        box.style.display='flex'; box.style.flexDirection='column'; box.style.maxHeight='100%'; box.style.width='100%'; box.style.boxSizing='border-box';
+        body.style.overflow='auto'; body.style.flex='1 1 auto'; body.style.minHeight='0';
+        return true;
+    }catch(e){ return false; }
+}
 function notifClose(el){ try{ var ov=el&&el.closest?el.closest('.skipi-fs-overlay'):null, c=ov?ov.querySelector('#uic-cancel'):null; if(c)c.click(); }catch(e){} }
 function notifWithUpdated(items){
     var o=notifUpdatedRead(), own=((o&&o.notes)||[]).filter(function(x){ return x&&x.version&&x.at; }).map(function(x){ return {id:'updated:'+x.version,kind:'updated',at:String(x.at),version:String(x.version),seen:!!x.seen}; });
@@ -4524,7 +4537,7 @@ function notifListHtml(n){
             +'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>'
             +'<div style="font-size:16px;font-weight:700;color:var(--text,#1e1e1e);">'+esc(notifT('Nothing new yet.','Пока ничего нового.'))+'</div>'
             +'<div style="font-size:13px;margin-top:4px;line-height:1.4;">'+esc(notifT('News about your account will appear here.','Здесь появятся новости вашего аккаунта.'))+'</div></div>';
-    return '<div data-qa="notif-list" style="text-align:left;overflow-wrap:anywhere;"><div data-qa="notif-head" style="position:sticky;top:env(safe-area-inset-top,0px);z-index:1;background:var(--bg,#fff);display:flex;align-items:center;gap:10px;padding:2px 0;"><div style="font-size:20px;font-weight:700;">'+esc(notifT('Notifications','Уведомления'))+'</div>'
+    return '<div data-qa="notif-list" style="text-align:left;overflow-wrap:anywhere;"><div data-qa="notif-head" style="position:sticky;top:0;z-index:1;background:var(--bg,#fff);display:flex;align-items:center;gap:10px;padding:2px 0;"><div style="font-size:20px;font-weight:700;">'+esc(notifT('Notifications','Уведомления'))+'</div>'
         +(fresh.length?'<span data-qa="notif-count-new" style="font-size:12px;font-weight:700;color:#fff;background:var(--accent,#004766);border-radius:999px;padding:2px 9px;">'+fresh.length+notifT(' new',' новых')+'</span>':'')
         +'<button type="button" data-qa="notif-close" aria-label="'+escAttr(notifT('Close','Закрыть'))+'" onclick="notifClose(this)" style="margin-left:auto;flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--border,#d8dee4);background:var(--bg,#fff);color:var(--text,#1e1e1e);font-size:20px;line-height:1;cursor:pointer;">&#10005;</button></div>'
         +body+part('notif-part-access',notifT('Access to your documents','Доступ к вашим документам'),notifAccessRows(n))+'</div>';
@@ -4586,7 +4599,9 @@ async function notifOpen(){
     var n=await notifRefresh();
     // case 861: opening the list reads nothing — each card is read by its own tap (notifRead)
     var shown={items:n.items,seen_at:n.seen_at,access:n.access||[]};
-    await uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
+    var closed=uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
+    notifFit();
+    await closed;
 }
 
 // ===== Academy modules (tasks/065, owner 06.12.2026) =====================================================
