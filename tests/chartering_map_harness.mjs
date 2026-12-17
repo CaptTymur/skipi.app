@@ -135,5 +135,40 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   ok(at('Inland', 'DE') === null && at('Xy', '') === null, 'a place that is not a sea port, or a name too short, is not a port of the map');
 }
 
+// ---- case 827: the map of matches after a publication -------------------------------------------------
+{
+  const backs = [];
+  const fdeps = (focus) => ({ ...deps, focus, back: (kind, own) => backs.push([kind, own.id]) });
+  const fcount = () => node('chmap-focus-count').textContent;
+  opened.length = 0; refuse = false;
+  M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 12, cargo_name: 'Sulphur', qty_min: '25000', unit: 'mt', load_port: 'Constanta', discharge_port: 'Alexandria' }, ids: ['m8', 'm9', 'm7', 'm404'] })); await tick();
+  ok(rootEl.innerHTML.includes('data-qa="chmap-focus"') && /Matches for your cargo/.test(rootEl.innerHTML) && /data-qa="chmap-focus-own">Sulphur · 25,000 mt · Constanta → Alexandria</.test(rootEl.innerHTML),
+    '827: after a cargo is published the map says whose matches these are');
+  ok(!rootEl.innerHTML.includes('data-qa="chmap-show-cargo"') && !rootEl.innerHTML.includes('data-qa="chmap-search"') && />List</.test(rootEl.innerHTML), '827: the filters give way to the list of the matches');
+  ok(/not confirmed offers/.test(rootEl.innerHTML) && /marked at the port where she opens, not where she is now/.test(rootEl.innerHTML), '827: a match is called an estimate, a mark — a port, not a position of the ship');
+  const rows = [...list().matchAll(/chmap-row-title">([^<]*)</g)].map((m) => m[1]);
+  ok(same(rows, ['NORD · 5000 dwt', 'GHOST', 'TRADER · 7200 dwt']) && !list().includes('chmap-row-cargo'), '827: only the ships handed over, in the order of the match; a record gone from the market is left out — ' + rows.join());
+  ok(fcount() === 'Suitable open ships: 3 · not on the map (port unknown): 1 — see the list' && /Atlantis[^<]* · not on the map/.test(list()), '827: a ship whose port is unknown stays in the list and is said to be off the map — ' + fcount());
+  M.focus('ship', 'm9');
+  ok(same(opened, [['ship', 'm9']]), '827: its row opens the record itself');
+  M.back();
+  ok(same(backs, [['cargo', 12]]), '827: «Back to my cargo» hands the published record to the home');
+  M.clearFocus(); await tick();
+  ok(!rootEl.innerHTML.includes('data-qa="chmap-focus"') && rootEl.innerHTML.includes('data-qa="chmap-search"') && count().startsWith('Cargo 3 · ships 2'), '827: «Whole market» brings the usual map back');
+
+  M.mount(rootEl, fdeps({ kind: 'pos', own: { id: 5, ship_name: 'HERON', dwt: '33400', open_place: 'Atlantis' }, ids: ['m2', 'm1'] })); await tick();
+  ok(/Matches for your ship/.test(rootEl.innerHTML) && /data-qa="chmap-focus-own">HERON · 33400 dwt · Atlantis</.test(rootEl.innerHTML) && /A cargo is marked at its loading port/.test(rootEl.innerHTML)
+    && [...list().matchAll(/chmap-row-title">([^<]*)</g)].map((m) => m[1]).join() === 'Wheat · 5,000 mt,Wheat · 6,800 mt' && !list().includes('chmap-row-ship'), '827: a published ship — the suitable cargoes, the same way');
+  ok(fcount() === 'Suitable cargoes: 2 The port where your ship opens is not on the map.', '827: an own record whose port is unknown gets no invented place — ' + fcount());
+
+  M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 12, cargo_name: 'Sulphur', load_port: 'Constanta', discharge_port: 'Alexandria' }, ids: [] })); await tick();
+  ok(/^No suitable open ships on Bazar right now\. Your cargo stays on Bazar for 96 hours/.test(fcount()) && list() === '', '827: no match is said plainly');
+  M.mount(rootEl, fdeps({ kind: 'deal', own: { id: 1 }, ids: ['m7'] })); await tick();
+  ok(!rootEl.innerHTML.includes('data-qa="chmap-focus"'), '827: anything else than a cargo or a position is the usual map');
+  M.mount(rootEl, deps); await tick();
+  ok(!rootEl.innerHTML.includes('data-qa="chmap-focus"') && M._state.focus === null, '827: opened from the menu the map is the whole market again');
+  ok(/\.chmap-own \{/.test(read('dist', 'chartering-map.css')) && /\.chmap-col \.chmap-shell \{ flex:1 1 auto;/.test(read('dist', 'chartering-map.css')), '827: the own record has its mark; the banner takes its place above the map');
+}
+
 console.log('chartering_map_harness: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

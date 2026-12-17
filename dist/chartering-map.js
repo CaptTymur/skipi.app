@@ -194,6 +194,73 @@
     var q = st.q.trim().toLowerCase();
     return !q || text.toLowerCase().indexOf(q) >= 0;
   }
+  // ---- case 827 (owner 16.12.2026): the map of matches right after a publication. The home hands over `deps.focus` =
+  // { kind: 'cargo' | 'pos', own: the published record, ids: the market records that suit it, best first }. The map then
+  // shows the own record marked apart and only those records; the filters of the panel give way to their list. A match
+  // is an estimate, and a mark stands at a port named in a circular, not where a ship is now — the screen says both.
+  function focusOwnCargo() { return st.focus && st.focus.kind === 'cargo'; }
+  function focusList() {
+    if (!st.focus) return [];
+    var list = focusOwnCargo() ? st.data.positions : st.data.cargoes, by = {};
+    list.forEach(function (x) { by[String(x.id)] = x; });
+    return st.focus.ids.map(function (id) { return by[id]; }).filter(Boolean);
+  }
+  function coordsOf(kind, x) { return kind === 'cargo' ? portCoords(x.load_port, x.load_country) : portCoords(x.open_place, x.open_country); }
+  function ownTitle() { var o = st.focus.own; return focusOwnCargo() ? cargoTitle(o) + ' · ' + route(o) : shipTitle(o) + (o.open_place ? ' · ' + o.open_place : ''); }
+  function focusHtml() {
+    var cargo = focusOwnCargo();
+    return '<div class="chmap-focus" data-qa="chmap-focus"><div class="chmap-focus-title">' + esc(cargo ? t('Matches for your cargo', 'Совпадения для вашего груза') : t('Matches for your ship', 'Совпадения для вашего судна')) + '</div>'
+      + '<div class="chmap-focus-own" data-qa="chmap-focus-own">' + esc(ownTitle()) + '</div>'
+      + '<div class="chmap-focus-count" id="chmap-focus-count" data-qa="chmap-focus-count"></div>'
+      + '<div class="chmap-focus-note">' + esc(cargo
+        ? t('An estimate by size, dates and area on the market circulars of the last 96 hours — not confirmed offers. A ship is marked at the port where she opens, not where she is now.',
+          'Оценка по размеру, датам и району на рассылках рынка за 96 часов — не подтверждённые предложения. Судно отмечено в порту открытия, а не там, где оно сейчас.')
+        : t('An estimate by size, dates and area on the market circulars of the last 96 hours — not confirmed offers. A cargo is marked at its loading port.',
+          'Оценка по размеру, датам и району на рассылках рынка за 96 часов — не подтверждённые предложения. Груз отмечен в порту погрузки.')) + '</div>'
+      + '<div class="chmap-focus-actions">'
+      + (typeof deps.back === 'function' ? '<button type="button" class="chmap-focus-btn" data-qa="chmap-focus-back" onclick="SkipiCharteringMap.back()">' + esc(cargo ? t('Back to my cargo', 'К моему грузу') : t('Back to my ship', 'К моему судну')) + '</button>' : '')
+      + '<button type="button" class="chmap-focus-btn" data-qa="chmap-focus-all" onclick="SkipiCharteringMap.clearFocus()">' + esc(t('Whole market', 'Весь рынок')) + '</button></div></div>';
+  }
+  function drawOwn() {
+    var o = st.focus.own, cargo = focusOwnCargo(), at = coordsOf(cargo ? 'cargo' : 'ship', o); if (!at) return null;
+    var marker = L.marker(at, { zIndexOffset: 1000, icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: '<div class="chmap-own" data-qa="chmap-own"></div>' }) });
+    marker.bindTooltip(esc(cargo ? t('Your cargo · loading port ', 'Ваш груз · порт погрузки ') + (o.load_port || '') : t('Your ship · opens at ', 'Ваше судно · открывается в ') + (o.open_place || '')), { className: 'chmap-label', direction: 'top', offset: [0, -14], permanent: !phone() });
+    layer.addLayer(marker);
+    if (cargo) drawCargoRoute(o);
+    return at;
+  }
+  function redrawFocus() {
+    var cargo = focusOwnCargo(), kind = cargo ? 'ship' : 'cargo', list = focusList(), on = [], rows = '', offMap = 0;
+    if (map && layer) layer.clearLayers();
+    list.forEach(function (x) {
+      var at = coordsOf(kind, x); if (at) on.push(x); else offMap += 1;
+      var sub = (kind === 'ship' ? (x.open_place || '') : route(x)) + (ageText(x) ? ' · ' + ageText(x) : '') + (at ? '' : ' · ' + t('not on the map', 'нет на карте'));
+      rows += listRow(kind, x, kind === 'ship' ? shipTitle(x) : cargoTitle(x), sub);
+    });
+    var ownAt = null;
+    if (map && layer) {
+      drawMarks(cargo ? [] : on, cargo ? on : [], false);
+      ownAt = drawOwn();
+      if (!st.focus.fitted && st.state === 'ready') {
+        st.focus.fitted = true;
+        var pts = on.map(function (x) { return coordsOf(kind, x); }).concat(ownAt ? [ownAt] : []);
+        if (pts.length) { try { map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 6 }); } catch (e) { /* the container may be gone */ } }
+      }
+    }
+    var count;
+    if (st.state === 'loading') count = t('Loading the market…', 'Загружаю рынок…');
+    else if (!list.length) count = cargo
+      ? t('No suitable open ships on Bazar right now. Your cargo stays on Bazar for 96 hours; open it in «My Circulations» to see the ships that have come since.', 'Подходящих открытых судов на Базаре сейчас нет. Ваш груз стоит на Базаре 96 часов; откройте его в «Моих рассылках», чтобы увидеть суда, пришедшие позже.')
+      : t('No suitable cargo on Bazar right now. Your ship stays on Bazar for 96 hours; open her in «My Circulations» to see the cargo that has come since.', 'Подходящих грузов на Базаре сейчас нет. Ваше судно стоит на Базаре 96 часов; откройте его в «Моих рассылках», чтобы увидеть грузы, пришедшие позже.');
+    else count = (cargo ? t('Suitable open ships: ', 'Подходящих открытых судов: ') : t('Suitable cargoes: ', 'Подходящих грузов: ')) + list.length
+      + (offMap ? ' · ' + t('not on the map (port unknown): ', 'нет на карте (порт не распознан): ') + offMap + ' — ' + t('see the list', 'смотрите список') : '');
+    if (st.state === 'ready' && !coordsOf(cargo ? 'cargo' : 'ship', st.focus.own)) count += ' ' + (cargo ? t('The loading port of your cargo is not on the map.', 'Порта погрузки вашего груза нет на карте.') : t('The port where your ship opens is not on the map.', 'Порта открытия вашего судна нет на карте.'));
+    st.shown = on;
+    if (el('chmap-list')) el('chmap-list').innerHTML = rows;
+    if (el('chmap-count')) el('chmap-count').textContent = '';
+    if (el('chmap-focus-count')) el('chmap-focus-count').textContent = count;
+    if (el('chmap-hint')) el('chmap-hint').style.display = 'none';
+  }
   function visibleCargo(until) {
     return !st.cargo ? [] : st.data.cargoes.filter(function (c) { return portCoords(c.load_port, c.load_country) && passes(c, [c.cargo_name, c.load_port, c.discharge_port, c.ref].join(' '), until); });
   }
@@ -220,6 +287,7 @@
   // ---- the screen -------------------------------------------------------------------------------------------------
   function check(key, label) { return '<label class="chmap-check"><input type="checkbox" data-qa="chmap-show-' + key + '"' + (st[key] ? ' checked' : '') + ' onchange="SkipiCharteringMap.show(\'' + key + '\',this.checked)"> ' + esc(label) + '</label>'; }
   function panelHtml() {
+    if (st.focus) return '<div class="chmap-count" id="chmap-count" data-qa="chmap-count"></div><div class="chmap-list" id="chmap-list" data-qa="chmap-list"></div>';
     // Case 866: the panel carries no mode switches — Flows and Timeline are not offered.
     var h = '<div class="chmap-checks">' + check('cargo', t('Cargo', 'Грузы')) + (st.mode === 'flows' ? '' : check('ships', t('Open ships', 'Открытые суда'))) + '</div>';
     h += '<input type="search" class="chmap-input" data-qa="chmap-search" placeholder="' + esc(t('Cargo, port or ship', 'Груз, порт или судно')) + '" value="' + esc(st.q) + '" oninput="SkipiCharteringMap.search(this.value)">';
@@ -238,10 +306,10 @@
   }
   function html() {
     if (st.state === 'failed') return '<div class="chmap-note" data-qa="chmap-failed">' + esc(t('The map could not read the market. Check the connection and open it again.', 'Карта не смогла прочитать рынок. Проверьте связь и откройте её ещё раз.')) + '</div>';
-    return '<div class="chmap-shell"><button type="button" class="chmap-filter-btn" data-qa="chmap-filter-btn" onclick="SkipiCharteringMap.toggleFilters()">' + esc(t('Filters', 'Фильтры')) + '</button>'
+    return (st.focus ? '<div class="chmap-col">' + focusHtml() : '') + '<div class="chmap-shell"><button type="button" class="chmap-filter-btn" data-qa="chmap-filter-btn" onclick="SkipiCharteringMap.toggleFilters()">' + esc(st.focus ? t('List', 'Список') : t('Filters', 'Фильтры')) + '</button>'
       + '<div class="chmap-side" id="chmap-side" data-qa="chmap-side">' + panelHtml() + '</div>'
       + '<div class="chmap-wrap"><div id="chmap-canvas" class="chmap-canvas" data-qa="chmap-canvas"></div><div class="chmap-hint" id="chmap-hint" data-qa="chmap-hint" style="display:none;"></div><div class="chmap-card" id="chmap-card" data-qa="chmap-card" style="display:none;"></div>'
-      + (st.mode === 'timeline' ? timelineHtml() : '') + '</div></div>';
+      + (st.mode === 'timeline' ? timelineHtml() : '') + '</div></div>' + (st.focus ? '</div>' : '');
   }
   function listRow(kind, x, title, sub) {
     return '<div class="chmap-row" data-qa="chmap-row-' + kind + '" role="button" tabindex="0" onclick="SkipiCharteringMap.focus(\'' + kind + '\',\'' + esc(String(x.id)).replace(/[^m0-9]/g, '') + '\')"><div class="chmap-row-title">' + esc(title) + '</div><div class="chmap-row-sub">' + esc(sub) + '</div></div>';
@@ -372,6 +440,7 @@
     layer.addLayer(marker);
   }
   function redraw() {
+    if (st.focus) { redrawFocus(); return; }
     var until = st.mode === 'timeline' ? timelineMoment() : null, cargoes = visibleCargo(until), ships = st.mode === 'flows' ? [] : visibleShips(until);
     var rows = '', count, hint = '';
     if (map && layer) layer.clearLayers();
@@ -419,11 +488,13 @@
   }
 
   window.SkipiCharteringMap = {
-    VERSION: '1.1.1',
+    VERSION: '1.2.0',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
-      root = container; deps = d || {}; asked = {}; st.state = 'loading'; st.data = { cargoes: [], positions: [] }; render();
+      root = container; deps = d || {}; asked = {}; st.state = 'loading';
+      var f = deps.focus; st.focus = f && f.own && (f.kind === 'cargo' || f.kind === 'pos') ? { kind: f.kind, own: f.own, ids: (f.ids || []).map(String), fitted: false } : null;
+      if (st.focus) st.mode = 'map'; st.data = { cargoes: [], positions: [] }; render();
       Promise.resolve().then(function () { return deps.market(); }).then(function (res) {
         if (root !== container) return;
         st.data = { cargoes: (res && res.cargoes) || [], positions: (res && res.positions) || [] }; st.state = 'ready'; redraw();
@@ -453,14 +524,19 @@
       raf = requestAnimationFrame(frame);
     },
     focus: function (kind, id) {
-      var x = find(kind === 'cargo' ? 'cargo' : 'ship', id); if (!x || !map) return;
-      var at = kind === 'cargo' ? portCoords(x.load_port, x.load_country) : portCoords(x.open_place, x.open_country); if (!at) return;
+      var x = find(kind === 'cargo' ? 'cargo' : 'ship', id); if (!x) return;
+      var at = kind === 'cargo' ? portCoords(x.load_port, x.load_country) : portCoords(x.open_place, x.open_country);
+      if (!at) { if (st.focus) this.open(kind, id); return; }
+      if (!map) return;
       map.setView(at, Math.max(map.getZoom(), 5));
       // the mark itself may stand inside a gathered one: the card is shown for the record, not for its dot
       showCard(popupHtml(kind === 'cargo' ? 'cargo' : 'ship', x), at);
       var side = el('chmap-side'); if (side && side.classList) side.classList.remove('open');
     },
     closeCard: hideCard,
+    // case 827: out of the matches — to the whole market, or back to the published record
+    clearFocus: function () { st.focus = null; render(); },
+    back: function () { if (st.focus && typeof deps.back === 'function') deps.back(st.focus.kind, st.focus.own); },
     open: function (kind, id) { if (typeof deps.open === 'function') deps.open(kind === 'cargo' ? 'cargo' : 'ship', id); },
     // for tests and for the home: the pure parts
     _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _clusters: clusters, _clusterTitle: clusterTitle, _clusterHtml: clusterHtml, _state: st
