@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.12.2';
+  var VERSION = '1.13.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -710,6 +710,7 @@
       h += '<input id="' + id + '" class="scm-input" data-qa="' + id + '" type="' + (opts.type || 'text') + '" autocomplete="off"' + (opts.list ? ' list="scm-dl-' + opts.list + '"' : '')
         + (opts.placeholder ? ' placeholder="' + esc(opts.placeholder) + '"' : '') + ' value="' + esc(f[key]) + '"' + on + '>';
     }
+    if (opts.hint) h += '<div class="scm-hint" data-qa="' + id + '-hint">' + esc(opts.hint) + '</div>';
     if (err) h += '<div class="scm-err" data-qa="' + id + '-error">' + esc(err) + '</div>';
     return h + '</div>';
   }
@@ -893,7 +894,7 @@
       tolerance: field('form', 'tolerance', t('Quantity tolerance', 'Допуск по количеству'), { placeholder: '5% MOLCHOPT' }),
       own_ref: field('form', 'own_ref', t('Your reference', 'Ваш номер')),
       account: field('form', 'account', t('Account (whose cargo)', 'Аккаунт (чей груз)')),
-      source: field('form', 'source', t('Source', 'Источник'), { required: true, options: (state.form && state.form.source ? [] : [['', t('— choose —', '— выберите —')]]).concat(SOURCES.map(function (x) { return [x, sourceName(x)]; })) }),
+      source: field('form', 'source', t('Source', 'Источник'), { required: true, hint: state.form && state.form.id ? '' : t('Only checking the market for a possible cargo? Choose «Mine»: it stays in your account until you publish it yourself.', 'Только пробуете рынок под возможный груз? Выберите «Мои»: груз остаётся в вашем аккаунте, пока вы сами его не опубликуете.'), options: (state.form && state.form.source ? [] : [['', t('— choose —', '— выберите —')]]).concat(SOURCES.map(function (x) { return [x, sourceName(x)]; })) }),
       contact_email: field('form', 'contact_email', t('E-mail of the cargo side (if not yours)', 'Почта стороны груза (если груз не ваш)'), { type: 'email' }),
       rates: field('form', 'rates', t('Loading / discharging rates (as in the source; empty = not stated)', 'Нормы погрузки / выгрузки (как в источнике; пусто = не указано)'), { wide: true, placeholder: t('e.g. 5,000 / 8,000 mt per day SSHEX', 'например, 5 000 / 8 000 т в сутки SSHEX') }),
       contract_form: field('form', 'contract_form', t('Contract form', 'Проформа'), { options: FORMS.map(function (x) { return [x[0], ru() ? x[2] : x[1]]; }) }),
@@ -1563,6 +1564,13 @@
       gear: t('gear', 'краны'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
   }
   function askOf(m) { return m.ask || m.check || []; }
+  // v1.13 (case 830, owner 17.12.2026): a record kept only in the account is a trial — the list under it is an estimate
+  // on what the market circulated, and the screen says so; a record standing on Bazar gets no such line.
+  function indicativeNote(x) {
+    if (!x || x.shared || pubState(x) === 'live') return '';
+    return '<div class="scm-note scm-indic" data-qa="indicative-note">' + esc(t('Preliminary estimate on the market circulars of the last 96 hours. It is not a firm offer and does not confirm that a ship or a cargo is still available. Nothing is sent or published until you do it yourself.',
+      'Предварительная оценка по рассылкам рынка за последние 96 часов. Это не твёрдое предложение и не подтверждение, что судно или груз ещё свободны. Ничего не отправляется и не публикуется, пока вы не сделаете это сами.')) + '</div>';
+  }
   function suitHtml(rows, rowFn, kind) {
     var own = [], mine = kind === 'fleet' ? 'c' : 'p', theirs = kind === 'fleet' ? 'p' : 'c';
     rows.forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (own.indexOf(k) < 0) own.push(k); }); });
@@ -1641,7 +1649,7 @@
       open_from: field('posform', 'open_from', t('Open from', 'Открыто с'), { type: 'date' }),
       open_to: field('posform', 'open_to', t('Open to', 'Открыто по'), { type: 'date' }),
       status: field('posform', 'status', t('Status', 'Статус'), { options: POS_STATUS.map(function (x) { return [x, posStatusName(x)]; }) }),
-      source: field('posform', 'source', t('Source', 'Источник'), { required: true, options: (state.posform && state.posform.source ? [] : [['', t('— choose —', '— выберите —')]]).concat([['mine', sourceName('mine')], ['market', sourceName('market')]]) }),
+      source: field('posform', 'source', t('Source', 'Источник'), { required: true, hint: state.posform && state.posform.id ? '' : t('Only checking the market for a possible position? Choose «Mine»: it stays in your account until you publish it yourself.', 'Только пробуете рынок под возможную позицию? Выберите «Мои»: позиция остаётся в вашем аккаунте, пока вы сами её не опубликуете.'), options: (state.posform && state.posform.source ? [] : [['', t('— choose —', '— выберите —')]]).concat([['mine', sourceName('mine')], ['market', sourceName('market')]]) }),
       company: field('posform', 'company', t('Published by (company, person)', 'Кто дал позицию (компания, человек)')),
       contact_email: field('posform', 'contact_email', t('E-mail', 'Почта'), { type: 'email', list: 'emails' }),
       hire_idea: field('posform', 'hire_idea', t('Your hire idea', 'Ваша идея ставки найма')),
@@ -1715,7 +1723,7 @@
       if (!state.pos && state.btab === 'orders' && !mineOnly) { left += ordersBoardHtml(); rows = []; cargoHead = ''; }
       else left += cargoHead + (state.pos ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Ships', 'Суда'), '')) + '</div>';
       if (!rows.length && cargoHead && !state.pos) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(q || activeCount(state.flt.cargo), mineCargo, mineCargo ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
-      if (state.pos) left += suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo');
+      if (state.pos) left += indicativeNote(state.pos) + suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo');
       else rows.forEach(function (r) { left += boardCargoRow(r.x, r.m); });
       left += '</div>';
     }
@@ -1741,7 +1749,7 @@
       if (!state.cargo && state.ftab === 'routes' && !mineOnly) { right += '</div>'; return frame(left, right.replace(/<\/div>$/, '') + routesHtml() + '</div>', 'two'); }
       right += posHead + (state.cargo ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Status', 'Статус'), '')) + '</div>';
       if (!prow.length && !state.cargo) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(fq || activeCount(state.flt.fleet), minePos, minePos ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
-      if (state.cargo) right += suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet');
+      if (state.cargo) right += indicativeNote(state.cargo) + suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet');
       else prow.forEach(function (r) { right += boardPosRow(r.x, r.m, r.n); });
       right += '</div>';
     }
