@@ -12059,6 +12059,8 @@ function mobileInViewBack(){
     return false;
 }
 function mobileNavBack(){
+    // case 859: with a vessel open from Vessel DB the arrow first returns to the search of the base
+    if(mobileView==='vessels'&&typeof mobileVesselDbBack==='function'&&mobileVesselDbBack())return true;
     if(!mobileNavCanBack())return false;
     if(_mobileNavPushed>0){
         try{

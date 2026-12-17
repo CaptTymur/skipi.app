@@ -384,7 +384,30 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   vm.createContext(box);
   const decl = /^var mobileVesselLookupSeq=0;$/m.exec(vdb);
   ok(!!decl, '728: the lookups of the phone are numbered');
-  vm.runInContext((decl ? decl[0] : '') + '\n' + fnSource(vdb, 'mobileLookupVesselByImo') + '\n' + fnSource(vdb, 'vesselDbRefresh'), box);
+  const VDB859 = 'var _mobileVesselDbOpen=false, _mobileVesselDbTopBack=null;\n' + fnSource(vdb, 'mobileVesselDbCard') + '\n' + fnSource(vdb, 'mobileVesselDbBack');
+  vm.runInContext((decl ? decl[0] : '') + '\n' + VDB859 + '\n' + fnSource(vdb, 'mobileLookupVesselByImo') + '\n' + fnSource(vdb, 'vesselDbRefresh'), box);
+  // cases 858 and 859 (owner 17.12.2026, iPhone): no introductory card above the search; an opened vessel has a plain way back to the base
+  {
+    ok(!/Search vessel intelligence by IMO|&#9872;/.test(fnSource(vdb, 'renderMobileVessels')) && /var h='<button[^']*id="mobile-vdb-back"[^']*style="display:none;[^']*min-height:44px[^']*>&#8249; Back to Vessel DB<\/button>';\s*h\+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>IMO number<\/label>/.test(vdb),
+      'case 858: the card with the name of the section, its line and the flag is gone — the IMO search is the first thing under the top bar');
+    ok(/h\+='<div id="mobile-vdb-result"><\/div><div id="mobile-vdb-list">';/.test(vdb) && /h\+='<\/div>';\s*mobileMainHtml\(h\);/.test(vdb), 'case 859: the lists of the base stand in one block, so an opened vessel can take the screen');
+    const els = {}; const mk = (id) => (els[id] = { id, style: { display: '' }, innerHTML: '', value: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, scrollIntoView() { this.scrolled = true; }, focus() {} });
+    ['mobile-vdb-back', 'mobile-vdb-search', 'mobile-vdb-list', 'mobile-vdb-result', 'mobile-vdb-imo', 'mobile-top-back'].forEach(mk);
+    els['mobile-vdb-back'].style.display = 'none'; els['mobile-top-back'].style.display = 'none';
+    const box859 = { document: { getElementById: (id) => els[id] || null }, mobileView: 'vessels', mobileVesselPendingImo: '', vesselDbPendingImo: '', normalizeImo: (v) => (/^\d{7}$/.test(String(v)) ? String(v) : ''),
+      showToast() {}, logError() {}, mobileEsc: (x) => String(x), invoke: async () => [], fetchVesselReviewProjection: async (imo) => ({ imo }), mobileRenderVesselLookupResult: (r) => 'CARD ' + r.imo };
+    vm.createContext(box859);
+    vm.runInContext('var mobileVesselLookupSeq=0;\n' + VDB859 + '\n' + fnSource(vdb, 'mobileLookupVesselByImo'), box859);
+    ok(box859.mobileVesselDbBack() === false, 'case 859: with no vessel open there is nothing to go back from');
+    els['mobile-vdb-imo'].value = '9451343'; await box859.mobileLookupVesselByImo(false);
+    ok(els['mobile-vdb-result'].innerHTML === 'CARD 9451343' && els['mobile-vdb-back'].style.display === 'flex' && els['mobile-vdb-search'].style.display === 'none' && els['mobile-vdb-list'].style.display === 'none' && els['mobile-top-back'].style.display === 'flex',
+      'case 859: a vessel opened from the search takes the screen — «Back to Vessel DB» is above it and the arrow of the top bar is shown');
+    ok(box859.mobileVesselDbBack() === true && els['mobile-vdb-result'].innerHTML === '' && els['mobile-vdb-back'].style.display === 'none' && els['mobile-vdb-search'].style.display === '' && els['mobile-vdb-list'].style.display === '' && els['mobile-vdb-imo'].value === '9451343' && els['mobile-top-back'].style.display === 'none',
+      'case 859: one tap returns to the search — the same IMO in the field, the lists as they were, the arrow of the top bar as it was');
+    ok(box859.mobileVesselDbBack() === false && /function mobileNavBack\(\)\{\n\s*\/\/[^\n]*\n\s*if\(mobileView==='vessels'&&typeof mobileVesselDbBack==='function'&&mobileVesselDbBack\(\)\)return true;/.test(html), 'case 859: the arrow of the top bar makes the same step back while a vessel is open');
+    els['mobile-vdb-imo'].value = '9731389'; const slow = box859.mobileLookupVesselByImo(false); box859.mobileVesselDbBack(); await slow;
+    ok(els['mobile-vdb-result'].innerHTML === '' && els['mobile-vdb-search'].style.display === '', 'case 859: a search still on its way does not open the vessel again after «Back»');
+  }
   const settle = async () => { for (let i = 0; i < 5; i += 1) await tick(); };
   for (const [first, second, order] of [['9451343', '9731389', 'late first'], ['9731389', '9451343', 'late first, other way'], ['9451343', '9731389', 'in order']]) {
     pel('mobile-vdb-imo').value = first; box.mobileLookupVesselByImo(false); await settle();

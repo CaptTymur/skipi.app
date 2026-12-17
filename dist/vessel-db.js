@@ -87,6 +87,7 @@ async function mobileLookupVesselByImo(force){
     input.value=imo;
     mobileVesselPendingImo=imo;
     var seq=++mobileVesselLookupSeq;
+    mobileVesselDbCard(true);
     host.innerHTML='<div class="mobile-card"><div class="mobile-card-title">Searching IMO '+mobileEsc(imo)+'</div><div class="mobile-card-sub">Reading Skipi vessel intelligence...</div></div>';
     try{
         var entries=[];
@@ -99,6 +100,32 @@ async function mobileLookupVesselByImo(force){
         host.innerHTML='<div class="mobile-card"><div class="mobile-card-title">Search failed</div><div class="mobile-card-sub">'+mobileEsc(String(e))+'</div></div>';
         logError('mobile_vessel_lookup',e);
     }
+}
+// Case 859: the vessel opened from the base takes the screen; the search and the lists wait hidden behind «Back to Vessel DB».
+// The arrow of the top bar does the same step while a vessel is open (index.html asks mobileVesselDbBack first).
+var _mobileVesselDbOpen=false, _mobileVesselDbTopBack=null;
+function mobileVesselDbCard(open){
+    if(typeof document==='undefined'||!document.getElementById)return;
+    var back=document.getElementById('mobile-vdb-back'); if(!back)return;   // another screen with the same search (chartering): nothing to hide
+    open=!!open;
+    back.style.display=open?'flex':'none';
+    ['mobile-vdb-search','mobile-vdb-list'].forEach(function(id){ var el=document.getElementById(id); if(el)el.style.display=open?'none':''; });
+    var top=document.getElementById('mobile-top-back');
+    if(top&&top.style){
+        if(open&&!_mobileVesselDbOpen){ _mobileVesselDbTopBack=top.style.display; top.style.display='flex'; top.setAttribute('aria-hidden','false'); }
+        if(!open&&_mobileVesselDbOpen){ top.style.display=_mobileVesselDbTopBack||''; if(top.style.display==='none')top.setAttribute('aria-hidden','true'); }
+    }
+    _mobileVesselDbOpen=open;
+}
+function mobileVesselDbBack(){
+    if(!_mobileVesselDbOpen||typeof document==='undefined'||!document.getElementById('mobile-vdb-back'))return false;
+    mobileVesselLookupSeq++;   // a search still on its way does not open the card again
+    mobileVesselPendingImo=''; try{ vesselDbPendingImo=''; }catch(e){}
+    var host=document.getElementById('mobile-vdb-result'); if(host)host.innerHTML='';
+    mobileVesselDbCard(false);
+    var input=document.getElementById('mobile-vdb-imo');   // the IMO stays in the field: the search goes on from the same query
+    try{ if(input&&input.scrollIntoView)input.scrollIntoView({block:'start'}); }catch(e){}
+    return true;
 }
 // Case 731: Refresh on the vessel card asks the base again for the vessel the card shows — on the phone through the
 // phone's search, on a computer through the desktop one.
@@ -126,14 +153,18 @@ async function renderMobileVessels(){
         renderMobileVesselDbDemo();
         return;
     }
+    _mobileVesselDbOpen=false;   // case 859: the screen is drawn anew — no vessel is open on it yet
     mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Vessel DB</div><div class="mobile-card-sub">Loading vessel database...</div></div>');
     try{
         var entries=await invoke('get_work_history')||[];
         if(mobileView!=='vessels')return;
         var vessels=groupVesselsFromWorkHistory(entries);
-        var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">Vessel DB</div><div class="mobile-card-sub">Search vessel intelligence by IMO, or open a vessel from your Sea Service.</div></div><span class="mobile-action-icon" style="width:38px;height:38px;font-size:18px;">&#9872;</span></div></div>';
-        h+='<div class="mobile-card"><div class="mobile-field"><label>IMO number</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" inputmode="numeric" maxlength="7" placeholder="e.g. 9855552" value="'+mobileEsc(mobileVesselPendingImo||'')+'" onkeydown="if(event.key===\'Enter\')mobileLookupVesselByImo(false)"><button class="btn btn-accent" type="button" onclick="mobileLookupVesselByImo(false)">Search</button></div></div></div>';
-        h+='<div id="mobile-vdb-result"></div>';
+        // Case 858 (owner 17.12.2026): no introductory card — the IMO search stands right under the top bar, the room goes to the results.
+        // Case 859 (owner 17.12.2026): an opened vessel takes the screen with «Back to Vessel DB» above it; one tap returns
+        // to the search with the same IMO in the field and the lists as they were (they are hidden, not drawn again).
+        var h='<button class="btn btn-outline" type="button" id="mobile-vdb-back" data-qa="mobile-vdb-back" onclick="mobileVesselDbBack()" style="display:none;width:100%;min-height:44px;margin-bottom:12px;justify-content:flex-start;font-weight:600;">&#8249; Back to Vessel DB</button>';
+        h+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>IMO number</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" inputmode="numeric" maxlength="7" placeholder="e.g. 9855552" value="'+mobileEsc(mobileVesselPendingImo||'')+'" onkeydown="if(event.key===\'Enter\')mobileLookupVesselByImo(false)"><button class="btn btn-accent" type="button" onclick="mobileLookupVesselByImo(false)">Search</button></div></div></div>';
+        h+='<div id="mobile-vdb-result"></div><div id="mobile-vdb-list">';
         // Case 504: the phone opens on the same feed of the latest rated vessels.
         h+='<div id="vdb-recent-reviews" data-qa="mobile-vdb-recent" style="margin-bottom:12px;"></div>';
         h+='<div class="mobile-section-title">From your Sea Service</div>';
@@ -143,6 +174,7 @@ async function renderMobileVessels(){
         }else{
             vessels.forEach(function(v){h+=mobileVesselListCard(v,mobileLatestEntryForImo(entries,v.imo));});
         }
+        h+='</div>';
         mobileMainHtml(h);
         loadRecentVesselReviews();
         var pending=mobileVesselPendingImo||vesselDbPendingImo;
