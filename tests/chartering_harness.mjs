@@ -210,7 +210,7 @@ ok(/function portsText\(c, side\)/.test(read('dist', 'skipi-chartering.js')) && 
 // Montline 334 / 335 / 658 / 659 (module 1.10.2) 332 (1.11.0) 336 (1.11.1) 749 (1.11.2), 669 and 656 (1.11.3): rates as written, no default source, the board line, the card stays in its section
 {
   const js = read('dist', 'skipi-chartering.js');
-  ok(/var VERSION = '1\.13\.0'/.test(js) && /data-qa="indicative-note"/.test(js) && /Preliminary estimate on the market circulars/.test(js) && /within the upper limit of the cargo/.test(js) && /state\.marketFailed = true/.test(js) && /Nothing matches this search or filter/.test(js) && /newPos: function \(prefill\)/.test(js) && /gearless only/.test(js) && /giurgiuleshti/.test(js) && /'laycan_note'/.test(js) && /Stays in your account only/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
+  ok(/var VERSION = '1\.14\.0'/.test(js) && /deps\.matchMap\(\{ kind: kind, own: own, ids: ids \}\)/.test(js) && /data-qa="indicative-note"/.test(js) && /Preliminary estimate on the market circulars/.test(js) && /within the upper limit of the cargo/.test(js) && /state\.marketFailed = true/.test(js) && /Nothing matches this search or filter/.test(js) && /newPos: function \(prefill\)/.test(js) && /gearless only/.test(js) && /giurgiuleshti/.test(js) && /'laycan_note'/.test(js) && /Stays in your account only/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
     'module 1.11.0: rates kept as written, source chosen by the person, honest board line, a card stays in its section, laycan as written (332), audience before Save (336), gearless only (749), one port one spelling (669), Danube area and spot dates (656); 1.12.0: a new position opens with the ship the home handed over (733); 1.12.1: «up to» quantity is an upper limit (820); 1.12.2: an empty board is read again and an empty list says why (818)');
 }
 // case 796: the four new methods reach the four native commands, and an id travels as the module gives it
@@ -347,6 +347,30 @@ ok(!/smtp|lettre|send_mail/i.test(rust), 'Skipi itself sends nothing');
   ok(/\{k:'counterparties',among:'chartering',ru:'Контрагенты',en:'Counterparties'\}/.test(html) && (html.match(/if\(m\.among\)return;/g) || []).length === 2, 'case 562: and is not drawn a second time among the role modules');
   ok(['chartering_counterparts', 'chartering_counterpart'].every((c) => lib.includes('chartering::' + c + ',')) && /counterparts\/profile\?key=\{\}/.test(rust) && rust.includes('percent_encode(key.trim())'),
     'case 562: both requests are native commands; the key goes into the address encoded');
+}
+
+// ---- case 827 (CONTRACT v1.14): after a publication the map opens on the record and its matches ----------------
+{
+  const page = fs.readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  ok(/matchMap: function\(m\)\{ charteringMatchFocus=m\|\|null; roleShowModule\('map'\); \}/.test(page), '827: the home takes what the module hands over and opens the map');
+  ok(/function charteringMapMount\(\)\{\s*var focus=charteringMatchFocus; charteringMatchFocus=null;/.test(page) && /portCoords:charteringMapPortCoords, focus:focus, back:charteringMatchBack \}\)/.test(page),
+    '827: one opening of the map takes the matches; opened from the menu afterwards it is the whole market');
+  const src = /function charteringMatchBack\(kind,own\)\{[\s\S]*?\n\}/.exec(page)[0];
+  const went = [], openedRec = []; let timers = [];
+  const C = { _state: { view: 'loading', cargoes: [{ id: 12 }], positions: [{ id: 5 }] }, open: (id) => openedRec.push(['cargo', id]), openPos: (id) => openedRec.push(['pos', id]) };
+  const shownSrc = /function charteringShown\(\)\{[\s\S]*?\n\}/.exec(page)[0];
+  let shell = false; const win = { SkipiChartering: C };
+  const doc = { getElementById: (id) => (id === 'chartering-root' ? { querySelector: () => (shell ? {} : null) } : null) };
+  const back = new Function('charteringGo', 'window', 'document', 'setTimeout', shownSrc + src + '; return charteringMatchBack;')((id) => went.push(id), win, doc, (fn) => timers.push(fn));
+  back('cargo', { id: 12 });
+  timers.shift()(); ok(went.join() === 'circ' && openedRec.length === 0 && timers.length === 1, '827: «Back to my cargo» goes to «My Circulations» and waits for the records');
+  C._state.view = 'ready'; timers.shift()();
+  ok(openedRec.length === 0 && timers.length === 1, '827: records read by the previous mount do not count - the workplace of this screen is not drawn yet');
+  shell = true; timers.shift()();
+  ok(JSON.stringify(openedRec) === '[["cargo",12]]', '827: and opens the published cargo');
+  back('pos', { id: '5' }); timers.pop()();
+  ok(JSON.stringify(openedRec[1]) === '["pos",5]', '827: a published position the same way');
+  ok(/var ready=charteringShown\(\)&&list&&list\.some/.test(page), '827: «Open in Bazar» of the map waits for the drawn workplace the same way');
 }
 
 console.log('chartering_harness: ' + pass + ' passed, ' + fail + ' failed');

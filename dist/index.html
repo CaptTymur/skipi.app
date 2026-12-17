@@ -1535,6 +1535,7 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .hood-tab svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .hood-tab span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .hood-tab.active { color:var(--accent); }
+.hood-tab[data-tab="ch-counterparties"] span { font-size:10px; letter-spacing:-.2px; } /* case 867: the longest name fits a 390 px phone */
 .hood-tab:active { transform:translateY(1px); }
 body.hood-bar .mobile-shell { padding-bottom:0; }
 body.hood-menu .mobile-top-home, body.hood-menu .mobile-feedback-btn, body.hood-menu .mobile-brand-sub { display:none !important; }
@@ -24506,6 +24507,8 @@ function renderMobileRoleStub(){
 function charteringDeps(){
     charteringAfterMount();
     return { lang: getUiLang, toast: showToast, rail: charteringHomeRail()?false:undefined, onSection: charteringRailMark,
+        // case 827 (CONTRACT v1.14): right after a publication the map opens on the record and the market records that suit it
+        matchMap: function(m){ charteringMatchFocus=m||null; roleShowModule('map'); },
         openMail: function(mail){ return invoke('chartering_open_mail', { mail: mail }); },
         api: {
             list: function(){ return invoke('chartering_cargoes'); },
@@ -25412,10 +25415,28 @@ function chMapLoad(){
     return chMapLoading;
 }
 function charteringMapHtml(){ return '<div id="chmap-root" class="chmap-host'+(shouldUseMobileShell()?' chmap-phone':'')+'" data-qa="chartering-map"></div>'; }
+// Case 827 (owner 16.12.2026): what the module handed over after a publication - { kind, own, ids }. One opening of the map
+// takes it; the map opened from the menu afterwards is the whole market again.
+var charteringMatchFocus=null;
+// «Back to my cargo / ship» of the map of matches: the published record in «My Circulations».
+function charteringMatchBack(kind,own){
+    var id=String((own&&own.id)||'');
+    if(!id)return;
+    charteringGo('circ');
+    var tries=0;
+    var attempt=function(){
+        var C=window.SkipiChartering, state=C&&C._state, list=state?(kind==='cargo'?state.cargoes:state.positions):null;
+        var hit=charteringShown()&&list?list.filter(function(x){ return String(x.id)===id; })[0]:null;
+        if(hit){ if(kind==='cargo')C.open(hit.id); else C.openPos(hit.id); return; }
+        if(++tries<40)setTimeout(attempt,250);
+    };
+    setTimeout(attempt,0);
+}
 function charteringMapMount(){
+    var focus=charteringMatchFocus; charteringMatchFocus=null;
     chMapLoad().then(function(){
         var host=document.getElementById('chmap-root');
-        if(host)window.SkipiCharteringMap.mount(host,{ lang:getUiLang, market:function(){ return invoke('chartering_market'); }, open:charteringMapOpen, portCoords:charteringMapPortCoords });
+        if(host)window.SkipiCharteringMap.mount(host,{ lang:getUiLang, market:function(){ return invoke('chartering_market'); }, open:charteringMapOpen, portCoords:charteringMapPortCoords, focus:focus, back:charteringMatchBack });
     },function(e){
         logError('chartering_map_load',e);
         var host=document.getElementById('chmap-root');
@@ -25438,6 +25459,13 @@ function charteringMapPortCoords(name,country){
     return hit?[hit.coords.lat,hit.coords.lon]:null;
 }
 // A record of the map opens on Bazar: the workplace is shown, and once it has read the market the record is opened.
+// The module is on the screen and has read its records: the root of this screen carries the drawn workplace. Right after
+// charteringGo() from another screen the root is new and empty, while the module still holds the state of its previous
+// mount - a record opened then would be wiped by the mount that follows (found on the stand, case 827).
+function charteringShown(){
+    var root=document.getElementById('chartering-root'), C=window.SkipiChartering, state=C&&C._state;
+    return !!(root&&typeof root.querySelector==='function'&&root.querySelector('.scm-shell')&&state&&state.view==='ready');
+}
 function charteringMapOpen(kind,id){
     id=String(id||'').replace(/[^m0-9]/g,'');
     if(!id)return;
@@ -25445,7 +25473,7 @@ function charteringMapOpen(kind,id){
     var tries=0;
     var attempt=function(){
         var C=window.SkipiChartering, state=C&&C._state, list=state&&state.market?(kind==='cargo'?state.market.cargoes:state.market.positions):null;
-        var ready=state&&state.view==='ready'&&list&&list.some(function(x){ return String(x.id)===id; });
+        var ready=charteringShown()&&list&&list.some(function(x){ return String(x.id)===id; });
         if(ready){ if(kind==='cargo')C.open(id); else C.openPos(id); return; }
         if(++tries<40)setTimeout(attempt,250);
     };

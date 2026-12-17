@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.13.0';
+  var VERSION = '1.14.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1590,6 +1590,21 @@
     });
     return h;
   }
+  // v1.14 (case 827, owner 16.12.2026): «после успешной публикации собственного груза автоматически открывать карту
+  // совпадений… после публикации позиции судна — симметрично». The module has no map: right after a successful publication
+  // it hands the home the record and the market records that suit it — the same `match` the board ranks with, the same
+  // lists the board shows (open positions one row per ship; cargoes whose listing has not timed out). The home opens its
+  // map on them. A failed publication never comes here.
+  function matchMap(kind, own) {
+    if (typeof deps.matchMap !== 'function' || !own) return;
+    var black = blackList(), rows;
+    if (kind === 'cargo') rows = oneRowPerShip(state.market.positions.filter(function (p) { return (p.status || 'open') === 'open' && black.indexOf(clean(p.company).toLowerCase()) < 0; }))
+      .map(function (g) { return { x: g.x, m: match(own, g.x) }; });
+    else rows = state.market.cargoes.filter(function (c) { return !c.archived && !timedOut(c) && black.indexOf(clean(c.account).toLowerCase()) < 0; })
+      .map(function (c) { return { x: c, m: match(c, own) }; });
+    var ids = rows.filter(function (r) { return r.m.fit; }).sort(function (a, b) { return b.m.score - a.m.score; }).map(function (r) { return String(r.x.id); });
+    Promise.resolve().then(function () { try { deps.matchMap({ kind: kind, own: own, ids: ids }); } catch (e) { /* the home's own business */ } });
+  }
   function ranked(items, fn) {
     return items.map(function (x) { return { x: x, m: fn(x) }; }).sort(function (a, b) { return b.m.score - a.m.score; });
   }
@@ -2494,6 +2509,7 @@
         if (state.pos && res.position) state.pos = res.position;
         if (KINDS[state.section]) toast(t('Position added to Bazar.', 'Позиция добавлена на Базар.'), 'success');
         else if (body.published) toast(t('Published to Bazar.', 'Опубликовано на Базаре.'), 'success');
+        if (body.published) matchMap('pos', res.position);
       });
     },
     removePos: function () {
@@ -2569,14 +2585,14 @@
       if (!f.id || !body.listed_at) body.listed_at = nowLocal();
       var out = !f.id && circ();   // a cargo added in «My Circulations» goes to Bazar at once
       if (out) body.published = true;
-      call('saveCargo', [body], function (res) { take(res); state.form = null; state.wiz = null; toast(out ? t('Published to Bazar.', 'Опубликовано на Базаре.') : t('Cargo saved.', 'Груз сохранён.'), 'success'); });
+      call('saveCargo', [body], function (res) { take(res); state.form = null; state.wiz = null; toast(out ? t('Published to Bazar.', 'Опубликовано на Базаре.') : t('Cargo saved.', 'Груз сохранён.'), 'success'); if (out) matchMap('cargo', res.cargo); });
     },
     // v1.4: put the open record of the account on the Skipi market, or take it off
     publish: function (kind, on) {
       var said = function () { toast(on ? t('Published to Bazar. Other participants see it for 96 hours.', 'Опубликовано на Базаре. Другие участники видят 96 часов.') : t('Withdrawn from Bazar.', 'Снято с Базара.'), 'success'); };
-      if (kind === 'cargo') { if (!state.cargo || state.cargo.shared) return; call('saveCargo', [{ id: state.cargo.id, published: !!on }], function (res) { take(res); said(); }); return; }
+      if (kind === 'cargo') { if (!state.cargo || state.cargo.shared) return; call('saveCargo', [{ id: state.cargo.id, published: !!on }], function (res) { take(res); said(); if (on) matchMap('cargo', res.cargo); }); return; }
       if (!state.pos || state.pos.shared) return;
-      call('savePosition', [{ id: state.pos.id, published: !!on }], function (res) { state.positions = res.positions || state.positions; if (res.position) state.pos = res.position; said(); });
+      call('savePosition', [{ id: state.pos.id, published: !!on }], function (res) { state.positions = res.positions || state.positions; if (res.position) state.pos = res.position; said(); if (on) matchMap('pos', res.position); });
     },
     // v1.4: the same offer as a letter — the user's mail program opens with the circular, the recipients are his to name
     circulate: function (kind) {
