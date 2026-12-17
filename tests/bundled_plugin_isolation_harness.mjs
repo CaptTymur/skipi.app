@@ -8622,6 +8622,19 @@ async function s1Boot(map, consent, opts) {
   calls = [];
   await s.notifOpen(); await efSettle();
   ok(shown && /data-qa="notif-list"/.test(shown.h) && shown.o.hideConfirm === true && (shown.h.match(/data-new="1"/g) || []).length === 2, 'case 536: the list opens with what was new still marked');
+  // case 638 (owner 16.12.2026: «давай шесть часов»): a computer app that stays open asks for an update every six hours
+  {
+    const timers = []; const keepSI = s.setInterval, keepCheck = s.checkForUpdate, keepPlat = s.hostPlatform; let asked638 = [];
+    s.setInterval = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; s.checkForUpdate = (silent) => { asked638.push(silent); };
+    s._updateRecheck = null; s._pendingUpdate = null; s.hostPlatform = 'ios';
+    ok(s.updateRecheckStart() === false && timers.length === 0, 'case 638: a phone has no timer — its updates come from the store');
+    s.hostPlatform = 'macos';
+    ok(s.updateRecheckStart() === true && s.updateRecheckStart() === false && timers.length === 1 && timers[0].ms === 6 * 3600 * 1000, 'case 638: on a computer there is one timer of six hours, however many times the start is passed');
+    timers[0].fn(); s._pendingUpdate = { version: '9.9.9' }; timers[0].fn();
+    ok(asked638.length === 1 && asked638[0] === true, 'case 638: the timer asks quietly, and not again once an update is already offered');
+    ok((HTML.match(/setTimeout\(function\(\)\{checkForUpdate\(true\);\},3000\); updateRecheckStart\(\);/g) || []).length === 2, 'case 638: the check at the start stays, and the timer starts with it');
+    s.setInterval = keepSI; s.checkForUpdate = keepCheck; s.hostPlatform = keepPlat; s._updateRecheck = null; s._pendingUpdate = null;
+  }
   // case 861 (owner 17.12.2026): opening the list reads nothing; a card is read by its own tap, one at a time, and the mark is kept on the device
   ok(!calls.includes('notifications_seen') && badge.textContent === '2' && s._notif.unread === 2, 'case 861: opening the list reads nothing — the bubble still says 2');
   ok(/data-qa="notif-head"[^>]*position:sticky;top:env\(safe-area-inset-top,0px\)/.test(shown.h) && /data-qa="notif-close" aria-label="Close" onclick="notifClose\(this\)"[^>]*width:44px;height:44px/.test(shown.h) && shown.h.indexOf('data-qa="notif-close"') < shown.h.indexOf('data-qa="notif-item"'),

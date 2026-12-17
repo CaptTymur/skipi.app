@@ -5946,6 +5946,14 @@ function _withTimeout(p,ms,label){
                function(e){if(done)return;done=true;clearTimeout(t);reject(e);});
     });
 }
+// Case 638 (owner 16.12.2026: «давай шесть часов»): on a computer Skipi may stay open for days, so besides the check at the
+// start and the button in Settings it asks for an update every six hours while it runs. One timer; the same banner.
+var UPDATE_RECHECK_MS=6*3600*1000, _updateRecheck=null;
+function updateRecheckStart(){
+    if(_updateRecheck||['macos','windows','linux'].indexOf(hostPlatform)<0)return false;
+    _updateRecheck=setInterval(function(){ if(!_pendingUpdate)checkForUpdate(true); },UPDATE_RECHECK_MS);
+    return true;
+}
 async function checkForUpdate(silent,report){
     try{
         if(hostPlatform==='android'||hostPlatform==='ios'){
@@ -6278,7 +6286,7 @@ async function init() {
         }
     }catch(e){err('Init:'+e);}
     // Check for updates even without a vault open
-    setTimeout(function(){checkForUpdate(true);},3000);
+    setTimeout(function(){checkForUpdate(true);},3000); updateRecheckStart();
     // No vault could be opened (fresh install, or a remembered vault that no
     // longer opens). HARD LOGIN GATE FIRST (№117 + №162b, App Review 2.1(a)
     // reject №2 2026-09-02 «we had no option to log in»): the gate used to be
@@ -25546,7 +25554,7 @@ async function loadVault(info){
     try{ academyPaintEntries(); }catch(e){}
     roleOpenDefault();
     // Check for updates silently after vault loads
-    setTimeout(function(){checkForUpdate(true);},3000);
+    setTimeout(function(){checkForUpdate(true);},3000); updateRecheckStart();
     // Case 536: the bell — now, and then every quarter of an hour while the app is open
     setTimeout(notifRefresh,4000);
     setTimeout(academyRefresh,300);
