@@ -18,7 +18,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.2.3';
+  var VERSION = '0.2.4';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
   var CASE_TEXT_MAX = 4000;
@@ -268,10 +268,14 @@
   function pickButton(target, label) {
     return '<button type="button" class="svm-btn" data-qa="vessel-pick-' + target + '"' + (state.busy ? ' disabled' : '') + ' onclick="SkipiVessel.pick(\'' + target + '\')">' + esc(label) + '</button>';
   }
+  // Case 863 (owner 17.12.2026): the handshake with the file's trust is the one way into its rating — a button; the «Rate»
+  // link in the row of actions is gone. A file that still waits for its uploader's decision is not rated: there it is a mark.
   function trustHtml(f) {
     var tr = f.trust || { sum: 0, count: 0, mine: 0, notes: [] };
-    var h = '<span class="svm-trust' + (tr.sum < 0 ? ' svm-trust-low' : tr.sum > 0 ? ' svm-trust-high' : '') + '" data-qa="vessel-trust-' + f.id + '" title="' + esc(t('Crew trust in this file', 'Доверие экипажа к файлу')) + '">'
-      + HANDSHAKE + (tr.sum > 0 ? '+' : '') + esc(tr.sum) + (tr.count ? ' · ' + esc(tr.count) : '') + '</span>';
+    var tag = f.pending ? 'span' : 'button', label = t('Crew trust in this file', 'Доверие экипажа к файлу');
+    var h = '<' + tag + (f.pending ? '' : ' type="button" onclick="SkipiVessel.rate(' + Number(f.id) + ')" aria-label="' + esc(label + ': ' + (tr.sum > 0 ? '+' : '') + tr.sum + t('. Rate', '. Оценить')) + '"')
+      + ' class="svm-trust' + (tr.sum < 0 ? ' svm-trust-low' : tr.sum > 0 ? ' svm-trust-high' : '') + '" data-qa="vessel-trust-' + f.id + '" title="' + esc(label) + '">'
+      + HANDSHAKE + (tr.sum > 0 ? '+' : '') + esc(tr.sum) + (tr.count ? ' · ' + esc(tr.count) : '') + '</' + tag + '>';
     return h;
   }
   function ratingHtml(f) {
@@ -303,8 +307,7 @@
     }
     var notes = (f.trust && f.trust.notes) || [];
     notes.slice(0, 2).forEach(function (n) { h += '<div class="svm-hint">' + (n.score > 0 ? '+' : '−') + Math.abs(n.score) + ' · ' + esc(n.comment) + '</div>'; });
-    h += '<div class="svm-file-actions"><button type="button" class="svm-link" data-qa="vessel-file-open" onclick="SkipiVessel.open(' + Number(f.id) + ')">' + esc(t('Open', 'Открыть')) + '</button>'
-      + '<button type="button" class="svm-link" data-qa="vessel-file-rate" onclick="SkipiVessel.rate(' + Number(f.id) + ')">' + esc(t('Rate', 'Оценить')) + '</button>';
+    h += '<div class="svm-file-actions"><button type="button" class="svm-link" data-qa="vessel-file-open" onclick="SkipiVessel.open(' + Number(f.id) + ')">' + esc(t('Open', 'Открыть')) + '</button>';
     if (!inCase) h += '<button type="button" class="svm-link" data-qa="vessel-file-revise" onclick="SkipiVessel.pick(\'revision\',' + Number(f.id) + ')">' + esc(t('New revision', 'Новая редакция')) + '</button>';
     if (f.mine) {
       h += state.confirm === 'file' + f.id
@@ -324,7 +327,9 @@
     if (state.stageFor === 'files' || state.stageFor === 'revision') {
       h += (state.stageFor === 'revision' ? '<div class="svm-hint">' + esc(t('The new revision replaces the file in the list; the earlier one stays in its history.', 'Новая редакция заменит файл в списке, прежняя останется в его истории.')) + '</div>' : '')
         + stagedHtml(true) + '<div class="svm-actions">' + btn(state.uploading ? t('Uploading ', 'Загружаю ') + state.uploading : t('Upload', 'Загрузить'), 'upload()', { primary: true, qa: 'vessel-upload-go', disabled: !(state.staged || []).length })
-        + btn(t('Cancel', 'Отмена'), 'cancelStage()', { qa: 'vessel-upload-cancel' }) + '</div>'
+        + btn(t('Cancel', 'Отмена'), 'cancelStage()', { qa: 'vessel-upload-cancel' })
+        // case 862 (owner 17.12.2026, iPhone): while a file goes up, a turning mark stands next to «Uploading 1/1»
+        + (state.uploading ? '<span class="svm-spin" data-qa="vessel-upload-spin" role="status" aria-label="' + esc(t('Uploading', 'Загружаю')) + '"></span>' : '') + '</div>'
         + (state.uploading ? '<div class="svm-hint">' + esc(t('PDF and photos are read for the assistant — up to a few minutes each.', 'PDF и фото читаются для ассистента — до нескольких минут каждый.')) + '</div>' : '');
     } else {
       h += '<div class="svm-actions">' + pickButton('files', t('Upload files', 'Загрузить файлы')) + '</div>';

@@ -27,6 +27,7 @@ const pinLines = read('dist', 'VESSEL_VERSION').trim().split('\n');
 const pin = Object.fromEntries(pinLines.slice(1).map((l) => l.split(': ')));
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(DIST, f))).digest('hex');
 const moduleJs = read('dist', 'skipi-vessel.js');
+const moduleCss = read('dist', 'skipi-vessel.css');
 ok(sha('skipi-vessel.js') === pin.sha256, 'dist/skipi-vessel.js matches the VESSEL_VERSION pin');
 ok(sha('skipi-vessel.css') === pin['css-sha256'], 'dist/skipi-vessel.css matches the VESSEL_VERSION pin');
 ok(moduleJs.includes("var VERSION = '" + pinLines[0] + "'"), 'and the pinned version is the one the module reports (' + pinLines[0] + ')');
@@ -38,7 +39,12 @@ ok(moduleJs.includes('Другие не видят, кто загрузил') &&
 // 0.2.3 (owner 15–16.12.2026, case 733-33): one tab rail for every module of Skipi; the reference is the rail of the
 // Professional profile, so the profile's .sp-tabs/.sp-tab and the modules' .sk-rail/.sk-rail-tab are one set of styles.
 const pageHtml = read('dist', 'index.html');
-ok(pinLines[0] === '0.2.3' && moduleJs.includes('class="svm-tabs sk-rail" role="tablist"') && moduleJs.includes('class="svm-tab sk-rail-tab\'') && moduleJs.includes("aria-selected=\"' + (state.tab === id)"), '0.2.3: the tabs of My Vessel are marked as the one tab rail of Skipi');
+ok(moduleJs.includes('class="svm-tabs sk-rail" role="tablist"') && moduleJs.includes('class="svm-tab sk-rail-tab\'') && moduleJs.includes("aria-selected=\"' + (state.tab === id)"), '0.2.3: the tabs of My Vessel are marked as the one tab rail of Skipi');
+// 0.2.4 (owner 17.12.2026, cases 862 and 863): a turning mark while a file goes up; the handshake is the one way into a file's rating
+ok(pinLines[0] === '0.2.4' && moduleJs.includes('class="svm-spin" data-qa="vessel-upload-spin" role="status"') && /@keyframes svm-spin/.test(moduleCss) && /\.svm-spin\{[^}]*animation:svm-spin/.test(moduleCss),
+  '0.2.4 / case 862: while a file goes up, a turning mark stands next to «Uploading»');
+ok(!moduleJs.includes('vessel-file-rate') && moduleJs.includes("' type=\"button\" onclick=\"SkipiVessel.rate(' + Number(f.id) + ')\"") && /button\.svm-trust\{[^}]*min-height:36px/.test(moduleCss),
+  '0.2.4 / case 863: the «Rate» link is gone; the handshake with the trust of the file is a button that opens its rating');
 ok(/\.sp-tabs,\.sk-rail \{[^}]*overflow-x:auto[^}]*scrollbar-width:none/.test(pageHtml) && /\.sp-tab,\.sk-rail-tab \{[^}]*min-height:46px;padding:8px 12px;color:var\(--text2\);[^}]*font-size:14px;line-height:20px;font-weight:400/.test(pageHtml) && /\.sp-tab\[aria-selected=true\],\.sk-rail-tab\[aria-selected=true\] \{border-bottom-color:var\(--accent\);color:var\(--accent\)\}/.test(pageHtml), '733-33: the rail of the Professional profile and the rail of the modules are one set of styles in the page');
 const vesselCss = read('dist', 'skipi-vessel.css');
 ok(/\.svm-tab\{[^}]*font-size:14px;line-height:20px;font-weight:400;min-height:46px;padding:8px 12px;/.test(vesselCss) && !/\.svm-tab\{[^}]*font-weight:600/.test(vesselCss), '733-33: the module\'s own styles repeat the same look — regular weight, 46 px, 8 × 12 px');
