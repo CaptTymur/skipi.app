@@ -1482,7 +1482,7 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 /* mobile-entry-fork (owner 06.09, canon (295)) — first screen: Sign in · Register. Gate-class overlay (same z-index as #login-gate-overlay), rendered by JS. */
 .mobile-entry-fork { display:none; position:fixed; inset:0; z-index:100000; background:var(--bg); align-items:flex-start; justify-content:center; overflow:auto; padding:calc(32px + env(safe-area-inset-top,0px)) 20px calc(32px + env(safe-area-inset-bottom,0px)); }
 .mobile-entry-fork-card { width:100%; max-width:400px; }
-.mobile-entry-fork-title { font-size:22px; font-weight:600; margin:0 0 18px; color:var(--text); }
+.mobile-entry-fork-title { font-size:22px; font-weight:600; line-height:1.25; overflow-wrap:anywhere; margin:0 0 18px; color:var(--text); }
 .mobile-entry-fork-sub { color:var(--text2); font-size:13px; margin:0 0 18px; }
 .mobile-entry-fork-back { position:absolute; top:calc(14px + env(safe-area-inset-top,0px)); left:16px; color:var(--accent); text-decoration:none; font-size:14px; padding:8px; }
 .mobile-entry-fork .mobile-primary-action { cursor:pointer; font:inherit; }
@@ -3944,8 +3944,35 @@ function notifUpdatedSeen(){
     var o=notifUpdatedRead(); if(!o)return;
     o.notes.forEach(function(x){ if(x)x.seen=true; }); notifUpdatedWrite(o);
 }
-// a row is new when it is newer than «read up to»; a note of this device - until the bell has been opened
-function notifFresh(x,seen){ return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
+// Case 861 (owner 17.12.2026): a notification is read when its own card is tapped, one at a time; opening the list reads
+// nothing. The marks are kept on this device (owner's choice of 17.12.2026: «по нажатию, отметка хранится на устройстве»).
+// When the last new one is read, the server is told «read up to now», as opening the list used to do.
+var NOTIF_READ_KEY='skipi-notifications-read-v1', _notifRead=null;
+function notifKey(x){ return String((x&&x.id)||[x&&x.kind,x&&x.at,x&&(x.version||x.imo||x.record_id||x.crewing_id||'')].join('|')); }
+function notifReadSet(){
+    if(!_notifRead){ _notifRead={}; try{ var v=JSON.parse(localStorage.getItem(NOTIF_READ_KEY)||'null'); if(v&&typeof v==='object'&&!Array.isArray(v))_notifRead=v; }catch(e){} }
+    return _notifRead;
+}
+function notifReadKeep(set){ _notifRead=set; try{ localStorage.setItem(NOTIF_READ_KEY,JSON.stringify(set)); }catch(e){} }
+// a row is new when it is newer than «read up to» (a note of this device - until it is read) and its card has not been tapped
+function notifFresh(x,seen){ if(x&&notifReadSet()[notifKey(x)])return false; return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
+// What the bubble counts: the new cards this version draws. A kind it does not know has no card to tap, so it is not counted.
+function notifUnread(items,seen){ return (items||[]).filter(function(x){ return notifFresh(x,seen)&&notifItemHtml(x,seen)!==''; }).length; }
+function notifRead(el,key){
+    var x=((_notif&&_notif.items)||[]).filter(function(i){ return notifKey(i)===key; })[0];
+    if(!x||!notifFresh(x,_notif.seen_at))return false;   // a read card tapped again changes nothing
+    var set=notifReadSet(); set[key]=1; notifReadKeep(set);
+    _notif.unread=notifUnread(_notif.items,_notif.seen_at);
+    notifCacheWrite(); notifPaint();
+    if(_notif.unread===0){
+        notifUpdatedSeen(); supportBellSeen();
+        invoke('notifications_seen').then(function(r){ if(r&&r.seen_at){ _notif.seen_at=String(r.seen_at); notifCacheWrite(); } }).catch(function(){});
+    }
+    try{ var list=el&&el.closest?el.closest('[data-qa="notif-list"]'):null; if(list&&list.parentNode)list.outerHTML=notifListHtml(_notif); }catch(e){}
+    return true;
+}
+// Case 860 (owner 17.12.2026, iPhone): the list is closed by a button in its head, which stays in sight while the list scrolls.
+function notifClose(el){ try{ var ov=el&&el.closest?el.closest('.skipi-fs-overlay'):null, c=ov?ov.querySelector('#uic-cancel'):null; if(c)c.click(); }catch(e){} }
 function notifWithUpdated(items){
     var o=notifUpdatedRead(), own=((o&&o.notes)||[]).filter(function(x){ return x&&x.version&&x.at; }).map(function(x){ return {id:'updated:'+x.version,kind:'updated',at:String(x.at),version:String(x.version),seen:!!x.seen}; });
     return (items||[]).filter(function(x){ return x&&x.kind!=='updated'&&x.kind!=='support'; }).concat(own,supportBellItems()).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
@@ -4162,12 +4189,14 @@ async function notifRefresh(){
         var items=notifWithUpdated(notifDropOwn((r&&r.items)||[]));
         // tasks/084: to whom his documents are open - read with the list; an older server or no network keeps what was known
         var access=[]; try{ var da=await invoke('document_access_list'); access=(da&&Array.isArray(da.items))?da.items:[]; }catch(e){ access=(_notif&&_notif.access)||[]; }
-        _notif={items:items,unread:items.filter(function(x){ return notifFresh(x,seen); }).length,seen_at:seen,access:access};
+        // case 861: the marks of cards that are no longer in the list are forgotten
+        var had=notifReadSet(), keep={}; items.forEach(function(x){ var k=notifKey(x); if(had[k])keep[k]=1; }); if(Object.keys(keep).length!==Object.keys(had).length)notifReadKeep(keep);
+        _notif={items:items,unread:notifUnread(items,seen),seen_at:seen,access:access};
         notifCacheWrite();
     }catch(e){
         if(String(e)==='offline')netStateSet(true);   // agents-cases #18: the request never left — the sign says so
         var kept=notifCacheRead()||{items:[],unread:0,seen_at:'',access:[]};   // offline or signed out: the last list this device received
-        kept.items=notifWithUpdated(kept.items); kept.unread=kept.items.filter(function(x){ return notifFresh(x,kept.seen_at); }).length; _notif=kept;
+        kept.items=notifWithUpdated(kept.items); kept.unread=notifUnread(kept.items,kept.seen_at); _notif=kept;
     }
     notifPaint();
     try{ supportPaint(); }catch(e){}
@@ -4459,7 +4488,7 @@ function notifItemHtml(x,seen){
         sub=(what?notifT('Vacancy: ','Вакансия: ')+what+'. ':'')+notifT('The agency is considering your response. It is not a job offer yet: the agency may write to you or ask for access to your documents.',
             'Агентство рассматривает ваш отклик. Это ещё не предложение работы: агентство может написать вам или попросить доступ к документам.');
     }else return '';   // a kind this version does not know is not shown as an empty row
-    return '<div data-qa="notif-item" data-kind="'+escAttr(x.kind)+'" data-new="'+(fresh?'1':'0')+'" style="display:flex;gap:12px;align-items:flex-start;padding:12px;margin-top:8px;border-radius:14px;'
+    return '<div data-qa="notif-item" data-kind="'+escAttr(x.kind)+'" data-new="'+(fresh?'1':'0')+'" onclick="notifRead(this,\''+escAttr(jsString(notifKey(x)))+'\')" style="'+(fresh?'cursor:pointer;':'')+'display:flex;gap:12px;align-items:flex-start;padding:12px;margin-top:8px;border-radius:14px;'
         +'border:1px solid '+(fresh?'var(--accent,#004766)':'var(--border,#d8dee4)')+';background:'+(fresh?'var(--accent-bg,#eaf3f7)':'transparent')+';">'
         +notifIconHtml(x.kind,fresh)
         +'<div style="flex:1;min-width:0;"><div style="font-weight:700;line-height:1.3;">'+esc(title)+'</div>'
@@ -4495,8 +4524,9 @@ function notifListHtml(n){
             +'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>'
             +'<div style="font-size:16px;font-weight:700;color:var(--text,#1e1e1e);">'+esc(notifT('Nothing new yet.','Пока ничего нового.'))+'</div>'
             +'<div style="font-size:13px;margin-top:4px;line-height:1.4;">'+esc(notifT('News about your account will appear here.','Здесь появятся новости вашего аккаунта.'))+'</div></div>';
-    return '<div data-qa="notif-list" style="text-align:left;overflow-wrap:anywhere;"><div style="display:flex;align-items:baseline;gap:10px;"><div style="font-size:20px;font-weight:700;">'+esc(notifT('Notifications','Уведомления'))+'</div>'
-        +(fresh.length?'<span data-qa="notif-count-new" style="font-size:12px;font-weight:700;color:#fff;background:var(--accent,#004766);border-radius:999px;padding:2px 9px;">'+fresh.length+notifT(' new',' новых')+'</span>':'')+'</div>'
+    return '<div data-qa="notif-list" style="text-align:left;overflow-wrap:anywhere;"><div data-qa="notif-head" style="position:sticky;top:env(safe-area-inset-top,0px);z-index:1;background:var(--bg,#fff);display:flex;align-items:center;gap:10px;padding:2px 0;"><div style="font-size:20px;font-weight:700;">'+esc(notifT('Notifications','Уведомления'))+'</div>'
+        +(fresh.length?'<span data-qa="notif-count-new" style="font-size:12px;font-weight:700;color:#fff;background:var(--accent,#004766);border-radius:999px;padding:2px 9px;">'+fresh.length+notifT(' new',' новых')+'</span>':'')
+        +'<button type="button" data-qa="notif-close" aria-label="'+escAttr(notifT('Close','Закрыть'))+'" onclick="notifClose(this)" style="margin-left:auto;flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--border,#d8dee4);background:var(--bg,#fff);color:var(--text,#1e1e1e);font-size:20px;line-height:1;cursor:pointer;">&#10005;</button></div>'
         +body+part('notif-part-access',notifT('Access to your documents','Доступ к вашим документам'),notifAccessRows(n))+'</div>';
 }
 // The action closes the list first, then leads to its screen (the same way as the trust rating step).
@@ -4554,12 +4584,8 @@ async function notifCirculationAnswer(record,id,keep){
 }
 async function notifOpen(){
     var n=await notifRefresh();
+    // case 861: opening the list reads nothing — each card is read by its own tap (notifRead)
     var shown={items:n.items,seen_at:n.seen_at,access:n.access||[]};
-    if(n.unread>0){
-        // opened = read: the bubble goes out now, the rows keep their «new» dot while the list is on the screen
-        _notif={items:n.items,unread:0,seen_at:n.seen_at,access:n.access||[]}; notifPaint(); notifUpdatedSeen(); supportBellSeen();
-        invoke('notifications_seen').then(function(r){ if(r&&r.seen_at){ _notif.seen_at=String(r.seen_at); notifCacheWrite(); } }).catch(function(){});
-    }
     await uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
 }
 
@@ -5920,6 +5946,14 @@ function _withTimeout(p,ms,label){
                function(e){if(done)return;done=true;clearTimeout(t);reject(e);});
     });
 }
+// Case 638 (owner 16.12.2026: «давай шесть часов»): on a computer Skipi may stay open for days, so besides the check at the
+// start and the button in Settings it asks for an update every six hours while it runs. One timer; the same banner.
+var UPDATE_RECHECK_MS=6*3600*1000, _updateRecheck=null;
+function updateRecheckStart(){
+    if(_updateRecheck||['macos','windows','linux'].indexOf(hostPlatform)<0)return false;
+    _updateRecheck=setInterval(function(){ if(!_pendingUpdate)checkForUpdate(true); },UPDATE_RECHECK_MS);
+    return true;
+}
 async function checkForUpdate(silent,report){
     try{
         if(hostPlatform==='android'||hostPlatform==='ios'){
@@ -6252,7 +6286,7 @@ async function init() {
         }
     }catch(e){err('Init:'+e);}
     // Check for updates even without a vault open
-    setTimeout(function(){checkForUpdate(true);},3000);
+    setTimeout(function(){checkForUpdate(true);},3000); updateRecheckStart();
     // No vault could be opened (fresh install, or a remembered vault that no
     // longer opens). HARD LOGIN GATE FIRST (№117 + №162b, App Review 2.1(a)
     // reject №2 2026-09-02 «we had no option to log in»): the gate used to be
@@ -15702,12 +15736,12 @@ var _efHistMark=false; // ONE History entry while the gate is open FROM the fork
 function _efTxt(){
     var ru=false; try{ ru=getUiLang()==='ru'; }catch(e){}
     return ru ? {
-        title:'Skipi', sub:'',
+        title:'Skipi — online maritime workspace', sub:'',
         signin:'Войти', signinSub:'У меня уже есть аккаунт Skipi.',
         register:'Регистрация', registerSub:'Создать аккаунт по e-mail.',
         back:'\u2190 Назад'
     } : {
-        title:'Skipi', sub:'',
+        title:'Skipi — online maritime workspace', sub:'',
         signin:'Sign in', signinSub:'I already have a Skipi account.',
         register:'Register', registerSub:'Create an account with your e-mail.',
         back:'\u2190 Back'
@@ -25520,7 +25554,7 @@ async function loadVault(info){
     try{ academyPaintEntries(); }catch(e){}
     roleOpenDefault();
     // Check for updates silently after vault loads
-    setTimeout(function(){checkForUpdate(true);},3000);
+    setTimeout(function(){checkForUpdate(true);},3000); updateRecheckStart();
     // Case 536: the bell — now, and then every quarter of an hour while the app is open
     setTimeout(notifRefresh,4000);
     setTimeout(academyRefresh,300);

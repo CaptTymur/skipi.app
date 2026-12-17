@@ -1537,7 +1537,7 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
   ok(spies.showLoginGate.length === 0 && !efGateShown(doc), 'D12: the sign-in form is not raised until Sign in is chosen');
   ok(['sign-in', 'register'].every((qa) => String(efFork(doc).innerHTML).includes('data-qa="' + qa + '"')) && (String(efFork(doc).innerHTML).match(/<button\b/g) || []).length === 2 && !/demo|демо/i.test(String(efFork(doc).innerHTML)), 'D12: two doors — Sign in and Register; no Demo (case 311)');
   // owner 28.11.2026: «на телефоне выглядит лучше всего… писать one app for seafarers, crewing and charterers не нужно»
-  ok(!/mobile-entry-fork-sub|One app for|Одно приложение/.test(String(efFork(doc).innerHTML)) && /<div class="mobile-entry-fork-title"[^>]*>Skipi<\/div>/.test(String(efFork(doc).innerHTML)), 'D12: the entry screen is the name and the two doors — no line under the name');
+  ok(!/mobile-entry-fork-sub|One app for|Одно приложение/.test(String(efFork(doc).innerHTML)) && /<div class="mobile-entry-fork-title"[^>]*>Skipi — online maritime workspace<\/div>/.test(String(efFork(doc).innerHTML)) && /\.mobile-entry-fork-title \{[^}]*overflow-wrap:anywhere/.test(HTML), 'D12 / case 857 (owner 17.12.2026): the entry screen is the name «Skipi — online maritime workspace», read whole on a narrow screen, and the two doors — no line under the name');
   {
     const phone = await efBoot({});
     ok(String(efFork(phone.doc).innerHTML) === String(efFork(doc).innerHTML), 'D12: the phone and the desktop render the entry screen byte for byte the same');
@@ -8604,7 +8604,7 @@ async function s1Boot(map, consent, opts) {
   s.document.querySelectorAll = (q) => (q === '.notif-badge' ? [badge] : []);
   s.hostPlatform = 'linux'; s.APP_VERSION = '0.4.211';   // case 649: an installed app — it remembers the version it runs from its first start
   let n = await s.notifRefresh();
-  ok(n.items.length === 4 && n.unread === 3 && badge.textContent === '3' && badge.style.display === '', 'case 536: three things are newer than «read up to» — the bubble says 3');
+  ok(n.items.length === 4 && n.unread === 2 && badge.textContent === '2' && badge.style.display === '', 'case 536 / 861: two cards this version draws are newer than «read up to» — the bubble says 2 (a kind it cannot draw has no card to read and is not counted)');
   ok(JSON.parse(s.localStorage.getItem('skipi-notifications-v1')).items.length === 4, 'case 536: the list is kept on the device');
   // what a row says
   s.hostPlatform = 'linux'; s.APP_VERSION = '0.4.211';
@@ -8622,7 +8622,39 @@ async function s1Boot(map, consent, opts) {
   calls = [];
   await s.notifOpen(); await efSettle();
   ok(shown && /data-qa="notif-list"/.test(shown.h) && shown.o.hideConfirm === true && (shown.h.match(/data-new="1"/g) || []).length === 2, 'case 536: the list opens with what was new still marked');
-  ok(calls.includes('notifications_seen') && badge.style.display === 'none' && s._notif.unread === 0, 'case 536: opening the list tells the server it is read, and the bubble goes out');
+  // case 638 (owner 16.12.2026: «давай шесть часов»): a computer app that stays open asks for an update every six hours
+  {
+    const timers = []; const keepSI = s.setInterval, keepCheck = s.checkForUpdate, keepPlat = s.hostPlatform; let asked638 = [];
+    s.setInterval = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; s.checkForUpdate = (silent) => { asked638.push(silent); };
+    s._updateRecheck = null; s._pendingUpdate = null; s.hostPlatform = 'ios';
+    ok(s.updateRecheckStart() === false && timers.length === 0, 'case 638: a phone has no timer — its updates come from the store');
+    s.hostPlatform = 'macos';
+    ok(s.updateRecheckStart() === true && s.updateRecheckStart() === false && timers.length === 1 && timers[0].ms === 6 * 3600 * 1000, 'case 638: on a computer there is one timer of six hours, however many times the start is passed');
+    timers[0].fn(); s._pendingUpdate = { version: '9.9.9' }; timers[0].fn();
+    ok(asked638.length === 1 && asked638[0] === true, 'case 638: the timer asks quietly, and not again once an update is already offered');
+    ok((HTML.match(/setTimeout\(function\(\)\{checkForUpdate\(true\);\},3000\); updateRecheckStart\(\);/g) || []).length === 2, 'case 638: the check at the start stays, and the timer starts with it');
+    s.setInterval = keepSI; s.checkForUpdate = keepCheck; s.hostPlatform = keepPlat; s._updateRecheck = null; s._pendingUpdate = null;
+  }
+  // case 861 (owner 17.12.2026): opening the list reads nothing; a card is read by its own tap, one at a time, and the mark is kept on the device
+  ok(!calls.includes('notifications_seen') && badge.textContent === '2' && s._notif.unread === 2, 'case 861: opening the list reads nothing — the bubble still says 2');
+  ok(/data-qa="notif-head"[^>]*position:sticky;top:env\(safe-area-inset-top,0px\)/.test(shown.h) && /data-qa="notif-close" aria-label="Close" onclick="notifClose\(this\)"[^>]*width:44px;height:44px/.test(shown.h) && shown.h.indexOf('data-qa="notif-close"') < shown.h.indexOf('data-qa="notif-item"'),
+    'case 860 (owner 17.12.2026): the head of the list carries a «Close» button of a finger size and stays in sight while the list scrolls');
+  {
+    let pressed = 0; const ov861 = { querySelector: (q) => (q === '#uic-cancel' ? { click: () => { pressed += 1; } } : null) };
+    s.notifClose({ closest: (q) => (q === '.skipi-fs-overlay' ? ov861 : null) });
+    ok(pressed === 1, 'case 860: the button closes the list the same way as «Close» at its foot');
+    const freshNow = () => s._notif.items.filter((x) => s.notifFresh(x, s._notif.seen_at) && s.notifItemHtml(x, s._notif.seen_at) !== '');
+    const first = freshNow()[0], k1 = s.notifKey(first);
+    ok(new RegExp('data-new="1" onclick="notifRead\\(this,\'' + k1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\'\\)"').test(s.notifListHtml(s._notif)), 'case 861: a new card is tapped as a whole');
+    ok(s.notifRead(null, k1) === true && s._notif.unread === 1 && badge.textContent === '1' && !calls.includes('notifications_seen'), 'case 861: a tap on one card reads that one — the bubble goes from 2 to 1, the other stays new');
+    const after = s.notifListHtml(s._notif);
+    ok(/data-qa="notif-count-new"[^>]*>1 new</.test(after) && (after.match(/data-new="1"/g) || []).length === 1, 'case 861: the tapped card moves to «Earlier», the count in the list goes down');
+    ok(s.notifRead(null, k1) === false && s._notif.unread === 1, 'case 861: a read card tapped again changes nothing');
+    s._notifRead = null;
+    ok(JSON.parse(s.localStorage.getItem('skipi-notifications-read-v1'))[k1] === 1 && !s.notifFresh(first, s._notif.seen_at) && (await s.notifRefresh()).unread === 1, 'case 861: the mark is kept on the device — after a restart and a new list the card is still read');
+    freshNow().forEach((x) => s.notifRead(null, s.notifKey(x))); await efSettle();
+    ok(calls.includes('notifications_seen') && badge.style.display === 'none' && s._notif.unread === 0, 'case 861: when the last new card is read the server is told, and the bubble goes out');
+  }
   // actions
   const went = []; let closed = 0;
   s.checkForUpdate = (silent) => went.push('update:' + silent); s.openExternalUrlSafe = (u) => went.push('store:' + u);
@@ -8673,8 +8705,10 @@ async function s1Boot(map, consent, opts) {
   ok(notes(n).length === 1 && n.unread === 1, 'case 649: the same version started again does not write a second note');
   s.uiConfirm = async () => false;
   await s.notifOpen();
+  ok((await s.notifRefresh()).unread === 1, 'case 861: opening the bell does not read the note');
+  s.notifRead(null, 'updated:0.4.219');
   n = await s.notifRefresh();
-  ok(notes(n).length === 1 && n.unread === 0 && badge.style.display === 'none' && /data-kind="updated" data-new="0"/.test(s.notifListHtml(n)), 'case 649: opening the bell reads the note — it stays in the list, the bubble goes out');
+  ok(notes(n).length === 1 && n.unread === 0 && badge.style.display === 'none' && /data-kind="updated" data-new="0"/.test(s.notifListHtml(n)), 'case 649 / 861: a tap on the note reads it — it stays in the list, the bubble goes out');
   answer = new Error('no network');
   s.APP_VERSION = '0.4.220';
   n = await s.notifRefresh();
@@ -8683,7 +8717,7 @@ async function s1Boot(map, consent, opts) {
   n = await s.notifRefresh();
   ok(notes(n).length === 2 && n.unread === 1, 'case 649: an older version writes nothing');
   // a device that came from a version before this one: it kept a bell list and no record of the version
-  s.localStorage.removeItem('skipi-app-updated-v1'); s.APP_VERSION = '0.4.219'; answer = { seen_at: '', unread: 0, items: [] };
+  s.localStorage.removeItem('skipi-app-updated-v1'); s.localStorage.removeItem('skipi-notifications-read-v1'); s._notifRead = null; s.APP_VERSION = '0.4.219'; answer = { seen_at: '', unread: 0, items: [] };   // such a device has no marks of read cards either
   n = await s.notifRefresh();
   ok(notes(n).length === 1 && notes(n)[0].version === '0.4.219' && n.unread === 1, 'case 649: the update from a version that kept no record is an update too');
   s.localStorage.removeItem('skipi-app-updated-v1'); s.localStorage.removeItem('skipi-notifications-v1'); s.hostPlatform = 'web'; s.APP_VERSION = '0.4.221';

@@ -53,6 +53,10 @@
 .svm-file-meta{font-size:12px;color:var(--text2);overflow-wrap:anywhere;}
 .svm-file-actions{display:flex;gap:14px;flex-wrap:wrap;}
 .svm-trust{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;color:var(--text2);white-space:nowrap;font-variant-numeric:tabular-nums;}
+button.svm-trust{min-height:36px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;background:none;font-family:inherit;cursor:pointer;}
+.svm-spin{flex:0 0 auto;align-self:center;display:inline-block;width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:svm-spin .8s linear infinite;}
+@keyframes svm-spin{to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion:reduce){.svm-spin{animation-duration:2.4s;}}
 .svm-trust-high{color:var(--accent);}
 .svm-trust-low{color:var(--red);}
 .svm-shake{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
