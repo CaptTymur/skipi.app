@@ -10408,5 +10408,47 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/notifPaint\(\);\s*try\{ supportPaint\(\); \}catch\(e\)\{\}\s*return _notif;/.test(HTML), '489: the banner and the screen follow every refresh of the list');
 }
 
+{
+  section('case 867 — a chartering account on a phone: Home · Bazar · Counterparties · Map · Profile at the bottom');
+  const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd) => (cmd === 'chartering_access' ? { state: 'active' } : undefined) });
+  await efSettle();
+  let sec = 'bazar'; const went = [];
+  s.SkipiChartering = { sections: () => ['bazar', 'contacts', 'circ', 'settings'].map((id) => ({ id, label: id, icon: '<svg viewBox="0 0 24 24"></svg>', active: false })),
+    section: () => sec, go: (id) => { sec = id; went.push(id); s.charteringRailMark(id); }, mount: () => {} };
+  s.hostPlatform = 'ios'; s.currentAccountType = 'broker';
+  const bar = () => doc.getElementById('hood-tabbar');
+  const tabs = () => [...doc.querySelectorAll('.hood-tab')].filter((b) => b.style.display !== 'none').sort((a, b) => Number(a.style.order) - Number(b.style.order));
+  const active = () => tabs().filter((b) => b.classList.contains('active')).map((b) => b.getAttribute('data-tab')).join();
+  const label = (id) => doc.getElementById('hood-tab-label-' + id).textContent;
+  s.mobileShow('home');
+  ok(bar().style.display !== 'none' && tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,ch-bazar,ch-counterparties,ch-map,ch-profile' && tabs().every((b) => b.querySelector('svg')),
+    '867: five tabs with icons, Home and Profile at the ends — got ' + tabs().map((b) => b.getAttribute('data-tab')).join());
+  ok(active() === 'home' && [label('home'), label('ch-bazar'), label('ch-counterparties'), label('ch-map'), label('ch-profile')].join() === 'Home,Bazar,Counterparties,Map,Profile',
+    '867: Home is chosen on the home screen; the names are the ones the screens already carry');
+  ok(doc.body.classList.contains('hood-bar') && !doc.body.classList.contains('hood-menu') && /body\.hood-bar \.mobile-shell \{ padding-bottom:0; \}/.test(HTML)
+    && /\.hood-tabbar \{[^}]*env\(safe-area-inset-bottom,0px\)/.test(HTML), '867: the bar takes its own place under the screen and keeps clear of the gesture area; the top of the screen is not changed');
+  ok(/data-qa="chartering-tile-bazar"/.test(doc.getElementById('mobile-main').innerHTML) && /data-qa="chartering-tile-counterparties"/.test(doc.getElementById('mobile-main').innerHTML),
+    '867: the tiles of the home screen stay (case 753)');
+  s.charteringBarGo('bazar'); await efSettle();
+  ok(s.mobileView === 'rolestub' && s.roleStubKey === 'chartering' && went.join() === 'bazar' && active() === 'ch-bazar', '867: Bazar opens the module on Bazar and is chosen — ' + went.join() + ' / ' + active());
+  s.charteringBarGo('counterparties'); await efSettle();
+  ok(s.roleStubKey === 'counterparties' && active() === 'ch-counterparties', '867: one tap from Bazar to Counterparties');
+  s.charteringBarGo('map'); await efSettle();
+  ok(s.roleStubKey === 'map' && active() === 'ch-map', '867: one tap to Map');
+  s.charteringBarGo('profile'); await efSettle();
+  ok(s.roleStubKey === 'chartering' && went[went.length - 1] === 'settings' && active() === 'ch-profile', '867: Profile opens «Company and letters» of the module');
+  s.SkipiChartering.go('circ');
+  ok(active() === 'home', '867: a section that has no tab keeps Home chosen');
+  s.hoodTab('home'); await efSettle();
+  ok(s.mobileView === 'home' && active() === 'home', '867: one tap home from any tab');
+  const lang = s.getUiLang; s.getUiLang = () => 'ru'; s.mobileShow('home');
+  ok([label('home'), label('ch-bazar'), label('ch-counterparties'), label('ch-map'), label('ch-profile')].join() === 'Главная,Базар,Контрагенты,Карта,Профиль', '867: the same in Russian');
+  s.getUiLang = lang;
+  s.currentAccountType = 'crewing'; s.mobileShow('home');
+  ok(bar().style.display === 'none' && !doc.body.classList.contains('hood-bar'), '867: a crewing account keeps its screen without the bar');
+  s.currentAccountType = 'seafarer'; s.mobileShow('home');
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,apps,profile', '867: a seafarer keeps the five tabs of their own');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
