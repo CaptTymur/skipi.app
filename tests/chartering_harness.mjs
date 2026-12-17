@@ -358,13 +358,19 @@ ok(!/smtp|lettre|send_mail/i.test(rust), 'Skipi itself sends nothing');
   const src = /function charteringMatchBack\(kind,own\)\{[\s\S]*?\n\}/.exec(page)[0];
   const went = [], openedRec = []; let timers = [];
   const C = { _state: { view: 'loading', cargoes: [{ id: 12 }], positions: [{ id: 5 }] }, open: (id) => openedRec.push(['cargo', id]), openPos: (id) => openedRec.push(['pos', id]) };
-  const back = new Function('charteringGo', 'window', 'setTimeout', src + '; return charteringMatchBack;')((id) => went.push(id), { SkipiChartering: C }, (fn) => timers.push(fn));
+  const shownSrc = /function charteringShown\(\)\{[\s\S]*?\n\}/.exec(page)[0];
+  let shell = false; const win = { SkipiChartering: C };
+  const doc = { getElementById: (id) => (id === 'chartering-root' ? { querySelector: () => (shell ? {} : null) } : null) };
+  const back = new Function('charteringGo', 'window', 'document', 'setTimeout', shownSrc + src + '; return charteringMatchBack;')((id) => went.push(id), win, doc, (fn) => timers.push(fn));
   back('cargo', { id: 12 });
   timers.shift()(); ok(went.join() === 'circ' && openedRec.length === 0 && timers.length === 1, '827: «Back to my cargo» goes to «My Circulations» and waits for the records');
   C._state.view = 'ready'; timers.shift()();
+  ok(openedRec.length === 0 && timers.length === 1, '827: records read by the previous mount do not count - the workplace of this screen is not drawn yet');
+  shell = true; timers.shift()();
   ok(JSON.stringify(openedRec) === '[["cargo",12]]', '827: and opens the published cargo');
   back('pos', { id: '5' }); timers.pop()();
   ok(JSON.stringify(openedRec[1]) === '["pos",5]', '827: a published position the same way');
+  ok(/var ready=charteringShown\(\)&&list&&list\.some/.test(page), '827: «Open in Bazar» of the map waits for the drawn workplace the same way');
 }
 
 console.log('chartering_harness: ' + pass + ' passed, ' + fail + ' failed');

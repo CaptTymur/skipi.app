@@ -25425,7 +25425,7 @@ function charteringMatchBack(kind,own){
     var tries=0;
     var attempt=function(){
         var C=window.SkipiChartering, state=C&&C._state, list=state?(kind==='cargo'?state.cargoes:state.positions):null;
-        var hit=state&&state.view==='ready'&&list?list.filter(function(x){ return String(x.id)===id; })[0]:null;
+        var hit=charteringShown()&&list?list.filter(function(x){ return String(x.id)===id; })[0]:null;
         if(hit){ if(kind==='cargo')C.open(hit.id); else C.openPos(hit.id); return; }
         if(++tries<40)setTimeout(attempt,250);
     };
@@ -25458,6 +25458,13 @@ function charteringMapPortCoords(name,country){
     return hit?[hit.coords.lat,hit.coords.lon]:null;
 }
 // A record of the map opens on Bazar: the workplace is shown, and once it has read the market the record is opened.
+// The module is on the screen and has read its records: the root of this screen carries the drawn workplace. Right after
+// charteringGo() from another screen the root is new and empty, while the module still holds the state of its previous
+// mount - a record opened then would be wiped by the mount that follows (found on the stand, case 827).
+function charteringShown(){
+    var root=document.getElementById('chartering-root'), C=window.SkipiChartering, state=C&&C._state;
+    return !!(root&&typeof root.querySelector==='function'&&root.querySelector('.scm-shell')&&state&&state.view==='ready');
+}
 function charteringMapOpen(kind,id){
     id=String(id||'').replace(/[^m0-9]/g,'');
     if(!id)return;
@@ -25465,7 +25472,7 @@ function charteringMapOpen(kind,id){
     var tries=0;
     var attempt=function(){
         var C=window.SkipiChartering, state=C&&C._state, list=state&&state.market?(kind==='cargo'?state.market.cargoes:state.market.positions):null;
-        var ready=state&&state.view==='ready'&&list&&list.some(function(x){ return String(x.id)===id; });
+        var ready=charteringShown()&&list&&list.some(function(x){ return String(x.id)===id; });
         if(ready){ if(kind==='cargo')C.open(id); else C.openPos(id); return; }
         if(++tries<40)setTimeout(attempt,250);
     };
