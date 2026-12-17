@@ -13,7 +13,7 @@
 .chmap-row-title { font-size:13px; font-weight:600; color:var(--text); overflow-wrap:anywhere; }
 .chmap-row-sub { font-size:11px; color:var(--text2); overflow-wrap:anywhere; }
 .chmap-wrap { flex:1; position:relative; min-width:0; }
-.chmap-canvas { position:absolute; inset:0; background:#e6edf5; }
+.chmap-canvas { position:absolute; inset:0; z-index:0; background:#e6edf5; } /* own stacking context: the map's zoom buttons stay under the filters panel (case 866) */
 [data-theme="dark"] .chmap-canvas { background:#0a1320; }
 .leaflet-container.chmap-bg { background:#e6edf5 !important; font:inherit; }
 [data-theme="dark"] .leaflet-container.chmap-bg { background:#0a1320 !important; }
