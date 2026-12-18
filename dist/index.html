@@ -25537,11 +25537,46 @@ function charteringStoreAct(cmd){
     });
 }
 // [app-store-offer:end]
+// Case 821 (owner, 18.12.2026): the trial term is shown in the workplace itself — a line above the market and a row in
+// Settings → Skipi account. What the workplace costs and where to arrange it are the server's words (`offer` of
+// chartering_access); the page names neither, and the phone apps show the term alone.
+function charteringTermParts(st){
+    var ru=getUiLang()==='ru', o=(!isNativeMobile()&&st&&st.offer&&typeof st.offer==='object')?st.offer:null;
+    var url=o&&typeof o.url==='string'&&o.url.indexOf('https://account.skipi.app/')===0?o.url:'';
+    var term=!st||!st.until?'':st.state==='trial'?(ru?'Пробный срок до ':'Trial until ')+st.until
+        :st.state==='active'?(ru?'Доступ активен до ':'Access active until ')+st.until
+        :st.state==='paused'?(ru?'Доступ приостановлен — ваши записи сохранены':'Access paused — your records are kept'):'';
+    return { term:term, note:o&&typeof o.text==='string'?o.text:'', done:!!(o&&o.done),
+        button:o&&typeof o.action==='string'&&o.action&&url?'<button type="button" data-qa="chartering-term-action" style="background:var(--accent);color:#fff;border:0;border-radius:7px;padding:6px 14px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;" onclick="openExternalUrlSafe(\''+escapeAttr(escapeJsString(url))+'\')">'+esc(o.action)+'</button>':'' };
+}
+function charteringTermLine(el, st){
+    var old=document.getElementById('chartering-term'); if(old&&old.remove)old.remove();
+    if(!st||st.state!=='trial'||!el.parentNode||!el.insertAdjacentHTML)return;
+    var p=charteringTermParts(st);
+    if(!p.term||p.done)return;
+    el.insertAdjacentHTML('beforebegin','<div id="chartering-term" data-qa="chartering-term" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 14px;border-bottom:1px solid var(--border);background:var(--accent-bg);font-size:13px;">'
+        +'<b>'+esc(p.term)+'</b><span style="flex:1 1 0;"></span>'+(p.note?'<span style="color:var(--text2);">'+esc(p.note)+'</span>':'')+p.button+'</div>');
+}
+function charteringTermRowHtml(){
+    return currentAccountType==='broker'?'<div data-chartering-term-row></div>':'';
+}
+function refreshCharteringTermRow(){
+    var rows=document.querySelectorAll('[data-chartering-term-row]');
+    if(!rows.length)return;
+    invoke('chartering_access').then(function(st){
+        var p=charteringTermParts(st);
+        rows.forEach(function(row){
+            row.innerHTML=!p.term?'':'<div class="setting-row" data-qa="settings-chartering-term"><div class="setting-info"><div class="setting-label">Skipi Chartering</div><div class="setting-desc">'+esc(p.term)+(p.note?' · '+esc(p.note):'')+'</div></div><div class="setting-control">'+p.button+'</div></div>';
+        });
+    },function(){});
+}
 function charteringMount(){
     var el=document.getElementById('chartering-root');
     if(!el||!window.SkipiChartering)return;
-    invoke('chartering_access').then(function(st){ return !!st&&st.state==='paused'; },function(){ return false; }).then(function(paused){
+    var access=null;
+    invoke('chartering_access').then(function(st){ access=st; return !!st&&st.state==='paused'; },function(){ return false; }).then(function(paused){
         if(document.getElementById('chartering-root')!==el)return; // the user has already gone elsewhere
+        charteringTermLine(el, paused?null:access);
         if(!paused){ window.SkipiChartering.mount(el, charteringDeps()); return; }
         el.innerHTML=charteringPausedHtml();
         if(!charteringStoreHere())return;
@@ -35509,7 +35544,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
             order: 50,
             label: (getUiLang()==='ru' ? 'Аккаунт Skipi' : 'Skipi account'),
             icon: '⛓', // chains — the account link this screen can break
-            renderHtml: function(){ setTimeout(refreshAppAccountControls,0);return appAccountControlsHtml()+accountPageRowHtml()+accountDeleteSectionHtml(); }
+            renderHtml: function(){ setTimeout(refreshAppAccountControls,0);setTimeout(refreshCharteringTermRow,0);return appAccountControlsHtml()+charteringTermRowHtml()+accountPageRowHtml()+accountDeleteSectionHtml(); }
         };
     }
 
