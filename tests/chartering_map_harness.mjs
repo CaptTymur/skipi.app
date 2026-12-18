@@ -199,5 +199,17 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
     '836: the two handles share one track');
 }
 
+// cases 871 and 870 (Montline 18.12.2026): «open hatch · 3500 dwt» read as a ship's name; a ship on subjects stood among the open ones
+{
+  market.positions.push({ id: 'm90', ship_name: '', ship_type: 'open hatch', dwt: '3500', open_place: 'Marmara', listed_at: ago(4) },
+    { id: 'm91', ship_name: 'SUBS', dwt: '5500', open_place: 'Marmara', status: 'on_subs', listed_at: ago(3) });
+  refuse = false; M.mount(rootEl, deps); await tick();
+  M.search(''); M.age(''); M.show('cargo', false); M.show('ships', true); M.sizeReset();
+  ok(list().includes('Name not given · open hatch · 3500 dwt') && !/>open hatch · 3500 dwt</.test(list()), '871: a ship without a name says so, its type follows as a particular');
+  ok(!list().includes('SUBS') && count().startsWith('Cargo 0 · ships 3'), '870: a ship on subjects is not among the open ships — ' + count());
+  ok(M.VERSION === '1.3.1', 'the map is 1.3.1');
+  market.positions.splice(-2, 2); M.show('cargo', true); M.mount(rootEl, deps); await tick();
+}
+
 console.log('chartering_map_harness: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);
