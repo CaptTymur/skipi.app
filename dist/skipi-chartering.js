@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.14.2';
+  var VERSION = '1.14.3';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -279,7 +279,8 @@
   }
   function span(a, b) { var x = day(a), y = day(b); return x && y ? x + ' – ' + y : (x || y); }
   // A laycan with a start and no end is open-ended — «28 NOV ONW» — and is said so, not shown as one day (cases 453, 454).
-  function laycanText(c) { c = c || {}; return c.laycan_from && !c.laycan_to ? t('from ', 'с ') + day(c.laycan_from) : span(c.laycan_from, c.laycan_to); }
+  // case 332: one date on the right is a cancelling date — it reads «until», the way one date on the left reads «from»
+  function laycanText(c) { c = c || {}; return c.laycan_from && !c.laycan_to ? t('from ', 'с ') + day(c.laycan_from) : !c.laycan_from && c.laycan_to ? t('until ', 'до ') + day(c.laycan_to) : span(c.laycan_from, c.laycan_to); }
   function qty(c) {
     var a = num(c.qty_min), b = num(c.qty_max), u = c.unit === 'm3' ? 'm3' : 'mt';
     if (!a && !b) return '';
@@ -904,7 +905,7 @@
       tolerance: field('form', 'tolerance', t('Quantity tolerance', 'Допуск по количеству'), { placeholder: '5% MOLCHOPT' }),
       own_ref: field('form', 'own_ref', t('Your reference', 'Ваш номер')),
       account: field('form', 'account', t('Account (whose cargo)', 'Аккаунт (чей груз)')),
-      source: field('form', 'source', t('Source', 'Источник'), { required: true, hint: state.form && state.form.id ? '' : t('Only checking the market for a possible cargo? Choose «Mine»: it stays in your account until you publish it yourself.', 'Только пробуете рынок под возможный груз? Выберите «Мои»: груз остаётся в вашем аккаунте, пока вы сами его не опубликуете.'), options: (state.form && state.form.source ? [] : [['', t('— choose —', '— выберите —')]]).concat(SOURCES.map(function (x) { return [x, sourceName(x)]; })) }),
+      source: field('form', 'source', t('Source', 'Источник'), { required: true, hint: state.form && state.form.id ? '' : t('Your own cargo, or one you only try on the market — «Mine». A cargo taken from a circular — «Received» or «Market». Either way it stays in your account until you publish it yourself.', 'Свой груз или пробный, под который смотрите рынок, — «Мои». Чужой груз из рассылки — «Полученные» или «Рынок». В любом случае он остаётся в вашем аккаунте, пока вы сами его не опубликуете.'), options: (state.form && state.form.source ? [] : [['', t('— choose —', '— выберите —')]]).concat(SOURCES.map(function (x) { return [x, sourceName(x)]; })) }),
       contact_email: field('form', 'contact_email', t('E-mail of the cargo side (if not yours)', 'Почта стороны груза (если груз не ваш)'), { type: 'email' }),
       rates: field('form', 'rates', t('Loading / discharging rates (as in the source; empty = not stated)', 'Нормы погрузки / выгрузки (как в источнике; пусто = не указано)'), { wide: true, placeholder: t('e.g. 5,000 / 8,000 mt per day SSHEX', 'например, 5 000 / 8 000 т в сутки SSHEX') }),
       contract_form: field('form', 'contract_form', t('Contract form', 'Проформа'), { options: FORMS.map(function (x) { return [x[0], ru() ? x[2] : x[1]]; }) }),
@@ -1110,6 +1111,12 @@
   function normRates(v) { return clean(v); }
   // Laycan as brokers write it: «beg / mid / end Dec», «10 Dec onwards», «spot», «10-15 Dec».
   function parseLaycan(text, now) {
+    // case 332: «30 Dec 2026 cancelling, start TBC» gives the cancelling date alone — the start stays empty
+    var r = parseLaycanDates(text, now);
+    if (r && r.from === r.to && /\bcanc/i.test(String(text || '')) && !/onw|from|ready/i.test(String(text || ''))) r = { from: '', to: r.to };
+    return r;
+  }
+  function parseLaycanDates(text, now) {
     var x = clean(text).toLowerCase(), today = String(now || nowLocal()).slice(0, 10), y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), mi = -1;
     function iso(yy, mm, dd) { var last = new Date(Date.UTC(yy, mm, 0)).getUTCDate(); return yy + '-' + two(mm) + '-' + two(Math.max(1, Math.min(dd, last))); }
     if (!x) return null;
@@ -1122,7 +1129,7 @@
       return { from: iso(y1, Number(nd[2]), Number(nd[1])), to: iso(yearOf(Number(nd[5]), Number(nd[6] || 0), [Number(nd[2]), y1]), Number(nd[5]), Number(nd[4])) };
     }
     var n1 = /(?:^|[^\d.\/])(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{2,4}))?(?![\d.\/])/.exec(' ' + x);
-    if (n1 && Number(n1[2]) <= 12 && !/[a-z]{3}/.test(x.replace(/\b(onw\w*|from|ready|as)\b/g, ''))) {
+    if (n1 && Number(n1[2]) <= 12 && !/[a-z]{3}/.test(x.replace(/\b(onw\w*|from|ready|as|canc\w*)\b/g, ''))) {
       var one1 = iso(yearOf(Number(n1[2]), Number(n1[3] || 0)), Number(n1[2]), Number(n1[1]));
       return { from: one1, to: /onw|from|ready/.test(x) ? addDays(one1, 7) : one1 };
     }
@@ -1674,7 +1681,7 @@
       open_from: field('posform', 'open_from', t('Open from', 'Открыто с'), { type: 'date' }),
       open_to: field('posform', 'open_to', t('Open to', 'Открыто по'), { type: 'date' }),
       status: field('posform', 'status', t('Status', 'Статус'), { options: POS_STATUS.map(function (x) { return [x, posStatusName(x)]; }) }),
-      source: field('posform', 'source', t('Source', 'Источник'), { required: true, hint: state.posform && state.posform.id ? '' : t('Only checking the market for a possible position? Choose «Mine»: it stays in your account until you publish it yourself.', 'Только пробуете рынок под возможную позицию? Выберите «Мои»: позиция остаётся в вашем аккаунте, пока вы сами её не опубликуете.'), options: (state.posform && state.posform.source ? [] : [['', t('— choose —', '— выберите —')]]).concat([['mine', sourceName('mine')], ['market', sourceName('market')]]) }),
+      source: field('posform', 'source', t('Source', 'Источник'), { required: true, hint: state.posform && state.posform.id ? '' : t('Your own position, or one you only try on the market — «Mine». A ship taken from a circular — «Market». Either way it stays in your account until you publish it yourself.', 'Своя позиция или пробная, под которую смотрите рынок, — «Мои». Чужое судно из рассылки — «Рынок». В любом случае она остаётся в вашем аккаунте, пока вы сами её не опубликуете.'), options: (state.posform && state.posform.source ? [] : [['', t('— choose —', '— выберите —')]]).concat([['mine', sourceName('mine')], ['market', sourceName('market')]]) }),
       company: field('posform', 'company', t('Published by (company, person)', 'Кто дал позицию (компания, человек)')),
       contact_email: field('posform', 'contact_email', t('E-mail', 'Почта'), { type: 'email', list: 'emails' }),
       hire_idea: field('posform', 'hire_idea', t('Your hire idea', 'Ваша идея ставки найма')),
@@ -2339,9 +2346,13 @@
       if (!state.form) return;
       var words = clean(v).slice(0, 120), r = parseLaycan(v);
       state.form.laycan_note = words;
+      // case 332: dates the words gave leave with the words; a date changed by hand since then stays
+      var given = state.wordsDates; state.wordsDates = null;
+      if (!words && given && state.form.laycan_from === given.from && state.form.laycan_to === given.to) { state.form.laycan_from = ''; state.form.laycan_to = ''; }
       if (!r) { if (words) toast(t('Could not read the dates — the words are kept with the cargo. Write like «mid Dec», «10 Dec onwards», «spot».', 'Не удалось прочитать даты — слова сохранены при грузе. Напишите как «mid Dec», «10 Dec onwards», «spot».'), 'warn'); rerender(); return; }
-      state.form.laycan_from = r.from; state.form.laycan_to = r.to;
-      if (/\btbc\b/i.test(words)) toast(t('The year is not confirmed — the dates are an estimate; the words stay with the cargo.', 'Год не подтверждён — даты примерные; слова остаются при грузе.'), 'warn');
+      state.form.laycan_from = r.from; state.form.laycan_to = r.to; state.wordsDates = { from: r.from, to: r.to };
+      if (!r.from) toast(t('Only the cancelling date is known — the start is left empty.', 'Известна только дата канцеллинга — начало оставлено пустым.'), 'info');
+      else if (/\btbc\b/i.test(words)) toast(t('The year is not confirmed — the dates are an estimate; the words stay with the cargo.', 'Год не подтверждён — даты примерные; слова остаются при грузе.'), 'warn');
       else if (!/\b20\d\d\b/.test(words) && !/^\s*spot\s*$/i.test(words)) toast(t('The year is taken from today — check it.', 'Год взят от сегодняшней даты — проверьте.'), 'info');
       rerender();
     },
