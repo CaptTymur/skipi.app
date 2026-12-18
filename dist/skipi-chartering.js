@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.14.3';
+  var VERSION = '1.14.4';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -287,6 +287,13 @@
     // case 820: only the upper figure («any upto 6,000 mts») is a limit, not a quantity — it reads «up to»
     if (!a) return t('up to ', 'до ') + thousands(b) + ' ' + u;
     return (b && a !== b ? thousands(a) + ' – ' + thousands(b) : thousands(a)) + ' ' + u;
+  }
+  // case 820 (Montline 18.12.2026): the tolerance stands beside the quantity — «1,000 mt, approx.» — in the list and the
+  // card, in the broker's own words; no percent is invented. `max` cuts a long wording for a list row.
+  function qtyText(c, max) {
+    var q = qty(c), tol = q ? clean(c.tolerance) : '';
+    if (max && tol.length > max) tol = tol.slice(0, max).replace(/\s+\S*$/, '') + '…';
+    return [q, tol].filter(Boolean).join(', ');
   }
   function stepName(s) {
     return {
@@ -660,8 +667,10 @@
       : [clean(x.ship_name) || clean(x.ship_type), clean(x.open_place) ? 'open ' + clean(x.open_place) : ''].filter(Boolean).join(', ');
     return 'Re: ' + [what, clean(x.ref) ? (what ? '(' + clean(x.ref) + ')' : clean(x.ref)) : ''].filter(Boolean).join(' ');
   }
-  function posTitle(p) { var type = clean(p.ship_type); return clean(p.ship_name) || (type ? type.charAt(0).toUpperCase() + type.slice(1) : t('Vessel', 'Судно')); }
-  function posType(p) { return clean(p.ship_name) ? clean(p.ship_type) : ''; }
+  // A guest of the public Bazar is not shown ship names at all — there the type stands as the title. To an account a ship
+  // without a name says so (case 871, Montline 18.12.2026: «open hatch» read as a ship's name); the type stays a particular.
+  function posTitle(p) { var type = clean(p.ship_type); return clean(p.ship_name) || (!guest() ? t('Name not given', 'Имя не указано') : type ? type.charAt(0).toUpperCase() + type.slice(1) : t('Vessel', 'Судно')); }
+  function posType(p) { return clean(p.ship_name) || !guest() ? clean(p.ship_type) : ''; }
   function sharedActions(x, what) {
     var tel = clean(x.contact_phone).replace(/[^0-9+]/g, '');
     return '<div class="scm-actions">' + (validEmail(clean(x.contact_email)) ? btn(t('Write to the publisher', 'Написать публикатору'), 'writeShared()', { primary: true, qa: 'shared-write' })
@@ -675,7 +684,7 @@
   }
   function sharedCargoHtml(c) {
     return '<div class="scm-pane scm-card" data-qa="shared-cargo">' + sharedHead([portsText(c, 'load') || '—', portsText(c, 'discharge') || '—'].join(' → '))
-      + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qty(c)].filter(Boolean).join(', '))
+      + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', '))
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
       + line(t('Published', 'Опубликовано'), utcMoment(c.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(c.supplier) || 'Skipi') + publisherLine(c)
       + (clean(c.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(c.enquiry) + '</div>' : '')
@@ -759,7 +768,7 @@
     }
     rows.forEach(function (c) {
       h += cardRow({ qa: 'cargo-row-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: !!timedOut(c), click: 'SkipiChartering.open(' + Number(c.id) + ')',
-        title: portsText(c, 'load') + ' → ' + portsText(c, 'discharge'), sub: [clean(c.cargo_name), qty(c)].filter(Boolean).join(' · '), chips: cargoChips(c),
+        title: portsText(c, 'load') + ' → ' + portsText(c, 'discharge'), sub: [clean(c.cargo_name), qtyText(c, 40)].filter(Boolean).join(' · '), chips: cargoChips(c),
         side: '<span class="scm-steps">' + esc((c.starred ? '★ ' : '') + cargoStatusName(c.status) + ' · ' + countsText(c)) + '</span>' });
     });
     return h + '</div>';
@@ -1042,7 +1051,7 @@
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), clean(c.load_details), limitsText(c, 'load')].filter(Boolean).join(', '))
       + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
       + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), clean(c.discharge_details), limitsText(c, 'discharge')].filter(Boolean).join(', '))
-      + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qty(c)].filter(Boolean).join(', '))
+      + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', '))
       + line(t('Rates', 'Нормы'), clean(c.rates)) + line(t('Terms', 'Условия'), clean(c.terms))
       + line(t('Commission', 'Комиссия'), clean(c.commission) ? clean(c.commission) + ' %' : '')
       + line(t('Quantity tolerance', 'Допуск по количеству'), clean(c.tolerance)) + line(t('Contract form', 'Проформа'), formName(c.contract_form))
@@ -1566,10 +1575,11 @@
   function oneRowPerShip(list) {
     var by = {}, out = [];
     list.forEach(function (p) {
-      var k = shipKey(p), at = String(p.listed_at || p.created_at || '');
-      if (!k) { out.push({ x: p, n: 1 }); return; }
-      if (!by[k]) { by[k] = { x: p, n: 1, at: at }; out.push(by[k]); return; }
-      by[k].n++;
+      // case 872: `repeats` — how many times the market itself received this ship from this publisher at this port
+      var k = shipKey(p), at = String(p.listed_at || p.created_at || ''), times = Math.max(1, Math.floor(num(p.repeats)) || 1);
+      if (!k) { out.push({ x: p, n: times }); return; }
+      if (!by[k]) { by[k] = { x: p, n: times, at: at }; out.push(by[k]); return; }
+      by[k].n += times;
       if (at > by[k].at) { by[k].x = p; by[k].at = at; }
     });
     return out;
@@ -1644,7 +1654,7 @@
   }
   function boardCargoRow(c, m) {
     return cardRow({ qa: 'board-cargo-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), pub: pubState(c) === 'live', ring: ageRing(c), ago: ageText(c), fresh: isFresh(c), click: 'SkipiChartering.open(' + idArg(c) + ')',
-      title: portsText(c, 'load') + ' → ' + portsText(c, 'discharge'), sub: [clean(c.cargo_name), qty(c)].filter(Boolean).join(' · '),
+      title: portsText(c, 'load') + ' → ' + portsText(c, 'discharge'), sub: [clean(c.cargo_name), qtyText(c, 40)].filter(Boolean).join(' · '),
       chips: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')) + statChips(c),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length && validEmail(clean(c.contact_email)) && (c.source || 'mine') !== 'mine'
         ? '<button type="button" class="scm-link" data-qa="board-offer-' + esc(c.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.offerShip(' + idArg(c) + ')">' + esc(t('Offer the ship', 'Предложить судно')) + '</button>' : '')
@@ -1653,7 +1663,7 @@
   function boardPosRow(p, m, n) {
     return cardRow({ qa: 'board-pos-' + esc(p.id), on: state.pos && state.pos.id === p.id, dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', ring: ageRing(p), ago: ageText(p), fresh: isFresh(p), click: 'SkipiChartering.openPos(' + idArg(p) + ')',
       title: posTitle(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), sizeTxt(p), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
-      chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine')) + statChips(p)
+      chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip(t('Ref', 'Номер'), p.ref) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine')) + statChips(p)
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length
         ? '<button type="button" class="scm-link" data-qa="board-request-' + esc(p.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.requestPosition(' + idArg(p) + ')">' + esc(t('Request freight', 'Запросить фрахт')) + '</button>' : '')
@@ -1707,7 +1717,7 @@
     if (state.pos.shared) return sharedPosHtml(state.pos);
     var p = state.pos, h = '<div class="scm-pane scm-card" data-qa="pos-card"><div class="scm-head"><div class="scm-title">' + esc(clean(p.ship_name)) + '</div>'
       + '<span class="scm-step">' + esc(posStatusName(p.status || 'open')) + '</span></div>'
-      + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
+      + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / '))
       + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line(t('Capacity', 'Вместимость'), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '')
       + line(t('Gear', 'Краны'), clean(p.gear)) + line(t('Built / flag', 'Год / флаг'), [clean(p.built), clean(p.flag)].filter(Boolean).join(' / '))
@@ -1730,7 +1740,7 @@
     var mineOnly = circ(), mineCargo = mineOnly && !state.pos, minePos = mineOnly && !state.cargo;
     var cargoes = (mineCargo ? state.cargoes.filter(function (c) { return !!pubState(c); }) : allCargoes()).filter(function (c) { return !c.archived && (mineCargo || state.src[c.source || 'mine']) && black.indexOf(clean(c.account).toLowerCase()) < 0 && hasText(c, ['ref', 'own_ref', 'account', 'cargo_name', 'load_port', 'discharge_port', 'tags'], q) && passCargo(c, state.flt.cargo); });
     var open = allPositions().filter(function (p) { return (p.status || 'open') === 'open'; });
-    var positions = (minePos ? state.positions.filter(function (p) { return !!pubState(p); }) : allPositions()).filter(function (p) { return black.indexOf(clean(p.company).toLowerCase()) < 0 && hasText(p, ['ship_name', 'imo', 'ship_type', 'company', 'open_place', 'tags'], fq) && passPos(p, state.flt.fleet); });
+    var positions = (minePos ? state.positions.filter(function (p) { return !!pubState(p); }) : allPositions()).filter(function (p) { return black.indexOf(clean(p.company).toLowerCase()) < 0 && hasText(p, ['ship_name', 'imo', 'ship_type', 'company', 'open_place', 'tags', 'ref'], fq) && passPos(p, state.flt.fleet); });
     var cargoHead = '<div class="scm-thead scm-tr-cargo">' + th(t('Account', 'Аккаунт'), t('Source · ref', 'Источник · номер')) + th(t('Loading', 'Погрузка'), t('Discharging', 'Выгрузка'))
       + th(t('Cargo', 'Груз'), t('Quantity', 'Количество')) + th(t('Laycan', 'Лейкан'), t('Area', 'Район'));
     var posHead = '<div class="scm-thead scm-tr-pos">' + th(t('Published by', 'Кто дал'), t('Source', 'Источник')) + th(t('Ship', 'Судно'), t('IMO / type', 'ИМО / тип'))
@@ -1977,7 +1987,7 @@
         return '<option value="' + x[0] + '"' + ((c.status || 'rfq') === x[0] ? ' selected' : '') + '>' + esc(ru() ? x[2] : x[1]) + '</option>'; }).join('') + '</select>'
       : '<span class="scm-pill">' + esc(timedOut(c) ? t('Timed out', 'Срок истёк') : cargoStatusName(c.status)) + '</span>';
     return '<div class="scm-drow' + ((circ() ? pubState(c) !== 'live' : timedOut(c)) ? ' scm-dim' : '') + (pubState(c) === 'live' ? ' scm-pub' : '') + (isFresh(c) ? ' scm-fresh' : '') + '" data-qa="board-cargo-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.open(' + id + ')">'
-      + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(c) + dot(c.source) + esc(clean(c.ref) || '—') + '</span><b>' + esc(clean(c.cargo_name)) + '</b><span>' + esc(qty(c) || '—') + '</span>'
+      + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(c) + dot(c.source) + esc(clean(c.ref) || '—') + '</span><b>' + esc(clean(c.cargo_name)) + '</b><span>' + esc(qtyText(c, 40) || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc(clean(c.freight_idea) ? t('Idea ', 'Идея ') + clean(c.freight_idea) : countsText(c)) + ageText(c) + '</span><span class="scm-tags">' + tagChips(c.tags) + statChips(c) + '</span></div>'
       + '<div class="scm-dcol scm-dright">' + pill + '<b>' + esc(portsText(c, 'load')) + '</b><span>' + esc('→ ' + portsText(c, 'discharge')) + '</span><span>' + esc((c.laycan_from && !c.laycan_to ? t('from ', 'с ') : '') + shortSpan(c.laycan_from, c.laycan_to) || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc(timeLeft(c)) + '</span></div></div>';
@@ -2363,6 +2373,7 @@
     normRates: normRates,
     timedOut: timedOut,
     laycanText: laycanText,
+    qtyText: qtyText,
     // ---- documents, voyages, orders
     recapFromPair: function (id) {
       var p = findPair(id), c = state.cargo; if (!p || !c) return;
