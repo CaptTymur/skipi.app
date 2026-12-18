@@ -218,7 +218,8 @@
   function qty(c) { var n = Number(String(c.qty_min || '').replace(/[\s,]/g, '')); return isFinite(n) && n > 0 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ' + (c.unit === 'm3' ? 'm3' : 'mt') : ''; }
   function cargoTitle(c) { return [c.cargo_name || t('Cargo', 'Груз'), qty(c)].filter(Boolean).join(' · '); }
   function route(c) { return (c.load_port || '?') + ' → ' + (c.discharge_port || '?'); }
-  function shipTitle(p) { return [p.ship_name || p.ship_type || t('Ship', 'Судно'), p.dwt ? p.dwt + ' dwt' : ''].filter(Boolean).join(' · '); }
+  // case 871 (Montline 18.12.2026): a type of ship («open hatch») is not its name — a ship without a name says so
+  function shipTitle(p) { return [p.ship_name || t('Name not given', 'Имя не указано'), p.ship_name ? '' : p.ship_type, p.dwt ? p.dwt + ' dwt' : ''].filter(Boolean).join(' · '); }
 
   // What the filters let through. `until` — the moment of the timeline (null: now).
   function passes(x, text, until) {
@@ -299,7 +300,8 @@
     return !st.cargo ? [] : st.data.cargoes.filter(function (c) { return portCoords(c.load_port, c.load_country) && sizePasses('cargo', c) && passes(c, [c.cargo_name, c.load_port, c.discharge_port, c.ref].join(' '), until); });
   }
   function visibleShips(until) {
-    return !st.ships ? [] : st.data.positions.filter(function (p) { return portCoords(p.open_place, p.open_country) && sizePasses('ship', p) && passes(p, [p.ship_name, p.ship_type, p.open_place, p.ref].join(' '), until); });
+    // case 870: a ship the publisher called «on subs» is not an open ship until the subjects are lifted
+    return !st.ships ? [] : st.data.positions.filter(function (p) { return (p.status || 'open') === 'open' && portCoords(p.open_place, p.open_country) && sizePasses('ship', p) && passes(p, [p.ship_name, p.ship_type, p.open_place, p.ref].join(' '), until); });
   }
   // Port-to-port flows of the cargo signals on the map: how many signals, how much cargo, the commonest cargo.
   function flows(cargoes) {
@@ -536,7 +538,7 @@
   }
 
   window.SkipiCharteringMap = {
-    VERSION: '1.3.0',
+    VERSION: '1.3.1',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
