@@ -25483,12 +25483,16 @@ function charteringMapOpen(kind,id){
 // tasks/032: the workplace is open while the account's access lasts. When it is paused the
 // server keeps the records and answers nothing else, so the page says so instead of mounting
 // the module. Any other answer — or none (no connection) — opens the module, which speaks for itself.
-function charteringPausedHtml(offer){
+function charteringPausedHtml(offer, st){
     var ru=getUiLang()==='ru';
+    // Case 821: on a computer and in the web the paused page shows what the workplace costs and the button to the account
+    // page — the server's words (`offer` of chartering_access), as in the trial line. Without them the page is as it was.
+    var p=charteringTermParts(st), kept=ru?'Ваши записи сохранены.':'Your records are kept.';
     return '<div class="role-stub" data-qa="chartering-paused"><h2>'+(ru?'Доступ к рабочему месту приостановлен':'Access to the workplace is paused')+'</h2>'
         +(offer?charteringStoreHtml(offer)
+            :p.button&&!p.done?'<div>'+kept+'</div><div data-qa="chartering-paused-offer" style="margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;">'+(p.note?'<span>'+esc(p.note)+'</span>':'')+p.button+'</div>'
             :'<div>'+(ru?'Ваши записи сохранены. Продолжить можно в аккаунте Skipi на сайте assistant.skipi.app.':'Your records are kept. You can continue from your Skipi account at assistant.skipi.app.')+'</div>')
-        +(isNativeMobile()?'':'<div style="margin-top:18px;"><button class="btn btn-outline" data-qa="chartering-open-account" onclick="openExternalUrlSafe(\'https://assistant.skipi.app/app/account\')">'+(ru?'Открыть аккаунт Skipi':'Open Skipi account')+'</button></div>')
+        +(isNativeMobile()||(p.button&&!p.done&&!offer)?'':'<div style="margin-top:18px;"><button class="btn btn-outline" data-qa="chartering-open-account" onclick="openExternalUrlSafe(\'https://assistant.skipi.app/app/account\')">'+(ru?'Открыть аккаунт Skipi':'Open Skipi account')+'</button></div>')
         +'</div>';
 }
 // [app-store-offer:begin] tasks/035, owner 28.11.2026: on an iPhone the paused page sells the
@@ -25578,7 +25582,7 @@ function charteringMount(){
         if(document.getElementById('chartering-root')!==el)return; // the user has already gone elsewhere
         charteringTermLine(el, paused?null:access);
         if(!paused){ window.SkipiChartering.mount(el, charteringDeps()); return; }
-        el.innerHTML=charteringPausedHtml();
+        el.innerHTML=charteringPausedHtml(null, access);
         if(!charteringStoreHere())return;
         invoke('store_offer').then(function(offer){
             if(document.getElementById('chartering-root')!==el||!el.innerHTML.includes('data-qa="chartering-paused"'))return;

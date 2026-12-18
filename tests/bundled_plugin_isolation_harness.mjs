@@ -10438,6 +10438,16 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   await efSettle();
   p = phone.charteringTermParts({ state: 'trial', until: '2026-12-31', offer: serverOffer });
   ok(p.term && p.note === '' && p.button === '', '821: in the phone apps — the term alone, neither the words nor the button');
+  // the paused page (the trial is over): the same words of the server and its button
+  let paused = s.charteringPausedHtml(null, { state: 'paused', until: '2026-12-17', offer: serverOffer });
+  ok(paused.includes('data-qa="chartering-paused-offer"') && paused.includes('PRICE WORDS FROM THE SERVER') && paused.includes('ACTION WORD')
+    && paused.includes('https://account.skipi.app/app/account#billing') && !paused.includes('data-qa="chartering-open-account"'),
+    '821: paused on a computer or in the web — the server\'s words and its button to the account page, one button only');
+  paused = s.charteringPausedHtml(null, { state: 'paused', until: '2026-12-17' });
+  ok(paused.includes('data-qa="chartering-open-account"') && !paused.includes('chartering-paused-offer'), '821: no words from the server — the paused page is as it was');
+  paused = phone.charteringPausedHtml(null, { state: 'paused', until: '2026-12-17', offer: serverOffer });
+  ok(!paused.includes('PRICE WORDS') && !paused.includes('ACTION WORD') && !paused.includes('openExternalUrlSafe'), '821: in the phone apps the paused page carries neither the words nor a link out');
+  ok(/el\.innerHTML=charteringPausedHtml\(null, access\);/.test(HTML), '821: the paused page gets the answer of chartering_access');
   ok(/charteringTermLine\(el, paused\?null:access\);/.test(HTML) && /appAccountControlsHtml\(\)\+charteringTermRowHtml\(\)\+accountPageRowHtml\(\)/.test(HTML), '821: both places are wired');
 }
 
