@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.14.0';
+  var VERSION = '1.14.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -249,7 +249,7 @@
     compose: null, sform: null, btab: 'cargo', ftab: 'fleet', route: ['', ''],
     hist: null, eform: null, flt: { cargo: {}, fleet: {} }, fpanel: null, fltform: null,
     pipe: '', oform: null, cdraft: {}, tform: null, sort: 'match', vpick: null, mside: 'left', msearch: false, msort: { left: 'new', right: 'new' }, market: { cargoes: [], positions: [] }, marketAt: 0, suit: {},
-    marketFailed: false, pulse: null, online: null, events: [], ev: 0, evPause: false, evHold: false, stats: {}, fresh: {}
+    marketFailed: false, marketRead: false, pulse: null, online: null, events: [], ev: 0, evPause: false, evHold: false, stats: {}, fresh: {}
   };
 
   function ru() { try { return deps.lang && deps.lang() === 'ru'; } catch (e) { return false; } }
@@ -395,7 +395,7 @@
   // when it fails, the list read before stays.
   var MARKET_FRESH = 60000, MARKET_EVERY = 600000, marketTimer = null;
   function loadMarket(background) {
-    if (!deps.api || typeof deps.api.market !== 'function') { state.market = { cargoes: [], positions: [] }; return; }
+    if (!deps.api || typeof deps.api.market !== 'function') { state.market = { cargoes: [], positions: [] }; state.marketRead = true; return; }
     state.marketAt = Date.now();
     api('market').then(function (res) {
       function take1(list) { return ((res && list) || []).filter(function (x) { return x && /^m\d+$/.test(String(x.id)); }).map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); o.id = String(x.id); o.shared = true; o.source = 'market'; return o; }); }
@@ -403,18 +403,20 @@
       state.market.cargoes.concat(state.market.positions).forEach(function (x) { was[x.id] = true; });
       // v1.10 (case 796): a record that came with this reading is lit up briefly — only when the board was already there
       if (background && (state.market.cargoes.length || state.market.positions.length)) next.cargoes.concat(next.positions).forEach(function (x) { if (!was[x.id]) state.fresh[x.id] = Date.now(); });
-      state.market = next; state.marketFailed = false;
+      state.market = next; state.marketFailed = false; state.marketRead = true;
       if (!background) rerender(); else if (!typing()) redrawInPlace(); else state.pendingDraw = true;
     }, function () {
       // case 818: a reading that failed is not «no records»: the board keeps what it had, says so when it is empty, and the next
       // pulse (or opening Bazar) asks again at once
       if (!background) state.market = { cargoes: [], positions: [] };
-      state.marketFailed = true; state.marketAt = 0;
+      state.marketFailed = true; state.marketRead = true; state.marketAt = 0;
       if (!state.market.cargoes.length && !state.market.positions.length) { if (!typing()) redrawInPlace(); else state.pendingDraw = true; }
     });
   }
   // case 818: an empty list says why — the market could not be read, the search or filter matched nothing, or there is nothing yet
   function emptyText(searched, mine, text) {
+    // v1.14.1 (case 821): the first reading has not come back yet — the list is not empty, it is still on its way
+    if (!state.marketRead && !mine) return esc(t('Loading the market…', 'Читаю рынок…'));
     if (state.marketFailed && !mine) return esc(t('The market could not be read just now. Skipi will read it again.', 'Рынок сейчас не прочитался. Skipi прочитает его снова.'))
       + ' <button type="button" class="scm-btn" data-qa="market-retry" onclick="SkipiChartering.refreshMarket()">' + esc(t('Read again', 'Прочитать снова')) + '</button>';
     if (searched) return esc(t('Nothing matches this search or filter.', 'По этому поиску или фильтру ничего нет.'));
