@@ -7,6 +7,8 @@
 // What differs from the source: the data. There it was the old Broker server's signal lists and analytics; here it
 // is the Skipi market the home hands over (deps.market() → {cargoes, positions}, the records of Bazar, 96 hours).
 // Not carried over: the layer of navigational warnings (its data came from a collector that is not part of Skipi).
+// The outline (owner 18.12.2026: «контуры слишком грубые… кроме контуров бы ничего не менял»): Natural Earth 1:10m countries
+// (public domain), each ring simplified to 0.015 degrees — about three pixels at the greatest zoom — instead of 1:110m.
 (function () {
   'use strict';
   // --- carried over verbatim: skipi-broker dist/map.js:59 (PORT_COORDS) ---
@@ -538,7 +540,7 @@
   }
 
   window.SkipiCharteringMap = {
-    VERSION: '1.3.1',
+    VERSION: '1.3.2',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {

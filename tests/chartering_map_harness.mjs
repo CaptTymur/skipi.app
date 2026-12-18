@@ -26,6 +26,14 @@ ok(read('dist', 'leaflet', 'leaflet.js').startsWith('/* @preserve\n * Leaflet 1.
 ok(crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'dist', 'leaflet', 'leaflet.js'))).digest('hex') === 'db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a',
   'and is byte-for-byte the file of the old Skipi Broker');
 ok(JSON.parse(read('dist', 'leaflet', 'world.geojson')).features.length > 100, 'the outline of the world is bundled: the map asks for no tiles');
+{
+  // owner 18.12.2026: the outline was too coarse (1:110m, some 10 thousand points) — it is drawn from 1:10m now
+  const text = read('dist', 'leaflet', 'world.geojson'), world = JSON.parse(text);
+  let points = 0; const walk = (c) => { if (typeof c[0] === 'number') points++; else c.forEach(walk); };
+  world.features.forEach((f) => walk(f.geometry.coordinates));
+  ok(points > 100000 && text.length < 3000000 && world.features.every((f) => f.geometry.type === 'MultiPolygon' && typeof f.properties.n === 'string'),
+    'the outline is detailed (' + points + ' points) and stays under 3 MB, in the same form: country polygons with a name');
+}
 ok(!/https?:\/\//.test(code.replace(/\/\/.*$/gm, '')) && !/tile\.openstreetmap|L\.tileLayer/.test(code), 'the module names no outside address and draws no tile layer');
 ok(!/XMLHttpRequest|invoke\(|Authorization/.test(code) && (code.match(/fetch\(/g) || []).length === 1 && code.includes("fetch('leaflet/world.geojson')"), 'its only request is the bundled outline; the market comes from the home');
 
@@ -207,7 +215,7 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   M.search(''); M.age(''); M.show('cargo', false); M.show('ships', true); M.sizeReset();
   ok(list().includes('Name not given · open hatch · 3500 dwt') && !/>open hatch · 3500 dwt</.test(list()), '871: a ship without a name says so, its type follows as a particular');
   ok(!list().includes('SUBS') && count().startsWith('Cargo 0 · ships 3'), '870: a ship on subjects is not among the open ships — ' + count());
-  ok(M.VERSION === '1.3.1', 'the map is 1.3.1');
+  ok(M.VERSION === '1.3.2', 'the map is 1.3.2');
   market.positions.splice(-2, 2); M.show('cargo', true); M.mount(rootEl, deps); await tick();
 }
 
