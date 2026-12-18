@@ -10409,6 +10409,39 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
 }
 
 {
+  section('case 821 — the trial term in the chartering workplace: a line above the market and a row in Settings');
+  // what the workplace costs and where it is arranged are the server's words — the page names neither
+  const serverOffer = { text: 'PRICE WORDS FROM THE SERVER', action: 'ACTION WORD', url: 'https://account.skipi.app/app/account#billing' };
+  const { sandbox: s } = bootApp({ platform: 'linux' });
+  await efSettle();
+  let p = s.charteringTermParts({ state: 'trial', until: '2026-12-31', offer: serverOffer });
+  ok(/2026-12-31/.test(p.term) && p.note === serverOffer.text && p.button.includes('ACTION WORD') && p.button.includes('https://account.skipi.app/app/account#billing'),
+    '821: trial on a computer or in the web — the term, the server\'s words and its button leading to the account page');
+  p = s.charteringTermParts({ state: 'trial', until: '2026-12-31', offer: Object.assign({}, serverOffer, { url: 'https://elsewhere.example/pay' }) });
+  ok(p.button === '', '821: an address outside account.skipi.app gets no button');
+  p = s.charteringTermParts({ state: 'trial', until: '2026-12-31', offer: { text: 'ARRANGED', done: true } });
+  ok(p.done && p.button === '', '821: already arranged — no button');
+  p = s.charteringTermParts({ state: 'trial', until: '2026-12-31' });
+  ok(p.term && !p.note && !p.button, '821: no words from the server — the term alone');
+  let drawn = '';
+  const host = { parentNode: {}, insertAdjacentHTML: (where, h) => { drawn = where + h; } };
+  s.charteringTermLine(host, { state: 'trial', until: '2026-12-31', offer: serverOffer });
+  ok(drawn.startsWith('beforebegin') && drawn.includes('data-qa="chartering-term"') && drawn.includes('ACTION WORD'), '821: the line is drawn above the market');
+  drawn = ''; s.charteringTermLine(host, { state: 'active', until: '2027-01-31' });
+  s.charteringTermLine(host, { state: 'trial', until: '2026-12-31', offer: { text: 'ARRANGED', done: true } });
+  ok(drawn === '', '821: a paid or already arranged account sees no line');
+  s.currentAccountType = 'broker';
+  ok(/data-chartering-term-row/.test(s.charteringTermRowHtml()), '821: Settings → Skipi account of a chartering account has the row');
+  s.currentAccountType = 'seafarer';
+  ok(s.charteringTermRowHtml() === '', '821: a seafarer has no such row and no request is made for it');
+  const phone = bootApp({ platform: 'ios' }).sandbox;
+  await efSettle();
+  p = phone.charteringTermParts({ state: 'trial', until: '2026-12-31', offer: serverOffer });
+  ok(p.term && p.note === '' && p.button === '', '821: in the phone apps — the term alone, neither the words nor the button');
+  ok(/charteringTermLine\(el, paused\?null:access\);/.test(HTML) && /appAccountControlsHtml\(\)\+charteringTermRowHtml\(\)\+accountPageRowHtml\(\)/.test(HTML), '821: both places are wired');
+}
+
+{
   section('case 867 — a chartering account on a phone: Home · Bazar · Counterparties · Map · Profile at the bottom');
   const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd) => (cmd === 'chartering_access' ? { state: 'active' } : undefined) });
   await efSettle();
