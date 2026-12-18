@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.14.1';
+  var VERSION = '1.14.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -651,6 +651,14 @@
   }
   function publisherLine(x) { return line(t('Publisher', 'Публикатор'), publisher(x) || (guest() ? t('shown to Skipi Chartering accounts', 'видят аккаунты Skipi «Фрахтование»') : '')); }
   // A market ship may come without its name (to a guest — always): it is called by its type.
+  // v1.14.2 (case 821): the subject of a letter to the publisher of a market record names the cargo or the ship in the publisher's
+  // own words — they do not know our reference, it only follows in brackets. English: the letter goes to a third party.
+  function sharedSubject(x, isCargo) {
+    var what = isCargo
+      ? [[clean(x.cargo_name), qty(x)].filter(Boolean).join(' '), [portsText(x, 'load'), portsText(x, 'discharge')].filter(Boolean).join(' → ')].filter(Boolean).join(', ')
+      : [clean(x.ship_name) || clean(x.ship_type), clean(x.open_place) ? 'open ' + clean(x.open_place) : ''].filter(Boolean).join(', ');
+    return 'Re: ' + [what, clean(x.ref) ? (what ? '(' + clean(x.ref) + ')' : clean(x.ref)) : ''].filter(Boolean).join(' ');
+  }
   function posTitle(p) { var type = clean(p.ship_type); return clean(p.ship_name) || (type ? type.charAt(0).toUpperCase() + type.slice(1) : t('Vessel', 'Судно')); }
   function posType(p) { return clean(p.ship_name) ? clean(p.ship_type) : ''; }
   function sharedActions(x, what) {
@@ -2217,7 +2225,7 @@
     },
     // A market record: write to who published it, or copy it into the account's own records (the form opens filled, to check and save).
     contactShared: function () { var c = state.cargo && state.cargo.shared ? state.cargo : null, p = !c && state.pos && state.pos.shared ? state.pos : null; if (c || p) join('contact', c ? 'cargo' : 'pos', c || p); },
-    writeShared: function () { var x = state.cargo && state.cargo.shared ? state.cargo : state.pos && state.pos.shared ? state.pos : null; if (x) noteContact(x); if (x) compose({ to: clean(x.contact_email), subject: 'Re: ' + (clean(x.ref) || clean(x.cargo_name) || clean(x.ship_name)) }, clean(x.ref)); },
+    writeShared: function () { var x = state.cargo && state.cargo.shared ? state.cargo : state.pos && state.pos.shared ? state.pos : null; if (x) noteContact(x); if (x) compose({ to: clean(x.contact_email), subject: sharedSubject(x, x === state.cargo) }, clean(x.ref)); },
     copyShared: function () {
       var c = state.cargo && state.cargo.shared ? state.cargo : null, p = !c && state.pos && state.pos.shared ? state.pos : null;
       if ((c || p) && join('copy', c ? 'cargo' : 'pos', c || p)) return;
