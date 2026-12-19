@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.16.0';
+  var VERSION = '1.16.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1228,6 +1228,15 @@
   function datesOdd(p) { return !!p.open_from && !!p.open_to && p.open_to < p.open_from; }
   function posStale(p) { var last = p.open_to || p.open_from; return !datesOdd(p) && !!last && last < nowLocal().slice(0, 10); }
   // Case 905: a «spot» cargo has no laycan of its own — the match takes the next 10 days as its window and says so.
+  // Case 911 (19.12.2026): a spot cargo and a cargo loading 17 days after the ship opens both read «in time» at the same
+  // score. The reason names both dates and the days between them; the score itself is not touched.
+  function betweenText(p, lf) {
+    var from = p.open_from || p.open_to, last = p.open_to || p.open_from, n = Math.round((Date.parse(lf + 'T00:00:00Z') - Date.parse(last + 'T00:00:00Z')) / 86400000);
+    if (isNaN(n)) return '';
+    if (n < 0) return ': ' + t('the open window (' + span(from, last) + ') overlaps the laycan', 'окно открытия (' + span(from, last) + ') пересекается с лейканом');
+    if (n === 0) return ': ' + t('the open window ends on the day loading starts (' + day(lf) + ')', 'окно открытия кончается в день начала погрузки (' + day(lf) + ')');
+    return ': ' + n + (p.open_to ? t(' days from the end of the open window (', ' дн. от конца окна открытия (') : t(' days from the opening (', ' дн. от открытия (')) + day(last) + t(') to the start of loading (', ') до начала погрузки (') + day(lf) + ')';
+  }
   function spotCargo(c) { return !!c && !(c.laycan_from || c.laycan_to) && /\b(spot|prompt|ppt)\b/i.test([c.laycan_note, c.enquiry, c.tags, c.laycan].join(' ')); }
   function checksHtml(kind, key, label) {
     var have = String((state[kind] || {})[key] || '').split(',').filter(Boolean);
@@ -1628,12 +1637,12 @@
     var spot = spotCargo(c), today = nowLocal().slice(0, 10);
     if (datesOdd(p)) { why.push(t('open dates contradict each other — to confirm', 'даты открытия противоречат друг другу — уточнить')); gap('p', 'dates'); }
     else if (spot && of) {
-      if (of <= addDays(today, 10)) { score += 30; why.push(t('opens within 10 days — taken as in time for a spot cargo', 'открывается в ближайшие 10 дней — принято как «успевает» к спотовому грузу')); }
+      if (of <= addDays(today, 10)) { score += 30; why.push(t('opens within 10 days — taken as in time for a spot cargo; the date is to be agreed', 'открывается в ближайшие 10 дней — принято как «успевает» к спотовому грузу; дату согласовать')); }
       else { score += 5; why.push(t('opens later than 10 days from today — late for a spot cargo', 'открывается позже чем через 10 дней — поздно для спотового груза')); }
     } else if (!lf || !of) { why.push(t('dates not compared', 'даты не сравнивались')); if (!lf && !spot) gap('c', 'dates'); if (!of) gap('p', 'dates'); }
     else if (c.laycan_to && of > lt) { fit = false; why.push(t('opens after the laycan', 'открывается после лейкана')); }
-    else if (ot < addDays(lf, -21)) { score += 10; why.push(t('open long before the laycan', 'открыто задолго до лейкана')); }
-    else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану')); }
+    else if (ot < addDays(lf, -21)) { score += 10; why.push(t('open long before the laycan', 'открыто задолго до лейкана') + betweenText(p, lf)); }
+    else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану') + betweenText(p, lf)); }
     // case 774: a port counts only when both sides name a port; an area alone is «same area, port to be confirmed»
     var lp = portOf(c.load_port), op = portOf(p.open_place), h = hops(c.load_area || areaOfText(c.load_port), p.open_area || areaOfText(p.open_place));
     var lp2 = clean(c.load_port2) ? portOf(c.load_port2) : '', h2 = clean(c.load_port2) ? hops(areaOfText(c.load_port2), p.open_area || areaOfText(p.open_place)) : -1;
@@ -1649,8 +1658,12 @@
   // Case 657: one ship, one row — the same IMO (without one: the same name and deadweight) is the newest of its records,
   // with how many times it came; the dates of the newest are the ship's dates.
   function shipKey(p) {
-    var imo = String(p.imo || '').replace(/\D/g, ''), name = compact(clean(p.ship_name).replace(/^(m\s*\/\s*v|m\.\s*v\.?|mv)\s+/i, ''));
-    return imo.length === 7 ? 'imo' + imo : name ? 'n' + name + '|' + num(p.dwt) : '';
+    var imo = String(p.imo || '').replace(/\D/g, ''), name = compact(clean(p.ship_name).replace(/^(m\s*\/\s*v|m\.\s*v\.?|mv)\s+/i, '')
+      // case 668 (Montline 19.12.2026): «MV LADY JAMILA (EX SUPER CAROLINE)» and «LADY JAMILA» are one ship — a former name is not part of the name
+      .replace(/\s*[(\[]?\s*\bex[\s.:-]+\S[^)\]]*[)\]]?\s*$/i, ''));
+    // a number in the name tells ships apart («STAR 1» / «STAR 2» with one deadweight are two ships): the letters alone do not merge them
+    var numerals = clean(p.ship_name).replace(/[(\[]?\s*\bex[\s.:-]+.*$/i, '').replace(/\D+/g, ' ').trim();
+    return imo.length === 7 ? 'imo' + imo : name ? 'n' + name + '|' + numerals + '|' + num(p.dwt) : '';
   }
   function oneRowPerShip(list) {
     var by = {}, out = [];
@@ -1707,6 +1720,9 @@
         : t('No cargo passed the checks. See below what is to confirm and why the others are excluded.', 'Ни один груз не прошёл проверку. Ниже — что уточнить и почему остальные исключены.'))
       : every && every.length ? (kind === 'fleet' ? t('No ship is left in the narrowed list.', 'В суженном списке судов не осталось.') : t('No cargo is left in the narrowed list.', 'В суженном списке грузов не осталось.'))
         : (kind === 'fleet' ? t('No open ships to compare.', 'Нет открытых судов для сравнения.') : t('No cargo to compare.', 'Нет грузов для сравнения.'))) + '</div>');
+    // Case 668 (Montline 19.12.2026): «No ship passed the checks» with 252 rows folded under «To confirm» read as an empty
+    // market. With nothing passed, the first three to confirm stand in sight with what is missing — apart, not as passed.
+    if (!ok.length && ask.length && !state.suit.ask) h += '<div data-qa="suit-first-' + kind + '"><div class="scm-block">' + esc(t('Closest to check first — not confirmed', 'Первые для проверки — не подтверждены')) + '</div>' + ask.slice(0, 3).map(rowFn).join('') + '</div>';
     [['ask', ask, t('To confirm', 'Нужно уточнить')], ['out', out, t('Excluded', 'Исключены')]].forEach(function (g) {
       if (!g[1].length) return;
       var on = !!state.suit[g[0]];
@@ -1877,7 +1893,8 @@
       if (!mineOnly) SOURCES.forEach(function (x) { left += '<button type="button" class="scm-tab' + (state.src[x] ? ' scm-on' : '') + '" data-qa="bazar-src-' + x + '" onclick="SkipiChartering.toggleSource(\'' + x + '\')">' + esc(sourceName(x)) + '</button>'; });
       left += filterButton('cargo') + (mineOnly ? '' : '<button type="button" class="scm-add" data-qa="bazar-cargo-add" title="' + esc(t('Add', 'Добавить')) + '" onclick="SkipiChartering.' + (!state.pos && state.btab === 'orders' ? 'newOrder()' : 'newCargo()') + '">+ ' + esc(!state.pos && state.btab === 'orders' ? t('Order', 'Ордер') : t('Cargo', 'Груз')) + '</button>') + '</div>' + filterPanel('cargo');
       var suitCargo = function (list) { return ranked(list, function (c) { return timedOut(c) ? { score: 0, fit: false, why: [t('listing timed out', 'срок размещения истёк')] } : match(c, state.pos); }); };
-      var rowsAll = state.pos ? suitCargo(cargoesAll) : null, rowsNarrow = state.pos ? suitCargo(cargoes) : null;
+      // one pass of the match over the whole list; the narrowed list is taken out of it (1.16.1: the list was matched twice)
+      var rowsAll = state.pos ? suitCargo(cargoesAll) : null, rowsNarrow = state.pos ? rowsAll.filter(function (r) { return cargoes.indexOf(r.x) >= 0; }) : null;
       var rows = state.pos ? (suitWide('cargo') ? rowsAll : rowsNarrow)
         : mineOnly ? cargoes.filter(function (c) { return pubState(c) === 'live'; }).concat(cargoes.filter(function (c) { return pubState(c) !== 'live'; })).map(function (c) { return { x: c, m: null }; })
         : byNewest(cargoes.filter(function (c) { return !timedOut(c); })).concat(byNewest(cargoes.filter(function (c) { return !!timedOut(c); }))).map(function (c) { return { x: c, m: null }; });
@@ -2281,7 +2298,7 @@
     validImo: validImo,
     requestMail: requestMail,
     offerMail: offerMail,
-    match: match, gearState: gearState, passPos: passPos,
+    match: match, gearState: gearState, passPos: passPos, shipKey: shipKey,
     passCargo: passCargo,
     matchOrder: matchOrder,
     intakeOf: intakeOf,
