@@ -10234,14 +10234,18 @@ async function renderMobileCv(){
         h+='<div class="mobile-stat"><strong>'+work.length+'</strong><span>Sea service</span></div>';
         h+='<div class="mobile-stat"><strong>'+mobileCompletenessPercent()+'%</strong><span>Profile</span></div>';
         h+='</div>';
+        // Case 881: «Share» above the form hands the current CV file (PDF) to the system share sheet —
+        // the seafarer picks mail, a messenger or «Save to Files» himself. Drawn only where a sheet exists.
+        var canShare=platformCanShareNatively();
+        if(canShare){
+            h+='<div class="mobile-actions" style="margin-bottom:10px;"><button class="btn btn-accent mobile-grow" type="button" data-qa="mobile-cv-share" onclick="mobileShareCv()">'+mobileEsc(ru?'Поделиться':'Share')+'</button></div>';
+        }
         if(hostPlatform==='ios'){
-            // Downloads is the app container on iOS, so an exported file would land
-            // where the user cannot reach it. (Share itself is no longer the reason:
-            // mobile_share_dispatch got an iOS branch on 14.09. Handing the export to
-            // that sheet instead of a folder is a separate card, not this line.)
-            h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Экспорт доступен на десктопе и Android.':'Export is available on desktop and Android.')+'</div>';
+            // Downloads is the app container on iOS, so a file exported there would land where the
+            // user cannot reach it: on the iPhone the file leaves through Share («Save to Files»).
+            h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Чтобы сохранить файл, нажмите «Поделиться» и выберите «Сохранить в Файлы».':'To keep the file, tap Share and choose Save to Files.')+'</div>';
         }else{
-            h+='<div class="mobile-actions" style="margin-bottom:10px;"><button class="btn btn-accent mobile-grow" type="button" onclick="mobileExportCv(\'pdf\')">Export .pdf</button><button class="btn btn-outline mobile-grow" type="button" onclick="mobileExportCv(\'docx\')">Export .docx</button></div>';
+            h+='<div class="mobile-actions" style="margin-bottom:10px;"><button class="btn '+(canShare?'btn-outline':'btn-accent')+' mobile-grow" type="button" onclick="mobileExportCv(\'pdf\')">Export .pdf</button><button class="btn btn-outline mobile-grow" type="button" onclick="mobileExportCv(\'docx\')">Export .docx</button></div>';
         }
         if(missing){
             h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Часть полей заполняется на десктопе: Settings → Seafarer profile':'Some fields are filled on desktop: Settings → Seafarer profile')+'</div>';
@@ -10278,6 +10282,33 @@ async function renderMobileCv(){
             mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">CV</div><div class="mobile-card-sub">Could not load CV.</div></div>');
         }
         logError('mobile_cv_render',e);
+    }
+}
+// Case 881: the current CV as a PDF goes straight to the system share sheet. The file is rendered by
+// the same command the mailing uses (prepare_dispatch_attachments → <vault>/_dispatch), so nothing is
+// left in Downloads. The iPhone sheet receives the file alone: a text item beside it would be saved
+// or sent as a second object. Closing the sheet returns to this screen — nothing is marked as sent.
+var mobileCvShareBusy=false;
+async function mobileShareCv(){
+    var ru=getUiLang()==='ru';
+    if(!platformCanShareNatively()){showToast(ru?'«Поделиться» доступно в приложении на iPhone и Android.':'Share is available in the iPhone and Android app.','warn');return;}
+    if(mobileCvShareBusy)return;
+    mobileCvShareBusy=true;
+    try{
+        var attachments=await invoke('prepare_dispatch_attachments',{packageId:'',includeCv:true});
+        if(!attachments||!attachments.length)throw (ru?'файл CV не создан':'the CV file was not created');
+        await invoke('mobile_share_dispatch',{
+            recipients:[],
+            subject:hostPlatform==='ios'?'':'Skipi CV',
+            body:'',
+            attachments:attachments,
+            mode:'share'
+        });
+    }catch(e){
+        showToast((ru?'Не удалось открыть «Поделиться»: ':'Could not open Share: ')+e,'error');
+        logError('mobile_cv_share',e);
+    }finally{
+        mobileCvShareBusy=false;
     }
 }
 // №260: Export .pdf / .docx from the phone. Android: the file lands in Downloads (timestamped name,

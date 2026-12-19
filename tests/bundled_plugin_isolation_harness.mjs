@@ -5231,6 +5231,7 @@ function cvInvoke({ data = cvDataFixture(), personal = CV_PERSONAL_FULL, hooks =
     if (cmd === 'get_profile_photo_data_url') return '';
     if (cmd === 'get_downloads_dir') return '/sdcard/Download';
     if (cmd === 'export_cv_pdf' || cmd === 'export_cv_docx') return args.outputPath;
+    if (cmd === 'prepare_dispatch_attachments') return ['/vault/_dispatch/Seafarer_CV.pdf'];
     if (cmd === 'mobile_share_dispatch') return 'ok';
     return undefined;
   };
@@ -5573,10 +5574,10 @@ const CV_DL = '/sdcard/Download/';
     const { sandbox, html } = await bootCv({ platform: 'ios' });
     ok(sandbox.hostPlatform === 'ios', "hostPlatform === 'ios'");
     ok(!html.includes('mobileExportCv(') && !html.includes('Export .pdf') && !html.includes('Export .docx'), '(m) iOS: no Export buttons (share command is Err under cfg(not(android)), Downloads = app container)');
-    ok(html.includes('Export is available on desktop and Android'), '(m) iOS: line «Export is available on desktop and Android»');
+    ok(!html.includes('Export is available on desktop and Android') && html.includes('To keep the file, tap Share and choose Save to Files.'), '(m) iOS, case 881: the line names the way the file leaves the iPhone — Share → Save to Files');
     ok(cvLabelAt(html, 'Marital status') > 0 && html.includes('Sea-going experience'), '(m) iOS: the form itself is drawn');
     const { html: hr } = await bootCv({ platform: 'ios', lang: 'ru' });
-    ok(hr.includes('Экспорт доступен на десктопе и Android') && !hr.includes('Export is available'), '(m) iOS RU: «Экспорт доступен на десктопе и Android»');
+    ok(hr.includes('Чтобы сохранить файл, нажмите «Поделиться» и выберите «Сохранить в Файлы».') && !hr.includes('Экспорт доступен на десктопе и Android') && !hr.includes('To keep the file'), '(m) iOS RU, case 881: «Чтобы сохранить файл, нажмите «Поделиться»…»');
   } catch (e) { ok(false, '№260 ios drill crashed: ' + e.message); }
   try {
     const app = await bootCv({ platform: 'linux' });
@@ -5594,6 +5595,85 @@ const CV_DL = '/sdcard/Download/';
     ok(pdfCalls === 1 && docxCalls === 1, '(m) non-android: mobileExportCv delegates to exportCvPdf / exportCvDocx (the existing web/desktop path)');
     ok(!calls.some(([c]) => c === 'mobile_share_dispatch' || c === 'get_downloads_dir' || c === 'export_cv_pdf' || c === 'export_cv_docx'), '(m) non-android: no mobile_share_dispatch / get_downloads_dir / direct export invoke');
   } catch (e) { ok(false, '№260 web shell drill crashed: ' + e.message); }
+}
+
+{
+  section('Case 881 — «Share» above the CV form hands the current CV file to the system share sheet (iPhone and Android)');
+  const CV_SHARED = '/vault/_dispatch/Seafarer_CV.pdf';
+  for (const platform of ['ios', 'android']) {
+    try {
+      let prepared = false, shareSawPrepared = null;
+      const hooks = {
+        prepare_dispatch_attachments: async () => { await new Promise((r) => setImmediate(r)); prepared = true; return [CV_SHARED]; },
+        mobile_share_dispatch: async () => { shareSawPrepared = prepared; return 'Share sheet opened'; },
+      };
+      const { sandbox, invokeCalls, toasts, html } = await bootCv({ platform, hooks });
+      ok(/<button[^>]*data-qa="mobile-cv-share"[^>]*onclick="mobileShareCv\(\)"[^>]*>Share<\/button>/.test(html), `881 ${platform}: a «Share» button wired to mobileShareCv()`);
+      ok(html.indexOf('data-qa="mobile-cv-share"') > 0 && html.indexOf('data-qa="mobile-cv-share"') < html.indexOf('<div class="mobile-cv-paper">'), `881 ${platform}: the button sits ABOVE the form`);
+      ok((html.match(/data-qa="mobile-cv-share"/g) || []).length === 1, `881 ${platform}: exactly one Share button`);
+      const before = invokeCalls.length;
+      await sandbox.mobileShareCv();
+      await cvSettle();
+      const calls = invokeCalls.slice(before);
+      const iPrep = cvCallIndex(calls, 'prepare_dispatch_attachments'), iShare = cvCallIndex(calls, 'mobile_share_dispatch');
+      ok(iPrep >= 0 && iShare > iPrep && shareSawPrepared === true, `881 ${platform}: the CV file is rendered first, the sheet opens only after it resolved`);
+      ok(iPrep >= 0 && calls[iPrep][1].includeCv === true && !calls[iPrep][1].packageId, `881 ${platform}: the file is the CV alone (includeCv, no package)`);
+      const share = iShare >= 0 ? calls[iShare][1] : null;
+      ok(!!share && share.mode === 'share' && share.attachments.length === 1 && share.attachments[0] === CV_SHARED && share.recipients.length === 0, `881 ${platform}: the sheet gets exactly the rendered file, mode 'share', no recipients`);
+      ok(!!share && share.body === '' && share.subject === (platform === 'ios' ? '' : 'Skipi CV'), `881 ${platform}: ${platform === 'ios' ? 'the iPhone sheet gets the file alone — no text item beside it' : 'Android gets the subject for a mail client and no body'}`);
+      ok(!calls.some(([c]) => c === 'get_downloads_dir' || c === 'export_cv_pdf' || c === 'export_cv_docx'), `881 ${platform}: nothing is written to Downloads`);
+      ok(toasts.length === 0, `881 ${platform}: an opened sheet says nothing more — closing it returns to the CV, nothing is marked as sent`);
+      ok(mobileHtml(sandbox.document).includes('<div class="mobile-cv-paper">') && sandbox.mobileView === 'cv', `881 ${platform}: the CV screen stays in place under the sheet`);
+    } catch (e) { ok(false, `881 ${platform} share drill crashed: ` + e.message); }
+  }
+  try {
+    const { html } = await bootCv({ platform: 'android' });
+    ok(/class="btn btn-outline mobile-grow"[^>]*onclick="mobileExportCv\('pdf'\)"/.test(html), '881 android: with Share drawn, «Export .pdf» is the outline button — one accent action on the screen');
+    const { html: hr } = await bootCv({ platform: 'android', lang: 'ru' });
+    ok(/data-qa="mobile-cv-share"[^>]*>Поделиться<\/button>/.test(hr), '881 RU: the button reads «Поделиться»');
+  } catch (e) { ok(false, '881 android layout drill crashed: ' + e.message); }
+  try {
+    const { sandbox, invokeCalls, toasts, html } = await bootCv({ platform: 'linux' });
+    ok(!html.includes('mobile-cv-share') && !html.includes('mobileShareCv('), '881 web/desktop shell: no Share button where no system sheet exists');
+    ok(/class="btn btn-accent mobile-grow"[^>]*onclick="mobileExportCv\('pdf'\)"/.test(html), '881 web/desktop shell: «Export .pdf» stays the accent button');
+    const before = invokeCalls.length;
+    await sandbox.mobileShareCv();
+    await cvSettle();
+    ok(!invokeCalls.slice(before).some(([c]) => c === 'prepare_dispatch_attachments' || c === 'mobile_share_dispatch'), '881 web/desktop shell: a stale handler never reaches the backend');
+    ok(toasts.some(([m, t]) => m === 'Share is available in the iPhone and Android app.' && t === 'warn'), '881 web/desktop shell: a stale handler answers with the translated line');
+  } catch (e) { ok(false, '881 web shell drill crashed: ' + e.message); }
+  for (const [name, hooks, text] of [
+    ['render failure', { prepare_dispatch_attachments: async () => { throw 'disk full'; } }, 'Could not open Share: disk full'],
+    ['sheet failure', { mobile_share_dispatch: async () => { throw 'Timed out while opening the iOS share sheet'; } }, 'Could not open Share: Timed out while opening the iOS share sheet'],
+    ['no file', { prepare_dispatch_attachments: async () => [] }, 'Could not open Share: the CV file was not created'],
+  ]) {
+    try {
+      const { sandbox, invokeCalls, toasts } = await bootCv({ platform: 'ios', hooks });
+      const before = invokeCalls.length;
+      await sandbox.mobileShareCv();
+      await cvSettle();
+      ok(toasts.length === 1 && toasts[0][0] === text && toasts[0][1] === 'error', `881 ${name}: one error toast «${text}»`);
+      if (name !== 'sheet failure') ok(!invokeCalls.slice(before).some(([c]) => c === 'mobile_share_dispatch'), `881 ${name}: no sheet without a file`);
+      const again = invokeCalls.length;
+      sandbox.mobileShareCv();
+      await cvSettle();
+      ok(invokeCalls.slice(again).some(([c]) => c === 'prepare_dispatch_attachments'), `881 ${name}: the button works again after a failure (busy flag released)`);
+    } catch (e) { ok(false, `881 ${name} drill crashed: ` + e.message); }
+  }
+  try {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const { sandbox, invokeCalls } = await bootCv({ platform: 'ios', hooks: { prepare_dispatch_attachments: async () => { await gate; return [CV_SHARED]; } } });
+    const before = invokeCalls.length;
+    const first = sandbox.mobileShareCv();
+    await settleVm();
+    await sandbox.mobileShareCv();
+    release();
+    await first;
+    await cvSettle();
+    const calls = invokeCalls.slice(before);
+    ok(calls.filter(([c]) => c === 'prepare_dispatch_attachments').length === 1 && calls.filter(([c]) => c === 'mobile_share_dispatch').length === 1, '881: a second tap while the file is being rendered opens no second sheet');
+  } catch (e) { ok(false, '881 double tap drill crashed: ' + e.message); }
 }
 
 {
