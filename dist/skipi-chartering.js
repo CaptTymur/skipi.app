@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.17.1';
+  var VERSION = '1.18.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -62,7 +62,8 @@
   var PAIR_FIELDS = ['ship_name', 'imo', 'dwt', 'open_place', 'open_from', 'open_to', 'contact_company', 'contact_email', 'step', 'rate', 'note', 'terms_table'];
 
   var POS_FIELDS = ['ship_name', 'imo', 'ship_type', 'dwt', 'dwcc', 'capacity', 'gear', 'built', 'flag', 'open_place', 'open_area', 'open_from', 'open_to',
-    'status', 'source', 'company', 'contact_email', 'note', 'tags', 'hire_idea', 'loa', 'beam', 'draft', 'crane', 'ice_class', 'fit'];
+    'status', 'source', 'company', 'contact_email', 'note', 'tags', 'hire_idea', 'loa', 'beam', 'draft', 'crane', 'ice_class', 'fit',
+    'intake_qty', 'intake_terms'];   // 1.18.0 (case 835): a conditional intake as the letter gave it — not DWCC, not deadweight
   var POS_STATUS = ['open', 'on_subs', 'fixed', 'withdrawn'];
   var SOURCES = ['mine', 'received', 'market'];
   // Trading areas: Skipi's own list. NEAR lists the pairs a ship crosses in a few days.
@@ -749,7 +750,7 @@
   function sharedPosHtml(p, bare) {
     // case 889: on a phone the actions stand right under the title — a long original text does not push them off the screen
     return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (isPhone() && !bare ? sharedActions(p, 'pos') : '')
-      + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '')
+      + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + intakeLine(p)
       + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(p.supplier) || 'Skipi') + publisherLine(p) + addrLine(p)
       + (clean(p.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(p.enquiry) + '</div>' : '')
@@ -1516,6 +1517,12 @@
   // 1.9.0, case 775: a position may carry its own DWCC — then that is what the ship takes
   function intakeOf(p) { if (num(p.dwcc)) return num(p.dwcc); var dwt = num(p.dwt); return !dwt ? 0 : dwccByLetter(p) ? dwt : Math.max(0, Math.round(dwt * 0.96 - 150)); }
   // 1.9.0, case 775: deadweight and DWCC side by side wherever the size of a ship is said
+  // 1.18.0 (case 835): «intake in Danube abt 5500 mt» — what the ship takes only under the letter's own conditions (an area, a
+  // draft, «about»). Its own line with the words as written; it never stands in for DWCC or the deadweight.
+  function intakeLine(p) {
+    var q = num(p.intake_qty), w = clean(p.intake_terms);
+    return q || w ? line(t('Intake (conditional)', 'Загрузка с условием'), [q ? thousands(q) + ' mt' : '', w].filter(Boolean).join(' — ')) : '';
+  }
   function sizeTxt(p, sep) { return [num(p.dwt) ? thousands(num(p.dwt)) + ' dwt' : '', num(p.dwcc) ? thousands(num(p.dwcc)) + ' dwcc' : ''].filter(Boolean).join(sep || ' · '); }
   // Case 675: the kind of ship and the kind of cargo, both ways. «Container fitted» on a dry ship stays dry.
   function shipKind(p) {
@@ -1588,6 +1595,10 @@
     if (!need || !dwt) { if (c.unit !== 'm3') { why.push(t('size not compared', 'размер не сравнивался')); if (!need) gap('c', 'size'); if (!dwt) gap('p', 'size'); } }
     else if (dwt < least) { fit = false; why.push(t('deadweight too small', 'мало дедвейта')); }
     else if (dwcc && dwcc < least) { fit = false; why.push(t('DWCC too small', 'мала чистая грузоподъёмность (DWCC)')); }
+    else if (!dwcc && num(p.intake_qty) && num(p.intake_qty) < least) {   // case 835: the condition may not apply to this cargo — check, do not refuse
+      why.push(t('conditional intake about ' + thousands(num(p.intake_qty)) + ' mt — check it covers the minimum', 'загрузка с условием около ' + thousands(num(p.intake_qty)) + ' т — проверьте, возьмёт ли минимум'));
+      gap('p', 'intake');
+    }
     else if (takes < least) { why.push(t('may not take the minimum: deadweight or DWCC?', 'может не взять минимум: дедвейт или DWCC?')); gap('p', 'dwcc'); }
     else if (takes < need) { score += 20; why.push(upTo ? t('within the upper limit of the cargo', 'в пределах верхней границы партии') : t('takes the minimum quantity', 'берёт минимум партии')); }
     else if (need / dwt >= 0.6) { score += 30; why.push(t('right size', 'по размеру подходит')); }
@@ -1680,7 +1691,7 @@
   // Case 677: by default only what passed the checks; «To confirm» (with what is missing) and «Excluded» (with the reason) apart.
   function gapWord(side, key) {
     if (key.indexOf('fit:') === 0) return fitNames(key.slice(4));
-    return ({ size: side === 'c' ? t('quantity', 'количество') : t('size', 'размер'), dwcc: 'DWCC', type: t('ship type', 'тип судна'),
+    return ({ size: side === 'c' ? t('quantity', 'количество') : t('size', 'размер'), dwcc: 'DWCC', intake: t('intake conditions', 'условия загрузки'), type: t('ship type', 'тип судна'),
       gear: t('gear', 'краны'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
   }
   function askOf(m) { return m.ask || m.check || []; }
@@ -1909,7 +1920,7 @@
       + '<span class="scm-step">' + esc(posStatusName(p.status || 'open')) + '</span></div>'
       + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / '))
-      + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line(t('Capacity', 'Вместимость'), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '')
+      + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + intakeLine(p) + line(t('Capacity', 'Вместимость'), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '')
       + line(t('Gear', 'Краны'), clean(p.gear)) + line(t('Built / flag', 'Год / флаг'), [clean(p.built), clean(p.flag)].filter(Boolean).join(' / '))
       + line(t('Published by', 'Кто дал'), [clean(p.company), clean(p.contact_email)].filter(Boolean).join(' · ')) + line(t('Source', 'Источник'), sourceName(p.source || 'mine')) + line(t('Hire idea', 'Идея ставки найма'), clean(p.hire_idea))
       + line(t('Length / beam / draft, m', 'Длина / ширина / осадка, м'), [clean(p.loa), clean(p.beam), clean(p.draft)].some(Boolean) ? [clean(p.loa) || '—', clean(p.beam) || '—', clean(p.draft) || '—'].join(' / ') : '')
