@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.18.0';
+  var VERSION = '1.18.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1721,7 +1721,8 @@
   // the narrowed selection (case 905).
   function suitHtml(rows, rowFn, kind, every) {
     var own = [], mine = kind === 'fleet' ? 'c' : 'p', theirs = kind === 'fleet' ? 'p' : 'c';
-    (every || rows).forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (own.indexOf(k) < 0) own.push(k); }); });
+    // 1.18.1 (case 835): a conditional intake is stated — it is to check on the candidate, never «not stated» for the opened ship
+    (every || rows).forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (k !== 'intake' && own.indexOf(k) < 0) own.push(k); }); });
     rows.forEach(function (r) { r.m.ask = (r.m['gap' + theirs.toUpperCase()] || []).filter(function (k) { return own.indexOf(k) < 0; }).map(function (k) { return gapWord(theirs, k); }); });
     own = own.map(function (k) { return gapWord(mine, k); });
     var ok = rows.filter(function (r) { return r.m.fit && !r.m.ask.length; }), ask = rows.filter(function (r) { return r.m.fit && r.m.ask.length; }), out = rows.filter(function (r) { return !r.m.fit; });
