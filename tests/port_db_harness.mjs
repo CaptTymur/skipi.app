@@ -174,6 +174,20 @@ function fakeServer(signedIn) {
   ok(s.rootEl.innerHTML.includes('data-qa="port-search"'), 'Back returns to the search');
 }
 
+// case 660 (Montline 10.12.2026): a review is signed with the vessel type as the filter names it — «General Cargo», never «general_cargo»
+{
+  const base = fakeServer(true);
+  const server = (cmd, a) => cmd === 'port_reviews_list'
+    ? base(cmd, a).then((v) => ({ ...v, reviews: v.reviews.map((r) => (r.id === 7 ? { ...r, vessel_type: 'general_cargo' } : r)) }))
+    : base(cmd, a);
+  const s = boot('en', server);
+  await tick();
+  s.api.open('UAODS'); await tick();
+  s.api.tab('reviews');
+  const page = s.rootEl.innerHTML;
+  ok(/port-review-7[\s\S]*?Skipi · SK-7F3A9C · Chief &lt;i&gt;Officer&lt;\/i&gt; · General Cargo/.test(page) && !page.includes('general_cargo'), 'case 660: the review signature names the vessel type in words, as the filter does');
+}
+
 {
   const s = boot('en', fakeServer(false));
   await tick();
