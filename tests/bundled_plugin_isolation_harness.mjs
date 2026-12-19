@@ -8207,6 +8207,89 @@ async function s1Boot(map, consent, opts) {
   ok(/if \(mode === 'live'\) \{ var addr = crewFlowAddressHtml\(\); if \(addr\) head \+=/.test(HTML), '#16: the phone screen of Crew Flow carries the same block');
 }
 
+// Cases 908 and 907 (crewing Dashboard, owner's checks 19.12.2026): «No new responses · everything has been looked at»
+// is said only about a queue that has been read; «N new» in the row of a vacancy opens the new responses to THAT vacancy.
+{
+  section('Cases 908 / 907 — crewing Dashboard: loading, failure and a read queue are told apart; «N new» opens that vacancy only');
+  const fn = (name) => (HTML.match(new RegExp('\\nfunction ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}')) || [''])[0];
+  const NAMES = ['crewDashHero', 'crewDashModel', 'crewDashIsNew', 'crewDashNotAFit', 'crewDashShowing', 'crewFlowQueueItems', 'crewDashOpenProfile', 'crewDashOpenQueue',
+    'crewFlowVacancyId', 'crewFlowVacancyRows', 'crewFlowShowAllResponses', 'crewFlowVacancyHtml', 'crewFlowFilterKey', 'crewFlowFilterRows', 'crewFlowFilterHtml'];
+  ok(NAMES.every((n) => fn(n).length > 0), 'the functions of the dashboard and of the queue filter are found: ' + NAMES.filter((n) => !fn(n)).join(', '));
+  const A = { id: 'A', name: 'Chief Officer — tanker', status: 'active', visible_to_seafarers: true }, B = { id: 'B', name: 'Chief Officer — tanker', status: 'active', visible_to_seafarers: true };
+  const item = (id, pid) => ({ intake_id: id, primary_profile_id: pid });
+  const QUEUE = [item('a1', 'A'), item('a2', 'A'), item('b1', 'B'), item('m1', ''), item('a-old', 'A')];
+  const make = () => {
+    const calls = [];
+    const box = { String, Number, Array, Object, read: { 'a-old': { action: 'seen' } }, calls,
+      crewState: { complianceProfiles: [A, B], crewFlowFilter: 'all', crewFlowVacancy: '', intakePilot: { queue: { items: [], total: 0 }, queueLastUpdated: null, detail: null, detailGeneration: 0 } },
+      crewDash: { loading: false, error: '', shortlist: {} },
+      crewMT: (en) => en, cardSafeText: (x) => String(x), escapeHtml: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (x) => String(x),
+      pilotFormatTime: (x) => String(x || '').slice(11, 16), crewDashJoining: () => null, crewDashVerdictFor: () => 'fits',
+      crewFlowSelectedProfileId: () => box.selected || '', crewFlowSelectProfile: (id) => { box.selected = String(id); },
+      roleShowModule: (m) => calls.push('show:' + m), renderCrewFlowTreeBody: () => calls.push('render') };
+    box.crewFlowReadInfo = (id) => box.read[id] || null;
+    vm.runInNewContext(NAMES.map(fn).join('\n'), box);
+    return box;
+  };
+  const hero = (box) => box.crewDashHero(box.crewDashModel());
+  const read = (box, items, total) => { box.crewState.intakePilot.queue = { items, total: total == null ? items.length : total }; box.crewState.intakePilot.queueLastUpdated = '2026-12-19T10:15:00.000Z'; };
+  try {
+    // 908 — the profiles are in hand, the queue is still on its way
+    let box = make(); box.crewDash.loading = true;
+    let h = hero(box);
+    ok(h.state === 'loading' && h.title === 'Loading responses…' && !/No new responses|looked at/.test(h.title + h.sub), '908: the queue is still loading — «Loading responses…», nothing is said about new responses or about everything being looked at');
+    // 908 — the first read failed, nothing cached
+    box = make(); box.crewDash.error = 'No connection';
+    h = hero(box);
+    ok(h.state === 'failed' && h.title === 'The responses could not be loaded' && /Retry/.test(h.sub) && !/No new responses|looked at/.test(h.title + h.sub), '908: the first read failed — a failure is said, not an empty queue');
+    // 908 — a confirmed zero
+    box = make(); read(box, [item('a-old', 'A')]);
+    h = hero(box);
+    ok(h.state === 'known' && h.title === 'No new responses' && h.sub === 'Everything that came in has been looked at.', '908: the queue is read and nothing is new — only then «No new responses · Everything that came in has been looked at.»');
+    // 908 — one new letter without a vacancy
+    box = make(); read(box, [item('m1', ''), item('a-old', 'A')]);
+    h = hero(box);
+    ok(h.title === '1 new response waits for you' && h.sub === '1 without a vacancy' && !/looked at/.test(h.sub), '908: a new letter without a vacancy is named («1 without a vacancy»), never beside «everything has been looked at»');
+    // 908 — named and loose together
+    box = make(); read(box, QUEUE);
+    h = hero(box);
+    ok(h.title === '4 new responses wait for you' && h.sub === '2 for Chief Officer — tanker · 1 for Chief Officer — tanker · 1 without a vacancy', '908: the parts under the number add up to it: ' + h.sub);
+    // 908 — a page of the queue is called a page
+    box = make(); read(box, QUEUE, 123);
+    h = hero(box);
+    ok(/ · Counted on the latest 5 of 123 responses\.$/.test(h.sub), '908: a page of the queue is not passed off as the whole: ' + h.sub);
+    box = make(); read(box, [item('a-old', 'A')], 80);
+    h = hero(box);
+    ok(h.title === 'No new responses' && h.sub === 'Counted on the latest 1 of 80 responses.' && !/Everything/.test(h.sub), '908: no new on a page of the queue — «everything has been looked at» is not claimed about the rest');
+    // 908 — a failed refresh keeps the last numbers with their time; a refresh in flight says so
+    box = make(); read(box, QUEUE); box.crewDash.error = 'No connection';
+    h = hero(box);
+    ok(h.state === 'known' && h.title === '4 new responses wait for you' && / · As read at 10:15 — the update failed\.$/.test(h.sub), '908: a failed refresh keeps the last numbers and says as of when: ' + h.sub);
+    box = make(); read(box, QUEUE); box.crewDash.loading = true;
+    h = hero(box);
+    ok(h.state === 'known' && h.title === '4 new responses wait for you' && / · Updating…$/.test(h.sub), '908: a refresh over known numbers keeps them and says «Updating…»');
+    ok(/data-qa="crew-dash-hero" data-state="' \+ hero\.state \+ '"/.test(HTML) && /data-qa="crew-dash-review" onclick="crewDashOpenQueue\(\)"/.test(HTML), '908: the block carries its state; its button opens the whole queue');
+
+    // 907 — two profiles with the same title: A has two new, B one, one letter without a vacancy
+    box = make(); read(box, QUEUE);
+    box.crewState.intakePilot.detail = { intakeId: 'b1' };
+    box.crewDashOpenProfile('A');
+    ok(box.crewState.crewFlowVacancy === 'A' && box.crewState.crewFlowFilter === 'new' && box.selected === 'A' && box.calls.join() === 'show:crewflow', '907: «2 new» of vacancy A opens Crew Flow on that vacancy, on its new responses');
+    ok(box.crewState.intakePilot.detail === null && box.crewState.intakePilot.detailGeneration === 1, '907: the response of another vacancy opened before the jump does not stay on the right');
+    let rows = box.crewFlowFilterRows(QUEUE);
+    ok(JSON.stringify(rows.map((r) => r.intake_id)) === '["a1","a2"]', '907: the list is the two new responses to A — not B\'s, not the letter without a vacancy: ' + rows.map((r) => r.intake_id).join(', '));
+    let html = box.crewFlowFilterHtml(QUEUE);
+    ok(/data-qa="crew-flow-filter-new"[^>]*>New 2</.test(html) && /data-qa="crew-flow-filter-all"[^>]*>All 3</.test(html), '907: «New 2» and «All 3» count the same queue the rows come from');
+    ok(/data-qa="crew-flow-vacancy"[^>]*>Only responses to «Chief Officer — tanker»\. <button[^>]*data-qa="crew-flow-vacancy-all"[^>]*onclick="crewFlowShowAllResponses\(\)"[^>]*>Show all responses</.test(html), '907: the queue says it is narrowed to the vacancy and offers «Show all responses»');
+    box.crewFlowShowAllResponses();
+    rows = box.crewFlowFilterRows(QUEUE); html = box.crewFlowFilterHtml(QUEUE);
+    ok(box.crewState.crewFlowVacancy === '' && rows.length === 4 && /New 4</.test(html) && /All 5</.test(html) && !/crew-flow-vacancy/.test(html) && box.calls.includes('render'), '907: «Show all responses» returns the whole queue — 4 new of 5, the line is gone');
+    box.crewDashOpenProfile('A'); box.crewDashOpenQueue();
+    ok(box.crewState.crewFlowVacancy === '' && box.crewFlowFilterRows(QUEUE).length === 4, '907: the big button of the dashboard opens the whole queue, whatever vacancy was opened before');
+  } catch (e) { ok(false, '908 / 907 drill crashed: ' + (e.stack || e.message)); }
+}
+
+
 // Case 238 (30.11.2026): the phone screen of Crew Flow has no left panel. When the inbound
 // address arrives (or is copied) the redraw must be the phone's own — the desktop redraw
 // writes into a panel that is not there and the phone showed «Unhandled: Cannot set
