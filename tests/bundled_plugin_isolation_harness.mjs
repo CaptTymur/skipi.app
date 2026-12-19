@@ -5574,10 +5574,10 @@ const CV_DL = '/sdcard/Download/';
     const { sandbox, html } = await bootCv({ platform: 'ios' });
     ok(sandbox.hostPlatform === 'ios', "hostPlatform === 'ios'");
     ok(!html.includes('mobileExportCv(') && !html.includes('Export .pdf') && !html.includes('Export .docx'), '(m) iOS: no Export buttons (share command is Err under cfg(not(android)), Downloads = app container)');
-    ok(!html.includes('Export is available on desktop and Android') && html.includes('To keep the file, tap Share and choose Save to Files.'), '(m) iOS, case 881: the line names the way the file leaves the iPhone — Share → Save to Files');
+    ok(!html.includes('Export is available on desktop and Android') && html.includes('To keep the file, tap the Share icon above and choose Save to Files.'), '(m) iOS, case 881: the line names the way the file leaves the iPhone — Share → Save to Files');
     ok(cvLabelAt(html, 'Marital status') > 0 && html.includes('Sea-going experience'), '(m) iOS: the form itself is drawn');
     const { html: hr } = await bootCv({ platform: 'ios', lang: 'ru' });
-    ok(hr.includes('Чтобы сохранить файл, нажмите «Поделиться» и выберите «Сохранить в Файлы».') && !hr.includes('Экспорт доступен на десктопе и Android') && !hr.includes('To keep the file'), '(m) iOS RU, case 881: «Чтобы сохранить файл, нажмите «Поделиться»…»');
+    ok(hr.includes('Чтобы сохранить файл, нажмите значок «Поделиться» вверху и выберите «Сохранить в Файлы».') && !hr.includes('Экспорт доступен на десктопе и Android') && !hr.includes('To keep the file'), '(m) iOS RU, case 881: «Чтобы сохранить файл, нажмите «Поделиться»…»');
   } catch (e) { ok(false, '№260 ios drill crashed: ' + e.message); }
   try {
     const app = await bootCv({ platform: 'linux' });
@@ -5608,7 +5608,9 @@ const CV_DL = '/sdcard/Download/';
         mobile_share_dispatch: async () => { shareSawPrepared = prepared; return 'Share sheet opened'; },
       };
       const { sandbox, invokeCalls, toasts, html } = await bootCv({ platform, hooks });
-      ok(/<button[^>]*data-qa="mobile-cv-share"[^>]*onclick="mobileShareCv\(\)"[^>]*>Share<\/button>/.test(html), `881 ${platform}: a «Share» button wired to mobileShareCv()`);
+      ok(/<button class="mobile-action-icon"[^>]*data-qa="mobile-cv-share"[^>]*aria-label="Share"[^>]*onclick="mobileShareCv\(\)"[^>]*><svg[^>]*aria-hidden="true">/.test(html), `881 ${platform}: Share is the standard sign (square with an arrow out), an icon button named «Share», wired to mobileShareCv()`);
+      ok(!/>Share<\/button>/.test(html) && !/class="btn[^"]*"[^>]*mobileShareCv/.test(html), `881 ${platform}: no wide «Share» button (owner 19.12.2026)`);
+      ok(html.indexOf('data-qa="mobile-cv-share"') < html.indexOf('<div class="mobile-stats">') && !html.includes('font-size:17px;">CV</span>'), `881 ${platform}: the sign sits in the corner of the CV card, in place of the «CV» badge`);
       ok(html.indexOf('data-qa="mobile-cv-share"') > 0 && html.indexOf('data-qa="mobile-cv-share"') < html.indexOf('<div class="mobile-cv-paper">'), `881 ${platform}: the button sits ABOVE the form`);
       ok((html.match(/data-qa="mobile-cv-share"/g) || []).length === 1, `881 ${platform}: exactly one Share button`);
       const before = invokeCalls.length;
@@ -5628,13 +5630,13 @@ const CV_DL = '/sdcard/Download/';
   }
   try {
     const { html } = await bootCv({ platform: 'android' });
-    ok(/class="btn btn-outline mobile-grow"[^>]*onclick="mobileExportCv\('pdf'\)"/.test(html), '881 android: with Share drawn, «Export .pdf» is the outline button — one accent action on the screen');
+    ok(/class="btn btn-accent mobile-grow"[^>]*onclick="mobileExportCv\('pdf'\)"/.test(html), '881 android: «Export .pdf» stays the accent button, as before');
     const { html: hr } = await bootCv({ platform: 'android', lang: 'ru' });
-    ok(/data-qa="mobile-cv-share"[^>]*>Поделиться<\/button>/.test(hr), '881 RU: the button reads «Поделиться»');
+    ok(/data-qa="mobile-cv-share"[^>]*aria-label="Поделиться"/.test(hr), '881 RU: the sign is named «Поделиться»');
   } catch (e) { ok(false, '881 android layout drill crashed: ' + e.message); }
   try {
     const { sandbox, invokeCalls, toasts, html } = await bootCv({ platform: 'linux' });
-    ok(!html.includes('mobile-cv-share') && !html.includes('mobileShareCv('), '881 web/desktop shell: no Share button where no system sheet exists');
+    ok(!html.includes('mobile-cv-share') && !html.includes('mobileShareCv(') && html.includes('font-size:17px;">CV</span>'), '881 web/desktop shell: no Share sign where no system sheet exists — the corner keeps the «CV» badge');
     ok(/class="btn btn-accent mobile-grow"[^>]*onclick="mobileExportCv\('pdf'\)"/.test(html), '881 web/desktop shell: «Export .pdf» stays the accent button');
     const before = invokeCalls.length;
     await sandbox.mobileShareCv();

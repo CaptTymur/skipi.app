@@ -10228,24 +10228,18 @@ async function renderMobileCv(){
         // missing profile field for the hint below.
         var missing=fields.some(function(f){return f[0]!=='Experience'&&!String(f[1]==null?'':f[1]).trim();});
         var salary=sp.min_salary?(sp.min_salary+' '+(sp.currency||sp.min_salary_currency||'USD')):'--';
-        var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">CV</div><div class="mobile-card-sub">'+mobileEsc(ru?'Бланк Seafarer\'s Application Form — как на десктопе.':'Seafarer\'s Application Form — the same form as on the desktop.')+'</div></div><span class="mobile-action-icon" style="width:38px;height:38px;font-size:17px;">CV</span></div></div>';
+        var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">CV</div><div class="mobile-card-sub">'+mobileEsc(ru?'Бланк Seafarer\'s Application Form — как на десктопе.':'Seafarer\'s Application Form — the same form as on the desktop.')+'</div></div>'+mobileCvShareIconHtml(ru)+'</div></div>';
         h+='<div class="mobile-stats">';
         h+='<div class="mobile-stat"><strong>'+certs.length+'</strong><span>Certificates</span></div>';
         h+='<div class="mobile-stat"><strong>'+work.length+'</strong><span>Sea service</span></div>';
         h+='<div class="mobile-stat"><strong>'+mobileCompletenessPercent()+'%</strong><span>Profile</span></div>';
         h+='</div>';
-        // Case 881: «Share» above the form hands the current CV file (PDF) to the system share sheet —
-        // the seafarer picks mail, a messenger or «Save to Files» himself. Drawn only where a sheet exists.
-        var canShare=platformCanShareNatively();
-        if(canShare){
-            h+='<div class="mobile-actions" style="margin-bottom:10px;"><button class="btn btn-accent mobile-grow" type="button" data-qa="mobile-cv-share" onclick="mobileShareCv()">'+mobileEsc(ru?'Поделиться':'Share')+'</button></div>';
-        }
         if(hostPlatform==='ios'){
             // Downloads is the app container on iOS, so a file exported there would land where the
             // user cannot reach it: on the iPhone the file leaves through Share («Save to Files»).
-            h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Чтобы сохранить файл, нажмите «Поделиться» и выберите «Сохранить в Файлы».':'To keep the file, tap Share and choose Save to Files.')+'</div>';
+            h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Чтобы сохранить файл, нажмите значок «Поделиться» вверху и выберите «Сохранить в Файлы».':'To keep the file, tap the Share icon above and choose Save to Files.')+'</div>';
         }else{
-            h+='<div class="mobile-actions" style="margin-bottom:10px;"><button class="btn '+(canShare?'btn-outline':'btn-accent')+' mobile-grow" type="button" onclick="mobileExportCv(\'pdf\')">Export .pdf</button><button class="btn btn-outline mobile-grow" type="button" onclick="mobileExportCv(\'docx\')">Export .docx</button></div>';
+            h+='<div class="mobile-actions" style="margin-bottom:10px;"><button class="btn btn-accent mobile-grow" type="button" onclick="mobileExportCv(\'pdf\')">Export .pdf</button><button class="btn btn-outline mobile-grow" type="button" onclick="mobileExportCv(\'docx\')">Export .docx</button></div>';
         }
         if(missing){
             h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Часть полей заполняется на десктопе: Settings → Seafarer profile':'Some fields are filled on desktop: Settings → Seafarer profile')+'</div>';
@@ -10288,6 +10282,14 @@ async function renderMobileCv(){
 // the same command the mailing uses (prepare_dispatch_attachments → <vault>/_dispatch), so nothing is
 // left in Downloads. The iPhone sheet receives the file alone: a text item beside it would be saved
 // or sent as a second object. Closing the sheet returns to this screen — nothing is marked as sent.
+// Owner 19.12.2026: Share is the standard phone sign — a square with an arrow out of it — in the
+// corner of the CV card, not a wide button. Where no system sheet exists the corner keeps the «CV» badge.
+function mobileCvShareIconHtml(ru){
+    if(!platformCanShareNatively())return '<span class="mobile-action-icon" style="width:38px;height:38px;font-size:17px;">CV</span>';
+    var label=ru?'Поделиться':'Share';
+    return '<button class="mobile-action-icon" type="button" data-qa="mobile-cv-share" aria-label="'+label+'" title="'+label+'" onclick="mobileShareCv()" style="width:44px;height:44px;border:0;padding:0;cursor:pointer;">'
+        +'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></svg></button>';
+}
 var mobileCvShareBusy=false;
 async function mobileShareCv(){
     var ru=getUiLang()==='ru';
