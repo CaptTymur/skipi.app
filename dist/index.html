@@ -24083,6 +24083,22 @@ function crewDashModel() {
   model.rows.sort(function(a, b){ return (b.fresh - a.fresh) || (b.responses - a.responses) || String(a.profile.name || '').localeCompare(String(b.profile.name || '')); });
   return model;
 }
+function crewDashHero(m) {
+  var T = crewMT, p = crewState.intakePilot || {}, q = p.queue || {};
+  var known = !!p.queueLastUpdated;
+  if (!known && crewDash.loading) return { state: 'loading', title: T('Loading responses…', 'Загружаю отклики…'), sub: T('The numbers appear when the queue has been read.', 'Числа появятся, когда очередь будет прочитана.') };
+  if (!known && crewDash.error) return { state: 'failed', title: T('The responses could not be loaded', 'Отклики не удалось загрузить'), sub: T('Nothing is known about new responses yet. Press «Retry» above.', 'О новых откликах пока ничего не известно. Нажмите «Повторить» выше.') };
+  var named = 0, parts = m.rows.filter(function(r){ return r.fresh > 0; }).map(function(r){ named += r.fresh; return r.fresh + ' ' + T('for', 'на') + ' ' + cardSafeText(r.profile.name || ''); });
+  var loose = m.fresh - named;
+  if (loose > 0) parts.push(loose + ' ' + T('without a vacancy', 'без вакансии'));
+  var whole = Number(q.total), page = known && whole > m.total;
+  var title = m.fresh ? (m.fresh + ' ' + (m.fresh === 1 ? T('new response waits for you', 'новый отклик ждёт вас') : T('new responses wait for you', 'новых откликов ждут вас'))) : T('No new responses', 'Новых откликов нет');
+  var sub = parts.length ? parts.join(' · ') : (page ? '' : T('Everything that came in has been looked at.', 'Всё пришедшее просмотрено.'));
+  if (page) sub += (sub ? ' · ' : '') + T('Counted on the latest ' + m.total + ' of ' + whole + ' responses.', 'Посчитано по последним ' + m.total + ' из ' + whole + ' откликов.');
+  if (known && crewDash.error) sub += ' · ' + T('As read at ', 'По состоянию на ') + pilotFormatTime(p.queueLastUpdated) + T(' — the update failed.', ' — обновить не удалось.');
+  else if (known && crewDash.loading) sub += ' · ' + T('Updating…', 'Обновляю…');
+  return { state: known ? 'known' : 'idle', title: title, sub: sub };
+}
 function crewDashPaint() {
   var host = crewDashHost();
   if (!host || !crewDashActive()) return;
@@ -24093,12 +24109,13 @@ function crewDashPaint() {
   var m = crewDashModel();
   var out = head;
   if (crewDash.error) out += '<div class="crew-dash-note error" data-qa="crew-dash-error">' + escapeHtml(crewDash.error) + ' <button type="button" class="ghost" onclick="crewDashLoad()">' + escapeHtml(T('Retry', 'Повторить')) + '</button></div>';
-  // 1. What waits for the operator.
-  var byProfile = m.rows.filter(function(r){ return r.fresh > 0; }).map(function(r){ return r.fresh + ' ' + T('for', 'на') + ' ' + cardSafeText(r.profile.name || ''); });
-  out += '<section class="crew-dash-hero" data-qa="crew-dash-hero"><div><div class="crew-dash-hero-title">'
-    + escapeHtml(m.fresh ? (m.fresh + ' ' + (m.fresh === 1 ? T('new response waits for you', 'новый отклик ждёт вас') : T('new responses wait for you', 'новых откликов ждут вас'))) : T('No new responses', 'Новых откликов нет'))
-    + '</div><div class="crew-dash-hero-sub">' + escapeHtml(byProfile.length ? byProfile.join(' · ') : T('Everything that came in has been looked at.', 'Всё пришедшее просмотрено.')) + '</div></div>'
-    + '<button type="button" class="crew-dash-hero-go" data-qa="crew-dash-review" onclick="roleShowModule(\'crewflow\')">' + escapeHtml(m.fresh ? T('Review new responses', 'Разобрать новые отклики') : T('Open Crew Flow', 'Открыть Crew Flow')) + '</button></section>';
+  // 1. What waits for the operator. Case 908: «no new responses» is said only about a queue that has been read.
+  // While the first read is on its way the screen says it is loading; a failed first read is a failure, not an
+  // empty queue; a failed refresh keeps the last numbers with their time; a page of the queue is called a page.
+  var hero = crewDashHero(m);
+  out += '<section class="crew-dash-hero" data-qa="crew-dash-hero" data-state="' + hero.state + '"><div><div class="crew-dash-hero-title">'
+    + escapeHtml(hero.title) + '</div><div class="crew-dash-hero-sub">' + escapeHtml(hero.sub) + '</div></div>'
+    + '<button type="button" class="crew-dash-hero-go" data-qa="crew-dash-review" onclick="crewDashOpenQueue()">' + escapeHtml(hero.state === 'known' && m.fresh ? T('Review new responses', 'Разобрать новые отклики') : T('Open Crew Flow', 'Открыть Crew Flow')) + '</button></section>';
   // 2. The profiles at a glance, and who joins soonest.
   var all = m.showing + m.hidden + m.closed;
   var seg = function(n){ return all ? (n / all * 100) : 0; };
@@ -24156,26 +24173,48 @@ function crewDashPaint() {
   host.innerHTML = out;
 }
 // A profile row opens Crew Flow compared against that profile.
+// Case 907: «N new» in the row of a vacancy opens the new responses TO THAT VACANCY — not every new response
+// with that vacancy as the yardstick. The queue says it is narrowed and offers the way back to all responses;
+// a response opened before the jump does not stay on the right beside another vacancy's queue.
 function crewDashOpenProfile(profileId) {
   try { crewFlowSelectProfile(profileId); } catch (_) {}
+  crewState.crewFlowVacancy = String(profileId || '');
   crewState.crewFlowFilter = 'new';
+  var p = crewState.intakePilot;
+  if (p && p.detail) { p.detailGeneration = (p.detailGeneration || 0) + 1; p.detail = null; }
   roleShowModule('crewflow');
+}
+function crewDashOpenQueue() { crewState.crewFlowVacancy = ''; roleShowModule('crewflow'); }
+function crewFlowVacancyId() { return String(crewState.crewFlowVacancy || ''); }
+function crewFlowVacancyRows(rows) {
+  var v = crewFlowVacancyId();
+  return v ? rows.filter(function(i){ return String((i && i.primary_profile_id) || '') === v; }) : rows;
+}
+function crewFlowShowAllResponses() { crewState.crewFlowVacancy = ''; renderCrewFlowTreeBody(); }
+function crewFlowVacancyHtml() {
+  var v = crewFlowVacancyId();
+  if (!v) return '';
+  var profile = (crewState.complianceProfiles || []).filter(function(x){ return String(x.id) === v; })[0];
+  return '<div class="cf-vacancy" data-qa="crew-flow-vacancy" style="font-size:12px;color:var(--text2);padding:4px 0 6px;">' + escapeHtml(crewMT('Only responses to «', 'Только отклики на «') + cardSafeText((profile && profile.name) || '') + '». ')
+    + '<button type="button" class="ghost" data-qa="crew-flow-vacancy-all" style="padding:2px 8px;font-size:12px;" onclick="crewFlowShowAllResponses()">' + escapeHtml(crewMT('Show all responses', 'Показать все отклики')) + '</button></div>';
 }
 // ---- Crew Flow: the queue filter and «Not a fit» --------------------------------------
 function crewFlowFilterKey() { var f = crewState.crewFlowFilter; return (f === 'new' || f === 'fits') ? f : 'all'; }
 function crewFlowSetFilter(f) { crewState.crewFlowFilter = f; renderCrewFlowTreeBody(); }
 function crewFlowFilterRows(rows) {
   var f = crewFlowFilterKey(), pid = crewFlowSelectedProfileId();
+  rows = crewFlowVacancyRows(rows);
   if (f === 'new') return rows.filter(function(i){ return !crewFlowReadInfo(i.intake_id); });
   if (f === 'fits') return rows.filter(function(i){ return pid && crewDashVerdictFor(i, pid) === 'fits'; });
   return rows;
 }
 function crewFlowFilterHtml(rows) {
   var f = crewFlowFilterKey(), pid = crewFlowSelectedProfileId();
+  rows = crewFlowVacancyRows(rows);   // case 907: the three counts are of the same queue the rows come from
   var n = { 'new': rows.filter(function(i){ return !crewFlowReadInfo(i.intake_id); }).length,
     fits: pid ? rows.filter(function(i){ return crewDashVerdictFor(i, pid) === 'fits'; }).length : 0, all: rows.length };
   var chip = function(k, word){ return '<button type="button" class="cf-chip' + (f === k ? ' on' : '') + '" data-qa="crew-flow-filter-' + k + '" aria-pressed="' + (f === k) + '" onclick="crewFlowSetFilter(\'' + k + '\')">' + escapeHtml(word) + ' ' + n[k] + '</button>'; };
-  return '<div class="cf-chips" role="group" aria-label="' + escapeAttr(crewMT('Show', 'Показать')) + '">' + chip('new', crewMT('New', 'Новые')) + chip('fits', crewMT('Fits', 'Подходят')) + chip('all', crewMT('All', 'Все')) + '</div>';
+  return crewFlowVacancyHtml() + '<div class="cf-chips" role="group" aria-label="' + escapeAttr(crewMT('Show', 'Показать')) + '">' + chip('new', crewMT('New', 'Новые')) + chip('fits', crewMT('Fits', 'Подходят')) + chip('all', crewMT('All', 'Все')) + '</div>';
 }
 // «Not a fit» is kept on this device for now (owner 14.12.2026), like the «Ignore» it replaces: the row leaves
 // the queue, and «Show hidden» in Actions brings it back.
