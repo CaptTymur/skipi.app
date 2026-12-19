@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.17.0';
+  var VERSION = '1.17.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -2101,7 +2101,12 @@
   function peeked() {
     var k = state.peek; if (!k) return null;
     var x = (k.kind === 'pos' ? allPositions() : allCargoes()).filter(function (r) { return r.id === k.id; })[0], base = k.kind === 'pos' ? state.cargo : state.pos;
-    return x && base ? { kind: k.kind, x: x, base: base, m: k.kind === 'pos' ? match(base, x) : match(x, base) } : null;
+    if (!x || !base) return null;
+    // the match reads as in the row of the list: what the opened record itself lacks is said once above the list, only
+    // what the candidate lacks is «to confirm» (1.17.1: the window turned the record's own gap into «to confirm»)
+    var m = k.kind === 'pos' ? match(base, x) : match(x, base), own = (k.kind === 'pos' ? m.gapC : m.gapP) || [], side = k.kind === 'pos' ? 'p' : 'c';
+    m.ask = ((k.kind === 'pos' ? m.gapP : m.gapC) || []).filter(function (g) { return own.indexOf(g) < 0; }).map(function (g) { return gapWord(side, g); });
+    return { kind: k.kind, x: x, base: base, m: m };
   }
   function peekHtml() {
     var k = peeked(); if (!k || state.compose) return '';
