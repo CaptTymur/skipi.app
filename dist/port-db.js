@@ -50,7 +50,7 @@
     var parts = ['Skipi'];
     if (x && x.author) parts.push(String(x.author));
     if (x && x.rank) parts.push(String(x.rank));
-    if (x && x.vessel_type) parts.push(String(x.vessel_type));
+    if (x && x.vessel_type) parts.push(typeName(x.vessel_type));   // case 660: «General Cargo», as the filter names it
     var level = levelWord(x && x.author_level);
     if (level) parts.push(level);
     return parts.join(' · ');
