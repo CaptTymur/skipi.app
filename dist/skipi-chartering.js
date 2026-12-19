@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.15.1';
+  var VERSION = '1.15.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -699,7 +699,7 @@
     return '<div class="scm-addr" data-qa="compose-addr"><div class="scm-hint">' + esc(lead) + '</div>' + a.options.map(function (o, i) {
       return '<div class="scm-addr-row">' + btn(clean(o.email), 'useAddress(' + i + ')', { small: true, primary: clean(state.compose.to).toLowerCase() === clean(o.email).toLowerCase(), qa: 'compose-addr-' + i })
         + '<span class="scm-hint">' + esc(addrSource(o)) + '</span></div>';
-    }).join('') + '</div></div>';
+    }).join('') + '</div>';
   }
   function publisherLine(x) { return line(t('Publisher', 'Публикатор'), publisher(x) || (guest() ? t('shown to Skipi Chartering accounts', 'видят аккаунты Skipi «Фрахтование»') : '')); }
   // A market ship may come without its name (to a guest — always): it is called by its type.
