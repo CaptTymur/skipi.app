@@ -53,13 +53,14 @@ function boot(lang, server, storage, more) {
   const results = { innerHTML: '' };
   const mine = { scrolled: 0, scrollIntoView() { mine.scrolled += 1; } };
   const typeSlot = { innerHTML: '' };
+  const own = { hidden: false };
   const sandbox = {
     console, Intl, Promise, Date, setTimeout,
     JSON, Array, localStorage: storage || { getItem: () => null, setItem() {}, removeItem() {} },
     document: {
       head: { appendChild(s) { vm.runInContext(read('dist', 'skipi-ports.data.js'), ctx); s.onload(); } },
       createElement: () => ({}),
-      getElementById: (id) => (id === 'pdb-results' && rootEl.innerHTML.includes('id="pdb-results"') ? results : id === 'pdb-mine' && rootEl.innerHTML.includes('id="pdb-mine"') ? mine : id === 'pdb-type-slot' && rootEl.innerHTML.includes('id="pdb-type-slot"') ? typeSlot : null),
+      getElementById: (id) => (id === 'pdb-results' && rootEl.innerHTML.includes('id="pdb-results"') ? results : id === 'pdb-mine' && rootEl.innerHTML.includes('id="pdb-mine"') ? mine : id === 'pdb-type-slot' && rootEl.innerHTML.includes('id="pdb-type-slot"') ? typeSlot : id === 'pdb-own' && rootEl.innerHTML.includes('id="pdb-own"') ? own : null),
     },
   };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
@@ -74,7 +75,7 @@ function boot(lang, server, storage, more) {
     invoke: (cmd, args) => { calls.push([cmd, args]); return server(cmd, args || {}); },
     rail: sandbox.skipiRailHtml, copy: (text) => copied.push(text),
   }, more || {}));
-  return { api: sandbox.SkipiPortDb, rootEl, results, calls, toasts, copied, mine, typeSlot, rail: sandbox.skipiRailHtml };
+  return { api: sandbox.SkipiPortDb, rootEl, results, calls, toasts, copied, mine, typeSlot, own, rail: sandbox.skipiRailHtml };
 }
 
 function fakeServer(signedIn) {
@@ -302,6 +303,16 @@ function fakeServer(signedIn) {
   ok(s.rootEl.innerHTML.includes('port-row-GEPTI') && /data-qa="port-only-reviewed" aria-pressed="false"/.test(s.rootEl.innerHTML), 'case 733: switched off, every port is back');
   s = boot('ru', fakeServer(true), null, { profile: () => 'chartering', listExtra: () => '<div id="ch-my-ports"></div>' }); await tick();
   ok(s.rootEl.innerHTML.indexOf('id="ch-my-ports"') > 0 && s.rootEl.innerHTML.indexOf('id="ch-my-ports"') < s.rootEl.innerHTML.indexOf('id="pdb-results"'), 'case 733: a chartering account sees «Мои порты» first, the reviews after them');
+  // case 873: on the phone the search answer was drawn under the long «My ports» list, below the keyboard
+  ok(/<div id="pdb-own">/.test(s.rootEl.innerHTML) && s.own.hidden === false, 'case 873: with nothing typed «Мои порты» are shown');
+  s.api.search('singa');
+  ok(s.own.hidden === true && s.results.innerHTML.includes('port-row-SGSIN'), 'case 873: typing «singa» puts the answer right under the field — «Мои порты» step aside, Singapore is in the list');
+  s.api.search('SINGAPORE');
+  ok(s.own.hidden === true && s.results.innerHTML.includes('port-row-SGSIN'), 'case 873: «SINGAPORE» in any case finds the port of the common base, whether it is among my ports or not');
+  s.api.search('');
+  ok(s.own.hidden === false, 'case 873: the field cleared — «Мои порты» are back');
+  s.api.search('singa'); s.api.open('SGSIN'); s.api.back && s.api.back();
+  ok(!/id="pdb-own"/.test(s.rootEl.innerHTML) || /<div id="pdb-own" hidden>/.test(s.rootEl.innerHTML), 'case 873: a list drawn anew with the search still typed keeps «Мои порты» aside');
   s = boot('ru', fakeServer(true), null, { listExtra: () => '<div id="x-extra"></div>' }); await tick();
   ok(s.rootEl.innerHTML.indexOf('id="x-extra"') > s.rootEl.innerHTML.indexOf('id="pdb-results"'), 'case 733: for the other profiles the order of the list is as before');
 }

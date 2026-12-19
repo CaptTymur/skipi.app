@@ -287,7 +287,9 @@
       + '<div class="pdb-filters" data-qa="port-filters">' + countriesHtml() + '<span id="pdb-type-slot">' + typePillHtml() + '</span>'
       + '<button type="button" class="pdb-pill' + (state.reviewed ? ' on' : '') + '" data-qa="port-only-reviewed" aria-pressed="' + (state.reviewed ? 'true' : 'false') + '" onclick="SkipiPortDb.onlyReviewed()">' + esc(t('Only with reviews', 'Только с отзывами')) + '</button></div>'
       // a chartering account's own ports come first (table of the mock-up: My ports · Latest reviews · Ports with reviews)
-      + (profile() === 'chartering' ? extra('listExtra') : '')
+      // Case 873: while a port is being searched the answer stands right under the field — on a phone the
+      // long list of own ports pushed it below the keyboard. The own ports step aside and return with an empty field.
+      + (profile() === 'chartering' ? '<div id="pdb-own"' + (searching() ? ' hidden' : '') + '>' + extra('listExtra') + '</div>' : '')
       + '<div id="pdb-results" class="pdb-results">' + resultsHtml() + '</div>' + (profile() === 'chartering' ? '' : extra('listExtra'))
       + (release ? '<div class="pdb-foot">' + esc(t('Port list: UN/LOCODE ' + release, 'Список портов: UN/LOCODE ' + release)) + '</div>' : '')
       + '</div>';
@@ -510,8 +512,11 @@
     root.innerHTML = html();
     if (state.code && typeof deps.railReveal === 'function') { try { deps.railReveal(root); } catch (e) {} }
   }
+  function searching() { return !!(state.query.trim() || state.country); }
   function renderResults() {
     var box = root && global.document.getElementById('pdb-results'), pill = root && global.document.getElementById('pdb-type-slot');
+    var own = root && global.document.getElementById('pdb-own');
+    if (own) own.hidden = searching();
     if (pill) pill.innerHTML = typePillHtml();
     if (box) box.innerHTML = resultsHtml(); else rerender();
   }
