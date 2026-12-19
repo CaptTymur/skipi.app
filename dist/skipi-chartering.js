@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.15.2';
+  var VERSION = '1.16.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -27,6 +27,7 @@
     ['reefer', 'Reefer plugs', 'Рефрижераторные розетки'], ['imdg', 'Fitted for dangerous goods', 'Допуск к опасным грузам'], ['co2', 'CO2 in holds', 'Система CO2 в трюмах'], ['a60', 'A60 bulkhead', 'Переборка A60'],
     ['itf', 'ITF agreement', 'Договор ITF'], ['cement', 'Cement holes', 'Цементные лючки'], ['lakes', 'Great Lakes fitted', 'Для Великих озёр'], ['logs', 'Log fitted', 'Для леса'],
     ['aussie', 'Australia fitted', 'Для австралийских портов'], ['heavy', 'Strengthened for heavy cargo', 'Усилен под тяжёлые грузы'], ['scrubber', 'Scrubber', 'Скруббер']];
+  var FIT_HINT = { box: /\bbox/i, open_hatch: /open[\s-]*hatch/i, grab: /\bgrabs?\b/i };
   var FORMS = [['', '— suggest for me —', '— предложить —'], ['gencon', 'GENCON (voyage charter)', 'GENCON (рейсовый чартер)'], ['conline', 'CONLINE booking note (liner terms)', 'CONLINE букинг-нота (линейные условия)'],
     ['asbatankvoy', 'ASBATANKVOY (tankers)', 'ASBATANKVOY (танкеры)'], ['nype', 'NYPE (time charter)', 'NYPE (тайм-чартер)'], ['baltime', 'BALTIME (time charter)', 'BALTIME (тайм-чартер)'], ['other', 'Other form', 'Другая проформа']];
   var TERM_KEYS = [['freight', 'Freight', 'Фрахт'], ['laycan', 'Laycan', 'Лейкан'], ['load_rate', 'Loading rate', 'Норма погрузки'], ['discharge_rate', 'Discharging rate', 'Норма выгрузки'],
@@ -731,29 +732,29 @@
   function sharedHead(title) {
     return '<div class="scm-head"><div class="scm-title">' + esc(title) + '</div><span class="scm-step scm-step-quoted" data-qa="shared-mark">' + esc(t('Skipi market', 'Рынок Skipi')) + '</span></div>';
   }
-  function sharedCargoHtml(c) {
+  function sharedCargoHtml(c, bare) {
     var gone = sharedGone(c);
     return '<div class="scm-pane scm-card" data-qa="shared-cargo">' + sharedHead([portsText(c, 'load') || '—', portsText(c, 'discharge') || '—'].join(' → '))
       + (gone ? '<div class="scm-note" data-qa="shared-timed-out">' + esc(gone === 'laycan'
         ? t('This listing has timed out: its laycan (' + laycanText(c) + ') has passed. It is kept for reference and is not offered as a live cargo.', 'Срок этой записи истёк: лейкан (' + laycanText(c) + ') прошёл. Запись оставлена для справки и как действующий груз не предлагается.')
         : t('This listing has timed out: it was published more than 96 hours ago. It is kept for reference and is not offered as a live cargo.', 'Срок этой записи истёк: она опубликована больше 96 часов назад. Запись оставлена для справки и как действующий груз не предлагается.')) + '</div>' : '')
-      + (isPhone() ? sharedActions(c, 'cargo') : '')
+      + (isPhone() && !bare ? sharedActions(c, 'cargo') : '')
       + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', '))
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
       + line(t('Published', 'Опубликовано'), utcMoment(c.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(c.supplier) || 'Skipi') + publisherLine(c) + addrLine(c)
       + (clean(c.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(c.enquiry) + '</div>' : '')
-      + (gone ? '' : '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your cargoes to work on it: request freight, keep the negotiation.',
-        'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои грузы, чтобы работать: запрашивать фрахт, вести торг.')) + '</div>') + (isPhone() ? '' : sharedActions(c, 'cargo')) + '</div>';
+      + (bare ? '' : (gone ? '' : '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your cargoes to work on it: request freight, keep the negotiation.',
+        'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои грузы, чтобы работать: запрашивать фрахт, вести торг.')) + '</div>') + (isPhone() ? '' : sharedActions(c, 'cargo'))) + '</div>';
   }
-  function sharedPosHtml(p) {
+  function sharedPosHtml(p, bare) {
     // case 889: on a phone the actions stand right under the title — a long original text does not push them off the screen
-    return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (isPhone() ? sharedActions(p, 'pos') : '')
+    return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (isPhone() && !bare ? sharedActions(p, 'pos') : '')
       + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '')
       + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(p.supplier) || 'Skipi') + publisherLine(p) + addrLine(p)
       + (clean(p.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(p.enquiry) + '</div>' : '')
-      + '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your positions to keep it with your notes.',
-        'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои позиции, чтобы держать со своими заметками.')) + '</div>' + (isPhone() ? '' : sharedActions(p, 'pos')) + '</div>';
+      + (bare ? '' : '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your positions to keep it with your notes.',
+        'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои позиции, чтобы держать со своими заметками.')) + '</div>' + (isPhone() ? '' : sharedActions(p, 'pos'))) + '</div>';
   }
   // Every answer that carries a cargo carries its ships too; the list row is refreshed from it.
   function take(res) {
@@ -1222,7 +1223,12 @@
     if (a !== null && b !== null && b - a > 96 * 3600000) return 'time';
     return '';
   }
-  function posStale(p) { var last = p.open_to || p.open_from; return !!last && last < nowLocal().slice(0, 10); }
+  // Case 903 (Montline 19.12.2026): «01.10.2027 – 31.10.2026» — a period that ends before it starts is a slip of the source,
+  // not a ship whose dates have passed: nothing is concluded from it, the dates are to confirm; the year is not guessed.
+  function datesOdd(p) { return !!p.open_from && !!p.open_to && p.open_to < p.open_from; }
+  function posStale(p) { var last = p.open_to || p.open_from; return !datesOdd(p) && !!last && last < nowLocal().slice(0, 10); }
+  // Case 905: a «spot» cargo has no laycan of its own — the match takes the next 10 days as its window and says so.
+  function spotCargo(c) { return !!c && !(c.laycan_from || c.laycan_to) && /\b(spot|prompt|ppt)\b/i.test([c.laycan_note, c.enquiry, c.tags, c.laycan].join(' ')); }
   function checksHtml(kind, key, label) {
     var have = String((state[kind] || {})[key] || '').split(',').filter(Boolean);
     return '<div class="scm-field scm-wide"><span class="scm-label">' + esc(label) + '</span><div class="scm-checks" data-qa="scm-' + kind + '-' + key + '">' + FIT.map(function (f) {
@@ -1425,6 +1431,15 @@
     if (clean(f.cname) && clean(c.cargo_name).toLowerCase().indexOf(clean(f.cname).toLowerCase()) < 0) return false;
     return true;
   }
+  // Case 883 (Montline 18.12.2026): «2 cranes x 25 t, no grabs» was read as gearless (any «без» / denial), while «TBC»,
+  // «unknown» and «no cranes» passed as geared. A denial counts only for the gear it names; grabs are another matter
+  // (`fit: grab`). 'yes' — cranes are stated, 'no' — stated that there are none, '' — empty, unknown or contradictory: to confirm.
+  var GEAR_NO = /gearless|ungeared|non[- ]?geared|(?:\bno|\bw\/o|\bwithout|\bnil)\s+(?:own\s+)?(?:cranes?|gears?|derricks?)\b|без\s+(?:своих\s+|собственных\s+)?(?:кран|стрел|грузов\S*\s+устр)\S*/g;
+  function gearState(v) {
+    var x = clean(v).toLowerCase(), rest = x.replace(GEAR_NO, ' '), no = rest !== x;
+    var yes = /geared|cranes?|derricks?|кран|стрел|\d\s*[x×х]\s*\d/.test(rest);
+    return no && yes ? '' : no ? 'no' : yes ? 'yes' : '';
+  }
   function passPos(p, f) {
     if (f.area && p.open_area !== f.area) return false;
     if (num(f.min) && num(p.dwt) < num(f.min)) return false;
@@ -1432,7 +1447,7 @@
     if (f.from && (p.open_to || p.open_from || '9999') < f.from) return false;
     if (f.to && (p.open_from || p.open_to || '') > f.to) return false;
     if (clean(f.type) && clean(p.ship_type).toLowerCase().indexOf(clean(f.type).toLowerCase()) < 0) return false;
-    if (f.geared === 'yes' && (!clean(p.gear) || /gearless|без/i.test(p.gear))) return false;
+    if (f.geared === 'yes' && gearState(p.gear) !== 'yes') return false;
     if (num(f.age) && num(p.built) && Number(nowLocal().slice(0, 4)) - num(p.built) > num(f.age)) return false;
     if (clean(f.flag) && clean(p.flag).toLowerCase().indexOf(clean(f.flag).toLowerCase()) < 0) return false;
     return true;
@@ -1578,11 +1593,14 @@
     if (dwt && num(c.req_dwt_min) && dwt < num(c.req_dwt_min)) { fit = false; why.push(t('below the required deadweight', 'дедвейт ниже требуемого')); }
     if (dwt && num(c.req_dwt_max) && dwt > num(c.req_dwt_max)) { fit = false; why.push(t('above the required deadweight', 'дедвейт выше требуемого')); }
     if (num(c.req_max_age) && num(p.built) && Number((c.laycan_from || nowLocal()).slice(0, 4)) - num(p.built) > num(c.req_max_age)) { fit = false; why.push(t('older than required', 'старше требуемого')); }
-    if (c.req_geared === 'yes' && (!clean(p.gear) || /gearless|без/i.test(p.gear))) { fit = false; why.push(t('own gear is required', 'нужны свои краны')); }
+    if (c.req_geared === 'yes') {
+      if (gearState(p.gear) === 'no') { fit = false; why.push(t('own gear is required', 'нужны свои краны')); }
+      else if (!gearState(p.gear)) gap('p', 'gear');
+    }
     // Case 749 (Montline): «gearless only» — a ship with cranes contradicts it; a ship whose gear is not stated is asked, not guessed.
     if (c.req_geared === 'no') {
-      if (!clean(p.gear)) gap('p', 'gear');
-      else if (!/gearless|без/i.test(p.gear)) { fit = false; why.push(t('a gearless ship is required', 'нужно судно без кранов')); }
+      if (!gearState(p.gear)) gap('p', 'gear');
+      else if (gearState(p.gear) === 'yes') { fit = false; why.push(t('a gearless ship is required', 'нужно судно без кранов')); }
     }
     var cap = num(p.capacity), vol = c.unit === 'm3' ? (num(c.qty_min) || num(c.qty_max)) : 0;
     if (cap && vol && cap < vol * 0.95) { fit = false; why.push(t('capacity too small', 'мало вместимости')); }
@@ -1597,15 +1615,22 @@
     var needFit = String(c.req_fit || '').split(',').filter(Boolean), haveFit = String(p.fit || '').split(',').filter(Boolean);
     var lack = needFit.filter(function (x) { return haveFit.indexOf(x) < 0; });
     if (lack.length && haveFit.length) { fit = false; why.push(t('lacks: ', 'нет: ') + fitNames(lack.join(','))); }
-    else if (lack.length) { why.push(t('not confirmed: ', 'не подтверждено: ') + fitNames(lack.join(','))); gap('p', 'fit:' + lack.join(',')); }
+    else if (lack.length) {
+      // Case 676 (Montline 19.12.2026): «not stated» is not «no». A word of the circular («SID-box like») is a hint to check,
+      // never an admission by itself.
+      var said = lack.filter(function (k) { return FIT_HINT[k] && FIT_HINT[k].test([p.enquiry, p.note, p.ship_type].join(' ')); });
+      why.push(t('not confirmed: ', 'не подтверждено: ') + fitNames(lack.join(',')) + (said.length ? t(' (the text of the circular mentions it — check)', ' (в тексте рассылки это упомянуто — проверьте)') : ''));
+      gap('p', 'fit:' + lack.join(','));
+    }
     if (posStale(p)) { fit = false; why.push(t('open dates have passed', 'даты открытия прошли')); }
     var lf = c.laycan_from || c.laycan_to, lt = c.laycan_to || c.laycan_from, of = p.open_from || p.open_to, ot = p.open_to || p.open_from;
     // Case 656: a «spot» cargo has no dates (case 454) — it is compared with the next 10 days; a later ship ranks lower, not out.
-    var spot = !lf && /\b(spot|prompt|ppt)\b/i.test([c.laycan_note, c.enquiry, c.tags, c.laycan].join(' ')), today = nowLocal().slice(0, 10);
-    if (spot && of) {
-      if (of <= addDays(today, 10)) { score += 30; why.push(t('open in time for a spot cargo', 'открывается к спотовому грузу')); }
-      else { score += 5; why.push(t('opens later than a spot cargo needs', 'открывается позже, чем нужно спотовому грузу')); }
-    } else if (!lf || !of) { why.push(t('dates not compared', 'даты не сравнивались')); if (!lf) gap('c', 'dates'); if (!of) gap('p', 'dates'); }
+    var spot = spotCargo(c), today = nowLocal().slice(0, 10);
+    if (datesOdd(p)) { why.push(t('open dates contradict each other — to confirm', 'даты открытия противоречат друг другу — уточнить')); gap('p', 'dates'); }
+    else if (spot && of) {
+      if (of <= addDays(today, 10)) { score += 30; why.push(t('opens within 10 days — taken as in time for a spot cargo', 'открывается в ближайшие 10 дней — принято как «успевает» к спотовому грузу')); }
+      else { score += 5; why.push(t('opens later than 10 days from today — late for a spot cargo', 'открывается позже чем через 10 дней — поздно для спотового груза')); }
+    } else if (!lf || !of) { why.push(t('dates not compared', 'даты не сравнивались')); if (!lf && !spot) gap('c', 'dates'); if (!of) gap('p', 'dates'); }
     else if (c.laycan_to && of > lt) { fit = false; why.push(t('opens after the laycan', 'открывается после лейкана')); }
     else if (ot < addDays(lf, -21)) { score += 10; why.push(t('open long before the laycan', 'открыто задолго до лейкана')); }
     else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану')); }
@@ -1653,17 +1678,35 @@
     return '<div class="scm-note scm-indic" data-qa="indicative-note">' + esc(t('Preliminary estimate on the market circulars of the last 96 hours. It is not a firm offer and does not confirm that a ship or a cargo is still available. Nothing is sent or published until you do it yourself.',
       'Предварительная оценка по рассылкам рынка за последние 96 часов. Это не твёрдое предложение и не подтверждение, что судно или груз ещё свободны. Ничего не отправляется и не публикуется, пока вы не сделаете это сами.')) + '</div>';
   }
-  function suitHtml(rows, rowFn, kind) {
+  // Case 902 (Montline 19.12.2026): the words left in the search of the other side narrowed the matched list in silence —
+  // «No cargo passed the checks» while four cargoes at 90 / 100 were a cleared field away. The note says how much of the
+  // match is shown and lifts the narrowing for this record on one press; the words themselves stay in the field.
+  function suitWide(side) { var w = state.suitWide, x = side === 'cargo' ? state.pos : state.cargo; return !!(w && x && w.side === side && w.id === x.id); }
+  function scopeNote(side, shown, all) {
+    var q = clean(side === 'fleet' ? state.fq : state.q), n = activeCount(state.flt[side]), wide = suitWide(side);
+    if ((!q && !n) || (!wide && shown >= all)) return '';
+    var by = [q ? t('the search «' + q + '»', 'поиск «' + q + '»') : '', n ? t('the filter (' + n + ')', 'фильтр (' + n + ')') : ''].filter(Boolean).join(t(' and ', ' и '));
+    var what = side === 'fleet' ? t('ships', 'судов') : t('cargoes', 'грузов');
+    return '<div class="scm-note" data-qa="suit-scope-' + side + '">' + esc(wide ? t('The whole match is shown; ' + by + ' is set aside for this record.', 'Показан весь подбор; ' + by + ' для этой записи не применяется.')
+      : t('Narrowed by ' + by + ': ' + shown + ' of ' + all + ' suitable ' + what + ' are shown.', 'Сужено: ' + by + ' — показано ' + shown + ' из ' + all + ' подходящих ' + what + '.'))
+      + ' <button type="button" class="scm-btn scm-small" data-qa="suit-' + (wide ? 'narrow' : 'all') + '-' + side + '" onclick="SkipiChartering.suitAll(\'' + side + '\')">'
+      + esc(wide ? t('Narrow by it again', 'Сузить снова') : t('Show the whole match', 'Показать весь подбор')) + '</button></div>';
+  }
+  function fits(rows) { return rows.filter(function (r) { return r.m.fit; }).length; }
+  // `every` — the whole match when `rows` is narrowed: what the opened record itself lacks is a fact of the record, not of
+  // the narrowed selection (case 905).
+  function suitHtml(rows, rowFn, kind, every) {
     var own = [], mine = kind === 'fleet' ? 'c' : 'p', theirs = kind === 'fleet' ? 'p' : 'c';
-    rows.forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (own.indexOf(k) < 0) own.push(k); }); });
+    (every || rows).forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (own.indexOf(k) < 0) own.push(k); }); });
     rows.forEach(function (r) { r.m.ask = (r.m['gap' + theirs.toUpperCase()] || []).filter(function (k) { return own.indexOf(k) < 0; }).map(function (k) { return gapWord(theirs, k); }); });
     own = own.map(function (k) { return gapWord(mine, k); });
     var ok = rows.filter(function (r) { return r.m.fit && !r.m.ask.length; }), ask = rows.filter(function (r) { return r.m.fit && r.m.ask.length; }), out = rows.filter(function (r) { return !r.m.fit; });
-    var h = (own.length ? '<div class="scm-note" data-qa="suit-own-gap-' + kind + '">' + esc((kind === 'fleet' ? t('This cargo has no ', 'У этого груза не указано: ') : t('This ship has no ', 'У этого судна не указано: ')) + own.join(', ')
+    var h = (own.length ? '<div class="scm-note" data-qa="suit-own-gap-' + kind + '">' + esc((kind === 'fleet' ? t('Not stated for this cargo: ', 'У этого груза не указано: ') : t('Not stated for this ship: ', 'У этого судна не указано: ')) + own.join(', ')
       + t(' — not compared; the list is checked on the rest.', ' — не сравнивалось; список проверен по остальному.')) + '</div>' : '') + (ok.length ? ok.map(rowFn).join('') : '<div class="scm-note" data-qa="suit-none-' + kind + '">' + esc(rows.length
       ? (kind === 'fleet' ? t('No ship passed the checks. See below what is to confirm and why the others are excluded.', 'Ни одно судно не прошло проверку. Ниже — что уточнить и почему остальные исключены.')
         : t('No cargo passed the checks. See below what is to confirm and why the others are excluded.', 'Ни один груз не прошёл проверку. Ниже — что уточнить и почему остальные исключены.'))
-      : (kind === 'fleet' ? t('No open ships to compare.', 'Нет открытых судов для сравнения.') : t('No cargo to compare.', 'Нет грузов для сравнения.'))) + '</div>');
+      : every && every.length ? (kind === 'fleet' ? t('No ship is left in the narrowed list.', 'В суженном списке судов не осталось.') : t('No cargo is left in the narrowed list.', 'В суженном списке грузов не осталось.'))
+        : (kind === 'fleet' ? t('No open ships to compare.', 'Нет открытых судов для сравнения.') : t('No cargo to compare.', 'Нет грузов для сравнения.'))) + '</div>');
     [['ask', ask, t('To confirm', 'Нужно уточнить')], ['out', out, t('Excluded', 'Исключены')]].forEach(function (g) {
       if (!g[1].length) return;
       var on = !!state.suit[g[0]];
@@ -1699,7 +1742,8 @@
     q = String(q || '').replace(/\s+/g, ' ').trim();
     if (textHas(hay, q)) return true;
     var parts = q.split(/\s*(?:→|->|=>|—|–|>)\s*|\s+-\s+/).map(clean).filter(Boolean);
-    if (parts.length < 2) return false;
+    // Case 909 (19.12.2026): «Poti urea» — a port and a cargo, two fields — found nothing while five records had both.
+    if (parts.length < 2) { var words = q.split(' ').filter(Boolean); return words.length > 1 && words.every(function (w) { return textHas(hay, w); }); }
     if (parts.length === 2 && ('load_port' in obj || 'discharge_port' in obj)) {
       var side = function (s) { return [obj[s + '_port'], obj[s + '_port2'], areaName(obj[s + '_area'])].join(' '); };
       return textHas(side('load'), parts[0]) && textHas(side('discharge'), parts[1]);
@@ -1723,7 +1767,7 @@
     return chip(t('Laycan', 'Лейкан'), laycanText(c)) + chip(t('Area', 'Район'), areaName(c.load_area)) + chip(t('Account', 'Аккаунт'), c.account) + chip(t('Ref', 'Номер'), c.ref);
   }
   function boardCargoRow(c, m) {
-    return cardRow({ qa: 'board-cargo-' + esc(c.id), on: state.cargo && state.cargo.id === c.id, dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), pub: pubState(c) === 'live', ring: ageRing(c), ago: ageText(c), fresh: isFresh(c), click: 'SkipiChartering.open(' + idArg(c) + ')',
+    return cardRow({ qa: 'board-cargo-' + esc(c.id), on: (state.cargo && state.cargo.id === c.id) || (m && state.peeked === c.id), dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), pub: pubState(c) === 'live', ring: ageRing(c), ago: ageText(c), fresh: isFresh(c), click: m && state.pos ? "SkipiChartering.peek('cargo'," + idArg(c) + ')' : 'SkipiChartering.open(' + idArg(c) + ')',
       title: portsText(c, 'load') + ' → ' + portsText(c, 'discharge'), sub: [clean(c.cargo_name), qtyText(c, 40)].filter(Boolean).join(' · '),
       chips: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')) + statChips(c),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length && validEmail(clean(c.contact_email)) && (c.source || 'mine') !== 'mine'
@@ -1731,7 +1775,7 @@
         : '<span class="scm-state">' + esc(timedOut(c) ? t('Timed out', 'Срок истёк') : cargoStatusName(c.status)) + '</span><span class="scm-why">' + esc(countsText(c)) + '</span>' });
   }
   function boardPosRow(p, m, n) {
-    return cardRow({ qa: 'board-pos-' + esc(p.id), on: state.pos && state.pos.id === p.id, dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', ring: ageRing(p), ago: ageText(p), fresh: isFresh(p), click: 'SkipiChartering.openPos(' + idArg(p) + ')',
+    return cardRow({ qa: 'board-pos-' + esc(p.id), on: (state.pos && state.pos.id === p.id) || (m && state.peeked === p.id), dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', ring: ageRing(p), ago: ageText(p), fresh: isFresh(p), click: m && state.cargo ? "SkipiChartering.peek('pos'," + idArg(p) + ')' : 'SkipiChartering.openPos(' + idArg(p) + ')',
       title: posTitle(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), sizeTxt(p), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
       chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip(t('Ref', 'Номер'), p.ref) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine')) + statChips(p)
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
@@ -1808,9 +1852,12 @@
     // «My Circulations»: each list holds only the account's own published records; with a record open, the other half
     // matches it against the whole board, as on Bazar
     var mineOnly = circ(), mineCargo = mineOnly && !state.pos, minePos = mineOnly && !state.cargo;
-    var cargoes = (mineCargo ? state.cargoes.filter(function (c) { return !!pubState(c); }) : allCargoes()).filter(function (c) { return !c.archived && (mineCargo || state.src[c.source || 'mine']) && black.indexOf(clean(c.account).toLowerCase()) < 0 && hasText(c, ['ref', 'own_ref', 'account', 'cargo_name', 'load_port', 'discharge_port', 'tags'], q) && passCargo(c, state.flt.cargo); });
+    var cargoPass = function (c, whole) { return !c.archived && (mineCargo || state.src[c.source || 'mine']) && black.indexOf(clean(c.account).toLowerCase()) < 0 && (whole || (hasText(c, ['ref', 'own_ref', 'account', 'cargo_name', 'load_port', 'discharge_port', 'tags'], q) && passCargo(c, state.flt.cargo))); };
+    var posPass = function (p, whole) { return black.indexOf(clean(p.company).toLowerCase()) < 0 && (whole || (hasText(p, ['ship_name', 'imo', 'ship_type', 'company', 'open_place', 'tags', 'ref'], fq) && passPos(p, state.flt.fleet))); };
+    var cargoBase = mineCargo ? state.cargoes.filter(function (c) { return !!pubState(c); }) : allCargoes(), posBase = minePos ? state.positions.filter(function (p) { return !!pubState(p); }) : allPositions();
+    var cargoes = cargoBase.filter(function (c) { return cargoPass(c, false); }), cargoesAll = cargoBase.filter(function (c) { return cargoPass(c, true); });
     var open = allPositions().filter(function (p) { return (p.status || 'open') === 'open'; });
-    var positions = (minePos ? state.positions.filter(function (p) { return !!pubState(p); }) : allPositions()).filter(function (p) { return black.indexOf(clean(p.company).toLowerCase()) < 0 && hasText(p, ['ship_name', 'imo', 'ship_type', 'company', 'open_place', 'tags', 'ref'], fq) && passPos(p, state.flt.fleet); });
+    var positions = posBase.filter(function (p) { return posPass(p, false); }), positionsAll = posBase.filter(function (p) { return posPass(p, true); });
     var cargoHead = '<div class="scm-thead scm-tr-cargo">' + th(t('Account', 'Аккаунт'), t('Source · ref', 'Источник · номер')) + th(t('Loading', 'Погрузка'), t('Discharging', 'Выгрузка'))
       + th(t('Cargo', 'Груз'), t('Quantity', 'Количество')) + th(t('Laycan', 'Лейкан'), t('Area', 'Район'));
     var posHead = '<div class="scm-thead scm-tr-pos">' + th(t('Published by', 'Кто дал'), t('Source', 'Источник')) + th(t('Ship', 'Судно'), t('IMO / type', 'ИМО / тип'))
@@ -1829,13 +1876,15 @@
         + '<input class="scm-input scm-search" data-qa="bazar-cargo-search" type="search" placeholder="' + esc(t('Search', 'Поиск')) + '" value="' + esc(state.q) + '" oninput="SkipiChartering.search(this.value)">';
       if (!mineOnly) SOURCES.forEach(function (x) { left += '<button type="button" class="scm-tab' + (state.src[x] ? ' scm-on' : '') + '" data-qa="bazar-src-' + x + '" onclick="SkipiChartering.toggleSource(\'' + x + '\')">' + esc(sourceName(x)) + '</button>'; });
       left += filterButton('cargo') + (mineOnly ? '' : '<button type="button" class="scm-add" data-qa="bazar-cargo-add" title="' + esc(t('Add', 'Добавить')) + '" onclick="SkipiChartering.' + (!state.pos && state.btab === 'orders' ? 'newOrder()' : 'newCargo()') + '">+ ' + esc(!state.pos && state.btab === 'orders' ? t('Order', 'Ордер') : t('Cargo', 'Груз')) + '</button>') + '</div>' + filterPanel('cargo');
-      var rows = state.pos ? ranked(cargoes, function (c) { return timedOut(c) ? { score: 0, fit: false, why: [t('listing timed out', 'срок размещения истёк')] } : match(c, state.pos); })
+      var suitCargo = function (list) { return ranked(list, function (c) { return timedOut(c) ? { score: 0, fit: false, why: [t('listing timed out', 'срок размещения истёк')] } : match(c, state.pos); }); };
+      var rowsAll = state.pos ? suitCargo(cargoesAll) : null, rowsNarrow = state.pos ? suitCargo(cargoes) : null;
+      var rows = state.pos ? (suitWide('cargo') ? rowsAll : rowsNarrow)
         : mineOnly ? cargoes.filter(function (c) { return pubState(c) === 'live'; }).concat(cargoes.filter(function (c) { return pubState(c) !== 'live'; })).map(function (c) { return { x: c, m: null }; })
         : byNewest(cargoes.filter(function (c) { return !timedOut(c); })).concat(byNewest(cargoes.filter(function (c) { return !!timedOut(c); }))).map(function (c) { return { x: c, m: null }; });
       if (!state.pos && state.btab === 'orders' && !mineOnly) { left += ordersBoardHtml(); rows = []; cargoHead = ''; }
       else left += cargoHead + (state.pos ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Ships', 'Суда'), '')) + '</div>';
       if (!rows.length && cargoHead && !state.pos) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(q || activeCount(state.flt.cargo), mineCargo, mineCargo ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.'), 'cargo') + '</div>';
-      if (state.pos) left += indicativeNote(state.pos) + suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo');
+      if (state.pos) left += indicativeNote(state.pos) + scopeNote('cargo', fits(rowsNarrow), fits(rowsAll)) + suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo', rowsAll);
       else rows.forEach(function (r) { left += boardCargoRow(r.x, r.m); });
       left += '</div>';
     }
@@ -1852,7 +1901,10 @@
         + (state.cargo ? '<select class="scm-input scm-pipe" data-qa="fleet-sort" title="' + esc(t('Sort', 'Сортировка')) + '" onchange="SkipiChartering.sortFleet(this.value)">'
           + [['match', t('By match', 'По совпадению')], ['dwt', t('By deadweight', 'По дедвейту')], ['open', t('By open date', 'По дате открытия')]].map(function (o) { return '<option value="' + o[0] + '"' + (state.sort === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' : '')
         + filterButton('fleet') + (mineOnly ? '' : '<button type="button" class="scm-add" data-qa="bazar-pos-add" title="' + esc(t('Add position', 'Добавить позицию')) + '" onclick="SkipiChartering.newPos()">+ ' + esc(t('Position', 'Позиция')) + '</button>') + '</div>' + filterPanel('fleet');
-      var prow = state.cargo ? oneRowPerShip(positions.filter(function (p) { return open.indexOf(p) >= 0; })).map(function (g) { return { x: g.x, n: g.n, m: match(state.cargo, g.x) }; }).sort(function (a, b) { return b.m.score - a.m.score; })
+      // one ship is one row of the whole market first (its «came N times» is the ship's history, case 905), narrowed after
+      var prowAll = state.cargo ? oneRowPerShip(positionsAll.filter(function (p) { return open.indexOf(p) >= 0; })).map(function (g) { return { x: g.x, n: g.n, m: match(state.cargo, g.x) }; }).sort(function (a, b) { return b.m.score - a.m.score; }) : null;
+      var prowNarrow = state.cargo ? prowAll.filter(function (r) { return positions.indexOf(r.x) >= 0; }) : null;
+      var prow = state.cargo ? (suitWide('fleet') ? prowAll : prowNarrow).slice()
         : mineOnly ? positions.filter(function (p) { return !posStale(p); }).concat(positions.filter(posStale)).map(function (p) { return { x: p, m: null }; })
         // case 657 (Montline): on the general Fleet too one ship is one row — the newest, with «came N times»
         : oneRowPerShip(byNewest(positions.filter(function (p) { return !posStale(p); })).concat(byNewest(positions.filter(posStale)))).map(function (g) { return { x: g.x, n: g.n, m: null }; });
@@ -1862,7 +1914,9 @@
       right += posHead + (state.cargo ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Status', 'Статус'), '')) + '</div>';
       if (!prow.length && !state.cargo) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(fq || activeCount(state.flt.fleet), minePos, minePos ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.'), 'fleet') + '</div>';
       if (sharedGone(state.cargo)) right += '<div class="scm-note" data-qa="suit-timed-out">' + esc(t('Ships are not matched to a listing that has timed out.', 'К записи с истёкшим сроком суда не подбираются.')) + '</div>';
-      else if (state.cargo) right += indicativeNote(state.cargo) + suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet');
+      else if (state.cargo) right += indicativeNote(state.cargo) + (spotCargo(state.cargo) ? '<div class="scm-note" data-qa="suit-spot-note">' + esc(t('Spot cargo without a laycan: a ship that opens within 10 days from today counts as in time. This is an assumption of the match, not the dates of the cargo.',
+        'Спотовый груз без лейкана: судно, которое открывается в ближайшие 10 дней, считается успевающим. Это допущение подбора, а не даты груза.')) + '</div>' : '')
+        + scopeNote('fleet', fits(prowNarrow), fits(prowAll)) + suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet', prowAll);
       else prow.forEach(function (r) { right += boardPosRow(r.x, r.m, r.n); });
       right += '</div>';
     }
@@ -1963,6 +2017,24 @@
     state.compose = { addr: addr, to: addr && addr.check ? '' : clean(mail.to), cc: clean(st.cc), bcc: clean(st.bcc), subject: String(mail.subject || ''), about: clean(about),
       body: String(mail.body || '') + (clean(st.signature) ? '\n\n' + String(st.signature).replace(/\s+$/, '') : '') };
     composeThen = then || null; state.errors = {}; rerender();
+  }
+  // Case 904 (Montline 19.12.2026, the owner's word «кандидат открывается окном поверх; закрыл — тот же список, та же строка»):
+  // a row of the matched list used to open the candidate INSTEAD of the pair — the other pane was rebuilt around it and the
+  // record the broker started from was gone. The candidate now opens over the pair; a new search from it is its own button.
+  function peeked() {
+    var k = state.peek; if (!k) return null;
+    var x = (k.kind === 'pos' ? allPositions() : allCargoes()).filter(function (r) { return r.id === k.id; })[0], base = k.kind === 'pos' ? state.cargo : state.pos;
+    return x && base ? { kind: k.kind, x: x, base: base, m: k.kind === 'pos' ? match(base, x) : match(x, base) } : null;
+  }
+  function peekHtml() {
+    var k = peeked(); if (!k || state.compose) return '';
+    var pos = k.kind === 'pos', baseTitle = pos ? portsText(k.base, 'load') + ' → ' + portsText(k.base, 'discharge') : posTitle(k.base);
+    return '<div class="scm-modal" data-qa="peek"><div class="scm-modal-box"><div class="scm-pane scm-card"><div class="scm-hint" data-qa="peek-for">' + esc(t('Candidate for ', 'Кандидат для: ') + baseTitle + (clean(k.base.ref) ? ' (' + clean(k.base.ref) + ')' : '')) + '</div>'
+      + '<div class="scm-actions">' + btn(t('Back to the match', 'Назад к подбору'), 'peekClose()', { primary: true, qa: 'peek-close' })
+      + (validEmail(clean(k.x.contact_email)) ? btn(t('Write to the publisher', 'Написать публикатору'), 'peekWrite()', { qa: 'peek-write' }) : '')
+      + btn(pos ? t('New search from this ship', 'Новый поиск от этого судна') : t('New search from this cargo', 'Новый поиск от этого груза'), 'peekSearch()', { qa: 'peek-search' }) + '</div>'
+      + '<div class="scm-line"><span class="scm-line-k">' + esc(t('Match', 'Совпадение')) + '</span><span data-qa="peek-match">' + matchCell(k.m) + '</span></div></div>'
+      + (pos ? sharedPosHtml(k.x, true) : sharedCargoHtml(k.x, true)) + '</div></div>';
   }
   function composeHtml() {
     if (!state.compose) return '';
@@ -2138,7 +2210,7 @@
       KIND_ORDER.forEach(function (k) { titles[k] = ru() ? KINDS[k].ru : KINDS[k].en; });
       body = '<div class="scm-shell' + (deps.rail === false ? ' scm-norail' : '') + '">' + railHtml() + '<div class="scm-main"><div class="scm-top" data-qa="chartering-title">' + esc(titles[state.section]) + '</div>' + datalistsHtml()
         + (state.section === 'bazar' || state.section === 'circ' ? bazarHtml() : kindOf() ? itemsHtml() : state.section === 'settings' ? settingsHtml() : frame(listHtml(), right, state.pform || state.form || state.cargo ? 'opened' : 'closed'))
-        + '</div>' + offerFormHtml() + composeHtml() + wizChoiceHtml() + '</div>';
+        + '</div>' + offerFormHtml() + peekHtml() + composeHtml() + wizChoiceHtml() + '</div>';
     }
     return '<div class="scm-wrap" data-qa="chartering-module">' + body + '</div>';
   }
@@ -2209,7 +2281,7 @@
     validImo: validImo,
     requestMail: requestMail,
     offerMail: offerMail,
-    match: match,
+    match: match, gearState: gearState, passPos: passPos,
     passCargo: passCargo,
     matchOrder: matchOrder,
     intakeOf: intakeOf,
@@ -2277,6 +2349,7 @@
       call('saveCargo', [{ id: id, status: status }], function (res) { if (res.cargo) state.cargoes = state.cargoes.map(function (c) { return c.id === res.cargo.id ? res.cargo : c; }); });
     },
     back: function () {
+      if (state.peek) { state.peek = null; rerender(); return; }
       if (state.form || state.pform || state.posform || state.iform) { state.wiz = null; state.form = null; state.pform = null; state.posform = null; state.iform = null; state.vpick = null; }
       else if (state.cargo) { state.cargo = null; state.pairs = []; }
       else if (state.pos) state.pos = null;
@@ -2444,6 +2517,14 @@
     },
     relaunch: function () { var c = state.cargo; if (!c) return; call('saveCargo', [{ id: c.id, listed_at: nowLocal() }], function (res) { take(res); toast(t('Relaunched for 96 hours.', 'Запущено заново на 96 часов.'), 'success'); }); },
     suitMore: function (g) { state.suit[g] = !state.suit[g]; rerender(); },
+    peek: function (kind, id) { if ((kind === 'pos' && state.cargo) || (kind === 'cargo' && state.pos)) { state.peek = { kind: kind, id: id }; state.peeked = id; noteSeen(peeked() && peeked().x); rerender(); } },
+    peekClose: function () { state.peek = null; rerender(); },
+    peekWrite: function () { var k = peeked(); if (!k) return; noteContact(k.x); compose({ to: clean(k.x.contact_email), subject: sharedSubject(k.x, k.kind === 'cargo') }, clean(k.x.ref)); },
+    peekSearch: function () { var k = state.peek; if (!k) return; state.peek = null; if (k.kind === 'pos') moduleApi.openPos(k.id); else moduleApi.open(k.id); },
+    suitAll: function (side) {
+      var x = side === 'cargo' ? state.pos : side === 'fleet' ? state.cargo : null; if (!x) return;
+      state.suitWide = suitWide(side) ? null : { side: side, id: x.id }; rerender();
+    },
     sortFleet: function (v) { state.sort = ['match', 'dwt', 'open'].indexOf(v) >= 0 ? v : 'match'; rerender(); },
     parseLaycan: parseLaycan,
     normRates: normRates,
