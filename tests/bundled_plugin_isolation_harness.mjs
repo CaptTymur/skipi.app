@@ -5679,6 +5679,114 @@ const CV_DL = '/sdcard/Download/';
 }
 
 {
+  section('Case 882 — three layouts of one CV above the preview: Brief, Detailed (default), Sea service');
+  const CV_RS = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'cv.rs'), 'utf8');
+  const CVCMD_RS = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'commands', 'cv_commands.rs'), 'utf8');
+  const PKG_RS = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'commands', 'packages.rs'), 'utf8');
+  const rustSections = (variant) => {
+    const m = new RegExp('CvLayout::' + variant + ' => &\\[([^\\]]*)\\]').exec(CV_RS);
+    return m ? Array.from(m[1].matchAll(/"([^"]+)"/g)).map((x) => x[1]) : null;
+  };
+  const sectionsOf = (html) => Array.from(html.matchAll(/<div class="mobile-cv-section">([^<]*)<\/div>/g)).map((m) => m[1]);
+  const tab = (html, l) => new RegExp('<button class="mobile-filter-chip( active)?"[^>]*aria-selected="(true|false)"[^>]*data-qa="mobile-cv-layout-' + l + '"[^>]*onclick="mobileSetCvLayout\\(\'' + l + '\'\\)"[^>]*>([^<]*)</button>').exec(html);
+  const WORK9 = Array.from({ length: 9 }, (_, i) => ({ vessel_name: 'VESSEL 00' + i, vessel_type: 'Bulk', imo: '', flag: 'MT', company: 'Test Shipping', position: i > 4 ? '2/O' : '3/O', sign_on: (2015 + i) + '-01-01', sign_off: (2015 + i) + '-06-01' }));
+  const data9 = () => cvDataFixture({ work_history: WORK9.map((w) => ({ ...w })), personal: { phones: '+380 11 111 1111', email: 'file.address@example.com', available_from: '2026-11-15' } });
+  const choose = async (app, l) => { app.sandbox.mobileSetCvLayout(l); await cvSettle(); return mobileHtml(app.doc); };
+  for (const platform of ['ios', 'android']) {
+    try {
+      const app = await bootCv({ platform, data: data9() });
+      const { html } = app;
+      const t = ['brief', 'full', 'sea'].map((l) => tab(html, l));
+      ok(t.every(Boolean) && t[0][3] === 'Brief' && t[1][3] === 'Detailed' && t[2][3] === 'Sea service', `882 ${platform}: three tabs «Brief», «Detailed», «Sea service»`);
+      ok(t.every(Boolean) && !t[0][1] && t[1][1] === ' active' && t[1][2] === 'true' && !t[2][1], `882 ${platform}: «Detailed» is the default`);
+      ok(html.indexOf('data-qa="mobile-cv-layouts"') > 0 && html.indexOf('data-qa="mobile-cv-layouts"') < html.indexOf('<div class="mobile-cv-paper'), `882 ${platform}: the tabs sit above the preview`);
+      ok(html.includes('<div class="mobile-cv-paper">') && cvLabelAt(html, 'Marital status') > 0 && html.includes('Passports, Licenses &amp; Certificates'), `882 ${platform}: «Detailed» is the full Seafarer's Application Form as before`);
+
+      const brief = await choose(app, 'brief');
+      ok(tab(brief, 'brief')[1] === ' active' && !tab(brief, 'full')[1], `882 ${platform}: tapping «Brief» marks it and redraws the preview at once`);
+      ok(brief.includes('data-qa="mobile-cv-paper-brief"') && !brief.includes('Passports, Licenses') && cvLabelAt(brief, 'Marital status') < 0 && cvLabelAt(brief, 'Home address') < 0, `882 ${platform}: the brief sheet carries no certificates and no personal-details block`);
+      ok(JSON.stringify(sectionsOf(brief)) === JSON.stringify(rustSections('Brief')) && sectionsOf(brief).length === 2, `882 ${platform}: sections of the brief preview = sections of the file in cv.rs, same order (${sectionsOf(brief).join(' → ')})`);
+      const order = ['Position', 'Readiness', 'Phone', 'Email'].map((l) => cvLabelAt(brief, l));
+      ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])) && order[3] < brief.indexOf('Last contracts'), `882 ${platform}: position, readiness, phone, email — then the last contracts`);
+      ok(cvFieldValue(brief, 'Position') === '2nd Officer' && cvFieldValue(brief, 'Readiness') === '2026-11-15' && cvFieldValue(brief, 'Phone') === '+380 11 111 1111' && cvFieldValue(brief, 'Email') === 'file.address@example.com', `882 ${platform}: the contacts are the ones the file is built from (get_cv_data)`);
+      ok(JSON.stringify(cvCellValues(brief, 'Vessel')) === JSON.stringify(['VESSEL 008', 'VESSEL 007', 'VESSEL 006', 'VESSEL 005', 'VESSEL 004', 'VESSEL 003']), `882 ${platform}: the six latest contracts, latest first`);
+      ok(/data-qa="mobile-cv-total">Contracts in total: 9 · Sea service: /.test(brief), `882 ${platform}: the line under them says how many contracts stand behind`);
+
+      const sea = await choose(app, 'sea');
+      ok(tab(sea, 'sea')[1] === ' active' && sea.includes('data-qa="mobile-cv-paper-sea"'), `882 ${platform}: «Sea service» redraws the preview`);
+      ok(JSON.stringify(sectionsOf(sea)) === JSON.stringify(rustSections('SeaService')), `882 ${platform}: sections of the sea-service preview = sections of the file in cv.rs`);
+      ok(JSON.stringify(cvCellValues(sea, 'Vessel')) === JSON.stringify(WORK9.map((w) => w.vessel_name).reverse()), `882 ${platform}: every contract, from the latest to the first`);
+      ok(JSON.stringify(cvCellValues(sea, 'Rank').slice(0, 2)) === JSON.stringify(['2/O', '2/O']) && cvCellValues(sea, 'Type')[0] === 'Bulk' && cvCellValues(sea, 'From')[0] === '2023-01-01' && cvCellValues(sea, 'Till')[0] === '2023-06-01' && cvCellValues(sea, 'Served')[0] === '5m 1d', `882 ${platform}: each contract shows rank, vessel, type and the length of service (5m 1d)`);
+      ok(cvLabelAt(sea, 'Phone') < 0 && !sea.includes('Passports, Licenses'), `882 ${platform}: no contacts and no certificates in the sea-service layout`);
+
+      // the chosen layout is what Share and Export hand out
+      const before = app.invokeCalls.length;
+      await app.sandbox.mobileShareCv();
+      await cvSettle();
+      const prep = app.invokeCalls.slice(before).find(([c]) => c === 'prepare_dispatch_attachments');
+      ok(!!prep && prep[1].cvLayout === 'sea' && prep[1].includeCv === true, `882 ${platform}: Share renders the chosen layout (cvLayout 'sea')`);
+      await choose(app, 'brief');
+      const b2 = app.invokeCalls.length;
+      await app.sandbox.mobileShareCv();
+      await cvSettle();
+      ok(app.invokeCalls.slice(b2).find(([c]) => c === 'prepare_dispatch_attachments')[1].cvLayout === 'brief', `882 ${platform}: after switching, Share renders «Brief»`);
+      if (platform === 'android') {
+        for (const [kind, cmd] of [['pdf', 'export_cv_pdf'], ['docx', 'export_cv_docx']]) {
+          const b3 = app.invokeCalls.length;
+          await app.sandbox.mobileExportCv(kind);
+          await cvSettle();
+          const exp = app.invokeCalls.slice(b3).find(([c]) => c === cmd);
+          ok(!!exp && exp[1].layout === 'brief' && new RegExp('/Seafarer_Test_CV_Brief_[0-9T-]+\\.' + kind + '$').test(exp[1].outputPath), `882 android: Export .${kind} writes the brief layout, the name says so (${exp ? exp[1].outputPath.split('/').pop() : '—'})`);
+        }
+        await choose(app, 'sea');
+        const b4 = app.invokeCalls.length;
+        await app.sandbox.mobileExportCv('pdf');
+        await cvSettle();
+        const exp = app.invokeCalls.slice(b4).find(([c]) => c === 'export_cv_pdf');
+        ok(!!exp && exp[1].layout === 'sea' && /\/Seafarer_Test_Sea_Service_[0-9T-]+\.pdf$/.test(exp[1].outputPath), '882 android: Export .pdf of «Sea service» → <Name>_Sea_Service_<time>.pdf');
+      }
+      const back = await choose(app, 'full');
+      ok(back.includes('<div class="mobile-cv-paper">') && cvLabelAt(back, 'Marital status') > 0 && tab(back, 'full')[1] === ' active', `882 ${platform}: back to «Detailed» — the full form again`);
+      const b5 = app.invokeCalls.length;
+      await app.sandbox.mobileShareCv();
+      await cvSettle();
+      ok(!('cvLayout' in app.invokeCalls.slice(b5).find(([c]) => c === 'prepare_dispatch_attachments')[1]), `882 ${platform}: «Detailed» asks for the file exactly as before (no layout argument)`);
+      ok(app.sandbox.localStorage.getItem('skipi-cv-layout') === 'full', `882 ${platform}: the choice is kept on the device`);
+      app.sandbox.mobileSetCvLayout('nonsense');
+      await cvSettle();
+      ok(app.sandbox.localStorage.getItem('skipi-cv-layout') === 'full' && app.sandbox.mobileCvLayout() === 'full', `882 ${platform}: an unknown layout is ignored`);
+    } catch (e) { ok(false, `882 ${platform} layouts drill crashed: ` + (e.stack || e.message)); }
+  }
+  try {
+    const app = await bootCv({ platform: 'ios', lang: 'ru', data: data9() });
+    ok(tab(app.html, 'brief')[3] === 'Краткое' && tab(app.html, 'full')[3] === 'Подробное' && tab(app.html, 'sea')[3] === 'Морской стаж', '882 RU: «Краткое», «Подробное», «Морской стаж»');
+    const brief = await choose(app, 'brief');
+    ok(sectionsOf(brief).join('|') === 'Contacts|Last contracts', '882 RU: the sheet itself stays English — it is a document for the employer');
+  } catch (e) { ok(false, '882 RU drill crashed: ' + e.message); }
+  try {
+    const app = await bootCv({ platform: 'ios', data: cvDataFixture({ work_history: [{ ...CV_WORK, sign_off: '' }, { ...CV_WORK, vessel_name: 'NO DATES', sign_on: '', sign_off: '' }] }) });
+    const sea = await choose(app, 'sea');
+    ok(JSON.stringify(cvCellValues(sea, 'Served')) === JSON.stringify(['--', '--']) && JSON.stringify(cvCellValues(sea, 'Till')) === JSON.stringify(['present', 'present']) && cvCellValues(sea, 'Vessel')[1] === 'NO DATES', '882: a contract without both dates claims no length; the undated one goes last');
+    const empty = await bootCv({ platform: 'ios', data: cvDataFixture({ work_history: [] }) });
+    const eb = await choose(empty, 'brief');
+    ok(eb.includes('No work history recorded.') && !eb.includes('data-qa="mobile-cv-total"'), '882: no contracts — the brief sheet says so and prints no total');
+  } catch (e) { ok(false, '882 edge drill crashed: ' + e.message); }
+  try {
+    const app = await bootCv({ platform: 'linux', data: data9() });
+    ok(!app.html.includes('mobile-cv-layouts') && app.html.includes('<div class="mobile-cv-paper">'), '882 web/desktop shell: no tabs — the export there knows the full form only');
+    app.sandbox.localStorage.setItem('skipi-cv-layout', 'brief');
+    await app.sandbox.renderMobileCv();
+    await cvSettle();
+    ok(app.sandbox.mobileCvLayout() === 'full' && mobileHtml(app.doc).includes('<div class="mobile-cv-paper">'), '882 web/desktop shell: a stored choice does not change the form there');
+  } catch (e) { ok(false, '882 web shell drill crashed: ' + e.message); }
+  // the native side the page talks to
+  ok(/pub fn export_cv_pdf\(state: State<AppState>, output_path: String, layout: Option<String>\)/.test(CVCMD_RS) && /pub fn export_cv_docx\(state: State<AppState>, output_path: String, layout: Option<String>\)/.test(CVCMD_RS), '882 native: export_cv_pdf / export_cv_docx take `layout`');
+  ok(/cv_layout: Option<String>/.test(PKG_RS) && /CvLayout::parse\(cv_layout\.as_deref\(\)\)/.test(PKG_RS), '882 native: prepare_dispatch_attachments takes `cv_layout` (the page sends cvLayout)');
+  ok(/Some\("brief"\) => CvLayout::Brief/.test(CV_RS) && /Some\("sea"\) => CvLayout::SeaService/.test(CV_RS) && /_ => CvLayout::Full/.test(CV_RS), "882 native: 'brief' and 'sea' are the names both sides use; anything else is the full form");
+  ok(/pub const BRIEF_CONTRACTS: usize = 6;/.test(CV_RS) && /var MOBILE_CV_BRIEF_CONTRACTS=6;/.test(HTML), '882: the brief layout carries the same six contracts in the preview and in the file');
+}
+
+{
   section('№260 — PRESERVE: desktop showCv / exportCvPdf / exportCvDocx are byte-identical to main 3c251284 (mutation (k)); source anchors');
   const i = HTML.indexOf('async function showCv(){');
   const j = HTML.indexOf('function filterSt(s){');
