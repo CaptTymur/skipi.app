@@ -9705,6 +9705,84 @@ function sortWorkEntries(entries){
         return ca===cb?0:(ca<cb?1:-1);
     });
 }
+// Case 882: one profile, three layouts of the CV. «Detailed» is the Seafarer's Application Form and
+// stays the default; «Brief» is a one-page sheet for the first contact; «Sea service» lists the
+// contracts from the latest to the first. The choice is kept on the device and is what Export and
+// Share hand out. Layouts exist where the phone app renders the file natively (cv.rs: CvLayout) —
+// the web/desktop shell exports through exportCvPdf, which knows the full form only.
+var MOBILE_CV_LAYOUTS=['brief','full','sea'];
+var MOBILE_CV_BRIEF_CONTRACTS=6;
+function mobileCvLayoutsAvailable(){
+    return platformCanShareNatively();
+}
+function mobileCvLayout(){
+    if(!mobileCvLayoutsAvailable())return 'full';
+    var v='';
+    try{v=localStorage.getItem('skipi-cv-layout')||'';}catch(e){v='';}
+    return MOBILE_CV_LAYOUTS.indexOf(v)>=0?v:'full';
+}
+function mobileSetCvLayout(layout){
+    if(MOBILE_CV_LAYOUTS.indexOf(layout)<0)return;
+    try{localStorage.setItem('skipi-cv-layout',layout);}catch(e){}
+    if(mobileView==='cv')renderMobileCv();
+}
+function mobileCvLayoutTabsHtml(layout,ru){
+    var names={brief:ru?'Краткое':'Brief',full:ru?'Подробное':'Detailed',sea:ru?'Морской стаж':'Sea service'};
+    var h='<div class="mobile-filter-row" data-qa="mobile-cv-layouts" role="tablist">';
+    MOBILE_CV_LAYOUTS.forEach(function(l){
+        h+='<button class="mobile-filter-chip'+(l===layout?' active':'')+'" type="button" role="tab" aria-selected="'+(l===layout?'true':'false')+'" data-qa="mobile-cv-layout-'+l+'" onclick="mobileSetCvLayout(\''+l+'\')">'+mobileEsc(names[l])+'</button>';
+    });
+    return h+'</div>';
+}
+// Length of one contract, the rule of cv.rs served_text: whole days between the two dates as
+// «5m 2d» (30-day months); nothing without both dates.
+function mobileCvServed(w){
+    var day=function(v){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v==null?'':v).trim());return m?Date.UTC(+m[1],+m[2]-1,+m[3]):NaN;};
+    var days=Math.round((day(w&&w.sign_off)-day(w&&w.sign_on))/86400000);
+    if(!(days>0))return '--';
+    return Math.floor(days/30)+'m '+(days%30)+'d';
+}
+function mobileCvContractRows(work){
+    if(!work.length)return '<div class="mobile-cv-empty">No work history recorded.</div>';
+    var h='<div class="mobile-cv-rows">';
+    work.forEach(function(w){
+        h+='<div class="mobile-cv-row">';
+        h+=mobileCvCell('Rank',w.position);
+        h+=mobileCvCell('Vessel',w.vessel_name);
+        h+=mobileCvCell('Type',w.vessel_type||'--');
+        h+=mobileCvCell('From',w.sign_on||'--');
+        h+=mobileCvCell('Till',w.sign_off||'present');
+        h+=mobileCvCell('Served',mobileCvServed(w));
+        h+='</div>';
+    });
+    return h+'</div>';
+}
+function mobileCvTotalLine(work,totalDays){
+    return '<div class="mobile-cv-empty" data-qa="mobile-cv-total">Contracts in total: '+work.length+' · Sea service: '+mobileEsc(mobileCvSeaExperience(totalDays))+'</div>';
+}
+// The paper of the two short layouts. The order of the sections here is the order of the file
+// (cv.rs: layout_sections) — the harness holds the two lists together.
+function mobileCvLayoutPaperHtml(layout,p,sp,work,totalDays){
+    var h='<div class="mobile-cv-paper" data-qa="mobile-cv-paper-'+layout+'">';
+    h+='<div class="mobile-cv-head"><div style="min-width:0;"><div class="mobile-cv-title">'+mobileEsc(mobileCvPersonName(p,sp))+'</div><div class="mobile-cv-sub">'+mobileEsc(p.rank||sp.rank||'Rank not set')+'</div></div></div>';
+    if(layout==='brief'){
+        h+='<div class="mobile-cv-section">Contacts</div>';
+        h+='<div class="mobile-cv-fields">';
+        h+=mobileCvField('Position',p.rank||sp.rank);
+        h+=mobileCvField('Readiness',p.available_from||sp.available_from);
+        h+=mobileCvField('Phone',p.phones||sp.phones);
+        h+=mobileCvField('Email',p.email||sp.email);
+        h+='</div>';
+        h+='<div class="mobile-cv-section">Last contracts</div>';
+        h+=mobileCvContractRows(work.slice(0,MOBILE_CV_BRIEF_CONTRACTS));
+        if(work.length)h+=mobileCvTotalLine(work,totalDays);
+    }else{
+        h+='<div class="mobile-cv-section">Sea service</div>';
+        h+=mobileCvTotalLine(work,totalDays);
+        h+=mobileCvContractRows(work);
+    }
+    return h+'</div>';
+}
 function mobileCvWorkRows(work){
     work=sortWorkEntries(work);
     if(!work.length)return '<div class="mobile-cv-empty">No work history recorded.</div>';
@@ -10244,6 +10322,11 @@ async function renderMobileCv(){
         if(missing){
             h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Часть полей заполняется на десктопе: Settings → Seafarer profile':'Some fields are filled on desktop: Settings → Seafarer profile')+'</div>';
         }
+        var layout=mobileCvLayout();
+        if(mobileCvLayoutsAvailable())h+=mobileCvLayoutTabsHtml(layout,ru);
+        if(layout!=='full'){
+            h+=mobileCvLayoutPaperHtml(layout,p,sp,work,data.total_sea_days);
+        }else{
         h+='<div class="mobile-cv-paper">';
         h+='<div class="mobile-cv-head">';
         h+='<div style="min-width:0;"><div class="mobile-cv-title">Seafarer\'s Application Form</div><div class="mobile-cv-sub">'+mobileEsc(mobileCvPersonName(p,sp))+'</div><div class="mobile-cv-sub">'+mobileEsc(p.rank||sp.rank||'Rank not set')+'</div></div>';
@@ -10263,6 +10346,7 @@ async function renderMobileCv(){
         h+='<div class="mobile-cv-section">Sea-going experience</div>';
         h+=mobileCvWorkRows(work);
         h+='</div>';
+        }
         h+='<button class="mobile-primary-action" type="button" onclick="mobileShow(\'dispatch\')"><span class="mobile-action-icon">&#9993;</span><span class="mobile-action-copy"><span class="mobile-action-title">Use this CV in Mailings</span><span class="mobile-action-sub">Open the sending workflow with this vault data.</span></span></button>';
         h+='<button class="mobile-primary-action" type="button" onclick="mobileShow(\'docs\')"><span class="mobile-action-icon">&#128196;</span><span class="mobile-action-copy"><span class="mobile-action-title">Review documents</span><span class="mobile-action-sub">Certificates shown in the CV come from the document vault.</span></span></button>';
         mobileMainHtml(h);
@@ -10297,7 +10381,8 @@ async function mobileShareCv(){
     if(mobileCvShareBusy)return;
     mobileCvShareBusy=true;
     try{
-        var attachments=await invoke('prepare_dispatch_attachments',{packageId:'',includeCv:true});
+        var layout=mobileCvLayout();
+        var attachments=await invoke('prepare_dispatch_attachments',layout==='full'?{packageId:'',includeCv:true}:{packageId:'',includeCv:true,cvLayout:layout});
         if(!attachments||!attachments.length)throw (ru?'файл CV не создан':'the CV file was not created');
         await invoke('mobile_share_dispatch',{
             recipients:[],
@@ -10336,10 +10421,13 @@ async function mobileExportCv(kind){
             }
         }catch(nameErr){nm='';}
         nm=nm.replace(/[^A-Za-z0-9 _\-]/g,'').trim().replace(/\s+/g,'_');
-        var name=(nm?nm+'_CV_':'Skipi_CV_')+backupTimestamp()+'.'+ext;
+        // Case 882: the file is the layout chosen above the preview, and its name says which.
+        var layout=mobileCvLayout();
+        var tail=layout==='brief'?'_CV_Brief_':(layout==='sea'?'_Sea_Service_':'_CV_');
+        var name=(nm?nm:'Skipi')+tail+backupTimestamp()+'.'+ext;
         var dl=await invoke('get_downloads_dir');
         var dest=joinFolderPath(dl,name);
-        await invoke(ext==='pdf'?'export_cv_pdf':'export_cv_docx',{outputPath:dest});
+        await invoke(ext==='pdf'?'export_cv_pdf':'export_cv_docx',layout==='full'?{outputPath:dest}:{outputPath:dest,layout:layout});
         showToast(ru?'Сохранено в Downloads':'Saved to Downloads','success');
         try{
             await invoke('mobile_share_dispatch',{

@@ -1394,7 +1394,8 @@ pub fn get_dispatches(state: State<AppState>) -> Result<Vec<serde_json::Value>, 
     db::get_dispatches(conn).map_err(|e| e.to_string())
 }
 
-/// Build the attachment list for a dispatch: generate CV PDF if requested,
+/// Build the attachment list for a dispatch: generate CV PDF if requested (in the layout
+/// `cv_layout` names — `brief` / `sea`, nothing is the full form),
 /// locate the package ZIP if a package id is given. Returns absolute paths.
 /// Used by the SMTP send path in the frontend — the mail-client fallback
 /// does its own staging via `dispatch_package`.
@@ -1403,6 +1404,7 @@ pub fn prepare_dispatch_attachments(
     state: State<AppState>,
     package_id: Option<String>,
     include_cv: Option<bool>,
+    cv_layout: Option<String>,
 ) -> Result<Vec<String>, String> {
     let include_cv = include_cv.unwrap_or(false);
     let pkg_id_opt: Option<String> =
@@ -1441,14 +1443,16 @@ pub fn prepare_dispatch_attachments(
             .chars()
             .map(|c| if c.is_alphanumeric() { c } else { '_' })
             .collect();
-        let cv_pdf_path = dispatch_dir.join(format!("{}_CV.pdf", name_safe));
+        // Case 882: the layout chosen on the CV screen; nothing is the full Application Form.
+        let layout = cv::CvLayout::parse(cv_layout.as_deref());
+        let cv_pdf_path = dispatch_dir.join(format!("{}_{}.pdf", name_safe, layout.file_tail()));
         let photo_abs = cv_data
             .personal
             .photo_path
             .as_ref()
             .map(|rel| vault_path.join(rel))
             .filter(|p| p.exists());
-        cv::render_cv_pdf(&cv_data, &cv_pdf_path, photo_abs.as_deref())?;
+        cv::render_cv_pdf_layout(&cv_data, &cv_pdf_path, photo_abs.as_deref(), layout)?;
         out.push(cv_pdf_path.to_string_lossy().to_string());
     }
 

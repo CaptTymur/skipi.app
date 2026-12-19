@@ -492,6 +492,11 @@ fn build_document_xml(data: &CvData) -> String {
 /// Creates a minimal valid Word document containing all four required parts
 /// inside a zip container.
 pub fn render_cv_docx(data: &CvData, path: &Path) -> Result<(), String> {
+    write_docx(path, &build_document_xml(data))
+}
+
+/// Write `document_xml` as the body of a minimal valid Word container.
+fn write_docx(path: &Path, doc_xml: &str) -> Result<(), String> {
     let file = File::create(path).map_err(|e| format!("Cannot create file: {}", e))?;
     let mut zip = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default()
@@ -529,7 +534,6 @@ pub fn render_cv_docx(data: &CvData, path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     // 4. word/document.xml — the actual body
-    let doc_xml = build_document_xml(data);
     zip.start_file("word/document.xml", options)
         .map_err(|e| e.to_string())?;
     zip.write_all(doc_xml.as_bytes())
@@ -1285,6 +1289,344 @@ fn save_pdf(
     doc.save(writer).map_err(|e| e.to_string())
 }
 
+// -------- CV layouts (case 882) ----------------------------------------------
+//
+// One profile, three layouts. `Full` is the Seafarer's Application Form above and stays the
+// default. `Brief` is a one-page sheet for the first contact: position, contacts, readiness
+// and the last contracts. `SeaService` is the list of contracts from the latest to the first.
+// The order of the sections in each file is the order of the preview on the phone
+// (`renderMobileCv` in dist/index.html); `layout_sections` is that order, held by the tests
+// here and by the page harness.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CvLayout {
+    Brief,
+    Full,
+    SeaService,
+}
+
+/// How many contracts the brief layout carries. With the header block they fit one page.
+pub const BRIEF_CONTRACTS: usize = 6;
+
+impl CvLayout {
+    /// `brief` / `sea`; anything else, and nothing at all, is the full Application Form.
+    pub fn parse(value: Option<&str>) -> CvLayout {
+        match value.map(str::trim) {
+            Some("brief") => CvLayout::Brief,
+            Some("sea") => CvLayout::SeaService,
+            _ => CvLayout::Full,
+        }
+    }
+
+    /// Tail of the file name: `<Name>_CV`, `<Name>_CV_Brief`, `<Name>_Sea_Service`.
+    pub fn file_tail(self) -> &'static str {
+        match self {
+            CvLayout::Brief => "CV_Brief",
+            CvLayout::Full => "CV",
+            CvLayout::SeaService => "Sea_Service",
+        }
+    }
+}
+
+/// Section titles of a layout in the order they are written to the file.
+pub fn layout_sections(layout: CvLayout) -> &'static [&'static str] {
+    match layout {
+        CvLayout::Brief => &["Contacts", "Last contracts"],
+        CvLayout::SeaService => &["Sea service"],
+        // The full Application Form keeps its own, older set of sections (render_cv_pdf).
+        CvLayout::Full => &[],
+    }
+}
+
+/// Contracts from the latest to the first. A contract without a sign-on date goes to the
+/// bottom in the order it arrived — the same rule as `sortWorkEntries` on the page.
+pub fn contracts_latest_first(work: &[CvWorkEntry]) -> Vec<&CvWorkEntry> {
+    fn sign_on(w: &CvWorkEntry) -> &str {
+        w.sign_on.as_deref().map(str::trim).unwrap_or("")
+    }
+    let mut dated: Vec<&CvWorkEntry> = work.iter().filter(|w| !sign_on(w).is_empty()).collect();
+    dated.sort_by(|a, b| sign_on(b).cmp(sign_on(a)));
+    dated.extend(work.iter().filter(|w| sign_on(w).is_empty()));
+    dated
+}
+
+/// Length of one contract as the layouts print it: `5m 2d`. Without both dates — a dash.
+pub fn served_text(w: &CvWorkEntry) -> String {
+    let days = work_entry_days(w);
+    if days <= 0 {
+        return "—".to_string();
+    }
+    format!("{}m {}d", days / 30, days % 30)
+}
+
+/// Total sea time the way the form on the screen says it: `30 months (2y 6m)`.
+pub fn sea_time_text(days: i64) -> String {
+    let months = days.max(0) / 30;
+    if months == 0 {
+        return "—".to_string();
+    }
+    let (years, rest) = (months / 12, months % 12);
+    match (years, rest) {
+        (0, _) => format!("{} months", months),
+        (_, 0) => format!("{} months ({}y)", months, years),
+        _ => format!("{} months ({}y {}m)", months, years, rest),
+    }
+}
+
+fn person_name(p: &CvPersonal) -> String {
+    let parts: Vec<&str> = [p.surname.as_deref(), p.first_name.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.is_empty() {
+        p.name.clone()
+    } else {
+        parts.join(" ")
+    }
+}
+
+/// The cells of one contract row, shared by the PDF and the DOCX of both new layouts:
+/// rank, vessel, vessel type, from, till, served.
+fn contract_cells(w: &CvWorkEntry) -> [String; 6] {
+    [
+        w.position.clone(),
+        w.vessel_name.clone(),
+        blank(&w.vessel_type).to_string(),
+        blank(&w.sign_on).to_string(),
+        w.sign_off.as_deref().filter(|v| !v.is_empty()).unwrap_or("present").to_string(),
+        served_text(w),
+    ]
+}
+
+const CONTRACT_HEADS: [&str; 6] = ["RANK", "VESSEL", "TYPE", "FROM", "TILL", "SERVED"];
+/// Column widths of the contract table in mm (content width 180) and the characters each holds.
+const CONTRACT_COLS: [(f64, usize); 6] = [(34.0, 20), (50.0, 30), (34.0, 20), (22.0, 10), (22.0, 10), (18.0, 9)];
+
+struct LayoutPage {
+    doc: PdfDocumentReference,
+    layer: PdfLayerReference,
+    reg: IndirectFontRef,
+    bold: IndirectFontRef,
+    y: f64,
+    pages: usize,
+}
+
+const L_PAGE_W: f64 = 210.0;
+const L_PAGE_H: f64 = 297.0;
+const L_MARGIN: f64 = 15.0;
+const L_ROW_H: f64 = 6.5;
+
+impl LayoutPage {
+    fn new(title: &str) -> Result<LayoutPage, String> {
+        let (doc, page, layer) = PdfDocument::new(title, Mm(L_PAGE_W as f32), Mm(L_PAGE_H as f32), "Page 1");
+        let reg = doc.add_builtin_font(BuiltinFont::Helvetica).map_err(|e| e.to_string())?;
+        let bold = doc.add_builtin_font(BuiltinFont::HelveticaBold).map_err(|e| e.to_string())?;
+        let layer = doc.get_page(page).get_layer(layer);
+        Ok(LayoutPage { doc, layer, reg, bold, y: L_PAGE_H - L_MARGIN, pages: 1 })
+    }
+
+    fn accent() -> Color { Color::Rgb(Rgb::new(0.12, 0.25, 0.55, None)) }
+    fn dark() -> Color { Color::Rgb(Rgb::new(0.10, 0.10, 0.12, None)) }
+    fn subtle() -> Color { Color::Rgb(Rgb::new(0.45, 0.45, 0.5, None)) }
+
+    fn content_w() -> f64 { L_PAGE_W - 2.0 * L_MARGIN }
+
+    /// Header strip, then the name and the rank under it.
+    fn head(&mut self, strip: &str, data: &CvData) {
+        self.y -= 12.0;
+        pdf_fill_rect(&self.layer, L_MARGIN, self.y, Self::content_w(), 12.0, Self::accent());
+        pdf_text(&self.layer, strip, L_MARGIN + 4.0, self.y + 4.0, 12.0, &self.bold, Color::Rgb(Rgb::new(1.0, 1.0, 1.0, None)));
+        self.y -= 10.0;
+        pdf_text(&self.layer, &truncate(&person_name(&data.personal), 48), L_MARGIN, self.y, 17.0, &self.bold, Self::dark());
+        self.y -= 6.5;
+        pdf_text(&self.layer, &truncate(blank(&data.personal.rank), 60), L_MARGIN, self.y, 11.0, &self.reg, Self::subtle());
+        self.y -= 5.0;
+    }
+
+    fn section(&mut self, title: &str) {
+        self.y -= 7.0;
+        pdf_fill_rect(&self.layer, L_MARGIN, self.y, Self::content_w(), 7.0, Color::Rgb(Rgb::new(0.93, 0.94, 0.97, None)));
+        pdf_text(&self.layer, &title.to_uppercase(), L_MARGIN + 3.0, self.y + 2.0, 9.0, &self.bold, Self::accent());
+        self.y -= 1.0;
+    }
+
+    fn contract_head(&mut self) {
+        self.y -= L_ROW_H;
+        pdf_fill_rect(&self.layer, L_MARGIN, self.y, Self::content_w(), L_ROW_H, Color::Rgb(Rgb::new(0.85, 0.88, 0.94, None)));
+        let mut x = L_MARGIN;
+        for (head, (w, _)) in CONTRACT_HEADS.iter().zip(CONTRACT_COLS.iter()) {
+            pdf_text(&self.layer, head, x + 2.0, self.y + 2.0, 7.5, &self.bold, Self::dark());
+            x += w;
+        }
+    }
+
+    fn contract_row(&mut self, w: &CvWorkEntry) {
+        self.y -= L_ROW_H;
+        pdf_stroke_rect(&self.layer, L_MARGIN, self.y, Self::content_w(), L_ROW_H);
+        let mut x = L_MARGIN;
+        for (cell, (width, chars)) in contract_cells(w).iter().zip(CONTRACT_COLS.iter()) {
+            pdf_text(&self.layer, &truncate(cell, *chars), x + 2.0, self.y + 2.0, 8.0, &self.reg, Self::dark());
+            x += width;
+        }
+    }
+
+    fn note(&mut self, text: &str) {
+        self.y -= L_ROW_H;
+        pdf_text(&self.layer, text, L_MARGIN + 2.0, self.y + 2.0, 8.0, &self.reg, Self::subtle());
+    }
+
+    fn footer(&self) {
+        pdf_text(&self.layer, "Generated by Skipi — Maritime Document Management", L_MARGIN, L_MARGIN - 6.0, 7.0, &self.reg, Self::subtle());
+    }
+
+    /// Start the next page when the next row would run into the footer.
+    fn room_for_row(&mut self) {
+        if self.y - L_ROW_H >= L_MARGIN + 2.0 {
+            return;
+        }
+        self.footer();
+        self.pages += 1;
+        let (page, layer) = self.doc.add_page(Mm(L_PAGE_W as f32), Mm(L_PAGE_H as f32), format!("Page {}", self.pages));
+        self.layer = self.doc.get_page(page).get_layer(layer);
+        self.y = L_PAGE_H - L_MARGIN;
+        self.contract_head();
+    }
+
+    fn save(self, path: &Path) -> Result<usize, String> {
+        self.footer();
+        let file = File::create(path).map_err(|e| e.to_string())?;
+        let mut writer = std::io::BufWriter::new(file);
+        save_pdf(self.doc, &mut writer)?;
+        Ok(self.pages)
+    }
+}
+
+/// Brief layout: one page for the first contact. Returns the number of pages (always 1).
+pub fn render_cv_brief_pdf(data: &CvData, path: &Path) -> Result<usize, String> {
+    let mut page = LayoutPage::new("Seafarer CV — brief")?;
+    page.head("SEAFARER CV", data);
+
+    page.section(layout_sections(CvLayout::Brief)[0]);
+    let half = LayoutPage::content_w() / 2.0;
+    let rows: [(&str, &str, &str, &str); 2] = [
+        ("POSITION", blank(&data.personal.rank), "READINESS", blank(&data.personal.available_from)),
+        ("PHONE", blank(&data.personal.phones), "EMAIL", blank(&data.personal.email)),
+    ];
+    for (la, va, lb, vb) in rows {
+        page.y -= 9.5;
+        pdf_field(&page.layer, la, va, L_MARGIN, page.y, half, 9.5, &page.bold, &page.reg);
+        pdf_field(&page.layer, lb, vb, L_MARGIN + half, page.y, half, 9.5, &page.bold, &page.reg);
+    }
+    page.y -= 3.0;
+
+    page.section(layout_sections(CvLayout::Brief)[1]);
+    let contracts = contracts_latest_first(&data.work_history);
+    if contracts.is_empty() {
+        page.note("(no work history recorded)");
+    } else {
+        page.contract_head();
+        for w in contracts.iter().take(BRIEF_CONTRACTS) {
+            page.contract_row(w);
+        }
+        page.note(&brief_total_line(data, contracts.len()));
+    }
+    page.save(path)
+}
+
+/// The line under the last contracts of the brief layout: how much stands behind them.
+pub fn brief_total_line(data: &CvData, contracts: usize) -> String {
+    format!("Contracts in total: {} · Sea service: {}", contracts, sea_time_text(data.total_sea_days))
+}
+
+/// Sea-service layout: every contract from the latest to the first, as many pages as it takes.
+/// Returns the number of pages.
+pub fn render_cv_sea_service_pdf(data: &CvData, path: &Path) -> Result<usize, String> {
+    let mut page = LayoutPage::new("Seafarer CV — sea service")?;
+    page.head("SEA SERVICE", data);
+    page.section(layout_sections(CvLayout::SeaService)[0]);
+    let contracts = contracts_latest_first(&data.work_history);
+    page.note(&brief_total_line(data, contracts.len()));
+    if contracts.is_empty() {
+        page.note("(no work history recorded)");
+    } else {
+        page.contract_head();
+        for w in contracts {
+            page.room_for_row();
+            page.contract_row(w);
+        }
+    }
+    page.save(path)
+}
+
+/// Render the chosen layout as a PDF.
+pub fn render_cv_pdf_layout(data: &CvData, path: &Path, photo_abs_path: Option<&Path>, layout: CvLayout) -> Result<(), String> {
+    match layout {
+        CvLayout::Full => render_cv_pdf(data, path, photo_abs_path),
+        CvLayout::Brief => render_cv_brief_pdf(data, path).map(|_| ()),
+        CvLayout::SeaService => render_cv_sea_service_pdf(data, path).map(|_| ()),
+    }
+}
+
+fn contract_line(w: &CvWorkEntry) -> String {
+    let c = contract_cells(w);
+    format!("{} · {} · {} · {} — {} · {}", c[0], c[1], c[2], c[3], c[4], c[5])
+}
+
+/// Body of the brief and the sea-service layouts as Word paragraphs, in the order of the PDF.
+fn build_layout_document_xml(data: &CvData, layout: CvLayout) -> String {
+    let mut body = String::new();
+    body.push_str(&para(&person_name(&data.personal), true, 40));
+    body.push_str(&para(blank(&data.personal.rank), false, 22));
+    body.push_str(spacer());
+    let contracts = contracts_latest_first(&data.work_history);
+    let sections = layout_sections(layout);
+    if layout == CvLayout::Brief {
+        body.push_str(&heading(sections[0]));
+        for (label, value) in [
+            ("Position", blank(&data.personal.rank)),
+            ("Readiness", blank(&data.personal.available_from)),
+            ("Phone", blank(&data.personal.phones)),
+            ("Email", blank(&data.personal.email)),
+        ] {
+            body.push_str(&para(&format!("{}: {}", label, value), false, 22));
+        }
+        body.push_str(spacer());
+        body.push_str(&heading(sections[1]));
+    } else {
+        body.push_str(&heading(sections[0]));
+        body.push_str(&para(&brief_total_line(data, contracts.len()), false, 20));
+    }
+    if contracts.is_empty() {
+        body.push_str(&para("(no work history recorded)", false, 22));
+    }
+    let shown = if layout == CvLayout::Brief { BRIEF_CONTRACTS } else { contracts.len() };
+    for w in contracts.iter().take(shown) {
+        body.push_str(&para(&contract_line(w), false, 20));
+    }
+    if layout == CvLayout::Brief && !contracts.is_empty() {
+        body.push_str(&para(&brief_total_line(data, contracts.len()), false, 20));
+    }
+    body.push_str(spacer());
+    body.push_str(&para("Generated by Skipi — Maritime Document Management", false, 16));
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:body>{}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body>
+</w:document>"#,
+        body
+    )
+}
+
+/// Render the chosen layout as a .docx file.
+pub fn render_cv_docx_layout(data: &CvData, path: &Path, layout: CvLayout) -> Result<(), String> {
+    match layout {
+        CvLayout::Full => render_cv_docx(data, path),
+        _ => write_docx(path, &build_layout_document_xml(data, layout)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1354,4 +1696,179 @@ mod tests {
         assert_eq!(classify_status(Some("2000-01-01"), true, false), "expired");
         assert_eq!(classify_status(None, false, false), "none");
     }
+
+    // ---- Case 882: layouts of one CV ----
+
+    fn contract(vessel: &str, rank: &str, on: Option<&str>, off: Option<&str>) -> CvWorkEntry {
+        CvWorkEntry {
+            vessel_name: vessel.to_string(),
+            vessel_type: Some("Bulk".to_string()),
+            imo: None,
+            flag: None,
+            company: None,
+            position: rank.to_string(),
+            sign_on: on.map(str::to_string),
+            sign_off: off.map(str::to_string),
+        }
+    }
+
+    fn layout_data(contracts: Vec<CvWorkEntry>) -> CvData {
+        let total = contracts.iter().map(work_entry_days).sum();
+        CvData {
+            personal: CvPersonal {
+                name: "Test Seafarer".to_string(),
+                rank: Some("2nd Officer".to_string()),
+                stcw_level: None,
+                vessel_type: None,
+                surname: Some("Seafarer".to_string()),
+                first_name: Some("Test".to_string()),
+                date_of_birth: None,
+                place_of_birth: None,
+                nationality: None,
+                home_address: None,
+                phones: Some("+380 00 000 0000".to_string()),
+                nearest_airport: None,
+                nearest_intl_airport: None,
+                available_from: Some("2026-10-01".to_string()),
+                email: Some("test.seafarer@example.com".to_string()),
+                photo_path: None,
+            },
+            certificates: Vec::new(),
+            work_history: contracts,
+            total_sea_days: total,
+            experience_by_position: Vec::new(),
+        }
+    }
+
+    fn many_contracts(n: usize) -> Vec<CvWorkEntry> {
+        (0..n)
+            .map(|i| {
+                let year = 1990 + i;
+                contract(&format!("VESSEL {:03}", i), "2/O", Some(&format!("{}-01-01", year)), Some(&format!("{}-06-01", year)))
+            })
+            .collect()
+    }
+
+    fn layout_dir(tag: &str) -> std::path::PathBuf {
+        let dir = env::temp_dir().join(format!("skipi-cv-layout-{}-{}", tag, Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn docx_text(path: &Path) -> String {
+        use std::io::Read;
+        let mut zip = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
+        let mut xml = String::new();
+        zip.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();
+        xml
+    }
+
+    #[test]
+    fn layout_names_fall_back_to_the_full_form() {
+        assert_eq!(CvLayout::parse(Some("brief")), CvLayout::Brief);
+        assert_eq!(CvLayout::parse(Some(" sea ")), CvLayout::SeaService);
+        assert_eq!(CvLayout::parse(Some("full")), CvLayout::Full);
+        assert_eq!(CvLayout::parse(Some("anything")), CvLayout::Full);
+        assert_eq!(CvLayout::parse(None), CvLayout::Full);
+        assert_eq!(CvLayout::Full.file_tail(), "CV");
+        assert_eq!(CvLayout::Brief.file_tail(), "CV_Brief");
+        assert_eq!(CvLayout::SeaService.file_tail(), "Sea_Service");
+    }
+
+    #[test]
+    fn contracts_read_from_the_latest_to_the_first_and_undated_go_last() {
+        let work = vec![
+            contract("OLD", "3/O", Some("2019-03-01"), Some("2019-09-01")),
+            contract("UNDATED A", "2/O", None, None),
+            contract("NEW", "2/O", Some("2025-01-10"), None),
+            contract("MID", "2/O", Some("2022-05-05"), Some("2022-11-05")),
+            contract("UNDATED B", "2/O", Some("  "), None),
+        ];
+        let names: Vec<&str> = contracts_latest_first(&work).iter().map(|w| w.vessel_name.as_str()).collect();
+        assert_eq!(names, vec!["NEW", "MID", "OLD", "UNDATED A", "UNDATED B"]);
+    }
+
+    #[test]
+    fn a_contract_says_how_long_it_lasted_only_with_both_dates() {
+        assert_eq!(served_text(&contract("A", "2/O", Some("2024-01-01"), Some("2024-06-01"))), "5m 2d");
+        assert_eq!(served_text(&contract("A", "2/O", Some("2024-01-01"), None)), "—");
+        assert_eq!(served_text(&contract("A", "2/O", None, Some("2024-06-01"))), "—");
+        assert_eq!(sea_time_text(900), "30 months (2y 6m)");
+        assert_eq!(sea_time_text(720), "24 months (2y)");
+        assert_eq!(sea_time_text(150), "5 months");
+        assert_eq!(sea_time_text(10), "—");
+    }
+
+    #[test]
+    fn the_brief_layout_is_one_page_whatever_the_career() {
+        let dir = layout_dir("brief");
+        for n in [0usize, 3, 40] {
+            let out = dir.join(format!("brief-{}.pdf", n));
+            assert_eq!(render_cv_brief_pdf(&layout_data(many_contracts(n)), &out).unwrap(), 1, "{} contracts", n);
+            assert!(fs::metadata(&out).unwrap().len() > 500);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_sea_service_layout_takes_as_many_pages_as_the_career() {
+        let dir = layout_dir("sea");
+        let one = dir.join("sea-10.pdf");
+        assert_eq!(render_cv_sea_service_pdf(&layout_data(many_contracts(10)), &one).unwrap(), 1);
+        let many = dir.join("sea-90.pdf");
+        assert!(render_cv_sea_service_pdf(&layout_data(many_contracts(90)), &many).unwrap() >= 3);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_brief_file_follows_the_order_of_the_preview() {
+        let dir = layout_dir("brief-docx");
+        let out = dir.join("brief.docx");
+        render_cv_docx_layout(&layout_data(many_contracts(9)), &out, CvLayout::Brief).unwrap();
+        let xml = docx_text(&out);
+        let at = |needle: &str| xml.find(needle).unwrap_or_else(|| panic!("missing: {}", needle));
+        // name, rank, Contacts (Position, Readiness, Phone, Email), Last contracts (latest first), total
+        let order = [
+            "Seafarer Test", "Contacts", "Position: 2nd Officer", "Readiness: 2026-10-01", "Phone: +380 00 000 0000",
+            "Email: test.seafarer@example.com", "Last contracts", "VESSEL 008", "VESSEL 007", "VESSEL 003",
+            "Contracts in total: 9",
+        ];
+        let places: Vec<usize> = order.iter().map(|n| at(n)).collect();
+        assert!(places.windows(2).all(|w| w[0] < w[1]), "order of the brief file: {:?}", places);
+        assert!(!xml.contains("VESSEL 002"), "the brief layout carries the last {} contracts only", BRIEF_CONTRACTS);
+        assert!(!xml.contains("Certificates"), "the brief layout has no certificates");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_sea_service_file_lists_every_contract_from_the_latest() {
+        let dir = layout_dir("sea-docx");
+        let out = dir.join("sea.docx");
+        render_cv_docx_layout(&layout_data(many_contracts(9)), &out, CvLayout::SeaService).unwrap();
+        let xml = docx_text(&out);
+        let at = |needle: &str| xml.find(needle).unwrap_or_else(|| panic!("missing: {}", needle));
+        assert!(at("Sea service") < at("Contracts in total: 9") && at("Contracts in total: 9") < at("VESSEL 008"));
+        let places: Vec<usize> = (0..9).rev().map(|i| at(&format!("VESSEL {:03}", i))).collect();
+        assert!(places.windows(2).all(|w| w[0] < w[1]), "contracts latest first: {:?}", places);
+        assert!(xml.contains("2/O · VESSEL 008 · Bulk · 1998-01-01 — 1998-06-01 · 5m 1d"), "rank, vessel, type, period, length");
+        assert!(!xml.contains("Phone:") && !xml.contains("Contacts"), "the sea-service layout carries no contacts block");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_full_layout_is_the_application_form_unchanged() {
+        let dir = layout_dir("full");
+        let data = layout_data(many_contracts(4));
+        let (a, b) = (dir.join("a.docx"), dir.join("b.docx"));
+        render_cv_docx(&data, &a).unwrap();
+        render_cv_docx_layout(&data, &b, CvLayout::Full).unwrap();
+        assert_eq!(docx_text(&a), docx_text(&b));
+        assert!(docx_text(&a).contains("Certificates &amp; qualifications"));
+        let (pa, pb) = (dir.join("a.pdf"), dir.join("b.pdf"));
+        render_cv_pdf(&data, &pa, None).unwrap();
+        render_cv_pdf_layout(&data, &pb, None, CvLayout::Full).unwrap();
+        assert_eq!(fs::metadata(&pa).unwrap().len(), fs::metadata(&pb).unwrap().len());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
 }

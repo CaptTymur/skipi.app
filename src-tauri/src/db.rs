@@ -1169,15 +1169,17 @@ mod tests {
             crate::commands::cv_commands::export_cv_docx(
                 app.state(),
                 root.join("cv.docx").to_str().unwrap().to_owned(),
+                None,
             )
             .unwrap();
             crate::commands::cv_commands::export_cv_pdf(
                 app.state(),
                 root.join("cv.pdf").to_str().unwrap().to_owned(),
+                None,
             )
             .unwrap();
             let attachments =
-                crate::commands::packages::prepare_dispatch_attachments(app.state(), None, Some(true)).unwrap();
+                crate::commands::packages::prepare_dispatch_attachments(app.state(), None, Some(true), None).unwrap();
             assert!(attachments.iter().all(|p| std::path::Path::new(p).starts_with(&root)));
             {
                 let state = app.state::<crate::AppState>();
