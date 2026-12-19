@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.14.4';
+  var VERSION = '1.15.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -422,13 +422,22 @@
     });
   }
   // case 818: an empty list says why — the market could not be read, the search or filter matched nothing, or there is nothing yet
-  function emptyText(searched, mine, text) {
+  function emptyText(searched, mine, text, board) {
     // v1.14.1 (case 821): the first reading has not come back yet — the list is not empty, it is still on its way
     if (!state.marketRead && !mine) return esc(t('Loading the market…', 'Читаю рынок…'));
     if (state.marketFailed && !mine) return esc(t('The market could not be read just now. Skipi will read it again.', 'Рынок сейчас не прочитался. Skipi прочитает его снова.'))
       + ' <button type="button" class="scm-btn" data-qa="market-retry" onclick="SkipiChartering.refreshMarket()">' + esc(t('Read again', 'Прочитать снова')) + '</button>';
-    if (searched) return esc(t('Nothing matches this search or filter.', 'По этому поиску или фильтру ничего нет.'));
-    return esc(text);
+    if (!searched) return esc(text);
+    // Case 894 (owner 19.12.2026): «Nothing matches this search or filter» left a person with a real need at a dead end.
+    // The note names what limits the list — the words, the filter, or both — and lifts it with one press.
+    var q = clean(board === 'fleet' ? state.fq : state.q), n = board ? activeCount(state.flt[board]) : 0;
+    if (!board || (!q && !n)) return esc(t('Nothing matches this search or filter.', 'По этому поиску или фильтру ничего нет.'));
+    var on = n === 1 ? t('the filter that is on (1)', 'включённым фильтром (1)') : t('the filters that are on (' + n + ')', 'включёнными фильтрами (' + n + ')');
+    var say = q && n ? t('Nothing matches «' + q + '» with ' + on + '.', 'По запросу «' + q + '» с ' + on + ' ничего нет.')
+      : q ? t('Nothing on the market of the last 96 hours matches «' + q + '». Check the spelling or try a port, an area or a cargo.', 'На рынке за последние 96 часов по запросу «' + q + '» ничего нет. Проверьте написание или попробуйте порт, район или груз.')
+        : t('Nothing passes ' + on + '.', 'Ничего не проходит с ' + on + '.');
+    var lift = q && n ? t('Clear the search and the filter', 'Сбросить поиск и фильтр') : q ? t('Clear the search', 'Сбросить поиск') : t('Clear the filter', 'Сбросить фильтр');
+    return esc(say) + ' <button type="button" class="scm-btn scm-small" data-qa="empty-clear-' + board + '" onclick="SkipiChartering.clearSearch(\'' + board + '\')">' + esc(lift) + '</button>';
   }
   function freshenMarket() { if (Date.now() - state.marketAt > MARKET_FRESH) loadMarket(true); }
   function typing() {
@@ -532,15 +541,18 @@
       if (tickTimer && typeof tickTimer.unref === 'function') tickTimer.unref();
     })();
   }
+  // Case 897 (owner 19.12.2026): two look-alike records both read «yesterday». Days are counted by the viewer's own calendar,
+  // and from yesterday on the clock time stands beside: «yesterday, 14:51», «2 days ago, 17.12 11:39».
   function ago(at) {
     if (at === null || at === undefined) return '';
     var min = Math.floor((Date.now() - at) / 60000);
     if (min < 2) return t('just now', 'только что');
     if (min < 60) return min + t(' min ago', ' мин назад');
-    var h = Math.floor(min / 60), day = new Date(Date.now() - 86400000).toISOString().slice(0, 10), then = new Date(at).toISOString().slice(0, 10);
-    if (h < 24 && then !== day) return h + t(' h ago', ' ч назад');
-    if (then === day || h < 48) return t('yesterday', 'вчера');
-    return Math.floor(h / 24) + t(' days ago', ' дн. назад');
+    var d = new Date(at), two = function (n) { return (n < 10 ? '0' : '') + n; }, noon = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate(), 12).getTime(); };
+    var days = Math.round((noon(new Date()) - noon(d)) / 86400000), clock = two(d.getHours()) + ':' + two(d.getMinutes());
+    if (days < 1) return Math.floor(min / 60) + t(' h ago', ' ч назад');
+    if (days === 1) return t('yesterday', 'вчера') + ', ' + clock;
+    return days + t(' days ago', ' дн. назад') + ', ' + two(d.getDate()) + '.' + two(d.getMonth() + 1) + ' ' + clock;
   }
   function ageText(x) {
     var at = x && (x.shared || pubState(x) === 'live') ? signalAt(x) : null;
@@ -657,6 +669,38 @@
     try { deps.join({ reason: reason, kind: kind, id: x ? String(x.id) : '', ref: x ? clean(x.ref) : '' }); } catch (e) { /* the home's own business */ }
     return true;
   }
+  // v1.15 (case 901, Montline 19.12.2026): a circular sent from «noreply@» asked in its text to reply to another box, and
+  // «Write to the publisher» put the no-reply sender into «To». The home names every address of the letter with its source
+  // (`contact_options`) and says when the reply address is not certain (`contact_check`); an address from free text never
+  // replaces the addressee by itself — the person chooses.
+  function addrOptions(x) { return (x && Array.isArray(x.contact_options) ? x.contact_options : []).filter(function (a) { return a && validEmail(clean(a.email)); }); }
+  function addrSource(a) {
+    return [{ reply_to: t('reply address set by the sender', 'адрес ответа, заданный отправителем'), sender: t('sender of the circular', 'отправитель рассылки'),
+      text: t('named in the text of the circular', 'назван в тексте рассылки') }[a.source] || '',
+      a.noreply ? t('does not take replies', 'ответы не принимает') : '', a.foreign ? t('another domain than the sender — check it', 'домен не тот, что у отправителя, — проверьте') : ''].filter(Boolean).join(', ');
+  }
+  function addrOf(to) {
+    var hit = null; to = clean(to).toLowerCase();
+    if (to) state.market.cargoes.concat(state.market.positions).some(function (x) {
+      if (clean(x.contact_email).toLowerCase() !== to || !(clean(x.contact_check) || addrOptions(x).length > 1)) return false;
+      hit = { check: clean(x.contact_check), options: addrOptions(x) }; return true;
+    });
+    return hit;
+  }
+  function addrLine(x) {
+    if (!clean(x.contact_check)) return '';
+    return line(t('Reply address', 'Адрес для ответа'), t('not confirmed', 'не подтверждён') + ': ' + addrOptions(x).map(function (a) { return clean(a.email) + ' (' + addrSource(a) + ')'; }).join('; '));
+  }
+  function addrHtml() {
+    var a = state.compose.addr; if (!a) return '';
+    var lead = a.check === 'choose' ? t('Choose the address: the circular does not say plainly where to reply, so «To» is not filled in for you.', 'Выберите адрес: рассылка не говорит однозначно, куда отвечать, поэтому «Кому» не заполнено за вас.')
+      : a.check === 'noreply' ? t('The circular came from an address that does not take replies. Look for an address or a phone in its original text and enter it yourself.', 'Рассылка пришла с адреса, который ответы не принимает. Найдите адрес или телефон в исходном тексте и впишите сами.')
+        : t('The circular names more than one address.', 'В рассылке названо несколько адресов.');
+    return '<div class="scm-addr" data-qa="compose-addr"><div class="scm-hint">' + esc(lead) + '</div>' + a.options.map(function (o, i) {
+      return '<div class="scm-addr-row">' + btn(clean(o.email), 'useAddress(' + i + ')', { small: true, primary: clean(state.compose.to).toLowerCase() === clean(o.email).toLowerCase(), qa: 'compose-addr-' + i })
+        + '<span class="scm-hint">' + esc(addrSource(o)) + '</span></div>';
+    }).join('') + '</div></div>';
+  }
   function publisherLine(x) { return line(t('Publisher', 'Публикатор'), publisher(x) || (guest() ? t('shown to Skipi Chartering accounts', 'видят аккаунты Skipi «Фрахтование»') : '')); }
   // A market ship may come without its name (to a guest — always): it is called by its type.
   // v1.14.2 (case 821): the subject of a letter to the publisher of a market record names the cargo or the ship in the publisher's
@@ -671,8 +715,13 @@
   // without a name says so (case 871, Montline 18.12.2026: «open hatch» read as a ship's name); the type stays a particular.
   function posTitle(p) { var type = clean(p.ship_type); return clean(p.ship_name) || (!guest() ? t('Name not given', 'Имя не указано') : type ? type.charAt(0).toUpperCase() + type.slice(1) : t('Vessel', 'Судно')); }
   function posType(p) { return clean(p.ship_name) || !guest() ? clean(p.ship_type) : ''; }
+  // Case 891 (owner 19.12.2026): a market cargo whose listing has timed out is still read by a direct link (from a letter,
+  // from a selection). It says so and is not offered as live: no way to the publisher, no ships matched to it.
+  function sharedGone(x) { return x && x.shared && x === state.cargo ? timedOut(x) : ''; }
   function sharedActions(x, what) {
     var tel = clean(x.contact_phone).replace(/[^0-9+]/g, '');
+    if (sharedGone(x)) return '<div class="scm-actions">' + btn(t('See current cargoes', 'К действующим грузам'), 'close()', { primary: true, qa: 'shared-fresh' })
+      + (guest() ? '' : btn(t('Copy to my cargoes', 'Скопировать в мои грузы'), 'copyShared()', { qa: 'shared-copy' })) + '</div>';
     return '<div class="scm-actions">' + (validEmail(clean(x.contact_email)) ? btn(t('Write to the publisher', 'Написать публикатору'), 'writeShared()', { primary: true, qa: 'shared-write' })
       : guest() && tel.length < 6 ? btn(t('Contact the publisher', 'Связаться с публикатором'), 'contactShared()', { primary: true, qa: 'shared-contact' }) : '')
       + (tel.length >= 6 ? '<a class="scm-btn" data-qa="shared-call" href="tel:' + esc(tel) + '">' + esc(t('Call', 'Позвонить')) + '</a>' : '')
@@ -683,22 +732,28 @@
     return '<div class="scm-head"><div class="scm-title">' + esc(title) + '</div><span class="scm-step scm-step-quoted" data-qa="shared-mark">' + esc(t('Skipi market', 'Рынок Skipi')) + '</span></div>';
   }
   function sharedCargoHtml(c) {
+    var gone = sharedGone(c);
     return '<div class="scm-pane scm-card" data-qa="shared-cargo">' + sharedHead([portsText(c, 'load') || '—', portsText(c, 'discharge') || '—'].join(' → '))
+      + (gone ? '<div class="scm-note" data-qa="shared-timed-out">' + esc(gone === 'laycan'
+        ? t('This listing has timed out: its laycan (' + laycanText(c) + ') has passed. It is kept for reference and is not offered as a live cargo.', 'Срок этой записи истёк: лейкан (' + laycanText(c) + ') прошёл. Запись оставлена для справки и как действующий груз не предлагается.')
+        : t('This listing has timed out: it was published more than 96 hours ago. It is kept for reference and is not offered as a live cargo.', 'Срок этой записи истёк: она опубликована больше 96 часов назад. Запись оставлена для справки и как действующий груз не предлагается.')) + '</div>' : '')
+      + (isPhone() ? sharedActions(c, 'cargo') : '')
       + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', '))
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
-      + line(t('Published', 'Опубликовано'), utcMoment(c.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(c.supplier) || 'Skipi') + publisherLine(c)
+      + line(t('Published', 'Опубликовано'), utcMoment(c.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(c.supplier) || 'Skipi') + publisherLine(c) + addrLine(c)
       + (clean(c.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(c.enquiry) + '</div>' : '')
-      + '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your cargoes to work on it: request freight, keep the negotiation.',
-        'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои грузы, чтобы работать: запрашивать фрахт, вести торг.')) + '</div>' + sharedActions(c, 'cargo') + '</div>';
+      + (gone ? '' : '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your cargoes to work on it: request freight, keep the negotiation.',
+        'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои грузы, чтобы работать: запрашивать фрахт, вести торг.')) + '</div>') + (isPhone() ? '' : sharedActions(c, 'cargo')) + '</div>';
   }
   function sharedPosHtml(p) {
-    return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p))
+    // case 889: on a phone the actions stand right under the title — a long original text does not push them off the screen
+    return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (isPhone() ? sharedActions(p, 'pos') : '')
       + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '')
       + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
-      + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(p.supplier) || 'Skipi') + publisherLine(p)
+      + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(p.supplier) || 'Skipi') + publisherLine(p) + addrLine(p)
       + (clean(p.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(p.enquiry) + '</div>' : '')
       + '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your positions to keep it with your notes.',
-        'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои позиции, чтобы держать со своими заметками.')) + '</div>' + sharedActions(p, 'pos') + '</div>';
+        'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои позиции, чтобы держать со своими заметками.')) + '</div>' + (isPhone() ? '' : sharedActions(p, 'pos')) + '</div>';
   }
   // Every answer that carries a cargo carries its ships too; the list row is refreshed from it.
   function take(res) {
@@ -1635,7 +1690,22 @@
   function ranked(items, fn) {
     return items.map(function (x) { return { x: x, m: fn(x) }; }).sort(function (a, b) { return b.m.score - a.m.score; });
   }
-  function hasText(obj, keys, q) { return textHas(keys.map(function (k) { return obj[k] || ''; }).join(' '), q); }
+  // Case 892 (owner 19.12.2026): a route pasted the way the board itself writes it — «Rijeka → Alexandria» — found nothing.
+  // An arrow or a spaced dash splits the words into the two ends of a route: for a cargo the first is looked for on the
+  // loading side and the second on the discharging side; elsewhere every part must be there. «SK-M-5639» has no spaces
+  // around its dashes and stays one word.
+  function hasText(obj, keys, q) {
+    var hay = keys.map(function (k) { return obj[k] || ''; }).join(' ');
+    q = String(q || '').replace(/\s+/g, ' ').trim();
+    if (textHas(hay, q)) return true;
+    var parts = q.split(/\s*(?:→|->|=>|—|–|>)\s*|\s+-\s+/).map(clean).filter(Boolean);
+    if (parts.length < 2) return false;
+    if (parts.length === 2 && ('load_port' in obj || 'discharge_port' in obj)) {
+      var side = function (s) { return [obj[s + '_port'], obj[s + '_port2'], areaName(obj[s + '_area'])].join(' '); };
+      return textHas(side('load'), parts[0]) && textHas(side('discharge'), parts[1]);
+    }
+    return parts.every(function (p) { return textHas(hay, p); });
+  }
   function th() { return ''; }
   function td(a, b, cls) { return '<span class="scm-td' + (cls ? ' ' + cls : '') + '"><span class="scm-td-a">' + esc(a || '—') + '</span><span class="scm-td-b">' + esc(b || '—') + '</span></span>'; }
   // One record of a list is a card: what it is, what it carries, a row of labelled facts, and on the right its state or how well it matches.
@@ -1764,7 +1834,7 @@
         : byNewest(cargoes.filter(function (c) { return !timedOut(c); })).concat(byNewest(cargoes.filter(function (c) { return !!timedOut(c); }))).map(function (c) { return { x: c, m: null }; });
       if (!state.pos && state.btab === 'orders' && !mineOnly) { left += ordersBoardHtml(); rows = []; cargoHead = ''; }
       else left += cargoHead + (state.pos ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Ships', 'Суда'), '')) + '</div>';
-      if (!rows.length && cargoHead && !state.pos) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(q || activeCount(state.flt.cargo), mineCargo, mineCargo ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
+      if (!rows.length && cargoHead && !state.pos) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(q || activeCount(state.flt.cargo), mineCargo, mineCargo ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.'), 'cargo') + '</div>';
       if (state.pos) left += indicativeNote(state.pos) + suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo');
       else rows.forEach(function (r) { left += boardCargoRow(r.x, r.m); });
       left += '</div>';
@@ -1790,8 +1860,9 @@
       if (state.cargo && state.sort === 'open') prow.sort(function (a, b) { return (b.m.fit - a.m.fit) || String(a.x.open_from || a.x.open_to || '9').localeCompare(String(b.x.open_from || b.x.open_to || '9')); });
       if (!state.cargo && state.ftab === 'routes' && !mineOnly) { right += '</div>'; return frame(left, right.replace(/<\/div>$/, '') + routesHtml() + '</div>', 'two'); }
       right += posHead + (state.cargo ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Status', 'Статус'), '')) + '</div>';
-      if (!prow.length && !state.cargo) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(fq || activeCount(state.flt.fleet), minePos, minePos ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
-      if (state.cargo) right += indicativeNote(state.cargo) + suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet');
+      if (!prow.length && !state.cargo) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(fq || activeCount(state.flt.fleet), minePos, minePos ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.'), 'fleet') + '</div>';
+      if (sharedGone(state.cargo)) right += '<div class="scm-note" data-qa="suit-timed-out">' + esc(t('Ships are not matched to a listing that has timed out.', 'К записи с истёкшим сроком суда не подбираются.')) + '</div>';
+      else if (state.cargo) right += indicativeNote(state.cargo) + suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet');
       else prow.forEach(function (r) { right += boardPosRow(r.x, r.m, r.n); });
       right += '</div>';
     }
@@ -1888,13 +1959,14 @@
   function blackList() { return String(settings().blacklist || '').split(/[,\n]/).map(function (x) { return clean(x).toLowerCase(); }).filter(Boolean); }
   function compose(mail, about, then) {
     var st = settings();
-    state.compose = { to: clean(mail.to), cc: clean(st.cc), bcc: clean(st.bcc), subject: String(mail.subject || ''), about: clean(about),
+    var addr = addrOf(mail.to);
+    state.compose = { addr: addr, to: addr && addr.check ? '' : clean(mail.to), cc: clean(st.cc), bcc: clean(st.bcc), subject: String(mail.subject || ''), about: clean(about),
       body: String(mail.body || '') + (clean(st.signature) ? '\n\n' + String(st.signature).replace(/\s+$/, '') : '') };
     composeThen = then || null; state.errors = {}; rerender();
   }
   function composeHtml() {
     if (!state.compose) return '';
-    return '<div class="scm-modal" data-qa="compose"><div class="scm-pane scm-card scm-modal-box"><div class="scm-title">' + esc(t('Letter', 'Письмо')) + '</div><div class="scm-grid">'
+    return '<div class="scm-modal" data-qa="compose"><div class="scm-pane scm-card scm-modal-box"><div class="scm-title">' + esc(t('Letter', 'Письмо')) + '</div>' + addrHtml() + '<div class="scm-grid">'
       + field('compose', 'to', t('To', 'Кому'), { required: true, wide: true, list: 'emails' }) + field('compose', 'cc', t('Copy', 'Копия'), { list: 'emails' }) + field('compose', 'bcc', t('Blind copy', 'Скрытая копия'), { list: 'emails' })
       + field('compose', 'subject', t('Subject', 'Тема'), { wide: true }) + field('compose', 'body', t('Message', 'Текст'), { wide: true, area: true, rows: 14 })
       + '</div><div class="scm-hint">' + esc(t('The letter opens in your mail program; you send it from there. A copy is kept in «Mail».', 'Письмо откроется в вашей почтовой программе, отправляете вы оттуда. Копия остаётся в разделе «Почта».')) + '</div>'
@@ -2027,7 +2099,7 @@
       var cs = mineOnly ? cargoes.filter(function (c) { return pubState(c) === 'live'; }).concat(cargoes.filter(function (c) { return pubState(c) !== 'live'; }))
         : byNewest(cargoes.filter(function (c) { return !timedOut(c); })).concat(byNewest(cargoes.filter(function (c) { return !!timedOut(c); })));
       if (sort === 'laycan') cs.sort(function (a, b) { return String(a.laycan_from || a.laycan_to || '9').localeCompare(String(b.laycan_from || b.laycan_to || '9')); });
-      if (!cs.length) h += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(clean(state.q) || n, mineOnly, mineOnly ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.')) + '</div>';
+      if (!cs.length) h += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(clean(state.q) || n, mineOnly, mineOnly ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.'), 'cargo') + '</div>';
       cs.forEach(function (c) { h += phoneCargoRow(c); });
     } else {
       var ps = mineOnly ? positions.filter(function (p) { return pubState(p) === 'live'; }).concat(positions.filter(function (p) { return pubState(p) !== 'live'; }))
@@ -2036,17 +2108,21 @@
       if (!mineOnly) ps = oneRowPerShip(ps).map(function (g) { times[g.x.id] = g.n; return g.x; });
       if (sort === 'dwt') ps.sort(function (a, b) { return num(b.dwt) - num(a.dwt); });
       if (sort === 'open') ps.sort(function (a, b) { return String(a.open_from || a.open_to || '9').localeCompare(String(b.open_from || b.open_to || '9')); });
-      if (!ps.length) h += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(clean(state.fq) || n, mineOnly, mineOnly ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.')) + '</div>';
+      if (!ps.length) h += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(clean(state.fq) || n, mineOnly, mineOnly ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.'), 'fleet') + '</div>';
       ps.forEach(function (p) { h += phonePosRow(p, times[p.id]); });
     }
     return h + '</div></div>';
   }
   function frame(left, right, mode) {
     var two = mode === 'two', opened = two ? !!(state.cargo || state.form || state.pos || state.posform || state.pform) : mode === 'opened', bar = '';
-    if (opened) bar = '<button type="button" class="scm-mback" data-qa="m-back" onclick="SkipiChartering.back()">‹ ' + esc(t('Back to the list', 'Назад к списку')) + '</button>';
+    // Case 889 (owner 19.12.2026): on a phone an opened ship lay under the whole list of suitable cargoes (8–47 screens down).
+    // The opened record and its actions come first on either side; the bar keeps a way down to the matched list.
+    var record = two && !state.form && !state.posform && !state.pform ? (state.cargo ? 'cargo' : state.pos ? 'pos' : '') : '';
+    if (opened) bar = '<button type="button" class="scm-mback" data-qa="m-back" onclick="SkipiChartering.back()">‹ ' + esc(t('Back to the list', 'Назад к списку')) + '</button>'
+      + (record && !sharedGone(state.cargo) ? '<button type="button" class="scm-mback" data-qa="m-suit" onclick="SkipiChartering.toSuit()">' + esc(record === 'pos' ? t('Suitable cargo', 'Подходящие грузы') : t('Suitable fleet', 'Подходящий флот')) + ' ↓</button>' : '');
     else if (two) bar = ['left', 'right'].map(function (x) {
       return '<button type="button" class="scm-mside' + (state.mside === x ? ' scm-on' : '') + '" data-qa="m-side-' + x + '" onclick="SkipiChartering.side(\'' + x + '\')">' + esc(x === 'left' ? t('Cargo', 'Грузы') : t('Fleet', 'Флот')) + '</button>'; }).join('');
-    return '<div class="scm-halves scm-m-' + (two ? (opened ? 'both' : state.mside) : mode) + '">' + (bar ? '<div class="scm-mbar">' + bar + '</div>' : '')
+    return '<div class="scm-halves scm-m-' + (two ? (opened ? 'both' : state.mside) : mode) + (record === 'pos' ? ' scm-m-pos' : '') + '">' + (bar ? '<div class="scm-mbar">' + bar + '</div>' : '')
       + '<div class="scm-half scm-h1">' + left + '</div><div class="scm-half scm-h2">' + right + '</div></div>';
   }
   function html() {
@@ -2241,8 +2317,8 @@
       call('get', [id], take);
     },
     // A market record: write to who published it, or copy it into the account's own records (the form opens filled, to check and save).
-    contactShared: function () { var c = state.cargo && state.cargo.shared ? state.cargo : null, p = !c && state.pos && state.pos.shared ? state.pos : null; if (c || p) join('contact', c ? 'cargo' : 'pos', c || p); },
-    writeShared: function () { var x = state.cargo && state.cargo.shared ? state.cargo : state.pos && state.pos.shared ? state.pos : null; if (x) noteContact(x); if (x) compose({ to: clean(x.contact_email), subject: sharedSubject(x, x === state.cargo) }, clean(x.ref)); },
+    contactShared: function () { var c = state.cargo && state.cargo.shared ? state.cargo : null, p = !c && state.pos && state.pos.shared ? state.pos : null; if (sharedGone(c)) return; if (c || p) join('contact', c ? 'cargo' : 'pos', c || p); },
+    writeShared: function () { var x = state.cargo && state.cargo.shared ? state.cargo : state.pos && state.pos.shared ? state.pos : null; if (sharedGone(x)) return; if (x) noteContact(x); if (x) compose({ to: clean(x.contact_email), subject: sharedSubject(x, x === state.cargo) }, clean(x.ref)); },
     copyShared: function () {
       var c = state.cargo && state.cargo.shared ? state.cargo : null, p = !c && state.pos && state.pos.shared ? state.pos : null;
       if ((c || p) && join('copy', c ? 'cargo' : 'pos', c || p)) return;
@@ -2425,6 +2501,7 @@
       state.flt[b] = pick(f, FLT_KEYS.concat(['name'])); if (f.id) state.flt[b].id = f.id;
       state.fpanel = null; state.fltform = null; rerender();
     },
+    clearSearch: function (board) { if (board !== 'cargo' && board !== 'fleet') return; if (board === 'fleet') state.fq = ''; else state.q = ''; state.flt[board] = {}; if (state.fpanel === board) { state.fpanel = null; state.fltform = null; } rerender(); },
     clearFilter: function () { var b = state.fpanel; if (!b) return; state.flt[b] = {}; state.fpanel = null; state.fltform = null; rerender(); },
     saveFilter: function () {
       var b = state.fpanel, f = state.fltform; if (!b || !f) return;
@@ -2458,11 +2535,13 @@
       state.errors = {}; rerender();
     },
     writeTo: function () { var x = state.item; if (!x) return; compose({ to: clean(x.email) }, clean(x.name)); },
+    toSuit: function () { var el = root && root.querySelector ? root.querySelector(state.pos ? '.scm-h1' : '.scm-h2') : null; if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+    useAddress: function (i) { var f = state.compose, o = f && f.addr && f.addr.options[i]; if (!o) return; f.to = clean(o.email); delete state.errors.to; rerender(); },
     cancelCompose: function () { state.compose = null; composeThen = null; state.errors = {}; rerender(); },
     sendCompose: function () {
       var f = state.compose; if (!f || state.busy) return;
       var e = {}, bad = function (v) { return String(v || '').split(/[,;]/).map(clean).filter(Boolean).some(function (a) { return !validEmail(a); }); };
-      if (!clean(f.to) || bad(f.to)) e.to = t('Check the address.', 'Проверьте адрес.');
+      if (!clean(f.to) || bad(f.to)) e.to = !clean(f.to) && f.addr && f.addr.check === 'choose' ? t('Choose the address above or enter it.', 'Выберите адрес выше или впишите его.') : t('Check the address.', 'Проверьте адрес.');
       if (bad(f.cc)) e.cc = t('Check the address.', 'Проверьте адрес.');
       if (bad(f.bcc)) e.bcc = t('Check the address.', 'Проверьте адрес.');
       state.errors = e;
