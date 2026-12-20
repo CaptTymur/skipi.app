@@ -6922,7 +6922,9 @@ for (const lang of ['en','ru']) {
     ok(opened.length===0&&settings714.length===1,'714 no answer from the account: Settings says why, no chat is opened on a guess '+lang);
     sb.invoke=base714;opened.length=0;
     sb.currentAccountType='crewing';
-    ok(!sb.roleModules().some(m=>sb.aiAssistant(m.k)),'714 Crewing has its own module list '+lang);
+    // case 868 (owner 17.12.2026): crewing gets the same two quick actions, after its own modules; nothing of chartering
+    ok(sb.roleModules().filter(m=>sb.aiAssistant(m.k)).map(m=>m.k).join()==='claude,chatgpt'&&sb.roleModules().slice(-2).every(m=>sb.aiAssistant(m.k))
+       &&!sb.roleModules().some(m=>m.k==='chartering'||m.k==='counterparties'),'868 Crewing: its own modules, then Claude and ChatGPT '+lang);
     sb.currentAccountType='seafarer';
     opened.length=0;copied.length=0;
     const before=asked;
@@ -9330,7 +9332,7 @@ async function s1Boot(map, consent, opts) {
   ok(kinds() === 'learner,author', 'tasks/065: a learner who is also a licensed author has two separate modules');
   // any profile type: the role rail carries them after «Trust rating», each with its own icon
   s.currentAccountType = 'crewing';
-  const mods = s.roleModules(), last = mods.slice(-3).map((m) => m.k).join();
+  const mods = s.roleModules().filter((m) => !s.aiAssistant(m.k)), last = mods.slice(-3).map((m) => m.k).join();   // case 868: Claude and ChatGPT follow
   ok(last === 'trust,academy-learner,academy-author' && s.roleModuleIconPaths(mods[mods.length - 2]) === s.ACADEMY_ICON && s.roleModuleIconPaths(mods[mods.length - 1]) === s.ACADEMY_AUTHOR_ICON
     && s.roleModuleLabel(mods[mods.length - 2]) === 'My courses' && s.roleModuleLabel(mods[mods.length - 1]) === 'Course author', 'tasks/065: role profiles get the two tiles too');
   s.currentAccountType = 'broker';
@@ -10491,7 +10493,8 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(doc.getElementById('hood-tab-label-myvessel').textContent === 'Моё судно' && title() === 'Главная', '105: the same in Russian');
   s.getUiLang = lang;
   s.currentAccountType = 'crewing'; s.mobileShow('home');
-  ok(bar().style.display === 'none' && !doc.body.classList.contains('hood-menu'), '105: crewing keeps its grid, without the seafarer tabs');
+  ok(!doc.body.classList.contains('hood-menu') && ![...doc.querySelectorAll('.hood-tab')].some((b) => ['jobs', 'myvessel', 'chat'].indexOf(b.getAttribute('data-tab')) >= 0 && b.style.display !== 'none'),
+    '105: crewing keeps its grid, without the seafarer tabs (case 868 gives it a bar of its own)');
   s.currentAccountType = 'seafarer';
 
   // Owner 14.12.2026 (notes on Pixel 7): the bar stays; Settings chooses which modules stand in it; Home is always
@@ -10761,7 +10764,26 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok([label('home'), label('ch-bazar'), label('ch-counterparties'), label('ch-map'), label('ch-profile')].join() === 'Главная,Базар,Контрагенты,Карта,Профиль', '867: the same in Russian');
   s.getUiLang = lang;
   s.currentAccountType = 'crewing'; s.mobileShow('home');
-  ok(bar().style.display === 'none' && !doc.body.classList.contains('hood-bar'), '867: a crewing account keeps its screen without the bar');
+  ok(!tabs().some((b) => /^ch-/.test(b.getAttribute('data-tab'))), '867: a crewing account does not get the chartering tabs');
+  // case 868 (owner 17.12.2026): a crewing company — Home · Crew Flow · Seafarers · Compliance · Profile
+  s.mobileShow('home');
+  ok(bar().style.display !== 'none' && doc.body.classList.contains('hood-bar') && tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,cr-crewflow,cr-seafarers,cr-compliance,cr-profile'
+    && active() === 'home', '868: a crewing account has the bar — Home and Profile at the ends');
+  ok(tabs().every((b) => b.querySelector('svg') && b.querySelector('svg').innerHTML.length > 10), '868: each tab has the icon of its home tile');
+  ok([label('home'), label('cr-crewflow'), label('cr-seafarers'), label('cr-compliance'), label('cr-profile')].join() === 'Home,Crew Flow,Seafarers,Compliance,Profile', '868: the labels');
+  s.crewingBarGo('seafarers');
+  ok(s.mobileView === 'rolestub' && s.roleStubKey === 'seafarers' && active() === 'cr-seafarers' && bar().style.display !== 'none', '868: Seafarers opens Seafarers DB and stays chosen, the bar stays');
+  s.crewingBarGo('crewflow');
+  ok(s.roleStubKey === 'crewflow' && active() === 'cr-crewflow', '868: Crew Flow — the responses');
+  const settingsAt = []; const openSet = s.openUnifiedSettings; s.openUnifiedSettings = (id) => settingsAt.push(id);
+  s.crewingBarGo('profile'); s.openUnifiedSettings = openSet;
+  ok(settingsAt.join() === 'profile', '868: Profile opens the profile of the account in Settings');
+  s.hoodTab('home'); await efSettle();
+  ok(s.mobileView === 'home' && active() === 'home', '868: one tap home');
+  { const lang2 = s.getUiLang; s.getUiLang = () => 'ru'; s.mobileShow('home');
+    ok([label('home'), label('cr-seafarers'), label('cr-compliance'), label('cr-profile')].join() === 'Главная,Моряки,Требования,Профиль', '868: the same in Russian'); s.getUiLang = lang2; }
+  s.mobileShow('add');
+  ok(bar().style.display === 'none', '868: the document capture keeps the whole screen');
   s.currentAccountType = 'seafarer'; s.mobileShow('home');
   ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,apps,profile', '867: a seafarer keeps the five tabs of their own');
 }
