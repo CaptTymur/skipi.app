@@ -2275,7 +2275,7 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
         <button class="hood-tab" type="button" data-tab="home" data-qa="tab-home" onclick="hoodTab('home')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h5v-6h3v6h5V9"/></svg><span id="hood-tab-label-home">Home</span></button>
         <button class="hood-tab" type="button" data-tab="jobs" data-qa="tab-jobs" onclick="hoodTab('jobs')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7"/><path d="M3 12.5h18"/></svg><span id="hood-tab-label-jobs">Jobs</span></button>
         <button class="hood-tab" type="button" data-tab="myvessel" data-qa="tab-myvessel" onclick="hoodTab('myvessel')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 15.5h19l-2.6 4.5H5.1z"/><path d="M5 15.5 6.2 10h11.6l1.2 5.5"/><path d="M9 10V6.5h6V10"/><path d="M12 3.5v3"/></svg><span id="hood-tab-label-myvessel">My Vessel</span></button>
-        <button class="hood-tab" type="button" data-tab="chat" data-qa="tab-chat" onclick="hoodTab('chat')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L3.5 20l1.4-4.7a8 8 0 1 1 15.6-3.8z"/></svg><span id="hood-tab-label-chat">Chat</span></button>
+        <button class="hood-tab" type="button" data-tab="chat" data-qa="tab-chat" onclick="hoodTab('chat')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z"/><path d="M18.5 2.5v4M16.5 4.5h4"/><path d="M5.5 16.5v4M3.5 18.5h4"/></svg><span id="hood-tab-label-chat">AI</span></button>
         <button class="hood-tab" type="button" data-tab="profile" data-qa="tab-profile" onclick="hoodTab('profile')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg><span id="hood-tab-label-profile">Profile</span></button>
         <button class="hood-tab" type="button" data-tab="apps" data-qa="tab-apps" onclick="hoodTab('apps')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span id="hood-tab-label-apps"></span></button>
         <button class="hood-tab" type="button" data-tab="docs" data-qa="tab-docs" onclick="hoodTab('docs')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg><span id="hood-tab-label-docs"></span></button>
@@ -7689,11 +7689,13 @@ function hoodRailSave(list){try{localStorage.setItem(HOOD_RAIL_KEY,JSON.stringif
 // Tiles of the Home grid that stand in the bar (Chat stands for the Claude and ChatGPT tiles).
 function hoodRailTiles(){
     var out=[];
-    hoodRail().forEach(function(id){if(id==='chat')out.push('claude','chatgpt');else if(id!=='profile')out.push(id);});
+    // case 922 (owner 20.12.2026): the AI tab is the screen of both assistants; the ChatGPT and Claude tiles open each one
+    // directly and stay on Home after Course author, whether AI stands in the bar or not
+    hoodRail().forEach(function(id){if(id!=='chat'&&id!=='profile')out.push(id);});
     return out;
 }
 var HOOD_NO_BAR=['add','pdf'];                               // full-screen capture flows keep the whole screen
-var HOOD_TITLES={home:['Home','Главная'],jobs:['Jobs','Работа'],myvessel:['My Vessel','Моё судно'],chat:['Chat','Чат'],
+var HOOD_TITLES={home:['Home','Главная'],jobs:['Jobs','Работа'],myvessel:['My Vessel','Моё судно'],chat:['AI','ИИ'],
     profile:['Profile','Профиль'],docs:['Documents','Документы'],experience:['Experience','Опыт'],cv:['CV','CV'],
     packages:['Packages','Пакеты'],dispatch:['Mailings','Рассылки'],information:['Information','Информация'],
     vessels:['Vessel DB','База судов'],ports:['Port DB','База портов'],apps:['Apps','Приложения'],
@@ -12425,7 +12427,12 @@ function renderMobileMenu(){
     // tasks/105: Profile and Jobs standing in the bottom bar are not repeated on the Home grid.
     // Owner 14.12.2026: the two pilot tiles are one height, whatever their second line takes.
     if(entry)entry='<div class="mobile-menu-pilots">'+entry+'</div>';
-    var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+(typeof hoodHomeTiles==='function'?hoodHomeTiles:String)((tpl&&tpl.innerHTML)?tpl.innerHTML:'');
+    var grid=(typeof hoodHomeTiles==='function'?hoodHomeTiles:String)((tpl&&tpl.innerHTML)?tpl.innerHTML:'');
+    // Case 922 (owner 20.12.2026): «на главном экране справа от Course author разместить две отдельные плитки: ChatGPT и
+    // Claude. Каждый ярлык открывает соответствующего помощника напрямую». They leave the rows and follow the academy tiles.
+    var aiTiles={};
+    grid=grid.replace(/<button\b[^>]*\bdata-mview="(claude|chatgpt)"[\s\S]*?<\/button>\s*/g,function(b,k){ aiTiles[k]=b; return ''; });
+    var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+grid;
     var pct=0; try{pct=mobileCompletenessPercent();}catch(e){}
     // Same icon language as the module grid (owner 06.09) — the completeness
     // number moved from a chip into the Profile hint, no status chips left.
@@ -12435,6 +12442,7 @@ function renderMobileMenu(){
           TRUST_SCORE_ICON,'','trust')
       +(typeof academyKinds==='function'?academyKinds().map(function(kind){ var m=ACADEMY_MODULES[kind];
           return mobileMenuIconTile('menu-tile-'+m.k,"academyOpen('"+kind+"')",ru?m.ru:m.en,ru?m.hintRu:m.hintEn,m.icon,''); }).join(''):'')
+      +(aiTiles.chatgpt||'')+(aiTiles.claude||'')
       +'</div>';
     mobileMainHtml(h);
     mobileHomeLocalizeModules();
@@ -12506,7 +12514,9 @@ function mobileHomeApplyLayout(){
         var div=document.createElement('div');
         div.className='fam-app-grid fam-app-row';
         div.setAttribute('data-row',String(i));
-        row.forEach(function(k){var b=mobileHomeTileNode(k);if(b){b.setAttribute('data-tile',k);div.appendChild(b);}});
+        row.forEach(function(k){
+            if(k==='claude'||k==='chatgpt')return; // case 922: they stand after Course author, outside the rows
+            var b=mobileHomeTileNode(k);if(b){b.setAttribute('data-tile',k);div.appendChild(b);}});
         if(div.children.length)rail.appendChild(div);
     });
     if(extra&&!extra.children.length&&extra.parentNode)extra.parentNode.removeChild(extra);
