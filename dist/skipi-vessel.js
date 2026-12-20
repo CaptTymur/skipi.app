@@ -7,6 +7,12 @@
 // anonymous to everyone; every file has its own handshake −3…+3. The vessel screen has four tabs: Crew · Cases ·
 // Files · Board. Nobody's name stands on a case or a file — only «yours» to its author.
 //
+// 0.2.5 (owner 20.12.2026, for 0.4.228): «добавить в модуль судно раздел files … при открытии files ещё одну рейку, которая
+// будет открываться ниже существующей: drawings, manuals, documents, и в эти разделы чтобы можно было загружать файлы».
+// The second rail chooses the section; an upload goes into the chosen one. A file of an older section (Ship particulars,
+// Tank capacities, Certificates …) stands in Documents under its own heading. Acceptance: a hold capacity table uploaded
+// here answers «how many tonnes will my holds take at 0.9 t/m³» in Claude or ChatGPT through the Skipi connector.
+//
 // Owner, 27.11.2026 (case 265): «моряк может зачекиниться на судне. и судно становится общим
 // пространством для тех кто на нем зачекинен … если ты зачекинен на судне то ты виден остальным»;
 // «судно будет только одно по имо номеру. и один моряк будет зарегистрирован на одном судне»;
@@ -18,16 +24,17 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.2.4';
+  var VERSION = '0.2.5';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
   var CASE_TEXT_MAX = 4000;
   var TITLE_MAX = 120;
-  var SECTION_MAX = 40;
   var FILE_MAX = 11 * 1024 * 1024;
   var ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.xlsx,.docx,.csv,.txt';
-  var SECTIONS = ['Ship particulars', 'Tank capacities', 'Drawings', 'Certificates', 'Cargo', 'Engine & machinery', 'Safety', 'Other'];
   var TABS = ['crew', 'cases', 'files', 'board'];
+  // 0.2.5: the second rail of Files; the value is the section the server keeps for an upload
+  var FILE_TABS = ['drawings', 'manuals', 'documents'];
+  var FILE_SECTION = { drawings: 'Drawings', manuals: 'Manuals', documents: 'Documents' };
   // the handshake of the trust rating (case 253) — the same drawing as the app's «Trust rating» tile
   var HANDSHAKE = '<svg class="svm-shake" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/></svg>';
 
@@ -40,7 +47,7 @@
     space: null, text: '', leaving: false, reported: {}, extra: [], more: false,
     // 0.2.0: tabs, cases, files
     tab: 'crew', cases: null, current: null, composer: null, update: null,
-    files: null, sections: [], staged: null, stageFor: null, rights: false, uploading: '',
+    files: null, fileTab: 'drawings', staged: null, stageFor: null, rights: false, uploading: '',
     rating: null, confirm: null, reportedItems: {}
   };
 
@@ -98,14 +105,14 @@
     api('cases').then(function (res) { state.cases = (res && res.cases) || []; rerender(); }, function (err) { state.cases = []; fail(err); rerender(); });
   }
   function loadFiles() {
-    api('files').then(function (res) { state.files = (res && res.files) || []; state.sections = (res && res.sections) || []; rerender(); },
+    api('files').then(function (res) { state.files = (res && res.files) || []; rerender(); },
       function (err) { state.files = []; fail(err); rerender(); });
   }
   function setCase(res) {
     if (res && res.case) state.current = res.case;
     state.cases = null; loadCases();
   }
-  // A picked file → {name, size, title, section, docDate, dataBase64}. A test hands objects with dataBase64 already.
+  // A picked file → {name, size, title, docDate, dataBase64}. A test hands objects with dataBase64 already.
   function readFile(file) {
     if (file && typeof file.dataBase64 === 'string') return Promise.resolve(file.dataBase64);
     return new Promise(function (resolve, reject) {
@@ -242,13 +249,28 @@
         + ' aria-selected="' + (state.tab === id) + '" onclick="SkipiVessel.tab(\'' + id + '\')">' + esc(tabLabel(id)) + '</button>';
     }).join('') + '</div>';
   }
+  // 0.2.5: Drawings · Manuals · Documents — the second rail, right under the first one, while Files is open
+  function fileTabLabel(id) {
+    return { drawings: t('Drawings', 'Чертежи'), manuals: t('Manuals', 'Руководства'), documents: t('Documents', 'Документы') }[id];
+  }
+  function fileTabsHtml() {
+    return '<div class="svm-tabs svm-subtabs sk-rail" role="tablist" data-qa="vessel-file-tabs">' + FILE_TABS.map(function (id) {
+      return '<button type="button" role="tab" class="svm-tab sk-rail-tab' + (state.fileTab === id ? ' svm-tab-on' : '') + '" data-qa="vessel-file-tab-' + id + '"'
+        + ' aria-selected="' + (state.fileTab === id) + '" onclick="SkipiVessel.fileTab(\'' + id + '\')">' + esc(fileTabLabel(id)) + '</button>';
+    }).join('') + '</div>';
+  }
+  // A file of a section from before 0.2.5 (Ship particulars, Tank capacities, Certificates …) belongs to Documents.
+  function fileTabOf(f) {
+    var s = String((f && f.section) || '').trim().toLowerCase();
+    return s === 'drawings' ? 'drawings' : s === 'manuals' ? 'manuals' : 'documents';
+  }
   function rightsHtml() {
     return '<label class="svm-check" data-qa="vessel-rights"><input type="checkbox"' + (state.rights ? ' checked' : '') + ' onchange="SkipiVessel.rights(this.checked)"> <span>'
       + esc(t('I may pass these files to the next crews of this vessel and I am responsible for what I upload. Others do not see who uploaded them — not the crew, the company or an AI assistant; Skipi knows, so that you can remove your own file and a complaint can be looked into. Skipi reads their text so they can be asked about.',
         'Я вправе передать эти файлы следующим экипажам судна и отвечаю за то, что загружаю. Другие не видят, кто загрузил, — ни экипаж, ни компания, ни ИИ-ассистент; Skipi знает — чтобы вы могли убрать своё и чтобы разобрать жалобу. Skipi читает их текст, чтобы о них можно было спросить.'))
       + '</span></label>';
   }
-  // Files picked for a new case, an update, the vessel's Files or a new revision: name, title, section, date.
+  // Files picked for a new case, an update, the vessel's Files or a new revision: name, title, date (the section is the second rail).
   function stagedHtml(forFiles) {
     var list = state.staged || [];
     if (!list.length) return '';
@@ -257,13 +279,11 @@
       h += '<div class="svm-stage"><div class="svm-stage-name">' + esc(f.name) + ' · ' + esc(sizeText(f.size)) + '</div>'
         + '<input class="svm-input" data-qa="vessel-stage-title" maxlength="' + TITLE_MAX + '" value="' + esc(f.title) + '" placeholder="' + esc(t('Title', 'Заголовок')) + '" oninput="SkipiVessel.stage(' + i + ',\'title\',this.value)">';
       if (forFiles && !state.revisionOf) {
-        h += '<div class="svm-row"><input class="svm-input" list="svm-sections" data-qa="vessel-stage-section" maxlength="' + SECTION_MAX + '" value="' + esc(f.section) + '" placeholder="' + esc(t('Section', 'Раздел')) + '" oninput="SkipiVessel.stage(' + i + ',\'section\',this.value)">'
-          + '<input class="svm-input" type="date" data-qa="vessel-stage-date" value="' + esc(f.docDate) + '" title="' + esc(t('Date of the document', 'Дата документа')) + '" onchange="SkipiVessel.stage(' + i + ',\'docDate\',this.value)"></div>';
+        h += '<div class="svm-row"><input class="svm-input" type="date" data-qa="vessel-stage-date" value="' + esc(f.docDate) + '" title="' + esc(t('Date of the document', 'Дата документа')) + '" onchange="SkipiVessel.stage(' + i + ',\'docDate\',this.value)"></div>';
       }
       h += '<button type="button" class="svm-link" onclick="SkipiVessel.unstage(' + i + ')">' + esc(t('Take out', 'Убрать')) + '</button></div>';
     });
-    var names = SECTIONS.concat(state.sections || []).filter(function (s, i, a) { return a.indexOf(s) === i; });
-    return h + '<datalist id="svm-sections">' + names.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' + rightsHtml() + '</div>';
+    return h + rightsHtml() + '</div>';
   }
   function pickButton(target, label) {
     return '<button type="button" class="svm-btn" data-qa="vessel-pick-' + target + '"' + (state.busy ? ' disabled' : '') + ' onclick="SkipiVessel.pick(\'' + target + '\')">' + esc(label) + '</button>';
@@ -321,23 +341,35 @@
     return h + '</div>' + ratingHtml(f) + '</div>';
   }
   function filesHtml() {
-    var h = '<div class="svm-card" data-qa="vessel-files"><div class="svm-block-title">' + esc(t('Files of the vessel', 'Файлы судна')) + '</div>'
-      + '<div class="svm-sub">' + esc(t('Ship particulars, capacity tables, drawings, certificates — for everyone checked in on this vessel, now and later. Claude and ChatGPT with Skipi read them for you.',
-        'Ship particulars, таблицы вместимости, чертежи, сертификаты — для всех, кто зачекинен на этом судне, сейчас и потом. Claude и ChatGPT со Skipi читают их для вас.')) + '</div>';
+    var tab = state.fileTab, own = FILE_SECTION[tab];
+    var about = {
+      drawings: t('General arrangement, capacity and tank drawings, piping diagrams — for everyone checked in on this vessel, now and later.',
+        'General arrangement, чертежи вместимости и танков, схемы трубопроводов — для всех, кто зачекинен на этом судне, сейчас и потом.'),
+      manuals: t('Manuals of the machinery and equipment aboard — for everyone checked in on this vessel, now and later.',
+        'Руководства по механизмам и оборудованию на борту — для всех, кто зачекинен на этом судне, сейчас и потом.'),
+      documents: t('Ship particulars, capacity tables, certificates — for everyone checked in on this vessel, now and later.',
+        'Ship particulars, таблицы вместимости, сертификаты — для всех, кто зачекинен на этом судне, сейчас и потом.')
+    }[tab];
+    // the name of the section is on the rail right above — the card does not repeat it
+    var h = '<div class="svm-card" data-qa="vessel-files"><div class="svm-sub">' + esc(about + ' ' + t('Claude and ChatGPT with Skipi read them for you.', 'Claude и ChatGPT со Skipi читают их для вас.')) + '</div>';
     if (state.stageFor === 'files' || state.stageFor === 'revision') {
+      var going = state.stageFor === 'revision' ? t('Upload', 'Загрузить') : t('Upload to ', 'Загрузить в ') + fileTabLabel(tab);
       h += (state.stageFor === 'revision' ? '<div class="svm-hint">' + esc(t('The new revision replaces the file in the list; the earlier one stays in its history.', 'Новая редакция заменит файл в списке, прежняя останется в его истории.')) + '</div>' : '')
-        + stagedHtml(true) + '<div class="svm-actions">' + btn(state.uploading ? t('Uploading ', 'Загружаю ') + state.uploading : t('Upload', 'Загрузить'), 'upload()', { primary: true, qa: 'vessel-upload-go', disabled: !(state.staged || []).length })
+        + stagedHtml(true) + '<div class="svm-actions">' + btn(state.uploading ? t('Uploading ', 'Загружаю ') + state.uploading : going, 'upload()', { primary: true, qa: 'vessel-upload-go', disabled: !(state.staged || []).length })
         + btn(t('Cancel', 'Отмена'), 'cancelStage()', { qa: 'vessel-upload-cancel' })
         // case 862 (owner 17.12.2026, iPhone): while a file goes up, a turning mark stands next to «Uploading 1/1»
         + (state.uploading ? '<span class="svm-spin" data-qa="vessel-upload-spin" role="status" aria-label="' + esc(t('Uploading', 'Загружаю')) + '"></span>' : '') + '</div>'
         + (state.uploading ? '<div class="svm-hint">' + esc(t('PDF and photos are read for the assistant — up to a few minutes each.', 'PDF и фото читаются для ассистента — до нескольких минут каждый.')) + '</div>' : '');
     } else {
-      h += '<div class="svm-actions">' + pickButton('files', t('Upload files', 'Загрузить файлы')) + '</div>';
+      h += '<div class="svm-actions">' + pickButton('files', { drawings: t('Upload drawings', 'Загрузить чертежи'), manuals: t('Upload manuals', 'Загрузить руководства'), documents: t('Upload documents', 'Загрузить документы') }[tab]) + '</div>';
     }
     if (state.files === null) return h + '<div class="svm-note">' + esc(t('Loading…', 'Загружаю…')) + '</div></div>';
-    if (!state.files.length) return h + '<div class="svm-note" data-qa="vessel-files-empty">' + esc(t('No files yet. The first ship particulars you upload stay with the vessel for every next crew.', 'Файлов пока нет. Первые ship particulars, которые вы загрузите, останутся судну для каждого следующего экипажа.')) + '</div></div>';
-    var section = null;
-    state.files.forEach(function (f) {
+    var list = state.files.filter(function (f) { return fileTabOf(f) === tab; });
+    if (!list.length) return h + '<div class="svm-note" data-qa="vessel-files-empty">' + esc(t('Nothing here yet. What you upload stays with the vessel for every next crew.', 'Здесь пока пусто. То, что вы загрузите, останется судну для каждого следующего экипажа.')) + '</div></div>';
+    // the section of the rail first, without a heading; older sections after it, each under its own heading
+    list = list.filter(function (f) { return f.section === own; }).concat(list.filter(function (f) { return f.section !== own; }));
+    var section = own;
+    list.forEach(function (f) {
       if (f.section !== section) { section = f.section; h += '<div class="svm-section" data-qa="vessel-section">' + esc(section) + '</div>'; }
       h += fileHtml(f, false);
     });
@@ -415,6 +447,7 @@
     h += '</div>';
     if (state.leaving) h += '<div class="svm-hint">' + esc(t('After leaving you no longer see the crew, the board, the cases and the files. What you left stays with the vessel.', 'Сойдя с судна, вы перестанете видеть экипаж, доску, кейсы и файлы. То, что вы оставили, остаётся судну.')) + '</div>';
     h += '</div>' + tabsHtml();
+    if (state.tab === 'files') h += fileTabsHtml();
     if (state.tab === 'cases') h += casesHtml();
     else if (state.tab === 'files') h += filesHtml();
     else if (state.tab === 'board') h += boardHtml(sp);
@@ -498,6 +531,12 @@
       if (id === 'files' && state.files === null) loadFiles();
       rerender();
     },
+    // 0.2.5: Drawings · Manuals · Documents; files picked and not yet uploaded go with the tab
+    fileTab: function (id) {
+      if (FILE_TABS.indexOf(id) < 0) return;
+      state.fileTab = id; state.rating = null; state.confirm = null;
+      rerender();
+    },
     rights: function (on) { state.rights = !!on; },
     // target: files (the vessel's Files) | revision (a new revision of file id) | compose (a new case) | update (an update of the open case)
     pick: function (target, id) {
@@ -517,7 +556,7 @@
       if (!list.length) { rerender(); return; }
       Promise.all(list.map(function (f) {
         return readFile(f).then(function (b64) {
-          return { name: String(f.name || 'file'), size: Number(f.size) || 0, title: stemOf(f.name), section: 'Ship particulars', docDate: '', dataBase64: b64 };
+          return { name: String(f.name || 'file'), size: Number(f.size) || 0, title: stemOf(f.name), docDate: '', dataBase64: b64 };
         });
       })).then(function (read) {
         state.staged = (state.staged || []).concat(read); rerender();
@@ -525,7 +564,7 @@
     },
     stage: function (i, key, value) {
       var f = (state.staged || [])[i];
-      if (f && (key === 'title' || key === 'section' || key === 'docDate')) f[key] = String(value || '').slice(0, key === 'section' ? SECTION_MAX : TITLE_MAX);
+      if (f && (key === 'title' || key === 'docDate')) f[key] = String(value || '').slice(0, TITLE_MAX);
     },
     unstage: function (i) { if (state.staged) { state.staged.splice(i, 1); if (!state.staged.length) state.staged = null; } rerender(); },
     cancelStage: function () { state.staged = null; state.stageFor = null; state.revisionOf = null; rerender(); },
@@ -540,7 +579,8 @@
         if (i >= list.length) return Promise.resolve();
         var f = list[i];
         state.uploading = (i + 1) + '/' + list.length; rerender();
-        var body = { name: f.name, title: f.title, section: f.section, docDate: f.docDate || null, dataBase64: f.dataBase64, rights: true };
+        // the section is the tab of the second rail at the moment of the upload; a case or a revision keeps its own (server)
+        var body = { name: f.name, title: f.title, section: FILE_SECTION[state.fileTab], docDate: f.docDate || null, dataBase64: f.dataBase64, rights: true };
         if (state.revisionOf) body.revisionOf = state.revisionOf;
         if (extra && extra.caseId) { body.caseId = extra.caseId; body.entryId = extra.entryId || null; }
         return api('fileUpload', [body]).then(function (res) { done.push(res && res.file); i++; return next(); },
