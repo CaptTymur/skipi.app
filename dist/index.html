@@ -2291,6 +2291,12 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
         <button class="hood-tab" type="button" data-tab="ch-counterparties" data-qa="tab-ch-counterparties" onclick="charteringBarGo('counterparties')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.300 2.700-6 6-6s6 2.700 6 6"/><path d="M15 11l2 2 4-4"/></svg><span id="hood-tab-label-ch-counterparties"></span></button>
         <button class="hood-tab" type="button" data-tab="ch-map" data-qa="tab-ch-map" onclick="charteringBarGo('map')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.500l-6 2v13l6-2 6 2 6-2v-13l-6 2z"/><path d="M9 4.500v13M15 6.500v13"/></svg><span id="hood-tab-label-ch-map"></span></button>
         <button class="hood-tab" type="button" data-tab="ch-profile" data-qa="tab-ch-profile" onclick="charteringBarGo('profile')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20.500a7.500 7.500 0 0 1 15 0"/></svg><span id="hood-tab-label-ch-profile"></span></button>
+        <!-- Case 868 (owner 17.12.2026): a crewing company on a phone has the same bar — Home · Crew Flow · Seafarers · Compliance · Profile.
+             The icons are those of the home tiles (crewingBarMark). -->
+        <button class="hood-tab" type="button" data-tab="cr-crewflow" data-qa="tab-cr-crewflow" onclick="crewingBarGo('crewflow')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span id="hood-tab-label-cr-crewflow">crewflow</span></button>
+        <button class="hood-tab" type="button" data-tab="cr-seafarers" data-qa="tab-cr-seafarers" onclick="crewingBarGo('seafarers')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span id="hood-tab-label-cr-seafarers">seafarers</span></button>
+        <button class="hood-tab" type="button" data-tab="cr-compliance" data-qa="tab-cr-compliance" onclick="crewingBarGo('compliance')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span id="hood-tab-label-cr-compliance">compliance</span></button>
+        <button class="hood-tab" type="button" data-tab="cr-profile" data-qa="tab-cr-profile" onclick="crewingBarGo('profile')" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span id="hood-tab-label-cr-profile">profile</span></button>
     </nav>
     <nav class="mobile-bottom-nav" id="mobile-bottom-nav" style="display:none;">
         <button class="mobile-profile-meter" id="mobile-profile-meter" type="button" onclick="mobileShow('profile')" title="Profile completeness">
@@ -7814,12 +7820,47 @@ function charteringBarMark(){
         if(label&&labels[tab])label.textContent=ru?labels[tab][1]:labels[tab][0];
     });
 }
+// Case 868 (owner 17.12.2026): «В мобильном профиле крюинговой компании использовать общую нижнюю рейку Skipi. Закрепить
+// «Домой» слева и «Профиль» справа… учитывая поиск моряков и работу с откликами». Home is the crewing dashboard with its
+// tiles; Crew Flow (the responses), Seafarers DB (the search) and Compliance profiles are the existing screens; Profile is
+// the profile of the account in Settings - a crewing company has no profile screen of its own on a phone.
+var CREWING_BAR=['home','cr-crewflow','cr-seafarers','cr-compliance','cr-profile'];
+function crewingBarOn(){
+    try{return shouldUseMobileShell()&&currentAccountType==='crewing'&&!!roleModules();}catch(e){return false;}
+}
+function crewingBarGo(id){
+    if(id==='profile')return openUnifiedSettings('profile');
+    roleShowModule(id);
+    crewingBarMark();
+}
+function crewingBarCurrent(){
+    if(mobileView!=='rolestub')return 'home';
+    return ['crewflow','seafarers','compliance'].indexOf(roleStubKey)>=0?'cr-'+roleStubKey:'home';
+}
+function crewingBarMark(){
+    if(!crewingBarOn())return;
+    var ru=getUiLang()==='ru',cur=crewingBarCurrent();
+    var labels={home:HOOD_TITLES.home,'cr-crewflow':['Crew Flow','Crew Flow'],'cr-seafarers':['Seafarers','Моряки'],'cr-compliance':['Compliance','Требования'],'cr-profile':HOOD_TITLES.profile};
+    document.querySelectorAll('.hood-tab').forEach(function(btn){
+        var tab=btn.getAttribute('data-tab'),at=CREWING_BAR.indexOf(tab),active=tab===cur;
+        btn.style.display=at>=0?'':'none';
+        btn.style.order=String(at>=0?at:99);
+        btn.classList.toggle('active',active);
+        btn.setAttribute('aria-current',active?'page':'false');
+        var label=document.getElementById('hood-tab-label-'+tab);
+        if(label&&labels[tab])label.textContent=ru?labels[tab][1]:labels[tab][0];
+        var k=tab.indexOf('cr-')===0?tab.slice(3):'',svg=k&&k!=='profile'?btn.querySelector('svg'):null,m=k?roleModule(k):null;
+        if(svg&&m&&!svg.innerHTML)svg.innerHTML=roleModuleMobileIconPaths(m);
+        if(k==='profile'&&!btn.querySelector('svg').innerHTML)btn.querySelector('svg').innerHTML='<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>';
+    });
+}
 function hoodChrome(){
-    var on=hoodTabsOn(),ch=!on&&charteringBarOn(),bar=document.getElementById('hood-tabbar');
-    var showBar=(on||ch)&&HOOD_NO_BAR.indexOf(mobileView)<0;
+    var on=hoodTabsOn(),ch=!on&&charteringBarOn(),cr=!on&&!ch&&crewingBarOn(),bar=document.getElementById('hood-tabbar');
+    var showBar=(on||ch||cr)&&HOOD_NO_BAR.indexOf(mobileView)<0;
     if(document.body&&document.body.classList){document.body.classList.toggle('hood-menu',on);document.body.classList.toggle('hood-bar',showBar);}
     if(bar)bar.style.display=showBar?'':'none';
     if(ch)charteringBarMark();
+    if(cr)crewingBarMark();
     if(!on)return;
     hoodRailBuild();
     var ru=getUiLang()==='ru',cur=hoodTabOf(mobileView);
@@ -16175,6 +16216,9 @@ function roleModules(){
         // rail as quick actions - after the seven sections of case 753, which keep their order.
         own=own.concat(SKIPI_AI_ASSISTANTS.map(function(a){ return {k:a.id,view:a.id,ru:a.name,en:a.name}; }));
     }
+    // Case 868 (owner 17.12.2026): «Дать крюингу доступ к коннекторам Skipi для ChatGPT и Claude с главного экрана» - the
+    // same quick actions: the tile asks the account itself; connected - the chat, otherwise Settings -> AI assistants.
+    if(own&&currentAccountType==='crewing')own=own.concat(SKIPI_AI_ASSISTANTS.map(function(a){ return {k:a.id,view:a.id,ru:a.name,en:a.name}; }));
     return own;
 }
 // Case 714 (owner 16.12.2026): the quick action of the rail asks the account itself, every time - so after a change of
