@@ -10816,5 +10816,47 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,apps,profile', '867: a seafarer keeps the five tabs of their own');
 }
 
+{
+  // case 916 (owner 20.12.2026): answer 131-card — the approved projects the accounts server addresses to this seafarer
+  // stand as cards on the phone home and the Dashboard, «Open» goes to the project's site; answer 131-app — a Company
+  // account has no screens in the app: «Company works in the browser» and one button to its workspace.
+  section('case 916 — Skipi Projects: cards for the seafarer, the Company screen');
+  const opened = [], asked = []; let answer = { projects: [
+    { id: 7, name: 'Bulk <Master> Course', website: 'https://example.com/bulk', category: 'education', tags: '', summary: 'Loading bulk carriers.' },
+    { id: 9, name: 'Sea Boots', website: 'javascript:alert(1)', category: 'supply', tags: '', summary: 'Boots.' }] };
+  let role = 'company';
+  const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
+    if (cmd === 'projects_for_me') { asked.push(cmd); if (answer instanceof Error) throw answer; return answer; }
+    if (cmd === 'open_external_url') { opened.push(args && args.url); return null; }
+    if (cmd === 'app_login_status') return { logged_in: true, pending: true, role, email: 'co@example.com' };
+    return undefined; } });
+  await efSettle();
+  s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer'; s.mobileShow('home'); await efSettle();
+  s.mobileShow('home'); await efSettle();   // the answer is kept; the next drawing of Home starts from it (cache first)
+  const home = () => doc.getElementById('mobile-main').innerHTML;
+  ok(asked.length >= 1 && /data-qa="skipi-projects"/.test(home()) && /data-qa="skipi-project-7"/.test(home()) && home().includes('Bulk &lt;Master&gt; Course') && !home().includes('<Master>'),
+    '916: the seafarer home asks projects_for_me and shows the cards; a name stays text');
+  ok(home().indexOf('data-qa="skipi-projects"') < home().indexOf('id="mhb-docs"'), '916: the cards stand above the tiles');
+  s.projectOpen(7); s.projectOpen(9); await efSettle();
+  ok(opened.join() === 'https://example.com/bulk', '916: «Open» goes to the project site; an address that is not http(s) is not opened — ' + opened.join());
+  answer = { projects: [] }; s.mobileShow('home'); await efSettle(); s.mobileShow('home'); await efSettle();
+  ok(!/data-qa="skipi-projects"/.test(home()), '916: no project for this seafarer — no block');
+  answer = new Error('offline');
+  s.localStorage.setItem('skipi-projects-cache', JSON.stringify([{ id: 5, name: 'Kept', website: 'https://kept.example', category: 'other', summary: 'x' }]));
+  s.mobileShow('home'); await efSettle();
+  ok(/data-qa="skipi-project-5"/.test(home()), '916: cache first — without the server the last list stays');
+  const before = asked.length; s.currentAccountType = 'crewing'; s.mobileShow('home'); await efSettle();
+  ok(asked.length === before && !/data-qa="skipi-projects"/.test(home()), '916: a crewing account neither asks nor shows projects');
+  ok(/if\(isSeafarerVault\(\)\)h\+='<div id="projects-slot-dashboard" data-qa="projects-slot-dashboard">'\+\(typeof projectsHtml==='function'\?projectsHtml\(projectsCached\(\)\):''\)\+'<\/div>';/.test(HTML) && /if\(isSeafarerVault\(\)&&typeof projectsPaint==='function'\)projectsPaint\(\);/.test(HTML),
+    '916: the Dashboard of a computer and Skipi web carries the same cards');
+  s.currentAccountType = ''; opened.length = 0;
+  await s.initNoVaultLanding(false); await efSettle();
+  ok(/data-qa="company-browser"/.test(home()) && /Company works in the browser/.test(home()) && /data-qa="company-open-workspace"/.test(home()), '916: a Company account sees «Company works in the browser»');
+  ok(s.currentAccountType === 'company' && doc.getElementById('hood-tabbar').style.display === 'none' && !doc.body.classList.contains('hood-bar'),
+    '916: behind it there is no seafarer bar — the account type is company');
+  s.companyOpenWorkspace(); await efSettle();
+  ok(opened.join() === 'https://account.skipi.app/company/', '916: one button opens the workspace — ' + opened.join());
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);

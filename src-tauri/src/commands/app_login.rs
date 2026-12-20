@@ -38,12 +38,15 @@ pub(crate) const USER_LOGIN_AT_KEY: &str = "skipi_user_login_at";
 pub(crate) const USER_ROLE_KEY: &str = "skipi_user_role";
 
 /// One app, modules by account role (owner 25.11.2026): the role the server
-/// returned at sign-in, normalised to the three known ones. Absent, empty or
+/// returned at sign-in, normalised to the known ones. Absent, empty or
 /// unknown → `seafarer` (legacy and brand-new seafarer accounts carry no role).
+/// `company` (case 916, owner 20.12.2026): a Company account has no cache of its
+/// own — its sign-in stays parked and the page shows «Company works in the browser».
 pub(crate) fn account_role(role: Option<&str>) -> &'static str {
     match role.map(str::trim) {
         Some("crewing") => "crewing",
         Some("broker") => "broker",
+        Some("company") => "company",
         _ => "seafarer",
     }
 }
@@ -612,6 +615,7 @@ mod tests {
     fn every_account_role_signs_in_and_the_role_is_kept_with_the_session() {
         assert_eq!(account_role(Some("crewing")), "crewing");
         assert_eq!(account_role(Some("broker")), "broker");
+        assert_eq!(account_role(Some("company")), "company");
         assert_eq!(account_role(Some("seafarer")), "seafarer");
         assert_eq!(account_role(Some("something-new")), "seafarer");
         assert_eq!(account_role(None), "seafarer");
