@@ -10852,6 +10852,8 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   s.currentAccountType = ''; opened.length = 0;
   await s.initNoVaultLanding(false); await efSettle();
   ok(/data-qa="company-browser"/.test(home()) && /Company works in the browser/.test(home()) && /data-qa="company-open-workspace"/.test(home()), '916: a Company account sees «Company works in the browser»');
+  ok(s.currentAccountType === 'company' && doc.getElementById('hood-tabbar').style.display === 'none' && !doc.body.classList.contains('hood-bar'),
+    '916: behind it there is no seafarer bar — the account type is company');
   s.companyOpenWorkspace(); await efSettle();
   ok(opened.join() === 'https://account.skipi.app/company/', '916: one button opens the workspace — ' + opened.join());
 }

@@ -6380,11 +6380,13 @@ async function initNoVaultLanding(hadVaultPath){
 var COMPANY_WORKSPACE_URL='https://account.skipi.app/company/';
 function showCompanyBrowserScreen(){
     var ru=getUiLang()==='ru';
+    currentAccountType='company';   // no seafarer bar, no seafarer tiles behind this screen
     paintAccountRestoreScreen('<div class="mobile-hero" data-qa="company-browser"><h1>'+esc(ru?'Компания работает в браузере':'Company works in the browser')+'</h1>'
         +'<p>'+esc(ru?'Проекты компании, их рассмотрение и карточки, которые видят моряки, — в рабочей среде на account.skipi.app.':'Your projects, their review and the cards seafarers see are in your workspace on account.skipi.app.')+'</p>'
         +'<div class="mobile-stack"><button class="btn btn-accent" type="button" data-qa="company-open-workspace" onclick="companyOpenWorkspace()">'+esc(ru?'Открыть рабочую среду':'Open my workspace')+'</button></div>'
         +appAccountControlsHtml()+'</div>');
     if(shouldUseMobileShell())mobileSetSub('Skipi Projects');
+    if(typeof hoodChrome==='function')hoodChrome();
 }
 function companyOpenWorkspace(){ return openExternalUrlSafe(COMPANY_WORKSPACE_URL); }
 var PROJECTS_CACHE_KEY='skipi-projects-cache';
