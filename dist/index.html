@@ -24669,6 +24669,8 @@ function charteringDeps(){
     return { lang: getUiLang, toast: showToast, rail: charteringHomeRail()?false:undefined, onSection: charteringRailMark,
         // case 827 (CONTRACT v1.14): right after a publication the map opens on the record and the market records that suit it
         matchMap: function(m){ charteringMatchFocus=m||null; roleShowModule('map'); },
+        // case 886 (CONTRACT v1.20): «Map» in the panel of matches of an opened record — the same map, inside the panel
+        mapInto: charteringMapInto,
         openMail: function(mail){ return invoke('chartering_open_mail', { mail: mail }); },
         api: {
             list: function(){ return invoke('chartering_cargoes'); },
@@ -25592,7 +25594,35 @@ function charteringMatchBack(kind,own){
     };
     setTimeout(attempt,0);
 }
+// case 886 (CONTRACT v1.20): the module leaves a place in its panel of matches after every drawing. The map is drawn once per
+// opened record into a box of the home; a new place of the same record gets the same box moved in (the zoom, the open card and
+// the marks stay), with the matches as they stand now. Another record, or the full «Map» screen in between, draws it anew.
+var charteringEmbed=null;
+function charteringMapInto(host,f){
+    if(!host||!f||!f.own)return;
+    var key=f.kind+':'+String(f.own.id||''), M=window.SkipiCharteringMap;
+    if(charteringEmbed&&charteringEmbed.key===key&&M&&typeof M.host==='function'&&M.host()===charteringEmbed.box){
+        host.appendChild(charteringEmbed.box);
+        M.refocus({ kind:f.kind, own:f.own, ids:f.ids });
+        return;
+    }
+    var box=document.createElement('div');
+    box.className='chmap-host chmap-embed';
+    box.setAttribute('data-qa','chartering-suit-map');
+    host.appendChild(box);
+    charteringEmbed={ key:key, box:box };
+    chMapLoad().then(function(){
+        if(!charteringEmbed||charteringEmbed.box!==box)return;
+        window.SkipiCharteringMap.mount(box,{ lang:getUiLang, market:function(){ return invoke('chartering_market'); }, portCoords:charteringMapPortCoords, embedded:true,
+            focus:{ kind:f.kind, own:f.own, ids:f.ids },
+            open:function(kind,id){ if(typeof f.open==='function')f.open(kind==='cargo'?'cargo':'pos',id); } });
+    },function(e){
+        logError('chartering_map_load',e);
+        box.innerHTML='<div class="role-stub" data-qa="chartering-map-failed"><div>'+esc(chT('Карта не загрузилась. Переключите «List» и снова «Map».','The map did not load. Switch to «List» and back to «Map».'))+'</div></div>';
+    });
+}
 function charteringMapMount(){
+    charteringEmbed=null;
     var focus=charteringMatchFocus; charteringMatchFocus=null;
     chMapLoad().then(function(){
         var host=document.getElementById('chmap-root');

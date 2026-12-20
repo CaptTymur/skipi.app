@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.19.0';
+  var VERSION = '1.20.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -249,7 +249,7 @@
     cargo: null, pairs: [], form: null, pform: null, errors: {}, removing: null,
     section: 'bazar', opened: {}, wiz: null, limits: {}, positions: [], pos: null, posform: null, fq: '', src: { mine: true, received: true, market: true },
     items: { ships: [], contacts: [], ports: [], orders: [], docs: [], voyages: [], calcs: [], filters: [], mails: [], rates: [], settings: [], comments: [] }, item: null, iform: null, iq: '',
-    compose: null, sform: null, btab: 'cargo', ftab: 'fleet', route: ['', ''],
+    compose: null, sform: null, btab: 'cargo', ftab: 'fleet', route: ['', ''], split: 0, suitView: 'list', mapAsk: null,
     hist: null, eform: null, flt: { cargo: {}, fleet: {} }, fpanel: null, fltform: null,
     pipe: '', oform: null, cdraft: {}, tform: null, sort: 'match', vpick: null, mside: 'left', msearch: false, msort: { left: 'new', right: 'new' }, market: { cargoes: [], positions: [] }, marketAt: 0, suit: {},
     marketFailed: false, marketRead: false, pulse: null, online: null, events: [], ev: 0, evPause: false, evHold: false, stats: {}, fresh: {}
@@ -1801,6 +1801,12 @@
   // account, the source and the rest of the chips open under the row on a press. In a match the row keeps the score, the
   // reason stands under it and the action stays. Cards remain the default; a phone has no room for columns and keeps cards.
   var DENSE_KEY = 'skipi-chartering-dense';
+  // v1.20 (case 886, owner 19.12.2026: «у парных панелей нужно сделать двигающуюся разделительную полосу»): the share of the
+  // left pane, 0.25–0.75 (0 — the usual 11 : 13), and the view of the panel of matches («List» / «Map»), kept on the device.
+  var SPLIT_KEY = 'skipi-chartering-split', SUIT_VIEW_KEY = 'skipi-chartering-suit-view', SPLIT_MIN = 0.25, SPLIT_MAX = 0.75;
+  function splitLoad() { try { var v = Number(global.localStorage.getItem(SPLIT_KEY)); return v >= SPLIT_MIN && v <= SPLIT_MAX ? v : 0; } catch (e) { return 0; } }
+  function suitViewLoad() { try { return global.localStorage.getItem(SUIT_VIEW_KEY) === 'map' ? 'map' : 'list'; } catch (e) { return 'list'; } }
+  function keep(key, value) { try { global.localStorage.setItem(key, String(value)); } catch (e) { /* no storage here: the choice lives for this visit */ } }
   function dense(side) { return !isPhone() && !!(state.dense && state.dense[side]); }
   function denseLoad() { try { var v = JSON.parse(global.localStorage.getItem(DENSE_KEY) || '{}'); return { cargo: !!v.cargo, fleet: !!v.fleet }; } catch (e) { return { cargo: false, fleet: false }; } }
   function denseSwitch(side) {
@@ -1966,7 +1972,7 @@
     if (state.form) left = cargoFormHtml();
     else if (state.cargo) left = cargoHtml();
     else {
-      left = '<div class="scm-pane scm-board" data-qa="bazar-cargo"><div class="scm-bar"><span class="scm-tabs">' + (state.pos ? '<b>' + esc(t('Suitable cargo', 'Подходящие грузы')) + '</b>'
+      left = '<div class="scm-pane scm-board" data-qa="bazar-cargo"><div class="scm-bar"><span class="scm-tabs">' + (state.pos ? '<b>' + esc(t('Suitable cargo', 'Подходящие грузы')) + '</b>' + suitViewSwitch()
         : mineOnly ? '<b data-qa="circ-cargo-title">' + esc(t('Cargo', 'Грузы')) + '</b>'
         : '<button type="button" class="scm-btab' + (state.btab === 'cargo' ? ' scm-on' : '') + '" data-qa="bazar-tab-cargo" onclick="SkipiChartering.bazarTab(\'left\',\'cargo\')">' + esc(t('Cargo', 'Грузы')) + '</button>'
         + '<button type="button" class="scm-btab' + (state.btab === 'orders' ? ' scm-on' : '') + '" data-qa="bazar-tab-orders" onclick="SkipiChartering.bazarTab(\'left\',\'orders\')">' + esc(t('Orders', 'Ордера')) + '</button>') + '</span>'
@@ -1982,7 +1988,7 @@
       if (!state.pos && state.btab === 'orders' && !mineOnly) { left += ordersBoardHtml(); rows = []; cargoHead = ''; }
       else left += cargoHead + (state.pos ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Ships', 'Суда'), '')) + '</div>' + (dense('cargo') ? denseHead('cargo') : '');
       if (!rows.length && cargoHead && !state.pos) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(q || activeCount(state.flt.cargo), mineCargo, mineCargo ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.'), 'cargo') + '</div>';
-      if (state.pos) left += indicativeNote(state.pos) + scopeNote('cargo', fits(rowsNarrow), fits(rowsAll)) + suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo', rowsAll);
+      if (state.pos) left += indicativeNote(state.pos) + scopeNote('cargo', fits(rowsNarrow), fits(rowsAll)) + (suitOnMap() ? suitMapHtml('pos', rows) : suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo', rowsAll));
       else rows.forEach(function (r) { left += boardCargoRow(r.x, r.m); });
       left += '</div>';
     }
@@ -1991,7 +1997,7 @@
     else if (state.pform) right = pairFormHtml();
     else if (state.pos) right = posCardHtml();
     else {
-      right = '<div class="scm-pane scm-board" data-qa="bazar-fleet"><div class="scm-bar"><span class="scm-tabs">' + (state.cargo ? '<b>' + esc(t('Suitable fleet', 'Подходящий флот')) + '</b>'
+      right = '<div class="scm-pane scm-board" data-qa="bazar-fleet"><div class="scm-bar"><span class="scm-tabs">' + (state.cargo ? '<b>' + esc(t('Suitable fleet', 'Подходящий флот')) + '</b>' + suitViewSwitch()
         : mineOnly ? '<b data-qa="circ-fleet-title">' + esc(t('Open positions', 'Открытые позиции')) + '</b>'
         : '<button type="button" class="scm-btab' + (state.ftab === 'fleet' ? ' scm-on' : '') + '" data-qa="bazar-tab-fleet" onclick="SkipiChartering.bazarTab(\'right\',\'fleet\')">' + esc(t('Fleet', 'Флот')) + '</button>'
         + '<button type="button" class="scm-btab' + (state.ftab === 'routes' ? ' scm-on' : '') + '" data-qa="bazar-tab-routes" onclick="SkipiChartering.bazarTab(\'right\',\'routes\')">' + esc(t('Routes', 'Маршруты')) + '</button>') + '</span>'
@@ -2014,7 +2020,7 @@
       if (sharedGone(state.cargo)) right += '<div class="scm-note" data-qa="suit-timed-out">' + esc(t('Ships are not matched to a listing that has timed out.', 'К записи с истёкшим сроком суда не подбираются.')) + '</div>';
       else if (state.cargo) right += indicativeNote(state.cargo) + (spotCargo(state.cargo) ? '<div class="scm-note" data-qa="suit-spot-note">' + esc(t('Spot cargo without a laycan: a ship that opens within 10 days from today counts as in time. This is an assumption of the match, not the dates of the cargo.',
         'Спотовый груз без лейкана: судно, которое открывается в ближайшие 10 дней, считается успевающим. Это допущение подбора, а не даты груза.')) + '</div>' : '')
-        + scopeNote('fleet', fits(prowNarrow), fits(prowAll)) + suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet', prowAll);
+        + scopeNote('fleet', fits(prowNarrow), fits(prowAll)) + (suitOnMap() ? suitMapHtml('cargo', prow) : suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet', prowAll));
       else prow.forEach(function (r) { right += boardPosRow(r.x, r.m, r.n); });
       right += '</div>';
     }
@@ -2288,6 +2294,40 @@
     }
     return h + '</div></div>';
   }
+  function splitShare() { return state.split || 11 / 24; }
+  function splitStyle() { return state.split ? ' style="--scm-l:' + (state.split * 24).toFixed(3) + 'fr;--scm-r:' + ((1 - state.split) * 24).toFixed(3) + 'fr"' : ''; }
+  // While the bar moves, only the two widths change: the lists, the open record, the filters and the scroll stay as they are.
+  function splitSet(box, share, bar) {
+    share = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, share));
+    state.split = share;
+    if (box && box.style && typeof box.style.setProperty === 'function') { box.style.setProperty('--scm-l', (share * 24).toFixed(3) + 'fr'); box.style.setProperty('--scm-r', ((1 - share) * 24).toFixed(3) + 'fr'); }
+    if (bar && typeof bar.setAttribute === 'function') bar.setAttribute('aria-valuenow', String(Math.round(share * 100)));
+  }
+  // v1.20 (case 886): «Map / List переключает содержимое панели подбора». The module has no map: in «Map» it leaves a place in the
+  // panel of matches and hands the home that place with the opened record and the same matches the list would show.
+  function suitMapCan() { return typeof deps.mapInto === 'function' && !isPhone(); }
+  function suitViewSwitch() {
+    if (!suitMapCan()) return '';
+    return '<span class="scm-seg" data-qa="suit-view">' + [['list', t('List', 'Список')], ['map', t('Map', 'Карта')]].map(function (o) {
+      return '<button type="button" class="scm-seg-b' + (state.suitView === o[0] ? ' scm-on' : '') + '" data-qa="suit-view-' + o[0] + '" aria-pressed="' + (state.suitView === o[0]) + '" onclick="SkipiChartering.suitView(\'' + o[0] + '\')">' + esc(o[1]) + '</button>'; }).join('') + '</span>';
+  }
+  function suitOnMap() { return suitMapCan() && state.suitView === 'map'; }
+  // kind — what is open ('cargo' or 'pos'); rows — the list as it stands now (search, filters, «whole market» included)
+  function suitMapHtml(kind, rows) {
+    var fit = rows.filter(function (r) { return r.m && r.m.fit; });
+    state.mapAsk = { kind: kind, own: kind === 'cargo' ? state.cargo : state.pos, ids: fit.map(function (r) { return String(r.x.id); }) };
+    return '<div class="scm-note" data-qa="suit-map-note">' + esc(fit.length === 1 ? t('1 match on the map — press a mark to open the candidate.', '1 совпадение на карте — нажмите метку, чтобы открыть кандидата.')
+      : t(fit.length + ' matches on the map — press a mark to open the candidate.', 'Совпадений на карте: ' + fit.length + ' — нажмите метку, чтобы открыть кандидата.')) + '</div>'
+      + '<div class="scm-suit-map" data-qa="suit-map-' + (kind === 'cargo' ? 'fleet' : 'cargo') + '" data-scm-map="1"></div>';
+  }
+  function placeMap() {
+    var ask = state.mapAsk; state.mapAsk = null;
+    if (!ask || !root || typeof root.querySelector !== 'function') return;
+    var slot = root.querySelector('[data-scm-map]');
+    if (!slot) return;
+    var open = function (kind, id) { moduleApi.peek(kind === 'cargo' ? 'cargo' : 'pos', id); };
+    try { deps.mapInto(slot, { kind: ask.kind, own: ask.own, ids: ask.ids, open: open }); } catch (e) { /* the home's own business */ }
+  }
   function frame(left, right, mode) {
     var two = mode === 'two', opened = two ? !!(state.cargo || state.form || state.pos || state.posform || state.pform) : mode === 'opened', bar = '';
     // Case 889 (owner 19.12.2026): on a phone an opened ship lay under the whole list of suitable cargoes (8–47 screens down).
@@ -2297,8 +2337,12 @@
       + (record && !sharedGone(state.cargo) ? '<button type="button" class="scm-mback" data-qa="m-suit" onclick="SkipiChartering.toSuit()">' + esc(record === 'pos' ? t('Suitable cargo', 'Подходящие грузы') : t('Suitable fleet', 'Подходящий флот')) + ' ↓</button>' : '');
     else if (two) bar = ['left', 'right'].map(function (x) {
       return '<button type="button" class="scm-mside' + (state.mside === x ? ' scm-on' : '') + '" data-qa="m-side-' + x + '" onclick="SkipiChartering.side(\'' + x + '\')">' + esc(x === 'left' ? t('Cargo', 'Грузы') : t('Fleet', 'Флот')) + '</button>'; }).join('');
-    return '<div class="scm-halves scm-m-' + (two ? (opened ? 'both' : state.mside) : mode) + (record === 'pos' ? ' scm-m-pos' : '') + '">' + (bar ? '<div class="scm-mbar">' + bar + '</div>' : '')
-      + '<div class="scm-half scm-h1">' + left + '</div><div class="scm-half scm-h2">' + right + '</div></div>';
+    // v1.20 (case 886): a bar between the halves moves the border; on a phone the halves stand one under the other and it is not drawn
+    var split = isPhone() ? '' : '<div class="scm-split" role="separator" aria-orientation="vertical" tabindex="0" data-qa="split" aria-label="' + esc(t('Move the border between the panels', 'Сдвинуть границу между панелями'))
+      + '" aria-valuemin="' + SPLIT_MIN * 100 + '" aria-valuemax="' + SPLIT_MAX * 100 + '" aria-valuenow="' + Math.round(splitShare() * 100) + '" title="' + esc(t('Drag to give one side more room; double-click returns the usual width', 'Потяните, чтобы дать одной стороне больше места; двойной щелчок возвращает обычную ширину'))
+      + '" onpointerdown="SkipiChartering.splitDown(event)" onkeydown="SkipiChartering.splitKey(event)" ondblclick="SkipiChartering.splitReset()"></div>';
+    return '<div class="scm-halves scm-m-' + (two ? (opened ? 'both' : state.mside) : mode) + (record === 'pos' ? ' scm-m-pos' : '') + '"' + splitStyle() + '>' + (bar ? '<div class="scm-mbar">' + bar + '</div>' : '')
+      + '<div class="scm-half scm-h1">' + left + '</div>' + split + '<div class="scm-half scm-h2">' + right + '</div></div>';
   }
   function html() {
     var body, intro = '<div class="scm-title">' + esc(t('My cargoes', 'Мои грузы')) + '</div>';
@@ -2317,7 +2361,7 @@
     }
     return '<div class="scm-wrap" data-qa="chartering-module">' + body + '</div>';
   }
-  function rerender() { if (root && root.isConnected !== false) root.innerHTML = html(); }
+  function rerender() { if (root && root.isConnected !== false) { state.mapAsk = null; root.innerHTML = html(); placeMap(); } }
 
   // v1.5.1 (owner 06.12.2026: «в порт погрузки и выгрузки нужно добавить валидные ограничения (draft, air draft)»): metres, a plain
   // number within what a port can have — [field, the largest value, an example].
@@ -2398,7 +2442,7 @@
     calcResult: calcResult,
     recapText: recapText,
     mount: function (container, d) {
-      root = container; deps = d || {}; state.dense = denseLoad();
+      root = container; deps = d || {}; state.dense = denseLoad(); state.split = splitLoad(); state.suitView = suitViewLoad();
       if (state.view !== 'ready') state.view = 'loading';
       rerender(); load(); watchMarket(); watchPulse();
       // v1.10 (case 796): what came while the person was typing is drawn when the field is left, not in the middle of input
@@ -2637,6 +2681,27 @@
     peekClose: function () { state.peek = null; rerender(); },
     peekWrite: function () { var k = peeked(); if (!k) return; noteContact(k.x); compose({ to: clean(k.x.contact_email), subject: sharedSubject(k.x, k.kind === 'cargo') }, clean(k.x.ref)); },
     peekSearch: function () { var k = state.peek; if (!k) return; state.peek = null; if (k.kind === 'pos') moduleApi.openPos(k.id); else moduleApi.open(k.id); },
+    // v1.20 (case 886): the bar between the panels — the mouse or a finger drags it, the arrow keys move it, a double click returns it
+    splitDown: function (ev) {
+      var bar = ev && ev.currentTarget, box = bar && bar.parentNode;
+      if (!box || typeof box.getBoundingClientRect !== 'function' || typeof bar.addEventListener !== 'function') return;
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      try { bar.setPointerCapture(ev.pointerId); } catch (e) { /* the bar still follows while the pointer is over it */ }
+      var r = box.getBoundingClientRect(), cls = bar.classList;
+      if (cls) cls.add('scm-drag');
+      var move = function (e) { if (r.width > 0) splitSet(box, (e.clientX - r.left) / r.width, bar); };
+      var up = function () { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); if (cls) cls.remove('scm-drag'); keep(SPLIT_KEY, state.split); };
+      bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+    },
+    splitKey: function (ev) {
+      var k = ev && ev.key, step = k === 'ArrowLeft' ? -0.02 : k === 'ArrowRight' ? 0.02 : 0;
+      if (k === 'Home' || k === 'End') step = (k === 'Home' ? SPLIT_MIN : SPLIT_MAX) - splitShare();
+      if (!step) return;
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      var bar = ev.currentTarget; splitSet(bar && bar.parentNode, splitShare() + step, bar); keep(SPLIT_KEY, state.split);
+    },
+    splitReset: function () { state.split = 0; keep(SPLIT_KEY, 0); rerender(); },
+    suitView: function (v) { state.suitView = v === 'map' ? 'map' : 'list'; keep(SUIT_VIEW_KEY, state.suitView); rerender(); },
     dense: function (side, on) {
       if (side !== 'cargo' && side !== 'fleet') return;
       state.dense = { cargo: !!(state.dense && state.dense.cargo), fleet: !!(state.dense && state.dense.fleet) }; state.dense[side] = !!on;

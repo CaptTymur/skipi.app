@@ -210,7 +210,7 @@ ok(/function portsText\(c, side\)/.test(read('dist', 'skipi-chartering.js')) && 
 // Montline 334 / 335 / 658 / 659 (module 1.10.2) 332 (1.11.0) 336 (1.11.1) 749 (1.11.2), 669 and 656 (1.11.3): rates as written, no default source, the board line, the card stays in its section
 {
   const js = read('dist', 'skipi-chartering.js');
-  ok(/var VERSION = '1\.19\.0'/.test(js) && /function port2ModeHtml\(side\)/.test(js) && /'load_port2_mode', 'discharge_port2_mode'/.test(js) && /function intakeLine\(p\)/.test(js) && /'intake_qty', 'intake_terms'/.test(js) && /function scopeNote\(side, shown, all\)/.test(js) && /data-qa="peek"/.test(js) && /function gearState\(v\)/.test(js) && /function datesOdd\(p\)/.test(js) && /function addrOf\(to\)/.test(js) && /data-qa="compose-addr"/.test(js) && /data-qa="shared-timed-out"/.test(js) && /scm-m-pos/.test(js) && /clearSearch: function \(board\)/.test(js) && /function qtyText\(c, max\)/.test(js) && /t\('Name not given', 'Имя не указано'\)/.test(js) && /chip\(t\('Ref', 'Номер'\), p\.ref\)/.test(js) && /t\('until ', 'до '\)/.test(js) && !/Choose «Mine»/.test(js) && /subject: sharedSubject\(x, x === state\.cargo\)/.test(js) && /state\.marketRead && !mine\) return esc\(t\('Loading the market…'/.test(js) && /deps\.matchMap\(\{ kind: kind, own: own, ids: ids \}\)/.test(js) && /data-qa="indicative-note"/.test(js) && /Preliminary estimate on the market circulars/.test(js) && /within the upper limit of the cargo/.test(js) && /state\.marketFailed = true/.test(js) && /Nothing matches this search or filter/.test(js) && /newPos: function \(prefill\)/.test(js) && /gearless only/.test(js) && /giurgiuleshti/.test(js) && /'laycan_note'/.test(js) && /Stays in your account only/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
+  ok(/var VERSION = '1\.20\.0'/.test(js) && /function port2ModeHtml\(side\)/.test(js) && /'load_port2_mode', 'discharge_port2_mode'/.test(js) && /function intakeLine\(p\)/.test(js) && /'intake_qty', 'intake_terms'/.test(js) && /function scopeNote\(side, shown, all\)/.test(js) && /data-qa="peek"/.test(js) && /function gearState\(v\)/.test(js) && /function datesOdd\(p\)/.test(js) && /function addrOf\(to\)/.test(js) && /data-qa="compose-addr"/.test(js) && /data-qa="shared-timed-out"/.test(js) && /scm-m-pos/.test(js) && /clearSearch: function \(board\)/.test(js) && /function qtyText\(c, max\)/.test(js) && /t\('Name not given', 'Имя не указано'\)/.test(js) && /chip\(t\('Ref', 'Номер'\), p\.ref\)/.test(js) && /t\('until ', 'до '\)/.test(js) && !/Choose «Mine»/.test(js) && /subject: sharedSubject\(x, x === state\.cargo\)/.test(js) && /state\.marketRead && !mine\) return esc\(t\('Loading the market…'/.test(js) && /deps\.matchMap\(\{ kind: kind, own: own, ids: ids \}\)/.test(js) && /data-qa="indicative-note"/.test(js) && /Preliminary estimate on the market circulars/.test(js) && /within the upper limit of the cargo/.test(js) && /state\.marketFailed = true/.test(js) && /Nothing matches this search or filter/.test(js) && /newPos: function \(prefill\)/.test(js) && /gearless only/.test(js) && /giurgiuleshti/.test(js) && /'laycan_note'/.test(js) && /Stays in your account only/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
     'module 1.11.0: rates kept as written, source chosen by the person, honest board line, a card stays in its section, laycan as written (332), audience before Save (336), gearless only (749), one port one spelling (669), Danube area and spot dates (656); 1.12.0: a new position opens with the ship the home handed over (733); 1.12.1: «up to» quantity is an upper limit (820); 1.12.2: an empty board is read again and an empty list says why (818)');
 }
 // case 796: the four new methods reach the four native commands, and an id travels as the module gives it
@@ -349,11 +349,43 @@ ok(!/smtp|lettre|send_mail/i.test(rust), 'Skipi itself sends nothing');
     'case 562: both requests are native commands; the key goes into the address encoded');
 }
 
+// ---- case 886 (CONTRACT v1.20): «Map» in the panel of matches — one map per opened record, moved into every new place ----
+{
+  const page = fs.readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  const js = read('dist', 'skipi-chartering.js');
+  ok(/mapInto: charteringMapInto,/.test(page), '886: the home hands the module its map for the panel of matches');
+  ok(/function splitDown|splitDown: function \(ev\)/.test(js) && /data-qa="split"/.test(js) && /deps\.mapInto\(slot, \{ kind: ask\.kind, own: ask\.own, ids: ask\.ids, open: open \}\)/.test(js),
+    '886: module 1.20.0 — the bar between the panels and the place for the map');
+  const into = /function charteringMapInto\(host,f\)\{[\s\S]*?\n\}/.exec(page)[0];
+  const made = [], mounted = [], refocused = [];
+  const box = () => { const b = { children: [], className: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, innerHTML: '' }; made.push(b); return b; };
+  const slot = () => { const h = { got: [], appendChild(x) { this.got.push(x); } }; return h; };
+  let current = null;
+  const M = { host: () => current, refocus: (f) => refocused.push(f), mount: (b, d) => { current = b; mounted.push(d); } };
+  const run = new Function('window', 'document', 'chMapLoad', 'invoke', 'getUiLang', 'charteringMapPortCoords', 'logError', 'esc', 'chT',
+    'var charteringEmbed=null;' + into + '; return { into: charteringMapInto, reset: function(){ charteringEmbed=null; } };');
+  const w = { SkipiCharteringMap: M };
+  const api = run(w, { createElement: box }, () => ({ then: (ok) => ok() }), () => null, () => 'en', () => null, () => {}, (x) => x, (ru, en) => en);
+  const own = { id: 'm11' }, picks = [];
+  const h1 = slot(); api.into(h1, { kind: 'cargo', own, ids: ['m21'], open: (k, id) => picks.push([k, id]) });
+  ok(made.length === 1 && h1.got[0] === made[0] && mounted.length === 1 && mounted[0].embedded === true && mounted[0].focus.kind === 'cargo' && mounted[0].focus.ids.join() === 'm21',
+    '886: the first place gets a new box with the map of the opened record');
+  mounted[0].open('ship', 'm21');
+  ok(picks.length === 1 && picks[0][0] === 'pos' && picks[0][1] === 'm21', '886: a mark of a ship opens the candidate through the module');
+  const h2 = slot(); api.into(h2, { kind: 'cargo', own, ids: [], open: () => {} });
+  ok(made.length === 1 && h2.got[0] === made[0] && mounted.length === 1 && refocused.length === 1 && refocused[0].ids.length === 0,
+    '886: the next drawing of the same record moves the same map into the new place and hands over the matches as they stand');
+  const h3 = slot(); api.into(h3, { kind: 'pos', own: { id: 'm21' }, ids: ['m11'], open: () => {} });
+  ok(made.length === 2 && mounted.length === 2 && mounted[1].focus.kind === 'pos', '886: another record — the map is drawn anew');
+  current = null; const h4 = slot(); api.into(h4, { kind: 'pos', own: { id: 'm21' }, ids: ['m11'], open: () => {} });
+  ok(made.length === 3 && mounted.length === 3, '886: the full «Map» screen took the map in between — drawn anew, not moved');
+}
+
 // ---- case 827 (CONTRACT v1.14): after a publication the map opens on the record and its matches ----------------
 {
   const page = fs.readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
   ok(/matchMap: function\(m\)\{ charteringMatchFocus=m\|\|null; roleShowModule\('map'\); \}/.test(page), '827: the home takes what the module hands over and opens the map');
-  ok(/function charteringMapMount\(\)\{\s*var focus=charteringMatchFocus; charteringMatchFocus=null;/.test(page) && /portCoords:charteringMapPortCoords, focus:focus, back:charteringMatchBack \}\)/.test(page),
+  ok(/function charteringMapMount\(\)\{\s*charteringEmbed=null;\s*var focus=charteringMatchFocus; charteringMatchFocus=null;/.test(page) && /portCoords:charteringMapPortCoords, focus:focus, back:charteringMatchBack \}\)/.test(page),
     '827: one opening of the map takes the matches; opened from the menu afterwards it is the whole market');
   const src = /function charteringMatchBack\(kind,own\)\{[\s\S]*?\n\}/.exec(page)[0];
   const went = [], openedRec = []; let timers = [];
