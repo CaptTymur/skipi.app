@@ -171,6 +171,16 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
 
   M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 12, cargo_name: 'Sulphur', load_port: 'Constanta', discharge_port: 'Alexandria' }, ids: [] })); await tick();
   ok(/^No suitable open ships on Bazar right now\. Your cargo stays on Bazar for 96 hours/.test(fcount()) && list() === '', '827: no match is said plainly');
+  // case 886 (1.4.0): inside the panel of matches — no title, no «Back» or «Whole market», the record is not called «your»
+  M.mount(rootEl, { ...deps, embedded: true, focus: { kind: 'cargo', own: { id: 'm1', cargo_name: 'Wheat', load_port: 'Atlantis', discharge_port: 'Alexandria' }, ids: ['m8', 'm9'] } }); await tick();
+  ok(rootEl.innerHTML.includes('data-qa="chmap-focus"') && !/Matches for your/.test(rootEl.innerHTML) && !rootEl.innerHTML.includes('chmap-focus-back') && !rootEl.innerHTML.includes('chmap-focus-all')
+    && /An estimate, not confirmed offers/.test(rootEl.innerHTML), '886: inside the panel the map keeps only the count and the note');
+  ok(fcount() === 'Suitable open ships: 2 · not on the map (port unknown): 1 — see the list The loading port of this cargo is not on the map.', '886: a market record is «this», not «your» — ' + fcount());
+  ok(M.host() === rootEl, '886: the map tells the home where it is drawn');
+  M.refocus({ kind: 'cargo', own: { id: 'm1', cargo_name: 'Wheat', load_port: 'Atlantis' }, ids: ['m9'] });
+  ok(/^Suitable open ships: 1/.test(fcount()) && [...list().matchAll(/chmap-row-title">([^<]*)</g)].length === 1, '886: the matches as they stand now, without drawing the map anew — ' + fcount());
+  M.refocus({ kind: 'cargo', own: { id: 'm1', load_port: 'Atlantis' }, ids: [] });
+  ok(/^No suitable open ships in this list\./.test(fcount()), '886: none left — said for this list, not for «your cargo»');
   M.mount(rootEl, fdeps({ kind: 'deal', own: { id: 1 }, ids: ['m7'] })); await tick();
   ok(!rootEl.innerHTML.includes('data-qa="chmap-focus"'), '827: anything else than a cargo or a position is the usual map');
   M.mount(rootEl, deps); await tick();
@@ -215,7 +225,7 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   M.search(''); M.age(''); M.show('cargo', false); M.show('ships', true); M.sizeReset();
   ok(list().includes('Name not given · open hatch · 3500 dwt') && !/>open hatch · 3500 dwt</.test(list()), '871: a ship without a name says so, its type follows as a particular');
   ok(!list().includes('SUBS') && count().startsWith('Cargo 0 · ships 3'), '870: a ship on subjects is not among the open ships — ' + count());
-  ok(M.VERSION === '1.3.3', 'the map is 1.3.3');
+  ok(M.VERSION === '1.4.0', 'the map is 1.4.0');
   // case 752 (owner 20.12.2026): the second port of a side keeps its meaning on the map — «or» / «then»; not said — «A / B»
   const fdeps = (focus) => ({ ...deps, focus, back: () => {} });
   M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 13, cargo_name: 'Steel', qty_min: '6000', unit: 'mt', load_port: 'Constanta', load_port2: 'Varna', load_port2_mode: 'then',
