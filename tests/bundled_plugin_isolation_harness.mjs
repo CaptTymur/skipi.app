@@ -10478,10 +10478,28 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   s.hoodRailApply(['jobs', 'myvessel', 'chat', 'profile']);
   await s.hoodChatRefresh(); s.mobileShow('chat'); await efSettle();
   const chat = doc.getElementById('mobile-main').innerHTML;
-  ok(active().join() === 'chat' && title() === 'Chat' && /data-qa="chat-screen"/.test(chat) && /data-qa="chat-open-claude"/.test(chat) && /data-qa="chat-connect-chatgpt"/.test(chat)
+  ok(active().join() === 'chat' && title() === 'AI' && /data-qa="chat-screen"/.test(chat) && /data-qa="chat-open-claude"/.test(chat) && /data-qa="chat-connect-chatgpt"/.test(chat)
     && /Connected · reads and enters data/.test(chat) && /Not connected to this account/.test(chat) && /openUnifiedSettings\('ai-assistants'\)/.test(chat),
-    '105: Chat — Claude connected opens the chat, ChatGPT not connected offers Connect, reconnecting is in Settings');
+    '105: Chat (AI since case 922) — Claude connected opens the chat, ChatGPT not connected offers Connect, reconnecting is in Settings');
   ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,chat,profile', '105: Chat chosen in Settings stands in the bar again');
+  // case 922 (owner 20.12.2026): the tab of the assistant says what it is — AI / ИИ — with an icon of sparkles; on Home,
+  // right after Course author, two tiles of their own — ChatGPT and Claude — each opening its assistant directly, also
+  // when the AI tab stands in the bar.
+  { const tab = [...doc.querySelectorAll('.hood-tab')].filter((b) => b.getAttribute('data-tab') === 'chat')[0], label = (id) => doc.getElementById('hood-tab-label-' + id).textContent;
+    s.mobileShow('home');
+    ok(label('chat') === 'AI' && /data-tab="chat" data-qa="tab-chat" onclick="hoodTab\('chat'\)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3\.5l1\.8 5\.2/.test(HTML),
+      '922: the tab is «AI» with the sparkles, not the speech bubble of «Chat» — ' + label('chat'));
+    const lang922 = s.getUiLang; s.getUiLang = () => 'ru'; s.mobileShow('home');
+    ok(label('chat') === 'ИИ', '922: «ИИ» in Russian — ' + label('chat')); s.getUiLang = lang922;
+    s._academy = { available: true, author: 'active', courses: [] }; s.mobileShow('home');
+    const home = doc.getElementById('mobile-main').innerHTML, at = (re) => home.search(re);
+    const author = at(/data-qa="menu-tile-academy-author"/), gpt = at(/id="mhb-chatgpt"/), cl = at(/id="mhb-claude"/);
+    ok(author > 0 && gpt > author && cl > gpt && (home.match(/id="mhb-chatgpt"/g) || []).length === 1 && (home.match(/id="mhb-claude"/g) || []).length === 1,
+      '922: with AI in the bar ChatGPT and Claude are still on Home, right after Course author, once each — ' + [author, gpt, cl].join());
+    const extra = at(/class="fam-app-grid mobile-menu-extra"/);
+    ok(extra > 0 && author > extra && /if\(k==='claude'\|\|k==='chatgpt'\)return; \/\/ case 922/.test(HTML), '922: they stand in the grid after the academy tiles, and the rows of the grid do not take them back');
+    ok(/id="mhb-chatgpt"[^>]*onclick="aiTileOpen\('chatgpt'\)"/.test(home) && /id="mhb-claude"[^>]*onclick="aiTileOpen\('claude'\)"/.test(home), '922: each opens its own assistant directly');
+    s._academy = { available: false, author: 'none', courses: [] }; }
   s.hoodRailReset();
   const opened = []; const show = s.mobileShow; s.mobileShow = (v) => opened.push(v);
   s.profilePilotAllowed = false; s.hoodTab('jobs'); s.hoodTab('myvessel'); s.hoodTab('chat'); s.hoodTab('home');
