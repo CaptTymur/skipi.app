@@ -10764,8 +10764,15 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     '867: Home is chosen on the home screen; the names are the ones the screens already carry');
   ok(doc.body.classList.contains('hood-bar') && !doc.body.classList.contains('hood-menu') && /body\.hood-bar \.mobile-shell \{ padding-bottom:0; \}/.test(HTML)
     && /\.hood-tabbar \{[^}]*env\(safe-area-inset-bottom,0px\)/.test(HTML), '867: the bar takes its own place under the screen and keeps clear of the gesture area; the top of the screen is not changed');
-  ok(/data-qa="chartering-tile-bazar"/.test(doc.getElementById('mobile-main').innerHTML) && /data-qa="chartering-tile-counterparties"/.test(doc.getElementById('mobile-main').innerHTML),
-    '867: the tiles of the home screen stay (case 753)');
+  // case 920 (owner 20.12.2026): «если раздел доступен в нижней навигационной рейке текущего профиля, убрать плитку перехода в
+  // тот же раздел из основной сетки главного экрана… по фактическому составу рейки каждого профиля» — Bazar, Counterparties and
+  // Map are in the bar, so their tiles leave the home grid; the rest stand one after another and still open from there.
+  { const grid = doc.getElementById('mobile-main').innerHTML, tiles = [...grid.matchAll(/data-qa="((?:chartering|role)-tile-[a-z0-9_-]+)"/g)].map((m) => m[1]);
+    ok(!tiles.some((t) => /^(chartering-tile-(bazar|counterparties)|role-tile-map)$/.test(t)) && tiles.includes('chartering-tile-circ') && tiles.length >= 3,
+      '920: the chartering home grid has no Bazar, Counterparties or Map tile; My Circulations and the rest stay — ' + tiles.join());
+    s.charteringGo('circ'); await efSettle();
+    ok(went[went.length - 1] === 'circ' || s.charteringPendingSection === 'circ', '920: a section that is only in the grid still opens from the home screen');
+    s.mobileShow('home'); went.length = 0; }
   s.charteringBarGo('bazar'); await efSettle();
   ok(s.mobileView === 'rolestub' && s.roleStubKey === 'chartering' && went.join() === 'bazar' && active() === 'ch-bazar', '867: Bazar opens the module on Bazar and is chosen — ' + went.join() + ' / ' + active());
   s.charteringBarGo('counterparties'); await efSettle();
@@ -10789,6 +10796,9 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     && active() === 'home', '868: a crewing account has the bar — Home and Profile at the ends');
   ok(tabs().every((b) => b.querySelector('svg') && b.querySelector('svg').innerHTML.length > 10), '868: each tab has the icon of its home tile');
   ok([label('home'), label('cr-crewflow'), label('cr-seafarers'), label('cr-compliance'), label('cr-profile')].join() === 'Home,Crew Flow,Seafarers,Compliance,Profile', '868: the labels');
+  { const tiles = [...doc.getElementById('mobile-main').innerHTML.matchAll(/data-qa="(role-tile-[a-z0-9_-]+)"/g)].map((m) => m[1]);
+    ok(!tiles.some((t) => /^role-tile-(crewflow|seafarers|compliance)$/.test(t)) && tiles.length >= 1,
+      '920: the crewing home grid has no Crew Flow, Seafarers or Compliance tile — they are in the bar; the rest stay — ' + tiles.join()); }
   s.crewingBarGo('seafarers');
   ok(s.mobileView === 'rolestub' && s.roleStubKey === 'seafarers' && active() === 'cr-seafarers' && bar().style.display !== 'none', '868: Seafarers opens Seafarers DB and stays chosen, the bar stays');
   s.crewingBarGo('crewflow');

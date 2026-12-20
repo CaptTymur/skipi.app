@@ -11925,18 +11925,18 @@ var INTRO_STEPS={
     ],
     crewing:[
         {t:['Welcome to Skipi Crewing','Добро пожаловать в Skipi Crewing'],d:['Find, check and hire seafarers in one place.','Находите, проверяйте и нанимайте моряков в одном месте.']},
-        {at:['#mt-role-compliance','[data-qa="role-tile-compliance"]'],t:['Compliance profiles','Профили соответствия'],d:['Describe who you need: rank, vessel type, certificates. Skipi matches seafarers to it.','Опишите, кто вам нужен: должность, тип судна, сертификаты. Skipi подберёт под него моряков.']},
-        {at:['#mt-role-crewflow','[data-qa="role-tile-crewflow"]'],t:['Crew Flow','Crew Flow'],d:['Seafarers’ responses and candidates from your mail arrive here.','Сюда приходят отклики моряков и кандидаты из вашей почты.']},
-        {at:['#mt-role-seafarers','[data-qa="role-tile-seafarers"]'],t:['Seafarers DB','База моряков'],d:['Search seafarers by rank, documents and experience.','Ищите моряков по должности, документам и опыту.']},
+        {at:['#mt-role-compliance','[data-qa="role-tile-compliance"]','.hood-tab[data-tab="cr-compliance"]'],t:['Compliance profiles','Профили соответствия'],d:['Describe who you need: rank, vessel type, certificates. Skipi matches seafarers to it.','Опишите, кто вам нужен: должность, тип судна, сертификаты. Skipi подберёт под него моряков.']},
+        {at:['#mt-role-crewflow','[data-qa="role-tile-crewflow"]','.hood-tab[data-tab="cr-crewflow"]'],t:['Crew Flow','Crew Flow'],d:['Seafarers’ responses and candidates from your mail arrive here.','Сюда приходят отклики моряков и кандидаты из вашей почты.']},
+        {at:['#mt-role-seafarers','[data-qa="role-tile-seafarers"]','.hood-tab[data-tab="cr-seafarers"]'],t:['Seafarers DB','База моряков'],d:['Search seafarers by rank, documents and experience.','Ищите моряков по должности, документам и опыту.']},
         {t:['Claude and ChatGPT','Claude и ChatGPT'],d:['Your assistant can read your candidates and do routine work through the Skipi connector.','Ваш ассистент может читать кандидатов и делать рутинную работу через коннектор Skipi.']},
         {last:true,t:["Let's create your first compliance profile",'Давайте создадим ваш первый профиль соответствия'],d:['A few questions about the seafarer you need — the profile is ready once it is saved.','Несколько вопросов о нужном моряке — профиль готов, как только вы его сохраните.'],
             go:[{qa:'intro-new-compliance',l:['Create profile','Создать профиль'],run:function(){ crewFindSeafarer(); }}]}
     ],
     broker:[
         {t:['Welcome to Skipi Chartering','Добро пожаловать в Skipi Chartering'],d:['A live market of vessel positions and cargoes.','Живой рынок позиций судов и грузов.']},
-        {at:['#mt-role-chartering-bazar','[data-qa="chartering-tile-bazar"]'],t:['Bazar','Базар'],d:['Positions and cargoes from brokers, refreshed as they come in.','Позиции и грузы от брокеров — обновляются по мере поступления.']},
+        {at:['#mt-role-chartering-bazar','[data-qa="chartering-tile-bazar"]','.hood-tab[data-tab="ch-bazar"]'],t:['Bazar','Базар'],d:['Positions and cargoes from brokers, refreshed as they come in.','Позиции и грузы от брокеров — обновляются по мере поступления.']},
         {at:['#mt-role-chartering-circ','[data-qa="chartering-tile-circ"]'],t:['My Circulations','Мои циркуляции'],d:['What you sent and how many people viewed, matched and contacted you.','Что вы разослали и сколько человек посмотрели, совпали и написали вам.']},
-        {at:['#mt-role-chartering-contacts','[data-qa="chartering-tile-contacts"]','#mt-role-map','[data-qa="role-tile-map"]'],t:['Counterparties and Map','Контрагенты и карта'],d:['Who you work with and where the ships are.','С кем вы работаете и где находятся суда.']},
+        {at:['#mt-role-chartering-contacts','[data-qa="chartering-tile-contacts"]','#mt-role-map','[data-qa="role-tile-map"]','.hood-tab[data-tab="ch-counterparties"]'],t:['Counterparties and Map','Контрагенты и карта'],d:['Who you work with and where the ships are.','С кем вы работаете и где находятся суда.']},
         {at:['#mt-role-claude','[data-qa="role-tile-claude"]','#mt-role-chatgpt'],t:['Claude and ChatGPT','Claude и ChatGPT'],d:['Publish and look up positions through your AI assistant.','Публикуйте и смотрите позиции через своего ИИ-ассистента.']},
         {last:true,t:["Let's create your first position",'Давайте создадим вашу первую позицию'],d:['The vessel, where and when it opens — the position goes to the Bazar once it is saved.','Судно, где и когда открывается — позиция попадёт на «Базар», как только вы её сохраните.'],
             go:[{qa:'intro-new-position',l:['Create position','Создать позицию'],run:function(){ introCharteringNewPos(); }}]}
@@ -24687,12 +24687,19 @@ function roleOpenDefault(){
 function renderMobileRoleMenu(){
     var crewHome=currentAccountType==='crewing'; // tasks/106: the crewing home screen is its dashboard, the tiles below it
     var h=(crewHome?crewDashHtml(true):'')+'<div class="mobile-menu" data-qa="mobile-role-menu"><div class="fam-app-grid">';
+    // Case 920 (owner 20.12.2026): «если раздел доступен в нижней навигационной рейке текущего профиля, убрать плитку перехода
+    // в тот же раздел из основной сетки главного экрана… по фактическому составу рейки каждого профиля». The sections of the
+    // bar that is on show (cases 867, 868) get no tile; the other tiles stand one after another.
+    var inBar=(crewHome&&crewingBarOn()?CREWING_BAR:currentAccountType==='broker'&&charteringBarOn()?CHARTERING_BAR:[])
+        .map(function(t){ return String(t).replace(/^(ch|cr)-/,''); });
     roleModules().forEach(function(m){
         if(m.among)return;
         if(crewHome&&m.k==='dashboard')return;
+        if(inBar.indexOf(m.k)>=0)return;
         var sections=m.k==='chartering'?charteringRailSections():[];
         if(sections.length){ // owner 29.11.2026: the sections of the chartering workplace are the tiles of the home screen
             sections.forEach(function(x){
+                if(inBar.indexOf(x.id)>=0)return; // case 920
                 h+=mobileMenuIconTile('chartering-tile-'+x.id,"charteringGo('"+x.id+"')",x.label,x.label,String(x.icon).replace(/^<svg[^>]*>|<\/svg>$/g,''));
             });
             return;

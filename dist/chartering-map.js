@@ -360,7 +360,10 @@
   function html() {
     if (st.state === 'failed') return '<div class="chmap-note" data-qa="chmap-failed">' + esc(t('The map could not read the market. Check the connection and open it again.', 'Карта не смогла прочитать рынок. Проверьте связь и откройте её ещё раз.')) + '</div>';
     return (st.focus ? '<div class="chmap-col">' + focusHtml() : '') + '<div class="chmap-shell"><button type="button" class="chmap-filter-btn" data-qa="chmap-filter-btn" onclick="SkipiCharteringMap.toggleFilters()">' + esc(st.focus ? t('List', 'Список') : t('Filters', 'Фильтры')) + '</button>'
-      + '<div class="chmap-side" id="chmap-side" data-qa="chmap-side">' + panelHtml() + '</div>'
+      // case 919 (owner 20.12.2026): on a phone the open panel covered the map and its «Filters» button — its own close
+      // button stands first in it and sticks to its top however long the list is (shown only where the panel slides in)
+      + '<div class="chmap-side" id="chmap-side" data-qa="chmap-side"><button type="button" class="chmap-side-close" data-qa="chmap-side-close" aria-label="' + esc(t('Close the filters', 'Закрыть фильтры')) + '" onclick="SkipiCharteringMap.closeFilters()">'
+      + '<span aria-hidden="true">✕</span> ' + esc(t('Close', 'Закрыть')) + '</button>' + panelHtml() + '</div>'
       + '<div class="chmap-wrap"><div id="chmap-canvas" class="chmap-canvas" data-qa="chmap-canvas"></div><div class="chmap-hint" id="chmap-hint" data-qa="chmap-hint" style="display:none;"></div><div class="chmap-card" id="chmap-card" data-qa="chmap-card" style="display:none;"></div>'
       + (st.mode === 'timeline' ? timelineHtml() : '') + '</div></div>' + (st.focus ? '</div>' : '');
   }
@@ -558,7 +561,7 @@
 
   var watcher = null;
   window.SkipiCharteringMap = {
-    VERSION: '1.4.0',
+    VERSION: '1.4.1',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
@@ -593,6 +596,8 @@
     },
     sizeReset: function () { st.size = [0, SIZE_STEPS.length - 1]; sizePaint(true); redraw(); },
     toggleFilters: function () { var side = el('chmap-side'); if (side && side.classList) side.classList.toggle('open'); },
+    // case 919: back to the map — the filters stay as they are, nothing is drawn anew
+    closeFilters: function () { var side = el('chmap-side'); if (side && side.classList) side.classList.remove('open'); },
     slide: function (v) { var n = Math.round(Number(v)); st.step = Math.max(0, Math.min(WINDOW_HOURS / TL_STEP_HOURS, isFinite(n) ? n : 0)); redraw(); },
     step: function (delta) { this.slide(st.step + delta); if (el('chmap-tl-slider')) el('chmap-tl-slider').value = st.step; },
     // the play button of the source: one step every 700 ms, stops at «now»
