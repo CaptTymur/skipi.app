@@ -20,6 +20,7 @@
 .chmap-hint { position:absolute; top:12px; right:12px; z-index:500; max-width:260px; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:12px; color:var(--text2); }
 .chmap-note { padding:24px; font-size:13px; color:var(--text2); }
 .chmap-filter-btn { display:none; }
+.chmap-side-close { display:none; }
 .chmap-pulse { position:relative; width:14px; height:14px; }
 .chmap-pulse .core { position:absolute; top:50%; left:50%; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; }
 .chmap-pulse .ring { position:absolute; top:50%; left:50%; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; border:2px solid; opacity:.7; animation:chmapPulse 2s ease-out infinite; }
@@ -52,6 +53,8 @@
 body.mobile-mode .chmap-shell, .chmap-phone .chmap-shell { height:calc(100vh - 150px); min-height:420px; }
 body.mobile-mode .chmap-side, .chmap-phone .chmap-side { position:absolute; top:0; left:0; bottom:0; width:84%; max-width:320px; z-index:700; transform:translateX(-104%); transition:transform .22s ease; }
 body.mobile-mode .chmap-side.open, .chmap-phone .chmap-side.open { transform:translateX(0); box-shadow:2px 0 18px rgba(0,0,0,.3); }
+/* case 919: the close button of the sliding panel — first in it, sticking to its top while the list scrolls */
+body.mobile-mode .chmap-side-close, .chmap-phone .chmap-side-close, .chmap-embed .chmap-side-close { display:flex; align-items:center; justify-content:center; gap:8px; flex-shrink:0; position:sticky; top:-12px; z-index:2; margin:-12px -14px 0; min-height:44px; padding:10px 14px; border:none; border-bottom:1px solid var(--border); background:var(--accent); color:#fff; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
 body.mobile-mode .chmap-filter-btn, .chmap-phone .chmap-filter-btn { display:inline-flex; position:absolute; top:10px; right:10px; z-index:650; background:var(--accent); color:#fff; border:none; border-radius:20px; padding:9px 15px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
 body.mobile-mode .chmap-tl, .chmap-phone .chmap-tl { flex-wrap:wrap; left:8px; right:8px; bottom:8px; }
 body.mobile-mode .chmap-tl-slider, .chmap-phone .chmap-tl-slider { flex-basis:100%; order:5; }

@@ -225,7 +225,7 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   M.search(''); M.age(''); M.show('cargo', false); M.show('ships', true); M.sizeReset();
   ok(list().includes('Name not given · open hatch · 3500 dwt') && !/>open hatch · 3500 dwt</.test(list()), '871: a ship without a name says so, its type follows as a particular');
   ok(!list().includes('SUBS') && count().startsWith('Cargo 0 · ships 3'), '870: a ship on subjects is not among the open ships — ' + count());
-  ok(M.VERSION === '1.4.0', 'the map is 1.4.0');
+  ok(M.VERSION === '1.4.1', 'the map is 1.4.1');
   // case 752 (owner 20.12.2026): the second port of a side keeps its meaning on the map — «or» / «then»; not said — «A / B»
   const fdeps = (focus) => ({ ...deps, focus, back: () => {} });
   M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 13, cargo_name: 'Steel', qty_min: '6000', unit: 'mt', load_port: 'Constanta', load_port2: 'Varna', load_port2_mode: 'then',
@@ -237,6 +237,28 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   ok(/data-qa="chmap-focus-own">Corn · 3,000 mt · Poti → Mersin</.test(rootEl.innerHTML), '752: the same port twice is named once');
   M.clearFocus(); await tick();
   market.positions.splice(-2, 2); M.show('cargo', true); M.mount(rootEl, deps); await tick();
+}
+
+// ---- case 919 (owner 20.12.2026): on a phone the open filters panel covered the map and its own «Filters» button — nothing
+// closed it. A noticeable close button stands at the top of the panel, stays there however long the list is, and one tap
+// returns to the map with the filters as they were.
+{
+  const css = read('dist', 'chartering-map.css');
+  M.mount(rootEl, deps); await tick();
+  ok(/<div class="chmap-side" id="chmap-side" data-qa="chmap-side"><button type="button" class="chmap-side-close" data-qa="chmap-side-close" aria-label="Close the filters" onclick="SkipiCharteringMap\.closeFilters\(\)">/.test(rootEl.innerHTML),
+    '919: the first thing in the panel is its close button');
+  ok(/data-qa="chmap-side-close"[^>]*><span aria-hidden="true">✕<\/span> Close<\/button>/.test(rootEl.innerHTML), '919: it says «✕ Close»');
+  const calls = [];
+  els['chmap-side'] = { id: 'chmap-side', innerHTML: '', style: {}, classList: { toggle: (c) => calls.push(['toggle', c]), remove: (c) => calls.push(['remove', c]), add: (c) => calls.push(['add', c]) } };
+  M.show('ships', false); M.age('24');
+  const before = count();
+  M.toggleFilters(); M.closeFilters();
+  ok(same(calls, [['toggle', 'open'], ['remove', 'open']]), '919: one tap on it closes the panel');
+  ok(M._state.age === '24' && M._state.ships === false && count() === before, '919: the filters stay as they were (' + before + ')');
+  M.age(''); M.show('ships', true); delete els['chmap-side'];
+  ok(/\.chmap-side-close \{ display:none;/.test(css), '919: on a computer the panel stands beside the map — no close button there');
+  ok(/body\.mobile-mode \.chmap-side-close, \.chmap-phone \.chmap-side-close, \.chmap-embed \.chmap-side-close \{[^}]*display:flex;[^}]*position:sticky; top:-12px;[^}]*min-height:44px;/.test(css),
+    '919: on a phone and inside the panel of matches it is shown, 44 px high, and sticks to the top of the panel while the list scrolls');
 }
 
 console.log('chartering_map_harness: ' + pass + ' passed, ' + fail + ' failed');
