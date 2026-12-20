@@ -219,7 +219,15 @@
   }
   function qty(c) { var n = Number(String(c.qty_min || '').replace(/[\s,]/g, '')); return isFinite(n) && n > 0 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ' + (c.unit === 'm3' ? 'm3' : 'mt') : ''; }
   function cargoTitle(c) { return [c.cargo_name || t('Cargo', 'Груз'), qty(c)].filter(Boolean).join(' · '); }
-  function route(c) { return (c.load_port || '?') + ' → ' + (c.discharge_port || '?'); }
+  // 1.3.3 (case 752, owner 20.12.2026): a second port of a side keeps its meaning, the same words as the board —
+  // «or» (either), «then» (both, in turn), not said — «A / B»; the same port twice is named once.
+  function ports(c, side) {
+    var a = String(c[side + '_port'] || '').trim(), b = String(c[side + '_port2'] || '').trim(), mode = String(c[side + '_port2_mode'] || '').trim();
+    if (!b || b.toLowerCase() === a.toLowerCase()) return a || '?';
+    if (!a) return b;
+    return mode === 'or' ? a + t(' or ', ' или ') + b : mode === 'then' ? a + t(', then ', ', затем ') + b : a + ' / ' + b;
+  }
+  function route(c) { return ports(c, 'load') + ' → ' + ports(c, 'discharge'); }
   // case 871 (Montline 18.12.2026): a type of ship («open hatch») is not its name — a ship without a name says so
   function shipTitle(p) { return [p.ship_name || t('Name not given', 'Имя не указано'), p.ship_name ? '' : p.ship_type, p.dwt ? p.dwt + ' dwt' : ''].filter(Boolean).join(' · '); }
 
@@ -540,7 +548,7 @@
   }
 
   window.SkipiCharteringMap = {
-    VERSION: '1.3.2',
+    VERSION: '1.3.3',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {

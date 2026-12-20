@@ -215,7 +215,17 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   M.search(''); M.age(''); M.show('cargo', false); M.show('ships', true); M.sizeReset();
   ok(list().includes('Name not given · open hatch · 3500 dwt') && !/>open hatch · 3500 dwt</.test(list()), '871: a ship without a name says so, its type follows as a particular');
   ok(!list().includes('SUBS') && count().startsWith('Cargo 0 · ships 3'), '870: a ship on subjects is not among the open ships — ' + count());
-  ok(M.VERSION === '1.3.2', 'the map is 1.3.2');
+  ok(M.VERSION === '1.3.3', 'the map is 1.3.3');
+  // case 752 (owner 20.12.2026): the second port of a side keeps its meaning on the map — «or» / «then»; not said — «A / B»
+  const fdeps = (focus) => ({ ...deps, focus, back: () => {} });
+  M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 13, cargo_name: 'Steel', qty_min: '6000', unit: 'mt', load_port: 'Constanta', load_port2: 'Varna', load_port2_mode: 'then',
+    discharge_port: 'Alexandria', discharge_port2: 'Abu Qir', discharge_port2_mode: 'or' }, ids: [] })); await tick();
+  ok(/data-qa="chmap-focus-own">Steel · 6,000 mt · Constanta, then Varna → Alexandria or Abu Qir</.test(rootEl.innerHTML), '752: the map after a publication names both ports with «then» / «or»');
+  M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 14, cargo_name: 'Salt', qty_min: '3000', unit: 'mt', load_port: 'Izmail', load_port2: 'Reni', discharge_port: 'Mersin' }, ids: [] })); await tick();
+  ok(/data-qa="chmap-focus-own">Salt · 3,000 mt · Izmail \/ Reni → Mersin</.test(rootEl.innerHTML), '752: a second port without its meaning — «A / B», as on the board');
+  M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 15, cargo_name: 'Corn', qty_min: '3000', unit: 'mt', load_port: 'Poti', load_port2: 'poti', discharge_port: 'Mersin' }, ids: [] })); await tick();
+  ok(/data-qa="chmap-focus-own">Corn · 3,000 mt · Poti → Mersin</.test(rootEl.innerHTML), '752: the same port twice is named once');
+  M.clearFocus(); await tick();
   market.positions.splice(-2, 2); M.show('cargo', true); M.mount(rootEl, deps); await tick();
 }
 
