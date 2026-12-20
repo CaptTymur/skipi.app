@@ -1187,6 +1187,14 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .combobox-more { position:sticky; bottom:0; padding:6px 10px; font-size:12px; color:var(--text2); background:var(--surface); border-top:1px solid var(--border); }
 
 /* Dashboard */
+.skipi-projects { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin:0 0 16px; }
+.skipi-projects h3 { margin:0 0 8px; font-size:14px; }
+.skipi-project { padding:10px 0; border-top:1px solid var(--border); }
+.skipi-project:first-of-type { border-top:0; padding-top:2px; }
+.skipi-project-head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
+.skipi-project-head span { font-size:12px; color:var(--text2); white-space:nowrap; }
+.skipi-project p { margin:4px 0 8px; font-size:13px; color:var(--text2); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.mobile-menu .skipi-projects { margin:0 0 12px; }
 .dash-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px,1fr)); gap:8px; margin-bottom:24px; }
 .dash-card { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:12px; text-align:center; cursor:pointer; }
 .dash-card:hover { border-color:var(--accent); }
@@ -6348,6 +6356,7 @@ async function initNoVaultLanding(hadVaultPath){
     // straight into the cache of its role.
     var role='seafarer';
     try{var rst=await invoke('app_login_status');role=String((rst&&rst.role)||'seafarer');}catch(e){}
+    if(role==='company'){ showCompanyBrowserScreen(); return; }   // case 916, answer 131-app
     if(ROLE_MODULES[role]){
         try{await openRoleAccountCache(role);return;}
         catch(e){logError('role_account_cache',e);accountRestoreLastError=String((e&&e.message)||e||'');outcome='error';}
@@ -6363,6 +6372,50 @@ async function initNoVaultLanding(hadVaultPath){
     catch(e){logError('account_restore_landing',e);showWelcome();}
     // Jobs polling still starts only after opening an opted-in seafarer profile.
 }
+// [skipi-projects:begin] Case 916 (owner 20.12.2026). Answer 131-app: «Company works in the browser» — a Company account
+// has no cache and no screens of its own in the app; one button opens its workspace on account.skipi.app, the account
+// controls beside it sign out. Answer 131-card: the approved projects the accounts server addresses to this seafarer
+// (ranks and vessel types named by the company) stand as cards on the Dashboard and above the tiles of the phone home;
+// «Open» goes to the project's site. Cache first (owner 07.12): the last list is drawn at once, the server answer replaces it.
+var COMPANY_WORKSPACE_URL='https://account.skipi.app/company/';
+function showCompanyBrowserScreen(){
+    var ru=getUiLang()==='ru';
+    paintAccountRestoreScreen('<div class="mobile-hero" data-qa="company-browser"><h1>'+esc(ru?'Компания работает в браузере':'Company works in the browser')+'</h1>'
+        +'<p>'+esc(ru?'Проекты компании, их рассмотрение и карточки, которые видят моряки, — в рабочей среде на account.skipi.app.':'Your projects, their review and the cards seafarers see are in your workspace on account.skipi.app.')+'</p>'
+        +'<div class="mobile-stack"><button class="btn btn-accent" type="button" data-qa="company-open-workspace" onclick="companyOpenWorkspace()">'+esc(ru?'Открыть рабочую среду':'Open my workspace')+'</button></div>'
+        +appAccountControlsHtml()+'</div>');
+    if(shouldUseMobileShell())mobileSetSub('Skipi Projects');
+}
+function companyOpenWorkspace(){ return openExternalUrlSafe(COMPANY_WORKSPACE_URL); }
+var PROJECTS_CACHE_KEY='skipi-projects-cache';
+var PROJECT_CATEGORIES={education:['Education','Образование'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Project','Проект']};
+function projectsCached(){ try{var a=JSON.parse(localStorage.getItem(PROJECTS_CACHE_KEY)||'null');return Array.isArray(a)?a:[];}catch(e){return [];} }
+function projectsHtml(list){
+    if(!list||!list.length)return '';
+    var ru=getUiLang()==='ru';
+    return '<section class="skipi-projects" data-qa="skipi-projects"><h3>Skipi Projects</h3>'+list.slice(0,6).map(function(p){
+        var cat=PROJECT_CATEGORIES[p.category]||PROJECT_CATEGORIES.other;
+        return '<article class="skipi-project" data-qa="skipi-project-'+Number(p.id)+'"><div class="skipi-project-head"><strong>'+esc(p.name)+'</strong><span>'+esc(ru?cat[1]:cat[0])+'</span></div>'
+            +'<p>'+esc(p.summary)+'</p><button type="button" class="btn btn-sm btn-accent" data-qa="skipi-project-open" onclick="projectOpen('+Number(p.id)+')">'+esc(ru?'Открыть':'Open')+'</button></article>';
+    }).join('')+'</section>';
+}
+function projectOpen(id){
+    var p=projectsCached().filter(function(x){ return Number(x.id)===Number(id); })[0];
+    if(p&&/^https?:\/\/[^\s]+$/.test(String(p.website||'')))return openExternalUrlSafe(String(p.website));
+}
+function projectsPaint(){
+    var paint=function(list){ ['projects-slot-home','projects-slot-dashboard'].forEach(function(id){ var el=document.getElementById(id); if(el)el.innerHTML=projectsHtml(list); }); };
+    if(!isSeafarerVault()){ paint([]); return; }
+    paint(projectsCached());
+    try{
+        invoke('projects_for_me').then(function(r){
+            var list=(r&&Array.isArray(r.projects))?r.projects:[];
+            try{localStorage.setItem(PROJECTS_CACHE_KEY,JSON.stringify(list));}catch(e){}
+            paint(list);
+        }).catch(function(){});
+    }catch(e){}
+}
+// [skipi-projects:end]
 // «Retry» on the error screen: the one automatic attempt per sign-in context (D7) is
 // re-armed by the user's tap, never by a timer.
 function accountRestoreRetry(){
@@ -12432,7 +12485,8 @@ function renderMobileMenu(){
     // Claude. Каждый ярлык открывает соответствующего помощника напрямую». They leave the rows and follow the academy tiles.
     var aiTiles={};
     grid=grid.replace(/<button\b[^>]*\bdata-mview="(claude|chatgpt)"[\s\S]*?<\/button>\s*/g,function(b,k){ aiTiles[k]=b; return ''; });
-    var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+grid;
+    // Case 916 (answer 131-card): the cards of Skipi Projects addressed to this seafarer, above the tiles
+    var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+'<div id="projects-slot-home" data-qa="projects-slot-home">'+(typeof projectsHtml==='function'&&isSeafarerVault()?projectsHtml(projectsCached()):'')+'</div>'+grid;
     var pct=0; try{pct=mobileCompletenessPercent();}catch(e){}
     // Same icon language as the module grid (owner 06.09) — the completeness
     // number moved from a chip into the Profile hint, no status chips left.
@@ -12447,6 +12501,7 @@ function renderMobileMenu(){
     mobileMainHtml(h);
     mobileHomeLocalizeModules();
     mobileHomeApplyLayout();
+    if(typeof projectsPaint==='function')projectsPaint();
     // The native phone has no bottom rail, so the grid asks for its own meters (case 362).
     setTimeout(mobileRefreshProfileMeter,0);
     setTimeout(trustScoreRefreshTile,0);
@@ -27704,6 +27759,7 @@ async function showDashboard(){
     if(isSeafarerVault()){try{trustState=await trustScoreState();}catch(e){}}
     if(trustState)h+='<div id="trust-score-card" data-qa="trust-score-card" onclick="trustScoreOpen()" style="cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:12px 14px;margin-bottom:16px;">'+trustScoreCardHtml(trustState)+'</div>';
     h+=await renderCareerCompassPanel(profile,uploadedDocs);
+    if(isSeafarerVault())h+='<div id="projects-slot-dashboard" data-qa="projects-slot-dashboard">'+(typeof projectsHtml==='function'?projectsHtml(projectsCached()):'')+'</div>';   // case 916: Skipi Projects for this seafarer
 
     h+='<div class="dash-grid">';
     h+='<div class="dash-card"><div class="num" style="color:var(--accent)">'+uploadedDocs.length+'</div><div class="lbl">Uploaded</div></div>';
@@ -27722,6 +27778,7 @@ async function showDashboard(){
         });
     }
     document.getElementById('scr-content').innerHTML=h;show('scr-content');updateTabs('Dashboard');
+    if(isSeafarerVault()&&typeof projectsPaint==='function')projectsPaint();
 }
 
 async function showMissing(){
