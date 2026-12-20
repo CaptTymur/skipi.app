@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.18.1';
+  var VERSION = '1.19.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -21,7 +21,8 @@
     'contract_form', 'tolerance', 'listed_at', 'req_capacity_min', 'req_loa_max', 'req_beam_max', 'req_draft_max', 'req_crane', 'req_ice', 'req_fit',
     'load_draft', 'load_air_draft', 'discharge_draft', 'discharge_air_draft',   // v1.5.1: what the ports allow
     'laycan_note',   // v1.11 (case 332): the laycan as the source wrote it, kept beside the dates
-    'load_restrictions', 'discharge_restrictions', 'load_port2', 'discharge_port2'];   // v1.5.2: other restrictions in words; a second port on each side
+    'load_restrictions', 'discharge_restrictions', 'load_port2', 'discharge_port2',   // v1.5.2: other restrictions in words; a second port on each side
+    'load_port2_mode', 'discharge_port2_mode'];   // v1.19 (case 752): the second port is «or» (either) or «then» (both, in turn)
   // What a ship may be fitted with or approved for; a cargo may require some of it.
   var FIT = [['open_hatch', 'Open hatch', 'Открытые люки'], ['box', 'Box-shaped holds', 'Ящичные трюмы'], ['grab', 'Grabs on board', 'Грейферы на борту'], ['vent', 'Hold ventilation', 'Вентиляция трюмов'],
     ['reefer', 'Reefer plugs', 'Рефрижераторные розетки'], ['imdg', 'Fitted for dangerous goods', 'Допуск к опасным грузам'], ['co2', 'CO2 in holds', 'Система CO2 в трюмах'], ['a60', 'A60 bulkhead', 'Переборка A60'],
@@ -1584,7 +1585,14 @@
   function samePort(a, b) { a = compact(a); b = compact(b); return !!a && !!b && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0); }
   // How well an open position suits a cargo: size, dates, distance — each part scored and explained.
   // Case 752 (Montline 14–15.12.2026): a second port of a side is shown on the board and counts in the match.
-  function portsText(c, side) { var a = clean(c[side + '_port']), b = clean(c[side + '_port2']); return b && b.toLowerCase() !== a.toLowerCase() ? a + ' / ' + b : a; }
+  // v1.19 (case 752, owner 20.12.2026): «or» — either port («Constanta or Varna»); «then» — both, in turn («Constanta, then Varna»);
+  // a record that does not say keeps «A / B».
+  function portsText(c, side) {
+    var a = clean(c[side + '_port']), b = clean(c[side + '_port2']), mode = clean(c[side + '_port2_mode']);
+    if (!b || b.toLowerCase() === a.toLowerCase()) return a;
+    if (!a) return b;
+    return mode === 'or' ? a + t(' or ', ' или ') + b : mode === 'then' ? a + t(', then ', ', затем ') + b : a + ' / ' + b;
+  }
   function match(c, p) {
     // 1.8.0: «check» holds what could not be compared — such a ship (or cargo) is not counted as checked and gets no points for it
     // gap(side, key): «c» — the cargo lacks it, «p» — the position lacks it (case 753: the gap of the open record is said once, above
@@ -1656,8 +1664,9 @@
     else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану') + betweenText(p, lf)); }
     // case 774: a port counts only when both sides name a port; an area alone is «same area, port to be confirmed»
     var lp = portOf(c.load_port), op = portOf(p.open_place), h = hops(c.load_area || areaOfText(c.load_port), p.open_area || areaOfText(p.open_place));
-    var lp2 = clean(c.load_port2) ? portOf(c.load_port2) : '', h2 = clean(c.load_port2) ? hops(areaOfText(c.load_port2), p.open_area || areaOfText(p.open_place)) : -1;
-    if (h2 >= 0 && (h < 0 || h2 < h)) h = h2;   // case 752: the nearer of the two loading ports
+    var either = clean(c.load_port2) && clean(c.load_port2_mode) !== 'then';   // v1.19: «then» — the ship comes to the first port
+    var lp2 = either ? portOf(c.load_port2) : '', h2 = either ? hops(areaOfText(c.load_port2), p.open_area || areaOfText(p.open_place)) : -1;
+    if (h2 >= 0 && (h < 0 || h2 < h)) h = h2;   // case 752: the nearer of the two loading ports, when either will do
     if (samePort(lp, op) || (lp2 && samePort(lp2, op))) { score += 40; why.push(t('open at the loading port', 'открыто в порту погрузки')); }
     else if (h < 0) { why.push(t('area not set', 'район не указан')); if (!(c.load_area || areaOfText(c.load_port))) gap('c', 'place'); if (!(p.open_area || areaOfText(p.open_place))) gap('p', 'place'); }
     else if (h === 0) { score += 30; why.push(lp && op ? t('same area', 'тот же район') : t('same area, port to be confirmed', 'тот же район, порт уточняется')); }
@@ -2318,7 +2327,6 @@
     var d = clean(c[side + '_draft']), a = clean(c[side + '_air_draft']), o = clean(c[side + '_restrictions']);
     return [d ? t('draft up to ', 'осадка до ') + d + ' m' : '', a ? t('air draft up to ', 'надводный габарит до ') + a + ' m' : '', o].filter(Boolean).join(', ');
   }
-  function portsText(c, side) { return [clean(c[side + '_port']), clean(c[side + '_port2'])].filter(Boolean).join(' / '); }
   // v1.5.2 (owner 06.12.2026: «предлагаем чекбокс ограничений. Draft, Air Draft, Other restrictions… поле ввода числа доступно,
   // если в чек листе пользователь указал чек боксом на наличие такого ограничения»): a checklist; the value is asked only
   // for a ticked restriction; unticking clears it.
@@ -2335,10 +2343,17 @@
     });
     return h + '</div></div>';
   }
+  // v1.19 (case 752): what the second port means — «or» (either of the two) or «then» (both, in turn); «or» until the person says «then».
+  function port2ModeHtml(side) {
+    var mode = clean((state.form || {})[side + '_port2_mode']) || 'or';
+    return '<div class="scm-field"><span class="scm-label">' + esc(t('The second port is', 'Второй порт —')) + '</span><span class="scm-seg" data-qa="port2-mode-' + side + '">'
+      + [['or', t('or (either)', 'или (на выбор)')], ['then', t('then (both, in turn)', 'затем (оба по очереди)')]].map(function (o) {
+        return '<button type="button" class="scm-seg-b' + (mode === o[0] ? ' scm-on' : '') + '" data-qa="port2-mode-' + side + '-' + o[0] + '" aria-pressed="' + (mode === o[0]) + '" onclick="SkipiChartering.port2Mode(\'' + side + '\',\'' + o[0] + '\')">' + esc(o[1]) + '</button>'; }).join('') + '</span></div>';
+  }
   // v1.5.2: one more port on a side — asked for by a link, shown once it is asked for or filled.
   function secondPortHtml(side) {
     var key = side + '_port2';
-    if (state.limits[key] || clean((state.form || {})[key])) return field('form', key, side === 'load' ? t('Second port / place of loading', 'Второй порт / место погрузки') : t('Second port / place of discharging', 'Второй порт / место выгрузки'), { list: 'ports' });
+    if (state.limits[key] || clean((state.form || {})[key])) return field('form', key, side === 'load' ? t('Second port / place of loading', 'Второй порт / место погрузки') : t('Second port / place of discharging', 'Второй порт / место выгрузки'), { list: 'ports' }) + port2ModeHtml(side);
     return '<div class="scm-field"><span class="scm-label">&nbsp;</span><button type="button" class="scm-link scm-port2" data-qa="add-' + key + '" onclick="SkipiChartering.toggleLimit(\'' + key + '\')">+ ' + esc(side === 'load' ? t('Add a second loading port', 'Добавить второй порт погрузки') : t('Add a second discharging port', 'Добавить второй порт выгрузки')) + '</button></div>';
   }
   function pick(src, keys) { var o = {}; keys.forEach(function (k) { o[k] = src[k] == null ? '' : String(src[k]); }); return o; }
@@ -2378,7 +2393,7 @@
     match: match, gearState: gearState, passPos: passPos, shipKey: shipKey,
     passCargo: passCargo,
     matchOrder: matchOrder,
-    intakeOf: intakeOf,
+    intakeOf: intakeOf, portsText: portsText,
     portOf: portOf,
     calcResult: calcResult,
     recapText: recapText,
@@ -2586,7 +2601,14 @@
     toggleLimit: function (key) {
       if (!state.form || !/^(load|discharge)_(draft|air_draft|restrictions|port2)$/.test(key)) return;
       var on = !(state.limits[key] || clean(state.form[key]));
-      state.limits[key] = on; if (!on) state.form[key] = ''; delete state.errors[key]; rerender();
+      state.limits[key] = on; if (!on) state.form[key] = ''; delete state.errors[key];
+      if (/_port2$/.test(key)) state.form[key + '_mode'] = on ? (clean(state.form[key + '_mode']) || 'or') : '';   // v1.19 (case 752)
+      rerender();
+    },
+    // v1.19 (case 752): the second port of a side is «or» (either) or «then» (both, in turn)
+    port2Mode: function (side, mode) {
+      if (!state.form || (side !== 'load' && side !== 'discharge') || (mode !== 'or' && mode !== 'then')) return;
+      state.form[side + '_port2_mode'] = mode; rerender();
     },
     toggleCheck: function (kind, key, code) {
       var f = state[kind]; if (!f) return;
