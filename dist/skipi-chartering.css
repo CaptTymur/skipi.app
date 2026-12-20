@@ -16,7 +16,7 @@
 .scm-rail-label{font-size:12.5px;}
 .scm-main{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;position:relative;}
 .scm-top{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
-.scm-halves{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,13fr);flex:1 1 auto;min-height:0;background:var(--scm-surface);}
+.scm-halves{display:grid;grid-template-columns:minmax(0,var(--scm-l,11fr)) 10px minmax(0,var(--scm-r,13fr));flex:1 1 auto;min-height:0;background:var(--scm-surface);}
 .scm-half{min-width:0;display:flex;flex-direction:column;padding:14px 8px 28px 16px;}
 .scm-h2{padding:14px 16px 28px 8px;}
 .scm-mbar{display:none;}
@@ -295,3 +295,14 @@ select.scm-pill{cursor:pointer;padding-right:4px;}
 .scm-dwhy{padding:0 30px 7px 12px;font-size:12px;color:var(--text2);border-bottom:1px solid var(--border);margin-top:-1px;}
 .scm-dbox{padding:6px 12px 9px;background:var(--scm-surface);border-bottom:1px solid var(--border);}
 
+/* v1.20 (case 886): the bar between the paired panels — drag it, or move it with the arrow keys; a double click returns 11 : 13 */
+.scm-split{position:relative;cursor:col-resize;touch-action:none;outline:none;}
+.scm-split::before{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:var(--border,#d6dde3);border-radius:2px;}
+.scm-split:hover::before,.scm-split:focus-visible::before,.scm-split.scm-drag::before{left:3px;width:4px;background:var(--scm-accent);}
+.scm-mobile .scm-split{display:none;}
+@media (max-width:700px){.scm-split{display:none;}}
+/* v1.20 (case 886): «List / Map» in the panel of matches; the home draws its map in the place left for it */
+.scm-seg{display:inline-flex;margin-left:8px;border:1px solid var(--border);border-radius:7px;overflow:hidden;vertical-align:middle;}
+.scm-seg-b{font:inherit;font-size:12px;font-weight:700;padding:3px 10px;border:0;background:var(--bg);color:var(--text2);cursor:pointer;}
+.scm-seg-b.scm-on{background:var(--scm-accent);color:#fff;}
+.scm-suit-map{flex:1 1 auto;min-height:420px;height:62vh;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-top:8px;}
