@@ -80,3 +80,11 @@ body.mobile-mode .chmap-col .chmap-shell, .chmap-phone .chmap-col .chmap-shell {
 .chmap-size-range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; pointer-events:auto; width:22px; height:22px; margin-top:3px; border-radius:50%; border:2px solid #fff; background:var(--accent); box-shadow:0 1px 4px rgba(0,0,0,.35); cursor:pointer; }
 .chmap-size-range::-moz-range-thumb { pointer-events:auto; width:18px; height:18px; border-radius:50%; border:2px solid #fff; background:var(--accent); box-shadow:0 1px 4px rgba(0,0,0,.35); cursor:pointer; }
 .chmap-size-note { font-size:11px; color:var(--text2); }
+/* 1.4.0 (case 886): the map inside the panel of matches of «Фрахтование» — it fills the place the module leaves for it */
+.chmap-host.chmap-embed { height:100%; min-height:0; }
+.chmap-embed .chmap-col { height:100%; }
+.chmap-focus-in { padding:6px 10px; }
+/* the panel of matches already has its own «List»: inside it the map keeps the whole width, its list slides out on «List» */
+.chmap-embed .chmap-side { position:absolute; top:0; left:0; bottom:0; width:84%; max-width:300px; z-index:700; transform:translateX(-104%); transition:transform .22s ease; }
+.chmap-embed .chmap-side.open { transform:translateX(0); box-shadow:2px 0 18px rgba(0,0,0,.3); }
+.chmap-embed .chmap-filter-btn { display:inline-flex; position:absolute; top:10px; right:10px; z-index:650; background:var(--accent); color:#fff; border:none; border-radius:20px; padding:7px 14px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
