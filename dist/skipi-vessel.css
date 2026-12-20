@@ -38,6 +38,8 @@
 .svm-tabs::-webkit-scrollbar{display:none;}
 .svm-tab{flex:0 0 auto;font:inherit;font-size:14px;line-height:20px;font-weight:400;min-height:46px;padding:8px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--text2);cursor:pointer;white-space:nowrap;}
 .svm-tab.svm-tab-on{color:var(--accent);border-bottom-color:var(--accent);}
+/* 0.2.5: the second rail of Files (Drawings · Manuals · Documents) stands right under the first one */
+.svm-subtabs{margin-top:-14px;}
 .svm-case{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;font:inherit;color:var(--text);background:none;border:0;border-top:1px solid var(--border);padding:12px 0 4px;cursor:pointer;}
 .svm-case-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
 .svm-case-title{font-size:15px;font-weight:600;overflow-wrap:anywhere;}
