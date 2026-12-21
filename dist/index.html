@@ -256,6 +256,7 @@ var ACCOUNT_TYPE_LABELS={
     vessel:'Vessel',
     crewing:'Crewing',
     broker:'Chartering',
+    company:'Company',
     port_agent:'Port Agent',
 };
 function updateTitlebar(vaultName,accountType){
@@ -388,6 +389,28 @@ body.mobile-mode .desktop-stack-label { display:none; }
 .modules-bar.role-shell .mod-tab:not(.mod-tab-role), .modules-bar.role-shell .profile-completion-chip, .modules-bar.role-shell .salary-index-chip { display:none !important; }
 .role-stub { max-width:520px; margin:72px auto; padding:0 24px; text-align:center; color:var(--text2); line-height:1.5; }
 .role-stub h2 { color:var(--text); margin:0 0 10px; font-size:20px; }
+/* Case 916, answer company-shell: the tools of a Company account (Projects, Company profile) */
+.company-tool { max-width:640px; margin:0 auto; padding:24px 20px 40px; box-sizing:border-box; }
+.company-card h2 { margin:0 0 12px; font-size:20px; color:var(--text); }
+.company-card h3 { margin:18px 0 6px; font-size:16px; color:var(--text); }
+.company-card .field { margin:10px 0; }
+.company-hint { color:var(--text2); font-size:13px; line-height:1.45; margin:6px 0; overflow-wrap:anywhere; }
+.company-warn { color:var(--danger,#b3261e); font-size:13px; margin:10px 0; }
+.company-ok { color:var(--accent); font-weight:600; font-size:14px; margin:0 0 12px; }
+.company-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; overflow-wrap:anywhere; }
+.company-chip { font-size:11px; padding:2px 8px; border-radius:10px; border:1px solid var(--border); color:var(--text2); white-space:nowrap; }
+.company-chip.st-approved { color:var(--accent); border-color:var(--accent); }
+.company-facts { display:grid; grid-template-columns:minmax(0,max-content) minmax(0,1fr); gap:4px 14px; margin:12px 0; font-size:13px; }
+.company-facts dt { color:var(--text2); } .company-facts dd { margin:0; overflow-wrap:anywhere; }
+.company-list { list-style:none; padding:0; margin:0 0 8px; }
+.company-list li { padding:10px 0; border-bottom:1px solid var(--border); }
+.company-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
+.company-kind, .company-audience { border:1px solid var(--border); border-radius:6px; padding:8px 12px 10px; margin:10px 0; min-width:0; }
+.company-kind legend, .company-audience legend { padding:0 4px; font-size:12px; color:var(--text2); }
+.company-kind label { display:inline-flex; align-items:center; gap:6px; margin:4px 16px 4px 0; font-size:13px; }
+.company-group { margin:10px 0 4px; font-size:12px; font-weight:600; color:var(--text2); }
+.company-pick { display:inline-flex; align-items:center; gap:6px; margin:3px 12px 3px 0; font-size:13px; }
+.company-terms { display:flex; gap:8px; align-items:flex-start; flex-wrap:wrap; margin:12px 0; font-size:13px; }
 /* tasks/031 — the chartering workplace takes the whole content area, edge to edge. */
 .editor:has(> #scr-content > #chartering-root) { padding:0; }
 /* tasks/065: an Academy module fills the work area like any other module */
@@ -6356,7 +6379,6 @@ async function initNoVaultLanding(hadVaultPath){
     // straight into the cache of its role.
     var role='seafarer';
     try{var rst=await invoke('app_login_status');role=String((rst&&rst.role)||'seafarer');}catch(e){}
-    if(role==='company'){ showCompanyBrowserScreen(); return; }   // case 916, answer 131-app
     if(ROLE_MODULES[role]){
         try{await openRoleAccountCache(role);return;}
         catch(e){logError('role_account_cache',e);accountRestoreLastError=String((e&&e.message)||e||'');outcome='error';}
@@ -6372,23 +6394,168 @@ async function initNoVaultLanding(hadVaultPath){
     catch(e){logError('account_restore_landing',e);showWelcome();}
     // Jobs polling still starts only after opening an opted-in seafarer profile.
 }
-// [skipi-projects:begin] Case 916 (owner 20.12.2026). Answer 131-app: «Company works in the browser» — a Company account
-// has no cache and no screens of its own in the app; one button opens its workspace on account.skipi.app, the account
-// controls beside it sign out. Answer 131-card: the approved projects the accounts server addresses to this seafarer
+// [skipi-projects:begin] Case 916 (owner 20.12.2026). Answer 131-app («Company works in the browser») is replaced by answer
+// company-shell (21.12.2026): the Company account works in Skipi itself — the tools below. Answer 131-card: the approved projects the accounts server addresses to this seafarer
 // (ranks and vessel types named by the company) stand as cards on the Dashboard and above the tiles of the phone home;
 // «Open» goes to the project's site. Cache first (owner 07.12): the last list is drawn at once, the server answer replaces it.
-var COMPANY_WORKSPACE_URL='https://account.skipi.app/company/';
-function showCompanyBrowserScreen(){
-    var ru=getUiLang()==='ru';
-    currentAccountType='company';   // no seafarer bar, no seafarer tiles behind this screen
-    paintAccountRestoreScreen('<div class="mobile-hero" data-qa="company-browser"><h1>'+esc(ru?'Компания работает в браузере':'Company works in the browser')+'</h1>'
-        +'<p>'+esc(ru?'Проекты компании, их рассмотрение и карточки, которые видят моряки, — в рабочей среде на account.skipi.app.':'Your projects, their review and the cards seafarers see are in your workspace on account.skipi.app.')+'</p>'
-        +'<div class="mobile-stack"><button class="btn btn-accent" type="button" data-qa="company-open-workspace" onclick="companyOpenWorkspace()">'+esc(ru?'Открыть рабочую среду':'Open my workspace')+'</button></div>'
-        +appAccountControlsHtml()+'</div>');
-    if(shouldUseMobileShell())mobileSetSub('Skipi Projects');
-    if(typeof hoodChrome==='function')hoodChrome();
+// Answer company-shell = 1 (owner 21.12.2026): «the interface inherits the Skipi family; web and mobile go through the same
+// app; the difference is the set of tools». A Company account opens its own empty cache like crewing and broker
+// (ROLE_MODULES.company): «Projects» — its projects with their status and «Submit a project»; «Company profile» — who
+// submits them (no project before it). The accounts server checks every field (webapp/company_projects.py, /api/app/company);
+// the screens keep what was typed when it refuses. Cache first (owner 07.12): the last answer is drawn at once.
+var COMPANY_CACHE_KEY='skipi-company-cache';
+var companyState={view:'',data:null,editing:false,formOpen:false,sent:false,saved:false,perr:'',jerr:'',busy:false,pdraft:null,jdraft:null,load:''};
+function coT(en,ru){ return getUiLang()==='ru'?ru:en; }
+var COMPANY_CATEGORY_WORDS={education:['Education','Образование'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Other','Другое']};
+var COMPANY_STATUS_WORDS={submitted:['in review','на рассмотрении'],approved:['approved','одобрен'],rejected:['declined','отклонён']};
+var COMPANY_PROFILE_ERRORS={fill:['Fill in the name, the country, the email and the phone; a company also gives its registration number, website and contact person.','Заполните название, страну, почту и телефон; компания указывает ещё регистрационный номер, сайт и контактное лицо.'],
+    website:['Check the website address — for example, https://example.com','Проверьте адрес сайта — например, https://example.com'],
+    email:['Check the contact email.','Проверьте почту для связи.'],phone:['Check the phone: digits with the country code, for example +44 20 7946 0000.','Проверьте телефон: цифры с кодом страны, например +44 20 7946 0000.']};
+var COMPANY_PROJECT_ERRORS={fill:['Fill in the name, the website and the description.','Заполните название, сайт и описание.'],
+    website:COMPANY_PROFILE_ERRORS.website,terms:['Tick the box to accept the terms.','Отметьте согласие с условиями.'],
+    rate:['Too many projects in one day. Try again tomorrow.','Слишком много проектов за сутки. Попробуйте завтра.'],
+    profile:['First fill in the company profile.','Сначала заполните профиль компании.']};
+function coWord(pair){ return pair?(getUiLang()==='ru'?pair[1]:pair[0]):''; }
+function companyErrorText(table,code){
+    if(code==='offline')return coT('No connection. Try again when you are online.','Нет связи. Попробуйте, когда появится сеть.');
+    if(code==='sign_in')return coT('Sign in again to continue.','Войдите снова, чтобы продолжить.');
+    return coWord(table[code])||coT('Something went wrong. Try again.','Что-то пошло не так. Попробуйте ещё раз.');
 }
-function companyOpenWorkspace(){ return openExternalUrlSafe(COMPANY_WORKSPACE_URL); }
+function companyHostHtml(k){ return '<div class="company-tool" id="company-tool" data-qa="company-tool-'+esc(k)+'"></div>'; }
+function companyCached(){ try{var d=JSON.parse(localStorage.getItem(COMPANY_CACHE_KEY)||'null');return d&&typeof d==='object'?d:null;}catch(e){return null;} }
+function companyKeep(d){ companyState.data=d; try{localStorage.setItem(COMPANY_CACHE_KEY,JSON.stringify(d));}catch(e){} }
+function companyMount(k){
+    if(companyState.view!==k){ companyState.editing=false; companyState.sent=false; companyState.saved=false; companyState.perr=''; companyState.jerr=''; }
+    companyState.view=k;
+    if(!companyState.data)companyState.data=companyCached();
+    companyPaint();
+    invoke('company_get').then(function(d){ companyState.load=''; companyKeep(d); companyPaint(); })
+        .catch(function(e){ companyState.load=String(e||'failed'); companyPaint(); });
+}
+function companyPaint(){
+    var host=document.getElementById('company-tool'); if(!host)return;
+    host.innerHTML=companyState.view==='company-profile'?companyProfileHtml():companyProjectsHtml();
+}
+function companyLoadHtml(){
+    var d=companyState.data;
+    if(companyState.load&&!d)return '<p class="company-warn" data-qa="company-load-error">'+esc(companyErrorText({},companyState.load))+'</p>';
+    if(!d)return '<p class="company-hint">'+esc(coT('Loading…','Загрузка…'))+'</p>';
+    return '';
+}
+function companyField(id,label,value,type,extra){
+    return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><input type="'+(type||'text')+'" id="'+id+'" value="'+esc(value||'')+'"'+(extra||'')+'></div>';
+}
+function companyKindWord(kind){ return kind==='individual'?coT('An individual author','Автор-одиночка'):coT('A company','Компания'); }
+// ── Company profile ──
+function companyProfileHtml(){
+    var h='<section class="company-card" data-qa="company-profile-tool"><h2>'+esc(coT('Company profile','Профиль компании'))+'</h2>';
+    var wait=companyLoadHtml(); if(wait)return h+wait+'</section>';
+    var d=companyState.data, p=d.profile;
+    if(p&&!companyState.editing){
+        if(companyState.saved)h+='<p class="company-ok" data-qa="company-profile-saved">'+esc(coT('Profile saved.','Профиль сохранён.'))+'</p>';
+        h+='<div class="company-head" data-qa="company-profile"><strong>'+esc(p.name)+'</strong><span class="company-chip">'+esc(companyKindWord(p.kind))+'</span></div><dl class="company-facts">';
+        [[coT('Country','Страна'),p.country],[coT('Registration number','Регистрационный номер'),p.reg_number],[coT('Website','Сайт'),p.website],
+         [coT('Contact person','Контактное лицо'),p.contact_name],[coT('Contact email','Почта для связи'),p.contact_email],[coT('Phone','Телефон'),p.phone]]
+            .forEach(function(x){ if(x[1])h+='<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; });
+        h+='</dl><div class="company-actions"><button type="button" class="btn btn-outline" data-qa="company-profile-edit" onclick="companyProfileEdit()">'+esc(coT('Edit profile','Изменить профиль'))+'</button>';
+        if(companyState.saved&&!(d.projects||[]).length)h+='<button type="button" class="btn btn-accent" data-qa="company-go-projects" onclick="roleShowModule(\'projects\')">'+esc(coT('Now describe your project','Теперь опишите проект'))+'</button>';
+        return h+'</div></section>';
+    }
+    var f=companyState.pdraft||p||{kind:'company',contact_email:d.contact_email||''};
+    var kind=f.kind==='individual'?'individual':'company', co=kind==='company';
+    h+='<p class="company-hint">'+esc(coT('Before the first project, tell us who submits it. Skipi uses these details to review your projects and to contact you; seafarers do not see them.','Перед первым проектом расскажите, кто его подаёт. По этим данным Skipi рассматривает проекты и связывается с вами; моряки их не видят.'))+'</p>';
+    h+='<form id="company-profile-form" data-qa="company-profile-form" onsubmit="return companyProfileSave(event)">';
+    h+='<fieldset class="company-kind"><legend>'+esc(coT('Who you are','Кто вы'))+'</legend>'+['company','individual'].map(function(k){
+        return '<label><input type="radio" name="cp-kind" id="cp-kind-'+k+'" value="'+k+'"'+(kind===k?' checked':'')+' onchange="companyKindChange()"> '+esc(companyKindWord(k))+'</label>'; }).join('')+'</fieldset>';
+    h+=companyField('cp-name',co?coT('Legal name of the company','Юридическое название компании'):coT('Your full name','Ваше полное имя'),f.name,'text',' maxlength="160" autocomplete="organization"');
+    h+=companyField('cp-country',co?coT('Country of registration','Страна регистрации'):coT('Country of residence','Страна проживания'),f.country,'text',' maxlength="80"');
+    if(co)h+=companyField('cp-reg',coT('Company registration number','Регистрационный номер компании'),f.reg_number,'text',' maxlength="60"');
+    h+=companyField('cp-website',co?coT('Company website','Сайт компании'):coT('Website (optional)','Сайт (по желанию)'),f.website,'text',' maxlength="200" inputmode="url" placeholder="https://"');
+    if(co)h+=companyField('cp-contact',coT('Contact person','Контактное лицо'),f.contact_name,'text',' maxlength="120"');
+    h+=companyField('cp-email',coT('Contact email','Почта для связи'),f.contact_email,'email',' maxlength="200"');
+    h+=companyField('cp-phone',coT('Phone, with the country code','Телефон с кодом страны'),f.phone,'text',' maxlength="40" inputmode="tel"');
+    if(companyState.perr)h+='<p class="company-warn" data-qa="company-profile-error">'+esc(companyErrorText(COMPANY_PROFILE_ERRORS,companyState.perr))+'</p>';
+    h+='<div class="company-actions"><button type="submit" class="btn btn-accent" data-qa="company-profile-save"'+(companyState.busy?' disabled':'')+'>'+esc(coT('Save profile','Сохранить профиль'))+'</button>';
+    if(p)h+='<button type="button" class="btn btn-outline" data-qa="company-profile-cancel" onclick="companyProfileCancel()">'+esc(coT('Cancel','Отмена'))+'</button>';
+    return h+'</div></form></section>';
+}
+function companyProfileRead(){
+    var v=function(id){ var el=document.getElementById(id); return el?String(el.value||'').trim():''; };
+    var k=document.getElementById('cp-kind-individual');
+    return {kind:k&&k.checked?'individual':'company',name:v('cp-name'),country:v('cp-country'),reg_number:v('cp-reg'),website:v('cp-website'),contact_name:v('cp-contact'),contact_email:v('cp-email'),phone:v('cp-phone')};
+}
+function companyKindChange(){ var prev=companyState.pdraft||{}; var f=companyProfileRead(); ['reg_number','contact_name'].forEach(function(x){ if(!f[x]&&prev[x])f[x]=prev[x]; }); companyState.pdraft=f; companyState.perr=''; companyPaint(); }
+function companyProfileEdit(){ companyState.editing=true; companyState.saved=false; companyState.pdraft=null; companyState.perr=''; companyPaint(); }
+function companyProfileCancel(){ companyState.editing=false; companyState.pdraft=null; companyState.perr=''; companyPaint(); }
+function companyProfileSave(e){
+    if(e&&e.preventDefault)e.preventDefault();
+    if(companyState.busy)return false;
+    var body=companyProfileRead(); companyState.pdraft=body; companyState.busy=true; companyState.perr='';
+    invoke('company_profile_save',{body:body}).then(function(d){
+        companyKeep(d); companyState.busy=false; companyState.editing=false; companyState.pdraft=null; companyState.saved=true; companyPaint();
+    }).catch(function(err){ companyState.busy=false; companyState.perr=String(err||'failed'); companyPaint(); });
+    return false;
+}
+// ── Projects ──
+function companyProjectsHtml(){
+    var h='<section class="company-card" data-qa="company-projects-tool"><h2>'+esc(coT('Projects','Проекты'))+'</h2>';
+    var wait=companyLoadHtml(); if(wait)return h+wait+'</section>';
+    var d=companyState.data, list=d.projects||[];
+    if(!d.profile){
+        return h+'<p class="company-hint" data-qa="company-needs-profile">'+esc(coT('First tell us who submits the projects: the company profile — name, registration, website and contacts.','Сначала расскажите, кто подаёт проекты: профиль компании — название, регистрация, сайт и контакты.'))+'</p>'
+            +'<div class="company-actions"><button type="button" class="btn btn-accent" data-qa="company-open-profile" onclick="roleShowModule(\'company-profile\')">'+esc(coT('Fill in the company profile','Заполнить профиль компании'))+'</button></div></section>';
+    }
+    if(companyState.sent)h+='<p class="company-ok" data-qa="company-sent">'+esc(coT('Project submitted. We will review it and reply to your account email.','Проект подан. Мы рассмотрим его и ответим на адрес аккаунта.'))+'</p>';
+    if(list.length){
+        h+='<ul class="company-list">'+list.map(function(p){
+            var st=COMPANY_STATUS_WORDS[p.status]||[p.status,p.status];
+            return '<li data-qa="company-project"><div class="company-head"><strong>'+esc(p.name)+'</strong><span class="company-chip st-'+esc(p.status)+'" data-qa="company-project-status">'+esc(coWord(st))+'</span></div>'
+                +'<div class="company-hint">'+esc(coWord(COMPANY_CATEGORY_WORDS[p.category]||COMPANY_CATEGORY_WORDS.other))+(p.tags?' · '+esc(p.tags):'')+' · '+esc(p.website)+'</div>'
+                +(p.status==='rejected'&&p.decision_note?'<div class="company-hint" data-qa="company-project-note">'+esc(coT('Reason','Причина'))+': '+esc(p.decision_note)+'</div>':'')+'</li>';
+        }).join('')+'</ul>';
+    } else h+='<p class="company-hint" data-qa="company-empty">'+esc(coT('No projects yet. Describe the first one — we will review it and reply by email.','Проектов пока нет. Опишите первый — мы рассмотрим его и ответим письмом.'))+'</p>';
+    // answer fold-deploy (owner 21.12.2026): once there are projects, the form of the next one waits behind a button
+    if(list.length&&!companyState.formOpen)
+        return h+'<div class="company-actions"><button type="button" class="btn btn-outline" data-qa="company-new-open" onclick="companyFormOpen()">'+esc(coT('Submit another project','Подать ещё один проект'))+'</button></div></section>';
+    return h+companyProjectFormHtml(d)+'</section>';
+}
+function companyFormOpen(){ companyState.formOpen=true; companyState.sent=false; companyPaint(); }
+function companyProjectFormHtml(d){
+    var f=companyState.jdraft||{category:'education',ranks:[],vessels:[]};
+    var h='<form id="company-project-form" data-qa="company-project-form" onsubmit="return companyProjectSubmit(event)"><h3>'+esc(coT('Submit a project','Подать проект'))+'</h3>';
+    h+=companyField('co-name',coT('Project name','Название проекта'),f.name,'text',' maxlength="120"');
+    h+=companyField('co-website',coT('Project website','Сайт проекта'),f.website,'text',' maxlength="200" inputmode="url" placeholder="https://"');
+    h+='<div class="field"><label for="co-category">'+esc(coT('Category','Категория'))+'</label><select id="co-category">'+(d.categories||[]).map(function(c){
+        return '<option value="'+esc(c)+'"'+(f.category===c?' selected':'')+'>'+esc(coWord(COMPANY_CATEGORY_WORDS[c]||[c,c]))+'</option>'; }).join('')+'</select></div>';
+    h+='<div class="field"><label for="co-summary">'+esc(coT('What you offer seafarers, and to whom exactly','Что вы предлагаете морякам и кому именно'))+'</label><textarea id="co-summary" rows="5" maxlength="1200">'+esc(f.summary||'')+'</textarea></div>';
+    var boxes=function(name,items,picked){ return items.map(function(x){ return '<label class="company-pick"><input type="checkbox" name="'+name+'" id="'+name+'-'+esc(x[0])+'" value="'+esc(x[0])+'"'+(picked.indexOf(x[0])>=0?' checked':'')+'> '+esc(x[1])+'</label>'; }).join(''); };
+    h+='<fieldset class="company-audience" data-qa="company-audience"><legend>'+esc(coT('Who it is for','Для кого'))+'</legend><p class="company-hint">'
+        +esc(coT('Tick the ranks and vessel types the project is for. Nothing ticked — all seafarers.','Отметьте должности и типы судов, для которых проект. Ничего не отмечено — для всех моряков.'))+'</p>'
+        +'<p class="company-group">'+esc(coT('Ranks','Должности'))+'</p>'+boxes('co-ranks',d.ranks||[],f.ranks||[])
+        +'<p class="company-group">'+esc(coT('Vessel types','Типы судов'))+'</p>'+boxes('co-vessels',d.vessels||[],f.vessels||[])+'</fieldset>';
+    h+=companyField('co-tags',coT('Tags: vessel types, ports (optional)','Теги: типы судов, порты (необязательно)'),f.tags,'text',' maxlength="200"');
+    h+='<label class="company-terms"><input type="checkbox" id="co-terms"'+(f.terms?' checked':'')+'> '+esc(coT('I accept the Skipi terms:','Я принимаю условия Skipi:'))
+        +' <a href="#" onclick="openExternalUrlSafe(\'https://skipi.app/terms.html\');return false;">Terms</a> · <a href="#" onclick="openExternalUrlSafe(\'https://skipi.app/privacy.html\');return false;">Privacy Policy</a></label>';
+    if(companyState.jerr)h+='<p class="company-warn" data-qa="company-error">'+esc(companyErrorText(COMPANY_PROJECT_ERRORS,companyState.jerr))+'</p>';
+    h+='<div class="company-actions"><button type="submit" class="btn btn-accent" data-qa="company-submit"'+(companyState.busy?' disabled':'')+'>'+esc(coT('Submit for review','Подать на рассмотрение'))+'</button></div>';
+    return h+'<p class="company-hint">'+esc(coT('We review every project ourselves. A company can have several projects.','Каждый проект мы рассматриваем сами. У компании может быть несколько проектов.'))+'</p></form>';
+}
+function companyProjectRead(){
+    var v=function(id){ var el=document.getElementById(id); return el?String(el.value||'').trim():''; };
+    var d=companyState.data||{};
+    var picked=function(name,items){ return (items||[]).map(function(x){ return x[0]; }).filter(function(code){ var el=document.getElementById(name+'-'+code); return !!(el&&el.checked); }); };
+    var t=document.getElementById('co-terms');
+    return {name:v('co-name'),website:v('co-website'),category:v('co-category'),summary:v('co-summary'),tags:v('co-tags'),ranks:picked('co-ranks',d.ranks),vessels:picked('co-vessels',d.vessels),terms:!!(t&&t.checked)};
+}
+function companyProjectSubmit(e){
+    if(e&&e.preventDefault)e.preventDefault();
+    if(companyState.busy)return false;
+    var body=companyProjectRead(); companyState.jdraft=body; companyState.busy=true; companyState.jerr='';
+    invoke('company_project_submit',{body:body}).then(function(d){
+        companyKeep(d); companyState.busy=false; companyState.jdraft=null; companyState.formOpen=false; companyState.sent=true; companyPaint();
+    }).catch(function(err){ companyState.busy=false; companyState.jerr=String(err||'failed'); companyState.formOpen=true; companyPaint(); });
+    return false;
+}
 var PROJECTS_CACHE_KEY='skipi-projects-cache';
 var PROJECT_CATEGORIES={education:['Education','Образование'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Project','Проект']};
 function projectsCached(){ try{var a=JSON.parse(localStorage.getItem(PROJECTS_CACHE_KEY)||'null');return Array.isArray(a)?a:[];}catch(e){return [];} }
@@ -16257,6 +16424,12 @@ var ROLE_MODULES={
         {k:'vessels',view:'vessels',ru:'База судов',en:'Vessel DB'},
         {k:'ports',view:'ports',ru:'База портов',en:'Port DB'},
         {k:'apps',view:'apps',ru:'Приложения',en:'Apps'}
+    ],
+    // Case 916, answer company-shell = 1 (owner 21.12.2026): the Company account in the same Skipi — its own tools
+    // (the [skipi-projects] block): its projects and who submits them.
+    company:[
+        {k:'projects',company:true,ru:'Проекты',en:'Projects'},
+        {k:'company-profile',company:true,ru:'Профиль компании',en:'Company profile'}
     ]
 };
 // Own icons of the role modules that have no seafarer tab to borrow one from (case 236).
@@ -16265,7 +16438,9 @@ var ROLE_MODULE_ICONS={
     crewflow:'<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="15" r="3"/><path d="M20.2 17.2 22 19"/>',
     compliance:'<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
     map:'<path d="M9 4.500l-6 2v13l6-2 6 2 6-2v-13l-6 2z"/><path d="M9 4.500v13M15 6.500v13"/>',
-    seafarers:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>'
+    seafarers:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>',
+    projects:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
+    'company-profile':'<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h2a2 2 0 0 1 2 2v10"/><path d="M8 7h4M8 11h4M8 15h4M3 21h18"/>'
 };
 function roleModuleIconPaths(m){ return m.k==='trust'?TRUST_SCORE_ICON:m.academy?ACADEMY_MODULES[m.academy].icon:(ROLE_MODULE_ICONS[m.k]||ROLE_MODULE_ICON); }
 var ROLE_MODULE_ICON='<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>';
@@ -16276,7 +16451,7 @@ var ROLE_TRUST_MODULE={k:'trust',ru:'Рейтинг доверия',en:'Trust ra
 function roleAcademyModules(){ return academyKinds().map(function(kind){ var m=ACADEMY_MODULES[kind]; return {k:m.k,ru:m.ru,en:m.en,academy:kind}; }); }
 function roleModules(){
     var own=ROLE_MODULES[currentAccountType];
-    own=own?own.concat([ROLE_TRUST_MODULE],roleAcademyModules()):null;
+    own=own?own.concat(currentAccountType==='company'?[]:[ROLE_TRUST_MODULE],roleAcademyModules()):null;   // company: its two tools (answer company-shell)
     if(own&&currentAccountType==='broker'){
         own=own.filter(function(m){ return CHARTERING_HIDDEN_753.indexOf(m.k)<0; });
         // Case 714 (owner 16.12.2026, replaces the decision of case 652): ChatGPT and Claude are back in the chartering
@@ -24504,7 +24679,7 @@ function crewFlowLeave(forget){
 }
 // ===== CREWING PILOT MODULES END =======================================================
 // What a role module without an existing view shows: its live screen, or the honest stub.
-function roleModuleHtml(m){ return m.live?(shouldUseMobileShell()?crewMobileHostHtml():crewShellHtml()):roleStubHtml(m); }
+function roleModuleHtml(m){ return m.live?(shouldUseMobileShell()?crewMobileHostHtml():crewShellHtml()):m.company?companyHostHtml(m.k):roleStubHtml(m); }
 // ===== Crewing modules on the phone (case 238) ==========================================
 // The pilot (skipi-crewing 4b82cd8) has its own phone layout of Crew Flow and Compliance Profile:
 // one column, the queue or the list first, a card or a form on its own screen. Crew Flow reuses the
@@ -24728,6 +24903,7 @@ function roleShowModule(k){
         if(k==='chartering')charteringMount();
         if(k==='counterparties')charteringCounterpartsMount();
         if(k==='map')charteringMapMount();
+        if(m.company)companyMount(k);
     }
     var tab=document.getElementById('mt-role-'+k);
     if(tab)tab.classList.add('active');
@@ -24773,6 +24949,7 @@ function renderMobileRoleStub(){
     if(m.k==='chartering'){ mobileMainHtml('<div id="chartering-root" class="scm-mobile"></div>'); return charteringMount(); }
     mobileMainHtml(roleModuleHtml(m));
     if(m.live)crewMobileMount(m.k);
+    if(m.company)companyMount(m.k);
     if(m.k==='counterparties')charteringCounterpartsMount();
     if(m.k==='map')charteringMapMount();
 }
@@ -25903,7 +26080,7 @@ function charteringMount(){
 async function openRoleAccountCache(role){
     var email='';
     try{var st=await invoke('app_login_status');email=String((st&&st.email)||'').trim();}catch(e){}
-    var kind=role==='crewing'?'Crewing':'Chartering';
+    var kind=role==='crewing'?'Crewing':role==='company'?'Company':'Chartering';
     var path=await defaultVaultPath(vaultFolderName(kind,email||'Account'));
     var info;
     try{info=await invoke('open_vault',{path:path});}

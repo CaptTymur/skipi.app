@@ -8171,7 +8171,7 @@ async function s1Boot(map, consent, opts) {
   ['crewMobileMount', 'mobileRenderCrewFlow', 'crewMobileIntake', 'crewMobileCompliance', 'crewMobileProfile', 'crewMobileProfileForm', 'crewMobileProfileSave', 'crewMobileProfilePublish', 'crewMobileProfileArchive', 'crewConnect'].forEach((fn) => {
     ok(new RegExp('\\n(async )?function ' + fn + '\\(').test(HTML), 'crewing phone layout: ' + fn + ' is present');
   });
-  ok(/function roleModuleHtml\(m\)\{ return m\.live\?\(shouldUseMobileShell\(\)\?crewMobileHostHtml\(\):crewShellHtml\(\)\):roleStubHtml\(m\); \}/.test(HTML), 'a live crewing module has a phone screen and a desktop screen');
+  ok(/function roleModuleHtml\(m\)\{ return m\.live\?\(shouldUseMobileShell\(\)\?crewMobileHostHtml\(\):crewShellHtml\(\)\):m\.company\?companyHostHtml\(m\.k\):roleStubHtml\(m\); \}/.test(HTML), 'a live crewing module has a phone screen and a desktop screen (a Company tool — its own, case 916)');
   ok(/mobileMainHtml\(roleModuleHtml\(m\)\);\s*if\(m\.live\)crewMobileMount\(m\.k\);/.test(HTML), 'the crewing phone screen is mounted when its tile opens');
   // Case 563 (owner 05.12.2026): Vessel DB, Port DB and Apps of a role profile carry the seafarer icons on the computer
   // rail too, whether or not the seafarer tabs have their icons yet (seen on production: three tiles with four squares).
@@ -8498,7 +8498,7 @@ async function s1Boot(map, consent, opts) {
   ok(/id="mhb-'\+meter\+'-meter"/.test(String(s.mobileMenuIconTile)) && /mobileSetTileMeter\('trust',_trustScoreTilePct\)/.test(String(s.trustScoreRefreshTile)) && /setTimeout\(trustScoreRefreshTile,0\)/.test(String(s.renderMobileMenu)) && /\.fam-tile-meter\.trust \.fam-tile-meter-fill \{ background:var\(--green\); \}/.test(HTML), 'trust 507: the home tile shows the same bar, always green, filled when the home screen is drawn');
   // Case 503 (owner 04.12.2026): crewing and chartering profiles carry the same «Trust rating» with the handshake.
   {
-    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /own=own\?own\.concat\(\[ROLE_TRUST_MODULE\],roleAcademyModules\(\)\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules');
+    ok(/var ROLE_TRUST_MODULE=\{k:'trust',ru:'Рейтинг доверия',en:'Trust rating'\};/.test(HTML) && /own=own\?own\.concat\(currentAccountType==='company'\?\[\]:\[ROLE_TRUST_MODULE\],roleAcademyModules\(\)\):null;/.test(HTML), 'trust 503: crewing and chartering have a «Trust rating» item after their own modules (a Company account — its two tools, case 916)');
     ok(/m\.k==='trust'\?TRUST_SCORE_ICON/.test(HTML) && /if\(m\.k==='trust'\)return trustScoreCompanyHtml\(\);/.test(HTML), 'trust 503: the item carries the handshake and opens the rating screen');
     const company = s.trustScoreCompanyHtml();
     ok(/Not enough data yet/.test(company) && /data-band="none"/.test(company) && /data-fill="0"/.test(company) && /data-qa="trust-score-icon"/.test(company) && !/\d+\s*(points|баллов|pts|%)/i.test(company.replace(/style="[^"]*"/g, '')), 'trust 503: a company sees «Not enough data yet» with an empty bar - no level, no points');
@@ -10818,17 +10818,28 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
 
 {
   // case 916 (owner 20.12.2026): answer 131-card — the approved projects the accounts server addresses to this seafarer
-  // stand as cards on the phone home and the Dashboard, «Open» goes to the project's site; answer 131-app — a Company
-  // account has no screens in the app: «Company works in the browser» and one button to its workspace.
-  section('case 916 — Skipi Projects: cards for the seafarer, the Company screen');
+  // stand as cards on the phone home and the Dashboard, «Open» goes to the project's site; answer company-shell
+  // (21.12.2026) — a Company account works in the same Skipi with its own tools: Projects and Company profile.
+  section('case 916 — Skipi Projects: cards for the seafarer, the tools of a Company account');
   const opened = [], asked = []; let answer = { projects: [
     { id: 7, name: 'Bulk <Master> Course', website: 'https://example.com/bulk', category: 'education', tags: '', summary: 'Loading bulk carriers.' },
     { id: 9, name: 'Sea Boots', website: 'javascript:alert(1)', category: 'supply', tags: '', summary: 'Boots.' }] };
   let role = 'company';
+  const created = [], sent = [], replies = [];
+  const DICT = { categories: ['education', 'crewing', 'supply', 'other'], ranks: [['master', 'Master / Captain'], ['chief_officer', 'Chief Officer']],
+    vessels: [['bulk_carrier', 'Bulk Carrier']], contact_email: 'co@example.com' };
+  const PROFILE = { kind: 'company', name: 'Sea <Uniform> Ltd', country: 'United Kingdom', reg_number: '12345678', website: 'https://uniform.example.com',
+    contact_name: 'Anna Smith', contact_email: 'anna@uniform.example.com', phone: '+44 20 7946 0000' };
+  let company = { ...DICT, profile: null, projects: [] };
   const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
     if (cmd === 'projects_for_me') { asked.push(cmd); if (answer instanceof Error) throw answer; return answer; }
     if (cmd === 'open_external_url') { opened.push(args && args.url); return null; }
     if (cmd === 'app_login_status') return { logged_in: true, pending: true, role, email: 'co@example.com' };
+    if (cmd === 'get_default_vault_parent') return '/synthetic/vaults';
+    if (cmd === 'open_vault') throw new Error('no cache yet');
+    if (cmd === 'create_vault') { created.push(args); return { account_type: args.accountType, name: args.name }; }
+    if (cmd === 'company_get') { asked.push(cmd); if (company instanceof Error) throw company; return company; }
+    if (cmd === 'company_profile_save' || cmd === 'company_project_submit') { sent.push([cmd, args && args.body]); const a = replies.shift(); if (a instanceof Error) throw a.message; return a; }
     return undefined; } });
   await efSettle();
   s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer'; s.mobileShow('home'); await efSettle();
@@ -10851,11 +10862,46 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     '916: the Dashboard of a computer and Skipi web carries the same cards');
   s.currentAccountType = ''; opened.length = 0;
   await s.initNoVaultLanding(false); await efSettle();
-  ok(/data-qa="company-browser"/.test(home()) && /Company works in the browser/.test(home()) && /data-qa="company-open-workspace"/.test(home()), '916: a Company account sees «Company works in the browser»');
-  ok(s.currentAccountType === 'company' && doc.getElementById('hood-tabbar').style.display === 'none' && !doc.body.classList.contains('hood-bar'),
-    '916: behind it there is no seafarer bar — the account type is company');
-  s.companyOpenWorkspace(); await efSettle();
-  ok(opened.join() === 'https://account.skipi.app/company/', '916: one button opens the workspace — ' + opened.join());
+  ok(created.length >= 1 && created.every((c) => c.accountType === 'company' && /Skipi Company - co@example\.com$/.test(c.path)) && s.currentAccountType === 'company',
+    '916 company-shell: a Company account opens its own cache like crewing and Chartering — ' + JSON.stringify(created));
+  ok(s.roleModules().map((m) => m.k).join() === 'projects,company-profile', '916 company-shell: its tools are Projects and Company profile');
+  s.mobileShow('home'); await efSettle();
+  ok(/data-qa="role-tile-projects"/.test(home()) && /data-qa="role-tile-company-profile"/.test(home()) && !/company-browser/.test(home()),
+    '916 company-shell: the home of the phone carries the two tiles, no «Company works in the browser»');
+  const tool = doc._make('div', { id: 'company-tool' });
+  const field = (id, value, checked) => { const el = doc._make('input', { id }); el.value = value; el.checked = !!checked; return el; };
+  s.companyMount('projects'); await efSettle();
+  ok(/data-qa="company-needs-profile"/.test(tool.innerHTML) && /data-qa="company-open-profile"/.test(tool.innerHTML) && !/company-project-form/.test(tool.innerHTML),
+    '916 company-shell: no project before the company profile — Projects leads to it');
+  s.companyMount('company-profile'); await efSettle();
+  ok(/data-qa="company-profile-form"/.test(tool.innerHTML) && tool.innerHTML.includes('value="co@example.com"') && /id="cp-reg"/.test(tool.innerHTML),
+    '916 company-shell: the profile form, the account email offered for contact, the registration number for a company');
+  for (const [id, v] of Object.entries({ 'cp-name': 'Sea <Uniform> Ltd', 'cp-country': 'United Kingdom', 'cp-reg': '', 'cp-website': 'uniform.example.com',
+    'cp-contact': 'Anna Smith', 'cp-email': 'anna@uniform.example.com', 'cp-phone': '+44 20 7946 0000' })) field(id, v);
+  replies.push(new Error('fill')); s.companyProfileSave(); await efSettle();
+  ok(sent[0][0] === 'company_profile_save' && sent[0][1].kind === 'company' && sent[0][1].reg_number === '' && /data-qa="company-profile-error"/.test(tool.innerHTML)
+    && tool.innerHTML.includes('registration number') && tool.innerHTML.includes('value="Sea &lt;Uniform&gt; Ltd"'),
+    '916 company-shell: a refused profile says what is missing and keeps the typed text');
+  company = { ...DICT, profile: PROFILE, projects: [] }; replies.push(company); s.companyProfileSave(); await efSettle();
+  ok(/data-qa="company-profile-saved"/.test(tool.innerHTML) && tool.innerHTML.includes('12345678') && tool.innerHTML.includes('Sea &lt;Uniform&gt; Ltd')
+    && /data-qa="company-go-projects"/.test(tool.innerHTML), '916 company-shell: the saved profile is shown, the next step is the project');
+  s.companyMount('projects'); await efSettle();
+  ok(/data-qa="company-empty"/.test(tool.innerHTML) && /data-qa="company-project-form"/.test(tool.innerHTML) && /id="co-ranks-master"/.test(tool.innerHTML),
+    '916 company-shell: the first project — the form is open at once, with who it is for');
+  for (const [id, v] of Object.entries({ 'co-name': 'Bulk <Course>', 'co-website': 'academy.example.com', 'co-category': 'education', 'co-summary': 'For masters.', 'co-tags': '' })) field(id, v);
+  field('co-ranks-master', 'master', true); field('co-ranks-chief_officer', 'chief_officer', false); field('co-vessels-bulk_carrier', 'bulk_carrier', true); field('co-terms', '1', true);
+  company = { ...DICT, profile: PROFILE, projects: [{ id: 3, name: 'Bulk <Course>', website: 'https://academy.example.com', category: 'education', tags: '', status: 'submitted', decision_note: '' }] };
+  replies.push(company); s.companyProjectSubmit(); await efSettle();
+  const body = sent[sent.length - 1][1];
+  ok(body.ranks.join() === 'master' && body.vessels.join() === 'bulk_carrier' && body.terms === true && body.name === 'Bulk <Course>',
+    '916 company-shell: the project goes with its audience and the accepted terms — ' + JSON.stringify(body));
+  ok(/data-qa="company-sent"/.test(tool.innerHTML) && tool.innerHTML.includes('Bulk &lt;Course&gt;') && /in review/.test(tool.innerHTML)
+    && /data-qa="company-new-open"/.test(tool.innerHTML) && !/data-qa="company-project-form"/.test(tool.innerHTML),
+    '916 company-shell: the project is listed in review; the form of the next one waits behind «Submit another project»');
+  s.companyFormOpen();
+  ok(/data-qa="company-project-form"/.test(tool.innerHTML), '916 company-shell: the button opens the form');
+  company = new Error('offline'); s.companyState.data = null; s.companyMount('projects'); await efSettle();
+  ok(tool.innerHTML.includes('Bulk &lt;Course&gt;'), '916 company-shell: cache first — without the server the last answer stays');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
