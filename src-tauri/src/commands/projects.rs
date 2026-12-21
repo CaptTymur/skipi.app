@@ -17,6 +17,14 @@ pub async fn projects_for_me(state: State<'_, AppState>) -> Result<Value, String
     run(PATH.to_string(), Call::Get, Some(token)).await
 }
 
+/// The section Skipi Projects (owner 21.12.2026): `{enabled, projects: [{id, name, website, category, tags, summary, audience,
+/// company: {name, country, kind}}]}`; `enabled: false` — the account does not see the section yet.
+#[tauri::command]
+pub async fn projects_section(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{PATH}/section"), Call::Get, Some(token)).await
+}
+
 // The tools of a Company account in Skipi (owner 21.12.2026, answer company-shell = 1: «the interface inherits the Skipi
 // family; web and mobile go through the same app; the difference is the set of tools»): «Projects» and «Company profile».
 // The page sends the fields as typed; the accounts server checks them and answers with the whole state.

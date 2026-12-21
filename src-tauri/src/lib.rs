@@ -218,6 +218,7 @@ pub fn run() {
             salary_survey::salary_survey_state,
             salary_survey::salary_survey_answer,
             projects::projects_for_me,
+            projects::projects_section,
             projects::company_get,
             projects::company_profile_save,
             projects::company_project_submit,

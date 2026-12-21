@@ -411,6 +411,13 @@ body.mobile-mode .desktop-stack-label { display:none; }
 .company-group { margin:10px 0 4px; font-size:12px; font-weight:600; color:var(--text2); }
 .company-pick { display:inline-flex; align-items:center; gap:6px; margin:3px 12px 3px 0; font-size:13px; }
 .company-terms { display:flex; gap:8px; align-items:flex-start; flex-wrap:wrap; margin:12px 0; font-size:13px; }
+/* the section Skipi Projects: the list and the showcase of a project (21.12.2026) */
+.skipi-sc-card { display:flex; flex-direction:column; gap:4px; width:100%; text-align:left; background:var(--bg2,#f7f7f7); border:1px solid var(--border); border-radius:10px; padding:12px 14px; cursor:pointer; color:var(--text); font:inherit; }
+.skipi-sc-card:hover { border-color:var(--accent); }
+.skipi-sc-sum { font-size:13px; color:var(--text2); line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.company-list .skipi-sc-card { margin:0; } .company-list li:has(.skipi-sc-card) { border-bottom:0; padding:6px 0; }
+.skipi-sc-head { margin-top:14px; } .skipi-sc-head h2 { margin:0; }
+.skipi-sc-text { font-size:14px; line-height:1.5; margin:12px 0; overflow-wrap:anywhere; }
 /* tasks/031 — the chartering workplace takes the whole content area, edge to edge. */
 .editor:has(> #scr-content > #chartering-root) { padding:0; }
 /* tasks/065: an Academy module fills the work area like any other module */
@@ -6584,6 +6591,105 @@ function projectsPaint(){
         }).catch(function(){});
     }catch(e){}
 }
+// The section Skipi Projects (owner 21.12.2026): «скипи это хост для проектов, прежде всего сторонних. а наша академия это
+// просто пилот»; «академия в проектах это будет витрина… представительство в скипи». Every profile: the approved projects,
+// each opens its showcase — what it is, who is behind it (the company's name and country; contacts stay with Skipi), whom it
+// is for and its website. A seafarer sees the projects addressed to them, the other profiles all of them. For now the
+// accounts server shows it only to the accounts it names («пока что модуль проекты будет виден только у
+// <the owner's account>»): {enabled:false} — no entry anywhere. Cache first (owner 07.12); signing out forgets it.
+var SKIPI_PROJECTS_KEPT='skipi-projects-section';
+var SKIPI_PROJECTS_ICON='<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 13h8M8 16h5"/>';
+var _skipiProjects={enabled:false,projects:[]}, _skipiProjectsOpenId=null, _skipiProjectsPainted='';
+function skipiProjectsShown(){ return !!_skipiProjects.enabled; }
+function skipiProjectsLabel(){ return 'Skipi Projects'; }
+function skipiProjectsRestore(){
+    try{ var d=JSON.parse(localStorage.getItem(SKIPI_PROJECTS_KEPT)||'null'); if(d&&d.enabled&&Array.isArray(d.projects))_skipiProjects={enabled:true,projects:d.projects}; }catch(e){}
+}
+function skipiProjectsForget(){ try{ localStorage.removeItem(SKIPI_PROJECTS_KEPT); }catch(e){} _skipiProjects={enabled:false,projects:[]}; _skipiProjectsOpenId=null; }
+function skipiProjectsRefresh(){
+    try{
+        return invoke('projects_section').then(function(d){
+            _skipiProjects=(d&&d.enabled&&Array.isArray(d.projects))?{enabled:true,projects:d.projects}:{enabled:false,projects:[]};
+            try{ if(_skipiProjects.enabled)localStorage.setItem(SKIPI_PROJECTS_KEPT,JSON.stringify(_skipiProjects)); else localStorage.removeItem(SKIPI_PROJECTS_KEPT); }catch(e){}
+            skipiProjectsEntries(); skipiProjectsPaint();
+        }).catch(function(){});   // no connection: the last answer stays
+    }catch(e){}
+}
+// The entries: the seafarer rail, the role rail (roleModules), the phone home (drawn again when the answer changes it).
+function skipiProjectsEntries(){
+    try{ skipiProjectsRailTab(isSeafarerVault()); }catch(e){}
+    try{
+        var now=String(skipiProjectsShown());
+        if(now!==_skipiProjectsPainted){ _skipiProjectsPainted=now; if(mobileView==='home'&&shouldUseMobileShell())renderMobileShell(); }
+    }catch(e){}
+    try{ if(roleModules()){ roleShellApply(); var tab=document.getElementById('mt-role-'+roleCurrentKey); if(tab)tab.classList.add('active'); } }catch(e){}
+}
+function skipiProjectsRailTab(seafarer){
+    var show=!!seafarer&&skipiProjectsShown(), tab=document.getElementById('mt-skipi-projects');
+    if(!tab){
+        var after=document.getElementById('mt-academy-author')||document.getElementById('mt-academy-learner')||document.getElementById('mt-trust')||document.getElementById('mt-myvessel');
+        if(!show||!after||!after.parentNode||typeof document.createElement!=='function')return;
+        tab=document.createElement('div');
+        tab.className='mod-tab'; tab.id='mt-skipi-projects';
+        tab.setAttribute('data-qa','skipi-projects-tab');
+        tab.setAttribute('onclick','skipiProjectsOpen()');
+        tab.title=skipiProjectsLabel();
+        tab.innerHTML='<i class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24">'+SKIPI_PROJECTS_ICON+'</svg></i><span>'+esc(skipiProjectsLabel())+'</span>';
+        after.parentNode.insertBefore(tab,after.nextSibling);
+    }
+    tab.style.display=show?'flex':'none';
+}
+function skipiProjectsHostHtml(){ return '<div class="company-tool" id="skipi-projects-tool" data-qa="skipi-projects-tool"></div>'; }
+function skipiProjectsOpen(){
+    if(!skipiProjectsShown())return;
+    _skipiProjectsOpenId=null;
+    if(shouldUseMobileShell()){ mobileShow('skipiprojects'); return; }
+    if(roleModules()){ roleShowModule('skipi-projects'); return; }
+    document.querySelectorAll('.modules-bar .mod-tab').forEach(function(el){ el.classList.remove('active'); });
+    var lp=document.getElementById('left-panel'); if(lp)lp.style.display='none';
+    var host=document.getElementById('scr-content');
+    if(host){ host.innerHTML=skipiProjectsHostHtml(); show('scr-content'); skipiProjectsPaint(); }
+    var tab=document.getElementById('mt-skipi-projects'); if(tab)tab.classList.add('active');
+    skipiProjectsRefresh();
+}
+function renderMobileSkipiProjects(){ mobileMainHtml(skipiProjectsHostHtml()); skipiProjectsPaint(); }
+function skipiProjectsShow(id){ _skipiProjectsOpenId=Number(id); skipiProjectsPaint(); }
+function skipiProjectsBack(){ _skipiProjectsOpenId=null; skipiProjectsPaint(); }
+function skipiProjectsWebsite(id){
+    var p=(_skipiProjects.projects||[]).filter(function(x){ return Number(x.id)===Number(id); })[0];
+    if(p&&/^https?:\/\/[^\s]+$/.test(String(p.website||'')))return openExternalUrlSafe(String(p.website));
+}
+function skipiProjectsBy(p){
+    var c=p.company||{}; if(!c.name)return '';
+    return coT('By ','Проект: ')+c.name+(c.country?' · '+c.country:'');
+}
+function skipiProjectsPaint(){
+    var host=document.getElementById('skipi-projects-tool'); if(!host)return;
+    var list=_skipiProjects.projects||[];
+    var open=_skipiProjectsOpenId===null?null:list.filter(function(x){ return Number(x.id)===_skipiProjectsOpenId; })[0];
+    if(open){
+        var cat=PROJECT_CATEGORIES[open.category]||PROJECT_CATEGORIES.other;
+        host.innerHTML='<section class="company-card" data-qa="skipi-project-showcase">'
+            +'<button type="button" class="btn btn-outline btn-sm" data-qa="skipi-projects-back" onclick="skipiProjectsBack()">← '+esc(skipiProjectsLabel())+'</button>'
+            +'<div class="company-head skipi-sc-head"><h2>'+esc(open.name)+'</h2><span class="company-chip">'+esc(coWord(cat))+'</span></div>'
+            +(skipiProjectsBy(open)?'<p class="company-hint" data-qa="skipi-project-by">'+esc(skipiProjectsBy(open))+'</p>':'')
+            +'<p class="skipi-sc-text" data-qa="skipi-project-summary">'+esc(open.summary).replace(/\n/g,'<br>')+'</p>'
+            +'<dl class="company-facts"><dt>'+esc(coT('Who it is for','Для кого'))+'</dt><dd>'+esc(open.audience||coT('all seafarers','все моряки'))+'</dd>'
+            +(open.tags?'<dt>'+esc(coT('Tags','Теги'))+'</dt><dd>'+esc(open.tags)+'</dd>':'')+'</dl>'
+            +'<div class="company-actions"><button type="button" class="btn btn-accent" data-qa="skipi-project-website" onclick="skipiProjectsWebsite('+Number(open.id)+')">'+esc(coT('Website','Сайт проекта'))+'</button></div></section>';
+        return;
+    }
+    var h='<section class="company-card" data-qa="skipi-projects-section"><h2>'+esc(skipiProjectsLabel())+'</h2>'
+        +'<p class="company-hint">'+esc(coT('Projects hosted in Skipi: courses, services and offers for people at sea and ashore.','Проекты в Skipi: курсы, услуги и предложения для моряков и береговых специалистов.'))+'</p>';
+    if(!list.length)return void(host.innerHTML=h+'<p class="company-hint" data-qa="skipi-projects-empty">'+esc(coT('No projects for you yet.','Проектов для вас пока нет.'))+'</p></section>');
+    host.innerHTML=h+'<ul class="company-list">'+list.map(function(p){
+        var cat=PROJECT_CATEGORIES[p.category]||PROJECT_CATEGORIES.other;
+        return '<li><button type="button" class="skipi-sc-card" data-qa="skipi-project-card-'+Number(p.id)+'" onclick="skipiProjectsShow('+Number(p.id)+')">'
+            +'<span class="company-head"><strong>'+esc(p.name)+'</strong><span class="company-chip">'+esc(coWord(cat))+'</span></span>'
+            +(skipiProjectsBy(p)?'<span class="company-hint">'+esc(skipiProjectsBy(p))+'</span>':'')
+            +'<span class="skipi-sc-sum">'+esc(p.summary)+'</span></button></li>';
+    }).join('')+'</ul></section>';
+}
 // [skipi-projects:end]
 // «Retry» on the error screen: the one automatic attempt per sign-in context (D7) is
 // re-armed by the user's tap, never by a timer.
@@ -12550,6 +12656,7 @@ function renderMobileShell(){
     if(roleModules()){
         // tasks/018: a role cache shows only the role's modules on the phone too.
         mobileSetBottomNav(false);
+        if(mobileView==='skipiprojects')return renderMobileSkipiProjects();   // the section Skipi Projects (21.12.2026)
         if(mobileView==='vessels')return renderMobileVessels();
         if(mobileView==='ports')return renderMobilePorts(); // tasks/040: Port DB is a role-neutral view
         if(mobileView==='apps')return renderMobileApps();
@@ -12576,6 +12683,7 @@ function renderMobileShell(){
     if(mobileView==='apps')return renderMobileApps();
 
     if(mobileView==='contribution')return renderMobileContribution();
+    if(mobileView==='skipiprojects')return renderMobileSkipiProjects();   // the section Skipi Projects (21.12.2026)
 
     if(mobileView==='assistant')return renderMobileAssistant();
     if(mobileView==='chat')return renderMobileChat();
@@ -12665,6 +12773,7 @@ function renderMobileMenu(){
           TRUST_SCORE_ICON,'','trust')
       +(typeof academyKinds==='function'?academyKinds().map(function(kind){ var m=ACADEMY_MODULES[kind];
           return mobileMenuIconTile('menu-tile-'+m.k,"academyOpen('"+kind+"')",ru?m.ru:m.en,ru?m.hintRu:m.hintEn,m.icon,''); }).join(''):'')
+      +(typeof skipiProjectsShown==='function'&&skipiProjectsShown()?mobileMenuIconTile('menu-tile-skipi-projects',"skipiProjectsOpen()",'Skipi Projects',ru?'Проекты в Skipi: курсы, услуги, предложения':'Projects in Skipi: courses, services, offers',SKIPI_PROJECTS_ICON,''):'')
       +(aiTiles.chatgpt||'')+(aiTiles.claude||'')
       +'</div>';
     mobileMainHtml(h);
@@ -16034,6 +16143,7 @@ async function appLogoutToGate(){
     if(typeof closeUnifiedSettings==='function')closeUnifiedSettings();
     try{ await invoke('app_logout'); }catch(e){}
     try{ academyForget(); }catch(e){}
+    try{ skipiProjectsForget(); }catch(e){}
     // Token is cleared. Logout MUST always end at the login gate, even if the
     // re-open below fails: hide the shell and raise the gate unconditionally
     // FIRST, so no app content ever stays on screen. Vault data is untouched.
@@ -16440,7 +16550,8 @@ var ROLE_MODULE_ICONS={
     map:'<path d="M9 4.500l-6 2v13l6-2 6 2 6-2v-13l-6 2z"/><path d="M9 4.500v13M15 6.500v13"/>',
     seafarers:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>',
     projects:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
-    'company-profile':'<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h2a2 2 0 0 1 2 2v10"/><path d="M8 7h4M8 11h4M8 15h4M3 21h18"/>'
+    'company-profile':'<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h2a2 2 0 0 1 2 2v10"/><path d="M8 7h4M8 11h4M8 15h4M3 21h18"/>',
+    'skipi-projects':'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 13h8M8 16h5"/>'
 };
 function roleModuleIconPaths(m){ return m.k==='trust'?TRUST_SCORE_ICON:m.academy?ACADEMY_MODULES[m.academy].icon:(ROLE_MODULE_ICONS[m.k]||ROLE_MODULE_ICON); }
 var ROLE_MODULE_ICON='<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>';
@@ -16452,6 +16563,7 @@ function roleAcademyModules(){ return academyKinds().map(function(kind){ var m=A
 function roleModules(){
     var own=ROLE_MODULES[currentAccountType];
     own=own?own.concat(currentAccountType==='company'?[]:[ROLE_TRUST_MODULE],roleAcademyModules()):null;   // company: its two tools (answer company-shell)
+    if(own&&typeof skipiProjectsShown==='function'&&skipiProjectsShown())own=own.concat([{k:'skipi-projects',skipiProjects:true,ru:'Skipi Projects',en:'Skipi Projects'}]);   // the section Skipi Projects (21.12.2026)
     if(own&&currentAccountType==='broker'){
         own=own.filter(function(m){ return CHARTERING_HIDDEN_753.indexOf(m.k)<0; });
         // Case 714 (owner 16.12.2026, replaces the decision of case 652): ChatGPT and Claude are back in the chartering
@@ -24679,7 +24791,7 @@ function crewFlowLeave(forget){
 }
 // ===== CREWING PILOT MODULES END =======================================================
 // What a role module without an existing view shows: its live screen, or the honest stub.
-function roleModuleHtml(m){ return m.live?(shouldUseMobileShell()?crewMobileHostHtml():crewShellHtml()):m.company?companyHostHtml(m.k):roleStubHtml(m); }
+function roleModuleHtml(m){ return m.live?(shouldUseMobileShell()?crewMobileHostHtml():crewShellHtml()):m.company?companyHostHtml(m.k):m.skipiProjects?skipiProjectsHostHtml():roleStubHtml(m); }
 // ===== Crewing modules on the phone (case 238) ==========================================
 // The pilot (skipi-crewing 4b82cd8) has its own phone layout of Crew Flow and Compliance Profile:
 // one column, the queue or the list first, a card or a form on its own screen. Crew Flow reuses the
@@ -24904,6 +25016,7 @@ function roleShowModule(k){
         if(k==='counterparties')charteringCounterpartsMount();
         if(k==='map')charteringMapMount();
         if(m.company)companyMount(k);
+        if(m.skipiProjects){ skipiProjectsPaint(); skipiProjectsRefresh(); }
     }
     var tab=document.getElementById('mt-role-'+k);
     if(tab)tab.classList.add('active');
@@ -24950,6 +25063,7 @@ function renderMobileRoleStub(){
     mobileMainHtml(roleModuleHtml(m));
     if(m.live)crewMobileMount(m.k);
     if(m.company)companyMount(m.k);
+    if(m.skipiProjects)skipiProjectsPaint();
     if(m.k==='counterparties')charteringCounterpartsMount();
     if(m.k==='map')charteringMapMount();
 }
@@ -26161,14 +26275,17 @@ async function loadVault(info){
     if(!roleModules())showDashboard();
     updateStatus();
     try{ academyRestore(); }catch(e){}   // tasks/066: the academy tiles are there at once
+    try{ skipiProjectsRestore(); }catch(e){}   // the section Skipi Projects: its entry at once (cache first)
     renderMobileShell();
     try{ academyPaintEntries(); }catch(e){}
+    try{ skipiProjectsEntries(); }catch(e){}
     roleOpenDefault();
     // Check for updates silently after vault loads
     setTimeout(function(){checkForUpdate(true);},3000); updateRecheckStart();
     // Case 536: the bell — now, and then every quarter of an hour while the app is open
     setTimeout(notifRefresh,4000);
     setTimeout(academyRefresh,300);
+    setTimeout(skipiProjectsRefresh,500);
     if(!window._notifTimer)window._notifTimer=setInterval(notifRefresh,900000);
 	    if(isSeafarer){
 	        startJobsPolling();
