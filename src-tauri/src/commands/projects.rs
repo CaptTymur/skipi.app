@@ -16,3 +16,29 @@ pub async fn projects_for_me(state: State<'_, AppState>) -> Result<Value, String
     let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
     run(PATH.to_string(), Call::Get, Some(token)).await
 }
+
+// The tools of a Company account in Skipi (owner 21.12.2026, answer company-shell = 1: «the interface inherits the Skipi
+// family; web and mobile go through the same app; the difference is the set of tools»): «Projects» and «Company profile».
+// The page sends the fields as typed; the accounts server checks them and answers with the whole state.
+const COMPANY: &str = "/api/app/company";
+
+/// `{profile, contact_email, projects, categories, ranks, vessels}`.
+#[tauri::command]
+pub async fn company_get(state: State<'_, AppState>) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(COMPANY.to_string(), Call::Get, Some(token)).await
+}
+
+/// The company profile; refusals `fill`, `website`, `email`, `phone`.
+#[tauri::command]
+pub async fn company_profile_save(state: State<'_, AppState>, body: Value) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{COMPANY}/profile"), Call::Post(body), Some(token)).await
+}
+
+/// A project for review; refusals `profile` (no company profile yet), `fill`, `website`, `terms`, `rate`.
+#[tauri::command]
+pub async fn company_project_submit(state: State<'_, AppState>, body: Value) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{COMPANY}/projects"), Call::Post(body), Some(token)).await
+}

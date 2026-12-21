@@ -554,9 +554,9 @@ pub fn create_vault(
     // Generate framework documents
     let docs = match account_type.as_str() {
         "seafarer" => frameworks::get_seafarer_framework(rank.as_deref()),
-        // Account caches of the crewing / broker roles (tasks/018) start empty:
+        // Account caches of the crewing / broker / company roles (tasks/018, case 916) start empty:
         // their modules are not document frameworks.
-        "crewing" | "broker" => Vec::new(),
+        "crewing" | "broker" | "company" => Vec::new(),
         _ => frameworks::get_vessel_framework(vessel_type.as_deref()),
     };
 

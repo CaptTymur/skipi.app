@@ -40,8 +40,8 @@ pub(crate) const USER_ROLE_KEY: &str = "skipi_user_role";
 /// One app, modules by account role (owner 25.11.2026): the role the server
 /// returned at sign-in, normalised to the known ones. Absent, empty or
 /// unknown → `seafarer` (legacy and brand-new seafarer accounts carry no role).
-/// `company` (case 916, owner 20.12.2026): a Company account has no cache of its
-/// own — its sign-in stays parked and the page shows «Company works in the browser».
+/// `company` (case 916): since 21.12.2026 (answer company-shell = 1) a Company account
+/// has its own empty cache like crewing and broker; its tools are Projects and Company profile.
 pub(crate) fn account_role(role: Option<&str>) -> &'static str {
     match role.map(str::trim) {
         Some("crewing") => "crewing",

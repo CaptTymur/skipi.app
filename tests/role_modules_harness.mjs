@@ -16,7 +16,8 @@ assert.ok(m, 'ROLE_MODULES is declared');
 const ctx = {};
 vm.runInNewContext(m[0].replace('var ROLE_MODULES', 'ROLE_MODULES'), ctx);
 const keys = (role) => Array.from(ctx.ROLE_MODULES[role], (x) => x.k);
-assert.deepEqual(Array.from(Object.keys(ctx.ROLE_MODULES)), ['crewing', 'broker'], 'seafarer keeps its own shell');
+assert.deepEqual(Array.from(Object.keys(ctx.ROLE_MODULES)), ['crewing', 'broker', 'company'], 'seafarer keeps its own shell; the Company account has its tools (case 916, answer company-shell)');
+assert.deepEqual(keys('company'), ['projects', 'company-profile'], 'company: Projects and Company profile');
 // Owner 25.11.2026: crewing is Crew Flow, Compliance Profile, Seafarers DB for now; Vessel DB stays;
 // Documents is not a tab (a viewer opened from inside), Port DB is not built yet.
 // tasks/106 (owner 14.12.2026): the workplace opens on its dashboard, before any module is clicked.
