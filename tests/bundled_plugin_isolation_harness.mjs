@@ -10964,7 +10964,9 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
       summary: 'Online courses for maritime professionals.', audience: 'Master / Captain · Bulk Carrier', company: { name: 'Skipi', country: 'UK', kind: 'company' },
       offers: [{ id: 21, title: 'Bulk <loading>', summary: 'Five evenings.', link: 'https://academy.example.com/bulk', audience: 'Master / Captain' },
                { id: 22, title: 'Bad link', summary: 'x', link: 'javascript:alert(2)', audience: 'all seafarers' }] },
-    { id: 4, name: 'Sea Boots', website: 'javascript:alert(1)', category: 'supply', tags: '', summary: 'Boots.', audience: 'all seafarers', company: { name: 'Boots Ltd', country: 'NL', kind: 'company' } }] };
+    { id: 4, name: 'Sea Boots', website: 'javascript:alert(1)', category: 'supply', tags: '', summary: 'Boots.', audience: 'all seafarers', company: { name: 'Boots Ltd', country: 'NL', kind: 'company' } },
+    { id: 5, name: 'Marine Surveyor Freelancer', website: 'https://surveyors.example.com/', category: 'freelance', tags: '', summary: 'Surveys in port.', audience: 'all seafarers', company: { name: 'Skipi', country: 'UK', kind: 'company' } },
+    { id: 6, name: 'Unknown Kind', website: 'https://x.example.com/', category: 'weapons', tags: '', summary: 'x', audience: 'all seafarers', company: { name: 'X', country: 'NL', kind: 'company' } }] };
   const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
     if (cmd === 'projects_section') { if (answer instanceof Error) throw answer; return answer; }
     if (cmd === 'open_external_url') { opened.push(args && args.url); return null; }
@@ -10980,6 +10982,19 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   s.skipiProjectsPaint();
   ok(/data-qa="skipi-projects-section"/.test(tool.innerHTML) && /data-qa="skipi-project-card-3"/.test(tool.innerHTML) && tool.innerHTML.includes('Skipi &lt;Academy&gt;')
     && !tool.innerHTML.includes('<Academy>') && tool.innerHTML.includes('By Skipi · UK'), 'Skipi Projects: the list — name, category, who is behind it; a name stays text');
+  {
+    // Case 600/916 (owner 21.12.2026): «в разделе „Проекты“ наряду с „Образованием“ появляется категория „Фриланс“»;
+    // the way in: Skipi → Projects → Freelance → Marine Surveyor Freelancer.
+    const at = (q) => tool.innerHTML.indexOf(q);
+    ok(at('data-qa="skipi-projects-cat-education"') >= 0 && at('data-qa="skipi-projects-cat-education"') < at('skipi-project-card-3')
+      && at('skipi-project-card-3') < at('data-qa="skipi-projects-cat-freelance"') && at('data-qa="skipi-projects-cat-freelance"') < at('skipi-project-card-5')
+      && at('skipi-project-card-5') < at('data-qa="skipi-projects-cat-supply"') && at('data-qa="skipi-projects-cat-supply"') < at('skipi-project-card-4')
+      && at('data-qa="skipi-projects-cat-other"') < at('skipi-project-card-6') && tool.innerHTML.includes('>Freelance</h3>'),
+      '600 Skipi Projects: the list stands under category headings — Education, Freelance, …; an unknown category goes to «Other»');
+    s.skipiProjectsShow(5);
+    ok(/data-qa="skipi-project-showcase"/.test(tool.innerHTML) && tool.innerHTML.includes('<span class="company-chip">Freelance</span>'), '600 Skipi Projects: the freelance showcase names its category');
+    s.skipiProjectsBack();
+  }
   s.skipiProjectsShow(3);
   ok(/data-qa="skipi-project-showcase"/.test(tool.innerHTML) && tool.innerHTML.includes('Online courses for maritime professionals.')
     && tool.innerHTML.includes('Master / Captain · Bulk Carrier') && /data-qa="skipi-project-website"/.test(tool.innerHTML) && /data-qa="skipi-projects-back"/.test(tool.innerHTML),

@@ -417,6 +417,7 @@ body.mobile-mode .desktop-stack-label { display:none; }
 .skipi-sc-sum { font-size:13px; color:var(--text2); line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
 .company-list .skipi-sc-card { margin:0; } .company-list li:has(.skipi-sc-card) { border-bottom:0; padding:6px 0; }
 .skipi-sc-head { margin-top:14px; } .skipi-sc-head h2 { margin:0; }
+.skipi-sc-cat { margin:14px 0 2px; font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--text2); }
 .skipi-sc-text { font-size:14px; line-height:1.5; margin:12px 0; overflow-wrap:anywhere; }
 /* offers of a showcase and of the company's own project (answer release-company = 1, 21.12.2026) */
 .company-offers { margin-top:10px; padding-left:12px; border-left:2px solid var(--border); min-width:0; }
@@ -6419,7 +6420,7 @@ async function initNoVaultLanding(hadVaultPath){
 var COMPANY_CACHE_KEY='skipi-company-cache';
 var companyState={view:'',data:null,editing:false,formOpen:false,sent:false,saved:false,perr:'',jerr:'',busy:false,pdraft:null,jdraft:null,load:'',offerFor:null,odraft:null,oerr:'',oadded:null,oconfirm:null};
 function coT(en,ru){ return getUiLang()==='ru'?ru:en; }
-var COMPANY_CATEGORY_WORDS={education:['Education','Образование'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Other','Другое']};
+var COMPANY_CATEGORY_WORDS={education:['Education','Образование'],freelance:['Freelance','Фриланс'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Other','Другое']};
 var COMPANY_STATUS_WORDS={submitted:['in review','на рассмотрении'],approved:['approved','одобрен'],rejected:['declined','отклонён']};
 var COMPANY_PROFILE_ERRORS={fill:['Fill in the name, the country, the email and the phone; a company also gives its registration number, website and contact person.','Заполните название, страну, почту и телефон; компания указывает ещё регистрационный номер, сайт и контактное лицо.'],
     website:['Check the website address — for example, https://example.com','Проверьте адрес сайта — например, https://example.com'],
@@ -6636,7 +6637,10 @@ function companyProjectSubmit(e){
     return false;
 }
 var PROJECTS_CACHE_KEY='skipi-projects-cache';
-var PROJECT_CATEGORIES={education:['Education','Образование'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Project','Проект']};
+var PROJECT_CATEGORIES={education:['Education','Образование'],freelance:['Freelance','Фриланс'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Project','Проект']};
+// Case 600/916 (owner 21.12.2026): «наряду с „Образованием“ появляется категория „Фриланс“» — the section lists the projects
+// under category headings in this order (Skipi → Projects → Freelance → the project); an unknown category goes to «Other».
+var PROJECT_CATEGORY_ORDER=['education','freelance','crewing','supply','other'];
 function projectsCached(){ try{var a=JSON.parse(localStorage.getItem(PROJECTS_CACHE_KEY)||'null');return Array.isArray(a)?a:[];}catch(e){return [];} }
 function projectsHtml(list){
     if(!list||!list.length)return '';
@@ -6771,13 +6775,17 @@ function skipiProjectsPaint(){
     var h='<section class="company-card" data-qa="skipi-projects-section"><h2>'+esc(skipiProjectsLabel())+'</h2>'
         +'<p class="company-hint">'+esc(coT('Projects hosted in Skipi: courses, services and offers for people at sea and ashore.','Проекты в Skipi: курсы, услуги и предложения для моряков и береговых специалистов.'))+'</p>';
     if(!list.length)return void(host.innerHTML=h+'<p class="company-hint" data-qa="skipi-projects-empty">'+esc(coT('No projects for you yet.','Проектов для вас пока нет.'))+'</p></section>');
-    host.innerHTML=h+'<ul class="company-list">'+list.map(function(p){
-        var cat=PROJECT_CATEGORIES[p.category]||PROJECT_CATEGORIES.other;
-        return '<li><button type="button" class="skipi-sc-card" data-qa="skipi-project-card-'+Number(p.id)+'" onclick="skipiProjectsShow('+Number(p.id)+')">'
-            +'<span class="company-head"><strong>'+esc(p.name)+'</strong><span class="company-chip">'+esc(coWord(cat))+'</span></span>'
-            +(skipiProjectsBy(p)?'<span class="company-hint">'+esc(skipiProjectsBy(p))+'</span>':'')
-            +'<span class="skipi-sc-sum">'+esc(p.summary)+'</span></button></li>';
-    }).join('')+'</ul></section>';
+    var groups={};
+    list.forEach(function(p){ var c=PROJECT_CATEGORIES[p.category]?p.category:'other'; (groups[c]=groups[c]||[]).push(p); });
+    host.innerHTML=h+PROJECT_CATEGORY_ORDER.filter(function(c){ return groups[c]; }).map(function(c){
+        var title=c==='other'?['Other projects','Другие проекты']:PROJECT_CATEGORIES[c];
+        return '<h3 class="skipi-sc-cat" data-qa="skipi-projects-cat-'+c+'">'+esc(coWord(title))+'</h3><ul class="company-list">'+groups[c].map(function(p){
+            return '<li><button type="button" class="skipi-sc-card" data-qa="skipi-project-card-'+Number(p.id)+'" onclick="skipiProjectsShow('+Number(p.id)+')">'
+                +'<span class="company-head"><strong>'+esc(p.name)+'</strong></span>'
+                +(skipiProjectsBy(p)?'<span class="company-hint">'+esc(skipiProjectsBy(p))+'</span>':'')
+                +'<span class="skipi-sc-sum">'+esc(p.summary)+'</span></button></li>';
+        }).join('')+'</ul>';
+    }).join('')+'</section>';
 }
 // [skipi-projects:end]
 // «Retry» on the error screen: the one automatic attempt per sign-in context (D7) is
