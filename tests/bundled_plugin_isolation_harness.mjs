@@ -10935,6 +10935,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(opened.join() === 'https://academy.example.com/start.html', 'Skipi Projects: «Website» opens the project site; not http(s) — nothing — ' + opened.join());
   s.skipiProjectsBack();
   ok(/data-qa="skipi-projects-section"/.test(tool.innerHTML), 'Skipi Projects: back to the list');
+  ok(s.hoodTitle('skipiprojects') === 'Skipi Projects', 'Skipi Projects: the phone header names the section, not «Home»');
   ok(s.localStorage.getItem('skipi-projects-section') !== null, 'Skipi Projects: the answer is kept (cache first)');
   s.currentAccountType = 'crewing';
   ok(s.roleModules().some((m) => m.k === 'skipi-projects' && m.skipiProjects), 'Skipi Projects: a role profile gets the section in its tools');
