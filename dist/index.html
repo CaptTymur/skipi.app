@@ -26849,7 +26849,8 @@ async function vesselFileView(id,part){
             var f=await invoke('vessel_file_content',{fileId:id});
             if(/^image\//.test(f.mime))body='<img class="vfv-img" alt="" src="data:'+esc(f.mime)+';base64,'+f.data_base64+'">';
         }
-        if(!body)body=head.text?'<pre class="vfv-text">'+esc(head.text)+'</pre>':'<div class="vfv-note">'+esc(ru?'Текст этого файла не прочитан. Откройте его на компьютере или в Skipi веб.':'The text of this file was not read. Open it on a computer or in Skipi web.')+'</div>';
+        // case 928: a scan has no text of its own and Skipi does not read it — it opens on a computer or in Skipi web
+        if(!body)body=head.text?'<pre class="vfv-text">'+esc(head.text)+'</pre>':'<div class="vfv-note">'+esc(head.state==='picture'?(ru?'Это скан без текста. Откройте его на компьютере или в Skipi веб.':'This is a scan without text. Open it on a computer or in Skipi web.'):(ru?'Текст этого файла не прочитан. Откройте его на компьютере или в Skipi веб.':'The text of this file was not read. Open it on a computer or in Skipi web.'))+'</div>';
         var pager=head.parts>1?'<div class="vfv-pager">'+(head.part>1?'<button type="button" onclick="vesselFileView('+Number(id)+','+(head.part-1)+')">‹</button>':'')
             +'<span>'+esc(head.part+' / '+head.parts)+'</span>'+(head.part<head.parts?'<button type="button" onclick="vesselFileView('+Number(id)+','+(head.part+1)+')">›</button>':'')+'</div>':'';
         box.innerHTML='<div class="vfv-card"><div class="vfv-head"><div><b>'+esc(head.title)+'</b><div class="vfv-sub">'+esc([head.section,head.doc_date||'',head.revision>1?(ru?'редакция ':'revision ')+head.revision:''].filter(Boolean).join(' · '))+'</div></div>'
