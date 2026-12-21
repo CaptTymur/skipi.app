@@ -10858,7 +10858,8 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     if (cmd === 'open_vault') throw new Error('no cache yet');
     if (cmd === 'create_vault') { created.push(args); return { account_type: args.accountType, name: args.name }; }
     if (cmd === 'company_get') { asked.push(cmd); if (company instanceof Error) throw company; return company; }
-    if (cmd === 'company_profile_save' || cmd === 'company_project_submit') { sent.push([cmd, args && args.body]); const a = replies.shift(); if (a instanceof Error) throw a.message; return a; }
+    if (cmd === 'company_profile_save' || cmd === 'company_project_submit' || cmd === 'company_offer_add' || cmd === 'company_offer_remove') {
+      sent.push([cmd, args && args.body, args]); const a = replies.shift(); if (a instanceof Error) throw a.message; return a; }
     return undefined; } });
   await efSettle();
   s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer'; s.mobileShow('home'); await efSettle();
@@ -10921,6 +10922,37 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/data-qa="company-project-form"/.test(tool.innerHTML), '916 company-shell: the button opens the form');
   company = new Error('offline'); s.companyState.data = null; s.companyMount('projects'); await efSettle();
   ok(tool.innerHTML.includes('Bulk &lt;Course&gt;'), '916 company-shell: cache first — without the server the last answer stays');
+  // answer release-company = 1 (owner 21.12.2026): offers in the showcase of an approved project — shown at once, Skipi may remove
+  const approved = (offers) => ({ ...DICT, profile: PROFILE, projects: [
+    { id: 3, name: 'Bulk <Course>', website: 'https://academy.example.com', category: 'education', tags: '', status: 'approved', decision_note: '', offers },
+    { id: 4, name: 'Waiting', website: 'https://w.example.com', category: 'other', tags: '', status: 'submitted', decision_note: '', offers: [] }] });
+  company = approved([]); s.companyState.data = null; s.companyMount('projects'); await efSettle();
+  ok(/data-qa="company-offers-3"/.test(tool.innerHTML) && /data-qa="company-offer-open"/.test(tool.innerHTML) && !/data-qa="company-offers-4"/.test(tool.innerHTML),
+    '916 offers: an approved project has «Add an offer», a project in review has none');
+  s.companyOfferOpen(3);
+  ok(/data-qa="company-offer-form"/.test(tool.innerHTML) && /id="cof-ranks-master"/.test(tool.innerHTML) && /id="cof-link"/.test(tool.innerHTML),
+    '916 offers: the form asks the title, the text, the link and whom it is for');
+  for (const [id, v] of Object.entries({ 'cof-title': 'Winter <course>', 'cof-summary': 'Five evenings.', 'cof-link': 'nope' })) field(id, v);
+  field('cof-ranks-master', 'master', true); field('cof-ranks-chief_officer', 'chief_officer', false); field('cof-vessels-bulk_carrier', 'bulk_carrier', false);
+  replies.push(new Error('link')); s.companyOfferSubmit(null, 3); await efSettle();
+  const offerSent = sent[sent.length - 1];
+  ok(offerSent[0] === 'company_offer_add' && offerSent[2].projectId === 3 && offerSent[1].ranks.join() === 'master' && offerSent[1].vessels.length === 0
+    && offerSent[1].title === 'Winter <course>' && offerSent[1].link === 'nope', '916 offers: the offer goes to its project with whom it is for — ' + JSON.stringify(offerSent));
+  ok(/data-qa="company-offer-error"/.test(tool.innerHTML) && tool.innerHTML.includes('Check the link') && tool.innerHTML.includes('value="Winter &lt;course&gt;"'),
+    '916 offers: a refused offer says what is wrong and keeps the typed text');
+  company = approved([
+    { id: 11, project_id: 3, title: 'Winter <course>', summary: 'Five evenings.', link: 'https://academy.example.com/w', status: 'live', removed_by: '', audience: 'Master / Captain', audience_ranks: ['master'], audience_vessels: [] },
+    { id: 10, project_id: 3, title: 'Old list', summary: 'x', link: '', status: 'removed', removed_by: 'skipi', audience: 'all seafarers', audience_ranks: [], audience_vessels: [] }]);
+  replies.push(company); s.companyOfferSubmit(null, 3); await efSettle();
+  ok(/data-qa="company-offer-added"/.test(tool.innerHTML) && !/data-qa="company-offer-form"/.test(tool.innerHTML) && tool.innerHTML.includes('Winter &lt;course&gt;')
+    && !tool.innerHTML.includes('<course>') && tool.innerHTML.includes('in the showcase') && tool.innerHTML.includes('removed by Skipi'),
+    '916 offers: the offer is listed in the showcase at once; one Skipi removed says so');
+  s.companyOfferConfirm(11);
+  ok(/data-qa="company-offer-confirm"/.test(tool.innerHTML) && sent[sent.length - 1][0] === 'company_offer_add', '916 offers: «Remove» asks first');
+  replies.push(company); s.companyOfferRemove(11); await efSettle();
+  const removeSent = sent[sent.length - 1];
+  ok(removeSent[0] === 'company_offer_remove' && removeSent[2].offerId === 11 && !/data-qa="company-offer-confirm"/.test(tool.innerHTML),
+    '916 offers: the company takes its own offer off — ' + JSON.stringify(removeSent));
 }
 
 {
@@ -10929,7 +10961,9 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   section('Skipi Projects — the section with the showcases of the projects');
   const opened = []; let answer = { enabled: true, projects: [
     { id: 3, name: 'Skipi <Academy>', website: 'https://academy.example.com/start.html', category: 'education', tags: 'courses',
-      summary: 'Online courses for maritime professionals.', audience: 'Master / Captain · Bulk Carrier', company: { name: 'Skipi', country: 'UK', kind: 'company' } },
+      summary: 'Online courses for maritime professionals.', audience: 'Master / Captain · Bulk Carrier', company: { name: 'Skipi', country: 'UK', kind: 'company' },
+      offers: [{ id: 21, title: 'Bulk <loading>', summary: 'Five evenings.', link: 'https://academy.example.com/bulk', audience: 'Master / Captain' },
+               { id: 22, title: 'Bad link', summary: 'x', link: 'javascript:alert(2)', audience: 'all seafarers' }] },
     { id: 4, name: 'Sea Boots', website: 'javascript:alert(1)', category: 'supply', tags: '', summary: 'Boots.', audience: 'all seafarers', company: { name: 'Boots Ltd', country: 'NL', kind: 'company' } }] };
   const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
     if (cmd === 'projects_section') { if (answer instanceof Error) throw answer; return answer; }
@@ -10952,6 +10986,10 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     'Skipi Projects: the showcase — what it is, whom it is for, the website, back to the list');
   s.skipiProjectsWebsite(3); s.skipiProjectsWebsite(4); await efSettle();
   ok(opened.join() === 'https://academy.example.com/start.html', 'Skipi Projects: «Website» opens the project site; not http(s) — nothing — ' + opened.join());
+  ok(/data-qa="skipi-project-offers"/.test(tool.innerHTML) && /data-qa="skipi-project-offer-21"/.test(tool.innerHTML) && tool.innerHTML.includes('Bulk &lt;loading&gt;')
+    && !tool.innerHTML.includes('<loading>') && tool.innerHTML.includes('For: Master / Captain'), 'Skipi Projects: the showcase lists the offers and whom each is for; a title stays text');
+  opened.length = 0; s.skipiProjectsOfferLink(3, 21); s.skipiProjectsOfferLink(3, 22); await efSettle();
+  ok(opened.join() === 'https://academy.example.com/bulk', 'Skipi Projects: an offer link opens outside; not http(s) — nothing — ' + opened.join());
   s.skipiProjectsBack();
   ok(/data-qa="skipi-projects-section"/.test(tool.innerHTML), 'Skipi Projects: back to the list');
   ok(s.hoodTitle('skipiprojects') === 'Skipi Projects', 'Skipi Projects: the phone header names the section, not «Home»');

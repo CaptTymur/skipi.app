@@ -50,3 +50,19 @@ pub async fn company_project_submit(state: State<'_, AppState>, body: Value) -> 
     let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
     run(format!("{COMPANY}/projects"), Call::Post(body), Some(token)).await
 }
+
+/// An offer in the showcase of the company's own approved project (owner 21.12.2026, answer release-company = 1): title,
+/// description, a link if any, whom it is for. It is shown at once; Skipi gets a letter with «Remove». No prices, no purchase.
+/// Refusals `not_found`, `not_approved`, `fill`, `link`, `rate`; the answer is the whole state, like the other tools.
+#[tauri::command]
+pub async fn company_offer_add(state: State<'_, AppState>, project_id: i64, body: Value) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{COMPANY}/projects/{project_id}/offers"), Call::Post(body), Some(token)).await
+}
+
+/// The company takes its own offer off the showcase.
+#[tauri::command]
+pub async fn company_offer_remove(state: State<'_, AppState>, offer_id: i64) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{COMPANY}/offers/{offer_id}/remove"), Call::Post(serde_json::json!({})), Some(token)).await
+}
