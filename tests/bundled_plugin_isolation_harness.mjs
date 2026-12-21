@@ -8288,6 +8288,25 @@ async function s1Boot(map, consent, opts) {
     ok(box.crewState.crewFlowVacancy === '' && rows.length === 4 && /New 4</.test(html) && /All 5</.test(html) && !/crew-flow-vacancy/.test(html) && box.calls.includes('render'), '907: «Show all responses» returns the whole queue — 4 new of 5, the line is gone');
     box.crewDashOpenProfile('A'); box.crewDashOpenQueue();
     ok(box.crewState.crewFlowVacancy === '' && box.crewFlowFilterRows(QUEUE).length === 4, '907: the big button of the dashboard opens the whole queue, whatever vacancy was opened before');
+
+    // 927 (owner's check 20.12.2026, Mac 0.4.228): vacancy C was archived with two new responses; they stay with C — on the
+    // dashboard and in the queue — and only the letter that never had a vacancy is «without a vacancy». The archived vacancy
+    // is a row marked so, its button opens its responses; its shortlist is not asked, so the totals stay known.
+    const C = { id: 'C', name: 'Master — bulk carrier', status: 'archived', visible_to_seafarers: false };
+    const Q927 = [item('c1', 'C'), item('c2', 'C'), item('m1', ''), item('a1', 'A')];
+    box = make(); box.crewState.complianceProfiles = [A, B, C]; box.crewDash.shortlist = { A: 0, B: 0 }; read(box, Q927);
+    const m927 = box.crewDashModel(); h = box.crewDashHero(m927);
+    ok(h.title === '4 new responses wait for you' && h.sub === '2 for Master — bulk carrier · 1 for Chief Officer — tanker · 1 without a vacancy',
+      '927: the two responses to the archived vacancy are named by it, only the letter is «without a vacancy»: ' + h.sub);
+    const rowC = m927.rows.filter((r) => r.profile.id === 'C')[0];
+    ok(rowC && rowC.responses === 2 && rowC.fresh === 2 && rowC.showing === 'closed' && m927.shortlistKnown === true,
+      '927: the archived vacancy has its row (2 responses, 2 new, closed) and the shortlist total stays known');
+    ok(m927.rows.filter((r) => r.profile.status !== 'active' && r.responses === 0).length === 0, '927: an archived vacancy without responses gets no row');
+    box.crewState.complianceProfiles = [A, B];   // Crew Flow itself reads the profiles without the archive
+    box.crewFlowProfileCache = () => ({ C: { name: 'Master — bulk carrier' } });
+    box.crewDashOpenProfile('C');
+    ok(JSON.stringify(box.crewFlowFilterRows(Q927).map((r) => r.intake_id)) === '["c1","c2"]' && /Only responses to «Master — bulk carrier»/.test(box.crewFlowFilterHtml(Q927)),
+      '927: its button opens the two responses to the archived vacancy, named by it');
   } catch (e) { ok(false, '908 / 907 drill crashed: ' + (e.stack || e.message)); }
 }
 

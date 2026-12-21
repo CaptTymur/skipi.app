@@ -24464,7 +24464,11 @@ function crewDashModel() {
     }
   });
   profiles.forEach(function(p){ model[crewDashShowing(p)]++; });
-  active.forEach(function(p){
+  // Case 927 (owner's check 20.12.2026): a vacancy archived with responses keeps them — its row stays on the dashboard
+  // (marked archived), so its new responses are named by it and not counted «without a vacancy».
+  var answered = {};
+  items.forEach(function(item){ if (item.primary_profile_id) answered[String(item.primary_profile_id)] = true; });
+  active.concat(profiles.filter(function(p){ return p.status !== 'active' && answered[String(p.id)]; })).forEach(function(p){
     var counts = { fits: 0, almost: 0, nofit: 0 }, responses = 0, fresh = 0;
     items.forEach(function(item){
       if (String(item.primary_profile_id || '') === String(p.id)) {
@@ -24475,8 +24479,8 @@ function crewDashModel() {
       var v = crewDashVerdictFor(item, p.id);
       if (counts[v] != null) counts[v]++;
     });
-    var sl = crewDash.shortlist[p.id];
-    if (typeof sl === 'number') model.shortlisted += sl; else model.shortlistKnown = false;
+    var sl = p.status === 'active' ? crewDash.shortlist[p.id] : undefined;   // the shortlist is read for active vacancies only
+    if (typeof sl === 'number') model.shortlisted += sl; else if (p.status === 'active') model.shortlistKnown = false;
     model.rows.push({ profile: p, responses: responses, fresh: fresh, counts: counts, shortlisted: sl, joining: crewDashJoining(p), showing: crewDashShowing(p) });
   });
   model.rows.sort(function(a, b){ return (b.fresh - a.fresh) || (b.responses - a.responses) || String(a.profile.name || '').localeCompare(String(b.profile.name || '')); });
@@ -24557,7 +24561,7 @@ function crewDashPaint() {
     out += '<section class="crew-dash-card crew-dash-list" data-qa="crew-dash-rows">' + m.rows.map(function(r){
       var c = r.counts, n = c.fits + c.almost + c.nofit;
       var pct = function(x){ return n ? (x / n * 100).toFixed(1) : 0; };
-      var showing = r.showing === 'showing' ? T('showing to seafarers', 'видна морякам') : T('not showing', 'не видна');
+      var showing = r.showing === 'showing' ? T('showing to seafarers', 'видна морякам') : r.showing === 'closed' ? T('archived', 'в архиве') : T('not showing', 'не видна');
       var meta = [r.responses + ' ' + T('responses', 'откликов'), r.joining ? T('joins', 'посадка') + ' ' + crewDashDateText(r.joining) : '', showing].filter(Boolean).join(' · ');
       return '<div class="crew-dash-row"><div class="crew-dash-row-name"><b>' + escapeHtml(cardSafeText(r.profile.name || '')) + '</b><span>' + escapeHtml(meta) + '</span></div>'
         + '<div class="crew-dash-bar" role="img" aria-label="' + escapeAttr(c.fits + ' ' + crewFlowVerdictWord('fits') + ', ' + c.almost + ' ' + crewFlowVerdictWord('almost') + ', ' + c.nofit + ' ' + crewFlowVerdictWord('nofit')) + '">'
@@ -24594,7 +24598,9 @@ function crewFlowVacancyHtml() {
   var v = crewFlowVacancyId();
   if (!v) return '';
   var profile = (crewState.complianceProfiles || []).filter(function(x){ return String(x.id) === v; })[0];
-  return '<div class="cf-vacancy" data-qa="crew-flow-vacancy" style="font-size:12px;color:var(--text2);padding:4px 0 6px;">' + escapeHtml(crewMT('Only responses to «', 'Только отклики на «') + cardSafeText((profile && profile.name) || '') + '». ')
+  // case 927: an archived vacancy is not in the list Crew Flow reads — its name comes from the names the queue already knows
+  var cached = (!profile && typeof crewFlowProfileCache === 'function') ? crewFlowProfileCache()[v] : null;
+  return '<div class="cf-vacancy" data-qa="crew-flow-vacancy" style="font-size:12px;color:var(--text2);padding:4px 0 6px;">' + escapeHtml(crewMT('Only responses to «', 'Только отклики на «') + cardSafeText((profile && profile.name) || (cached && cached.name) || '') + '». ')
     + '<button type="button" class="ghost" data-qa="crew-flow-vacancy-all" style="padding:2px 8px;font-size:12px;" onclick="crewFlowShowAllResponses()">' + escapeHtml(crewMT('Show all responses', 'Показать все отклики')) + '</button></div>';
 }
 // ---- Crew Flow: the queue filter and «Not a fit» --------------------------------------
