@@ -8171,7 +8171,7 @@ async function s1Boot(map, consent, opts) {
   ['crewMobileMount', 'mobileRenderCrewFlow', 'crewMobileIntake', 'crewMobileCompliance', 'crewMobileProfile', 'crewMobileProfileForm', 'crewMobileProfileSave', 'crewMobileProfilePublish', 'crewMobileProfileArchive', 'crewConnect'].forEach((fn) => {
     ok(new RegExp('\\n(async )?function ' + fn + '\\(').test(HTML), 'crewing phone layout: ' + fn + ' is present');
   });
-  ok(/function roleModuleHtml\(m\)\{ return m\.live\?\(shouldUseMobileShell\(\)\?crewMobileHostHtml\(\):crewShellHtml\(\)\):m\.company\?companyHostHtml\(m\.k\):roleStubHtml\(m\); \}/.test(HTML), 'a live crewing module has a phone screen and a desktop screen (a Company tool — its own, case 916)');
+  ok(/function roleModuleHtml\(m\)\{ return m\.live\?\(shouldUseMobileShell\(\)\?crewMobileHostHtml\(\):crewShellHtml\(\)\):m\.company\?companyHostHtml\(m\.k\):m\.skipiProjects\?skipiProjectsHostHtml\(\):roleStubHtml\(m\); \}/.test(HTML), 'a live crewing module has a phone screen and a desktop screen (a Company tool and Skipi Projects — their own, case 916)');
   ok(/mobileMainHtml\(roleModuleHtml\(m\)\);\s*if\(m\.live\)crewMobileMount\(m\.k\);/.test(HTML), 'the crewing phone screen is mounted when its tile opens');
   // Case 563 (owner 05.12.2026): Vessel DB, Port DB and Apps of a role profile carry the seafarer icons on the computer
   // rail too, whether or not the seafarer tabs have their icons yet (seen on production: three tiles with four squares).
@@ -10902,6 +10902,50 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/data-qa="company-project-form"/.test(tool.innerHTML), '916 company-shell: the button opens the form');
   company = new Error('offline'); s.companyState.data = null; s.companyMount('projects'); await efSettle();
   ok(tool.innerHTML.includes('Bulk &lt;Course&gt;'), '916 company-shell: cache first — without the server the last answer stays');
+}
+
+{
+  // The section Skipi Projects (owner 21.12.2026): «скипи это хост для проектов, прежде всего сторонних»; «академия в проектах
+  // это будет витрина… представительство в скипи»; for now only the accounts the server names see it.
+  section('Skipi Projects — the section with the showcases of the projects');
+  const opened = []; let answer = { enabled: true, projects: [
+    { id: 3, name: 'Skipi <Academy>', website: 'https://academy.example.com/start.html', category: 'education', tags: 'courses',
+      summary: 'Online courses for maritime professionals.', audience: 'Master / Captain · Bulk Carrier', company: { name: 'Skipi', country: 'UK', kind: 'company' } },
+    { id: 4, name: 'Sea Boots', website: 'javascript:alert(1)', category: 'supply', tags: '', summary: 'Boots.', audience: 'all seafarers', company: { name: 'Boots Ltd', country: 'NL', kind: 'company' } }] };
+  const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
+    if (cmd === 'projects_section') { if (answer instanceof Error) throw answer; return answer; }
+    if (cmd === 'open_external_url') { opened.push(args && args.url); return null; }
+    return undefined; } });
+  await efSettle();
+  s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer';
+  const home = () => doc.getElementById('mobile-main').innerHTML;
+  s.mobileShow('home'); await efSettle();
+  ok(!/data-qa="menu-tile-skipi-projects"/.test(home()), 'Skipi Projects: before the server says so there is no entry');
+  await s.skipiProjectsRefresh(); await efSettle(); s.mobileShow('home'); await efSettle();
+  ok(/data-qa="menu-tile-skipi-projects"/.test(home()), 'Skipi Projects: the account the server names sees the tile on the phone home');
+  const tool = doc._make('div', { id: 'skipi-projects-tool' });
+  s.skipiProjectsPaint();
+  ok(/data-qa="skipi-projects-section"/.test(tool.innerHTML) && /data-qa="skipi-project-card-3"/.test(tool.innerHTML) && tool.innerHTML.includes('Skipi &lt;Academy&gt;')
+    && !tool.innerHTML.includes('<Academy>') && tool.innerHTML.includes('By Skipi · UK'), 'Skipi Projects: the list — name, category, who is behind it; a name stays text');
+  s.skipiProjectsShow(3);
+  ok(/data-qa="skipi-project-showcase"/.test(tool.innerHTML) && tool.innerHTML.includes('Online courses for maritime professionals.')
+    && tool.innerHTML.includes('Master / Captain · Bulk Carrier') && /data-qa="skipi-project-website"/.test(tool.innerHTML) && /data-qa="skipi-projects-back"/.test(tool.innerHTML),
+    'Skipi Projects: the showcase — what it is, whom it is for, the website, back to the list');
+  s.skipiProjectsWebsite(3); s.skipiProjectsWebsite(4); await efSettle();
+  ok(opened.join() === 'https://academy.example.com/start.html', 'Skipi Projects: «Website» opens the project site; not http(s) — nothing — ' + opened.join());
+  s.skipiProjectsBack();
+  ok(/data-qa="skipi-projects-section"/.test(tool.innerHTML), 'Skipi Projects: back to the list');
+  ok(s.localStorage.getItem('skipi-projects-section') !== null, 'Skipi Projects: the answer is kept (cache first)');
+  s.currentAccountType = 'crewing';
+  ok(s.roleModules().some((m) => m.k === 'skipi-projects' && m.skipiProjects), 'Skipi Projects: a role profile gets the section in its tools');
+  answer = { enabled: false, projects: [] }; await s.skipiProjectsRefresh(); await efSettle();
+  ok(!s.roleModules().some((m) => m.k === 'skipi-projects') && s.localStorage.getItem('skipi-projects-section') === null,
+    'Skipi Projects: an account the server does not name has no entry and keeps nothing');
+  s.currentAccountType = 'seafarer'; answer = { enabled: true, projects: [] }; await s.skipiProjectsRefresh(); await efSettle();
+  s.skipiProjectsPaint();
+  ok(/data-qa="skipi-projects-empty"/.test(tool.innerHTML), 'Skipi Projects: no project for this account — it says so');
+  s.skipiProjectsForget();
+  ok(!s.skipiProjectsShown() && s.localStorage.getItem('skipi-projects-section') === null, 'Skipi Projects: signing out forgets the section');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
