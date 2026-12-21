@@ -418,6 +418,12 @@ body.mobile-mode .desktop-stack-label { display:none; }
 .company-list .skipi-sc-card { margin:0; } .company-list li:has(.skipi-sc-card) { border-bottom:0; padding:6px 0; }
 .skipi-sc-head { margin-top:14px; } .skipi-sc-head h2 { margin:0; }
 .skipi-sc-text { font-size:14px; line-height:1.5; margin:12px 0; overflow-wrap:anywhere; }
+/* offers of a showcase and of the company's own project (answer release-company = 1, 21.12.2026) */
+.company-offers { margin-top:10px; padding-left:12px; border-left:2px solid var(--border); min-width:0; }
+.company-offers .company-list li { padding:8px 0; }
+.skipi-sc-offers h3 { font-size:15px; margin:16px 0 6px; }
+.skipi-sc-offer { border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin:8px 0; min-width:0; overflow-wrap:anywhere; }
+.skipi-sc-offer .skipi-sc-text { margin:6px 0; }
 /* tasks/031 — the chartering workplace takes the whole content area, edge to edge. */
 .editor:has(> #scr-content > #chartering-root) { padding:0; }
 /* tasks/065: an Academy module fills the work area like any other module */
@@ -6411,7 +6417,7 @@ async function initNoVaultLanding(hadVaultPath){
 // submits them (no project before it). The accounts server checks every field (webapp/company_projects.py, /api/app/company);
 // the screens keep what was typed when it refuses. Cache first (owner 07.12): the last answer is drawn at once.
 var COMPANY_CACHE_KEY='skipi-company-cache';
-var companyState={view:'',data:null,editing:false,formOpen:false,sent:false,saved:false,perr:'',jerr:'',busy:false,pdraft:null,jdraft:null,load:''};
+var companyState={view:'',data:null,editing:false,formOpen:false,sent:false,saved:false,perr:'',jerr:'',busy:false,pdraft:null,jdraft:null,load:'',offerFor:null,odraft:null,oerr:'',oadded:null,oconfirm:null};
 function coT(en,ru){ return getUiLang()==='ru'?ru:en; }
 var COMPANY_CATEGORY_WORDS={education:['Education','Образование'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Other','Другое']};
 var COMPANY_STATUS_WORDS={submitted:['in review','на рассмотрении'],approved:['approved','одобрен'],rejected:['declined','отклонён']};
@@ -6422,6 +6428,15 @@ var COMPANY_PROJECT_ERRORS={fill:['Fill in the name, the website and the descrip
     website:COMPANY_PROFILE_ERRORS.website,terms:['Tick the box to accept the terms.','Отметьте согласие с условиями.'],
     rate:['Too many projects in one day. Try again tomorrow.','Слишком много проектов за сутки. Попробуйте завтра.'],
     profile:['First fill in the company profile.','Сначала заполните профиль компании.']};
+// Offers in the showcase of an approved project (owner 21.12.2026, answer release-company = 1; canon item 1 — «offers that
+// say whom they are for»): title, description, a link if any, ranks and vessel types (nothing ticked — everyone the project is
+// for). Shown at once; Skipi gets a letter with «Remove» (answer offers-review = 1). Prices stay outside the app.
+var COMPANY_OFFER_ERRORS={fill:['Fill in the title and the description.','Заполните название и описание.'],
+    link:['Check the link — for example, https://example.com/course','Проверьте ссылку — например, https://example.com/course'],
+    not_approved:['Offers are added once the project is approved.','Предложения добавляются после одобрения проекта.'],
+    not_found:['This project is not in your account any more.','Этого проекта больше нет в вашем аккаунте.'],
+    rate:['Too many offers in one day. Try again tomorrow.','Слишком много предложений за сутки. Попробуйте завтра.']};
+var COMPANY_OFFER_STATUS={live:['in the showcase','в витрине'],company:['removed','снято'],skipi:['removed by Skipi','снято Skipi']};
 function coWord(pair){ return pair?(getUiLang()==='ru'?pair[1]:pair[0]):''; }
 function companyErrorText(table,code){
     if(code==='offline')return coT('No connection. Try again when you are online.','Нет связи. Попробуйте, когда появится сеть.');
@@ -6518,13 +6533,70 @@ function companyProjectsHtml(){
             var st=COMPANY_STATUS_WORDS[p.status]||[p.status,p.status];
             return '<li data-qa="company-project"><div class="company-head"><strong>'+esc(p.name)+'</strong><span class="company-chip st-'+esc(p.status)+'" data-qa="company-project-status">'+esc(coWord(st))+'</span></div>'
                 +'<div class="company-hint">'+esc(coWord(COMPANY_CATEGORY_WORDS[p.category]||COMPANY_CATEGORY_WORDS.other))+(p.tags?' · '+esc(p.tags):'')+' · '+esc(p.website)+'</div>'
-                +(p.status==='rejected'&&p.decision_note?'<div class="company-hint" data-qa="company-project-note">'+esc(coT('Reason','Причина'))+': '+esc(p.decision_note)+'</div>':'')+'</li>';
+                +(p.status==='rejected'&&p.decision_note?'<div class="company-hint" data-qa="company-project-note">'+esc(coT('Reason','Причина'))+': '+esc(p.decision_note)+'</div>':'')
+                +(p.status==='approved'?companyOffersHtml(p,d):'')+'</li>';
         }).join('')+'</ul>';
     } else h+='<p class="company-hint" data-qa="company-empty">'+esc(coT('No projects yet. Describe the first one — we will review it and reply by email.','Проектов пока нет. Опишите первый — мы рассмотрим его и ответим письмом.'))+'</p>';
     // answer fold-deploy (owner 21.12.2026): once there are projects, the form of the next one waits behind a button
     if(list.length&&!companyState.formOpen)
         return h+'<div class="company-actions"><button type="button" class="btn btn-outline" data-qa="company-new-open" onclick="companyFormOpen()">'+esc(coT('Submit another project','Подать ещё один проект'))+'</button></div></section>';
     return h+companyProjectFormHtml(d)+'</section>';
+}
+function companyOffersHtml(p,d){
+    var pid=Number(p.id), list=Array.isArray(p.offers)?p.offers:[];
+    var h='<div class="company-offers" data-qa="company-offers-'+pid+'"><p class="company-group">'+esc(coT('Offers in the showcase','Предложения в витрине'))+'</p>';
+    if(companyState.oadded===pid)h+='<p class="company-ok" data-qa="company-offer-added">'+esc(coT('The offer is in the showcase now. Skipi may remove it.','Предложение уже в витрине. Skipi может его снять.'))+'</p>';
+    if(list.length)h+='<ul class="company-list">'+list.map(function(o){
+        var st=o.status==='live'?COMPANY_OFFER_STATUS.live:(COMPANY_OFFER_STATUS[o.removed_by]||COMPANY_OFFER_STATUS.company), oid=Number(o.id);
+        var tail='';
+        if(o.status==='live'&&companyState.oconfirm===oid)tail='<div class="company-actions" data-qa="company-offer-confirm"><span class="company-hint">'+esc(coT('Remove it from the showcase?','Снять с витрины?'))+'</span>'
+            +'<button type="button" class="btn btn-sm btn-accent" data-qa="company-offer-remove-yes" onclick="companyOfferRemove('+oid+')"'+(companyState.busy?' disabled':'')+'>'+esc(coT('Remove','Снять'))+'</button>'
+            +'<button type="button" class="btn btn-sm btn-outline" data-qa="company-offer-remove-no" onclick="companyOfferConfirm(null)">'+esc(coT('Keep','Оставить'))+'</button></div>';
+        else if(o.status==='live')tail='<div class="company-actions"><button type="button" class="btn btn-sm btn-outline" data-qa="company-offer-remove" onclick="companyOfferConfirm('+oid+')">'+esc(coT('Remove','Снять'))+'</button></div>';
+        return '<li data-qa="company-offer"><div class="company-head"><strong>'+esc(o.title)+'</strong><span class="company-chip st-'+(o.status==='live'?'approved':'rejected')+'" data-qa="company-offer-status">'+esc(coWord(st))+'</span></div>'
+            +'<div class="company-hint">'+esc(coT('For','Для кого'))+': '+esc(o.audience||'')+(o.link?' · '+esc(o.link):'')+'</div>'+tail+'</li>';
+    }).join('')+'</ul>';
+    if(companyState.offerFor!==pid)
+        return h+'<div class="company-actions"><button type="button" class="btn btn-sm btn-accent" data-qa="company-offer-open" onclick="companyOfferOpen('+pid+')">'+esc(coT('Add an offer','Добавить предложение'))+'</button></div></div>';
+    var f=companyState.odraft||{ranks:[],vessels:[]};
+    var boxes=function(name,items,picked){ return items.map(function(x){ return '<label class="company-pick"><input type="checkbox" name="'+name+'" id="'+name+'-'+esc(x[0])+'" value="'+esc(x[0])+'"'+(picked.indexOf(x[0])>=0?' checked':'')+'> '+esc(x[1])+'</label>'; }).join(''); };
+    h+='<form id="company-offer-form" data-qa="company-offer-form" onsubmit="return companyOfferSubmit(event,'+pid+')">';
+    h+=companyField('cof-title',coT('Offer title','Название предложения'),f.title,'text',' maxlength="120"');
+    h+='<div class="field"><label for="cof-summary">'+esc(coT('What exactly you offer','Что именно вы предлагаете'))+'</label><textarea id="cof-summary" rows="4" maxlength="1200">'+esc(f.summary||'')+'</textarea></div>';
+    h+=companyField('cof-link',coT('Link (optional)','Ссылка (необязательно)'),f.link,'text',' maxlength="300" inputmode="url" placeholder="https://"');
+    h+='<fieldset class="company-audience" data-qa="company-offer-audience"><legend>'+esc(coT('Who it is for','Для кого'))+'</legend><p class="company-hint">'
+        +esc(coT('Nothing ticked — everyone the project is for.','Ничего не отмечено — все, для кого проект.'))+'</p>'
+        +'<p class="company-group">'+esc(coT('Ranks','Должности'))+'</p>'+boxes('cof-ranks',d.ranks||[],f.ranks||[])
+        +'<p class="company-group">'+esc(coT('Vessel types','Типы судов'))+'</p>'+boxes('cof-vessels',d.vessels||[],f.vessels||[])+'</fieldset>';
+    if(companyState.oerr)h+='<p class="company-warn" data-qa="company-offer-error">'+esc(companyErrorText(COMPANY_OFFER_ERRORS,companyState.oerr))+'</p>';
+    h+='<p class="company-hint">'+esc(coT('It is shown in the showcase of the project at once. Skipi looks at every offer and may remove it.','Предложение сразу появится в витрине проекта. Skipi смотрит каждое предложение и может его снять.'))+'</p>';
+    h+='<div class="company-actions"><button type="submit" class="btn btn-accent" data-qa="company-offer-submit"'+(companyState.busy?' disabled':'')+'>'+esc(coT('Add to the showcase','Добавить в витрину'))+'</button>'
+        +'<button type="button" class="btn btn-outline" data-qa="company-offer-cancel" onclick="companyOfferOpen(null)">'+esc(coT('Cancel','Отмена'))+'</button></div></form>';
+    return h+'</div>';
+}
+function companyOfferOpen(pid){ companyState.offerFor=pid===null?null:Number(pid); companyState.odraft=null; companyState.oerr=''; companyState.oadded=null; companyPaint(); }
+function companyOfferConfirm(oid){ companyState.oconfirm=oid===null?null:Number(oid); companyPaint(); }
+function companyOfferRead(){
+    var v=function(id){ var el=document.getElementById(id); return el?String(el.value||'').trim():''; };
+    var d=companyState.data||{};
+    var picked=function(name,items){ return (items||[]).map(function(x){ return x[0]; }).filter(function(code){ var el=document.getElementById(name+'-'+code); return !!(el&&el.checked); }); };
+    return {title:v('cof-title'),summary:v('cof-summary'),link:v('cof-link'),ranks:picked('cof-ranks',d.ranks),vessels:picked('cof-vessels',d.vessels)};
+}
+function companyOfferSubmit(e,pid){
+    if(e&&e.preventDefault)e.preventDefault();
+    if(companyState.busy)return false;
+    var body=companyOfferRead(); companyState.odraft=body; companyState.busy=true; companyState.oerr='';
+    invoke('company_offer_add',{projectId:Number(pid),body:body}).then(function(d){
+        companyKeep(d); companyState.busy=false; companyState.odraft=null; companyState.offerFor=null; companyState.oadded=Number(pid); companyPaint();
+    }).catch(function(err){ companyState.busy=false; companyState.oerr=String(err||'failed'); companyPaint(); });
+    return false;
+}
+function companyOfferRemove(oid){
+    if(companyState.busy)return;
+    companyState.busy=true;
+    invoke('company_offer_remove',{offerId:Number(oid)}).then(function(d){
+        companyKeep(d); companyState.busy=false; companyState.oconfirm=null; companyPaint();
+    }).catch(function(err){ companyState.busy=false; companyState.oconfirm=null; companyState.oerr=String(err||'failed'); companyPaint(); });
 }
 function companyFormOpen(){ companyState.formOpen=true; companyState.sent=false; companyPaint(); }
 function companyProjectFormHtml(d){
@@ -6659,6 +6731,22 @@ function skipiProjectsWebsite(id){
     var p=(_skipiProjects.projects||[]).filter(function(x){ return Number(x.id)===Number(id); })[0];
     if(p&&/^https?:\/\/[^\s]+$/.test(String(p.website||'')))return openExternalUrlSafe(String(p.website));
 }
+// The offers of a showcase (answer release-company = 1): what the company offers and whom each is for; a link opens outside.
+function skipiProjectsOffersHtml(p){
+    var list=Array.isArray(p.offers)?p.offers:[]; if(!list.length)return '';
+    return '<div class="skipi-sc-offers" data-qa="skipi-project-offers"><h3>'+esc(coT('Offers','Предложения'))+'</h3>'+list.map(function(o){
+        var go=/^https?:\/\/[^\s]+$/.test(String(o.link||''));
+        return '<article class="skipi-sc-offer" data-qa="skipi-project-offer-'+Number(o.id)+'"><strong>'+esc(o.title)+'</strong>'
+            +'<p class="skipi-sc-text">'+esc(o.summary).replace(/\n/g,'<br>')+'</p>'
+            +'<p class="company-hint">'+esc(coT('For','Для кого'))+': '+esc(o.audience||coT('all seafarers','все моряки'))+'</p>'
+            +(go?'<button type="button" class="btn btn-sm btn-outline" data-qa="skipi-project-offer-open" onclick="skipiProjectsOfferLink('+Number(p.id)+','+Number(o.id)+')">'+esc(coT('Open','Открыть'))+'</button>':'')+'</article>';
+    }).join('')+'</div>';
+}
+function skipiProjectsOfferLink(pid,oid){
+    var p=(_skipiProjects.projects||[]).filter(function(x){ return Number(x.id)===Number(pid); })[0];
+    var o=p&&Array.isArray(p.offers)?p.offers.filter(function(x){ return Number(x.id)===Number(oid); })[0]:null;
+    if(o&&/^https?:\/\/[^\s]+$/.test(String(o.link||'')))return openExternalUrlSafe(String(o.link));
+}
 function skipiProjectsBy(p){
     var c=p.company||{}; if(!c.name)return '';
     return coT('By ','Проект: ')+c.name+(c.country?' · '+c.country:'');
@@ -6676,6 +6764,7 @@ function skipiProjectsPaint(){
             +'<p class="skipi-sc-text" data-qa="skipi-project-summary">'+esc(open.summary).replace(/\n/g,'<br>')+'</p>'
             +'<dl class="company-facts"><dt>'+esc(coT('Who it is for','Для кого'))+'</dt><dd>'+esc(open.audience||coT('all seafarers','все моряки'))+'</dd>'
             +(open.tags?'<dt>'+esc(coT('Tags','Теги'))+'</dt><dd>'+esc(open.tags)+'</dd>':'')+'</dl>'
+            +skipiProjectsOffersHtml(open)
             +'<div class="company-actions"><button type="button" class="btn btn-accent" data-qa="skipi-project-website" onclick="skipiProjectsWebsite('+Number(open.id)+')">'+esc(coT('Website','Сайт проекта'))+'</button></div></section>';
         return;
     }

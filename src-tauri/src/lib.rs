@@ -222,6 +222,8 @@ pub fn run() {
             projects::company_get,
             projects::company_profile_save,
             projects::company_project_submit,
+            projects::company_offer_add,
+            projects::company_offer_remove,
             chartering::chartering_access,
             chartering::chartering_market,
             chartering::chartering_pulse,
