@@ -365,25 +365,83 @@ pub async fn vessel_file_remove(state: State<'_, AppState>, file_id: u64) -> Res
     run(file_path(file_id, ""), Call::Delete, Some(token)).await
 }
 
-/// `{name, mime, data_base64}` — the file itself, named by its title.
-#[tauri::command]
-pub async fn vessel_file_content(state: State<'_, AppState>, file_id: u64) -> Result<Value, String> {
-    let token = token_or_err(&state)?;
-    run_long(file_path(file_id, "/content"), None, token).await
+// Case 928 (owner 21.12.2026): a file opened once opens again without downloading. A file never changes under its
+// number — a new revision is a new file with a new number — so the number is the key, and an update is picked up by
+// itself. The cache belongs to the account's vault: another account on this device does not open it from here.
+fn vessel_cache(app: &tauri::AppHandle, state: &State<'_, AppState>, file_id: u64) -> Option<std::path::PathBuf> {
+    use std::hash::{Hash, Hasher};
+    use tauri::Manager;
+    let vault = state.vault_path.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    vault.hash(&mut hasher);
+    let base = app.path().app_cache_dir().ok()?;
+    Some(cache_dir_for(&base, hasher.finish(), file_id))
 }
 
-/// `{title, section, doc_date, part, parts, text, ...}` — the text Skipi read from the file.
+fn cache_dir_for(base: &std::path::Path, account: u64, file_id: u64) -> std::path::PathBuf {
+    base.join("skipi-vessel")
+        .join(format!("{account:016x}"))
+        .join(file_id.to_string())
+}
+
+fn read_cached(dir: Option<&std::path::Path>, key: &str) -> Option<Value> {
+    let raw = std::fs::read(dir?.join(key)).ok()?;
+    serde_json::from_slice(&raw).ok()
+}
+
+fn write_cached(dir: Option<&std::path::Path>, key: &str, value: &Value) {
+    if let Some(dir) = dir {
+        if std::fs::create_dir_all(dir).is_ok() {
+            let _ = std::fs::write(dir.join(key), value.to_string());
+        }
+    }
+}
+
+async fn cached_or_fetch(
+    dir: Option<&std::path::Path>,
+    key: &str,
+    fetch: impl std::future::Future<Output = Result<Value, String>>,
+) -> Result<Value, String> {
+    if let Some(kept) = read_cached(dir, key) {
+        return Ok(kept);
+    }
+    let fresh = fetch.await?;
+    write_cached(dir, key, &fresh);
+    Ok(fresh)
+}
+
+/// `{name, mime, data_base64}` — the file itself, named by its title; from the device's cache after the first time.
+#[tauri::command]
+pub async fn vessel_file_content(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    file_id: u64,
+) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    let dir = vessel_cache(&app, &state, file_id);
+    cached_or_fetch(
+        dir.as_deref(),
+        "content.json",
+        run_long(file_path(file_id, "/content"), None, token),
+    )
+    .await
+}
+
+/// `{title, section, doc_date, part, parts, text, ...}` — the text Skipi read from the file; cached like the file.
 #[tauri::command]
 pub async fn vessel_file_text(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     file_id: u64,
     part: Option<u32>,
 ) -> Result<Value, String> {
     let token = token_or_err(&state)?;
-    run(
-        file_path(file_id, &format!("/text/{}", part.unwrap_or(1).max(1))),
-        Call::Get,
-        Some(token),
+    let part = part.unwrap_or(1).max(1);
+    let dir = vessel_cache(&app, &state, file_id);
+    cached_or_fetch(
+        dir.as_deref(),
+        &format!("text-{part}.json"),
+        run(file_path(file_id, &format!("/text/{part}")), Call::Get, Some(token)),
     )
     .await
 }
@@ -454,7 +512,13 @@ pub async fn vessel_file_open(
     if cfg!(any(target_os = "android", target_os = "ios")) {
         return Err("not_supported".to_string());
     }
-    let file = run_long(file_path(file_id, "/content"), None, token).await?;
+    let cached = vessel_cache(&app, &state, file_id);
+    let file = cached_or_fetch(
+        cached.as_deref(),
+        "content.json",
+        run_long(file_path(file_id, "/content"), None, token),
+    )
+    .await?;
     let name = cache_file_name(file.get("name").and_then(Value::as_str).unwrap_or("file"));
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(
@@ -464,11 +528,14 @@ pub async fn vessel_file_open(
                 .as_bytes(),
         )
         .map_err(|_| "file_unreadable".to_string())?;
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|_| "failed".to_string())?
-        .join("skipi-vessel");
+    let dir = match cached {
+        Some(dir) => dir,
+        None => app
+            .path()
+            .app_cache_dir()
+            .map_err(|_| "failed".to_string())?
+            .join("skipi-vessel"),
+    };
     std::fs::create_dir_all(&dir).map_err(|_| "failed".to_string())?;
     let path = dir.join(name);
     std::fs::write(&path, bytes).map_err(|_| "failed".to_string())?;
@@ -501,6 +568,28 @@ fn open_in_system(path: &std::path::Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_cached_by_account_and_number_and_read_back_without_the_network() {
+        let base = std::env::temp_dir().join(format!("skipi-vessel-cache-{}", std::process::id()));
+        let one = cache_dir_for(&base, 7, 17);
+        let other_account = cache_dir_for(&base, 8, 17);
+        let new_revision = cache_dir_for(&base, 7, 18);
+        assert_ne!(one, other_account);
+        assert_ne!(one, new_revision);
+        assert!(one.ends_with("17") && one.starts_with(base.join("skipi-vessel")));
+        assert!(read_cached(Some(&one), "content.json").is_none());
+        let file = json!({"name": "CAPACITY DATA.pdf", "mime": "application/pdf", "data_base64": "JVBERi0="});
+        write_cached(Some(&one), "content.json", &file);
+        assert_eq!(read_cached(Some(&one), "content.json"), Some(file));
+        assert!(read_cached(Some(&other_account), "content.json").is_none());
+        assert!(read_cached(None, "content.json").is_none());
+        let fetched = tauri::async_runtime::block_on(cached_or_fetch(Some(&one), "content.json", async {
+            Err::<Value, String>("the network is not asked for a cached file".to_string())
+        }));
+        assert!(fetched.is_ok());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn a_cached_file_keeps_its_title_and_loses_path_characters() {

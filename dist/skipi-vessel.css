@@ -75,3 +75,15 @@ button.svm-trust{min-height:36px;padding:4px 10px;border:1px solid var(--border)
 .svm-check input{margin-top:3px;flex:0 0 auto;}
 .svm-warn{font-size:13px;color:var(--red);line-height:1.4;overflow-wrap:anywhere;}
 .svm-danger{color:var(--red);}
+/* 0.2.6, case 929: each picked file on one line — name, size, where it is; labelled fields; the consent explanation folds */
+.svm-stage-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0;}
+.svm-stage-head .svm-stage-name{flex:1 1 140px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:13px;}
+.svm-stage-size{font-size:12px;color:var(--text2);}
+.svm-stage-going{border-style:solid;}
+.svm-state{font-size:12px;font-weight:600;color:var(--text2);}
+.svm-state-sending{color:var(--accent);}
+.svm-state-saved{color:var(--text);}
+.svm-state-error{color:var(--red);}
+.svm-field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text2);}
+.svm-rights{display:flex;flex-direction:column;gap:4px;}
+.svm-more summary{cursor:pointer;font-size:12px;color:var(--accent);}
