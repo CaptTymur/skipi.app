@@ -1581,6 +1581,10 @@ body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, 
 .hood-tab svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .hood-tab span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .hood-tab.active { color:var(--accent); }
+/* case 933: the number of jobs that fit the profile, on the Jobs icon */
+.hood-tab { position:relative; }
+.hood-badge { position:absolute; top:2px; left:50%; margin-left:5px; min-width:17px; height:17px; padding:0 4px; box-sizing:border-box; border-radius:9px; background:var(--red,#d9534f); color:#fff; font-size:10px; font-weight:700; line-height:17px; text-align:center; pointer-events:none; }
+.hood-badge[hidden] { display:none; }
 .hood-tab[data-tab="ch-counterparties"] span { font-size:10px; letter-spacing:-.2px; } /* case 867: the longest name fits a 390 px phone */
 .hood-tab:active { transform:translateY(1px); }
 body.hood-bar .mobile-shell { padding-bottom:0; }
@@ -2319,7 +2323,7 @@ body.mobile-mode .trust-contribution-event{grid-template-columns:1fr;}
          colour. Shown by hoodChrome(); crewing and chartering keep their grid. -->
     <nav class="hood-tabbar" id="hood-tabbar" data-qa="hood-tabbar" aria-label="Skipi" style="display:none;">
         <button class="hood-tab" type="button" data-tab="home" data-qa="tab-home" onclick="hoodTab('home')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h5v-6h3v6h5V9"/></svg><span id="hood-tab-label-home">Home</span></button>
-        <button class="hood-tab" type="button" data-tab="jobs" data-qa="tab-jobs" onclick="hoodTab('jobs')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7"/><path d="M3 12.5h18"/></svg><span id="hood-tab-label-jobs">Jobs</span></button>
+        <button class="hood-tab" type="button" data-tab="jobs" data-qa="tab-jobs" onclick="hoodTab('jobs')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7"/><path d="M3 12.5h18"/></svg><span id="hood-tab-label-jobs">Jobs</span><b class="hood-badge" id="hood-jobs-badge" data-qa="tab-jobs-badge" hidden></b></button>
         <button class="hood-tab" type="button" data-tab="myvessel" data-qa="tab-myvessel" onclick="hoodTab('myvessel')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 15.5h19l-2.6 4.5H5.1z"/><path d="M5 15.5 6.2 10h11.6l1.2 5.5"/><path d="M9 10V6.5h6V10"/><path d="M12 3.5v3"/></svg><span id="hood-tab-label-myvessel">My Vessel</span></button>
         <button class="hood-tab" type="button" data-tab="chat" data-qa="tab-chat" onclick="hoodTab('chat')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z"/><path d="M18.5 2.5v4M16.5 4.5h4"/><path d="M5.5 16.5v4M3.5 18.5h4"/></svg><span id="hood-tab-label-chat">AI</span></button>
         <button class="hood-tab" type="button" data-tab="profile" data-qa="tab-profile" onclick="hoodTab('profile')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg><span id="hood-tab-label-profile">Profile</span></button>
@@ -8459,6 +8463,7 @@ function hoodChrome(){
     if(cr)crewingBarMark();
     if(!on)return;
     hoodRailBuild();
+    jobsBadgeRefresh(false);   // case 933: the number on the Jobs icon follows the feed and the profile
     var ru=getUiLang()==='ru',cur=hoodTabOf(mobileView);
     document.querySelectorAll('.hood-tab').forEach(function(btn){
         var tab=btn.getAttribute('data-tab'),active=tab===cur;
@@ -30607,6 +30612,63 @@ function jobsProfileAcceptsCitizenship(p, nationality){
     if(!codes.length)return true;
     var code=JOBS_CITIZENSHIP_CODE[String(nationality||'').trim()]||'';
     return !!code&&codes.indexOf(code)>=0;
+}
+// Case 933 (owner 21.12.2026): the Jobs icon of the bottom bar carries the number of live jobs that fit the seafarer's
+// profile - his rank, at least one of his vessel types, and his citizenship under the conditions of the job. A job open to
+// any citizenship fits; an unknown rank, vessel type or citizenship is never called a match. The count reads the feed and
+// the profile, not the search or the filters of the list, and each job is counted once.
+function jobsBadgeTypes(sp){
+    return String((sp&&sp.preferred_vessel_types)||'').split(',').map(function(x){ return String(x).trim(); }).filter(Boolean);
+}
+function jobsBadgeCount(items, sp){
+    var rank=jobsNormText(canonicalRank(jobsProfilesOwnRank(sp)));
+    var types=jobsBadgeTypes(sp).map(function(x){ return jobsNormText(jobsVesselTypeLabel(x)); }).filter(Boolean);
+    if(!rank||!types.length)return 0;
+    var seen={}, n=0;
+    jobsProfilesVisibleItems(items).forEach(function(p){
+        var id=String(p.profile_id).trim();
+        if(seen[id])return;
+        if(jobsNormText(canonicalRank(String(p.rank).trim()))!==rank)return;
+        if(types.indexOf(jobsNormText(jobsVesselTypeLabel(p.vessel_type)))<0)return;
+        if(!jobsProfileAcceptsCitizenship(p, sp&&sp.nationality))return;
+        seen[id]=true; n++;
+    });
+    return n;
+}
+// A number when something fits; nothing when nothing does or when the feed could not be read - never «0».
+function jobsBadgePaint(n){
+    var el=document.getElementById('hood-jobs-badge');
+    if(!el)return;
+    var show=typeof n==='number'&&n>0;
+    el.hidden=!show;
+    el.textContent=show?(n>99?'99+':String(n)):'';
+    if(show)el.setAttribute('aria-label', n+(getUiLang()==='ru'?' вакансий подходят профилю':' jobs fit your profile'));
+    else el.removeAttribute('aria-label');
+}
+// The feed is read at the start of a session, when the rank or the vessel types of the profile change, and at most once in
+// JOBS_BADGE_EVERY; every other call recounts what was read with the profile as it is now. The server puts the jobs of the
+// asked rank and vessel type first, so each vessel type of the profile is asked for on its own.
+var jobsBadgeFeed=null, jobsBadgeKey='', jobsBadgeAt=0, jobsBadgeBusy=false, JOBS_BADGE_EVERY=600000;
+async function jobsBadgeRefresh(fetch){
+    if(jobsBadgeBusy)return;
+    jobsBadgeBusy=true;
+    try{
+        var sp=null;
+        try{ sp=await invoke('get_seafarer_personal'); }catch(e){ sp=null; }
+        if(!sp){ jobsBadgePaint(null); return; }
+        var rank=jobsProfilesOwnRank(sp), types=jobsBadgeTypes(sp).slice(0,4), key=rank+'|'+types.join(',');
+        if(!rank||!types.length){ jobsBadgePaint(0); return; }
+        if(fetch||!jobsBadgeFeed||key!==jobsBadgeKey||Date.now()-jobsBadgeAt>JOBS_BADGE_EVERY){
+            var all=[];
+            try{
+                for(var i=0;i<types.length;i++){
+                    all=all.concat(await invoke('fetch_published_profiles',{rank:rank,vesselType:types[i],includeSearchMode:false})||[]);
+                }
+            }catch(e){ jobsBadgeFeed=null; jobsBadgePaint(null); return; }
+            jobsBadgeFeed=all; jobsBadgeKey=key; jobsBadgeAt=Date.now();
+        }
+        jobsBadgePaint(jobsBadgeCount(jobsBadgeFeed, sp));
+    }finally{ jobsBadgeBusy=false; }
 }
 var jobsOpenProfiles={};
 function jobsFeedLoadingHtml(){
