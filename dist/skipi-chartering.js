@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.21.2';
+  var VERSION = '1.21.3';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1739,26 +1739,42 @@
   // «No cargo passed the checks» while four cargoes at 90 / 100 were a cleared field away. The note says how much of the
   // match is shown and lifts the narrowing for this record on one press; the words themselves stay in the field.
   function suitWide(side) { var w = state.suitWide, x = side === 'cargo' ? state.pos : state.cargo; return !!(w && x && w.side === side && w.id === x.id); }
-  function scopeNote(side, shown, all) {
-    var q = clean(side === 'fleet' ? state.fq : state.q), n = activeCount(state.flt[side]), wide = suitWide(side);
-    if ((!q && !n) || (!wide && shown >= all)) return '';
-    var by = [q ? t('the search «' + q + '»', 'поиск «' + q + '»') : '', n ? t('the filter (' + n + ')', 'фильтр (' + n + ')') : ''].filter(Boolean).join(t(' and ', ' и '));
-    var what = side === 'fleet' ? t('ships', 'судов') : t('cargoes', 'грузов');
-    return '<div class="scm-note" data-qa="suit-scope-' + side + '">' + esc(wide ? t('The whole match is shown; ' + by + ' is set aside for this record.', 'Показан весь подбор; ' + by + ' для этой записи не применяется.')
-      : t('Narrowed by ' + by + ': ' + shown + ' of ' + all + ' suitable ' + what + ' are shown.', 'Сужено: ' + by + ' — показано ' + shown + ' из ' + all + ' подходящих ' + what + '.'))
-      + ' <button type="button" class="scm-btn scm-small" data-qa="suit-' + (wide ? 'narrow' : 'all') + '-' + side + '" onclick="SkipiChartering.suitAll(\'' + side + '\')">'
-      + esc(wide ? t('Narrow by it again', 'Сузить снова') : t('Show the whole match', 'Показать весь подбор')) + '</button></div>';
-  }
-  function fits(rows) { return rows.filter(function (r) { return r.m.fit; }).length; }
-  // `every` — the whole match when `rows` is narrowed: what the opened record itself lacks is a fact of the record, not of
-  // the narrowed selection (case 905).
-  function suitHtml(rows, rowFn, kind, every) {
+  // Case 938 (Montline 21.12.2026): «1 of 116 suitable cargoes» stood above «No cargo passed the checks» — the 116 were candidates
+  // that were not excluded, most of them to confirm. A match is counted in its three groups wherever it is shown: passed the
+  // checks, to confirm, excluded; candidates are not called suitable in bulk.
+  function suitAsk(rows, kind, every) {   // marks on each row what the candidate is to confirm; returns what the opened record itself lacks
     var own = [], mine = kind === 'fleet' ? 'c' : 'p', theirs = kind === 'fleet' ? 'p' : 'c';
     // 1.18.1 (case 835): a conditional intake is stated — it is to check on the candidate, never «not stated» for the opened ship
     (every || rows).forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (k !== 'intake' && own.indexOf(k) < 0) own.push(k); }); });
     rows.forEach(function (r) { r.m.ask = (r.m['gap' + theirs.toUpperCase()] || []).filter(function (k) { return own.indexOf(k) < 0; }).map(function (k) { return gapWord(theirs, k); }); });
-    own = own.map(function (k) { return gapWord(mine, k); });
-    var ok = rows.filter(function (r) { return r.m.fit && !r.m.ask.length; }), ask = rows.filter(function (r) { return r.m.fit && r.m.ask.length; }), out = rows.filter(function (r) { return !r.m.fit; });
+    return own.map(function (k) { return gapWord(mine, k); });
+  }
+  function suitGroups(rows) {
+    return { ok: rows.filter(function (r) { return r.m.fit && !askOf(r.m).length; }), ask: rows.filter(function (r) { return r.m.fit && askOf(r.m).length; }), out: rows.filter(function (r) { return !r.m.fit; }) };
+  }
+  function suitCountsText(rows, inLine) {
+    var g = suitGroups(rows);
+    return (inLine ? t('passed the checks: ', 'прошли проверку: ') : t('Passed the checks: ', 'Прошли проверку: ')) + g.ok.length
+      + ' · ' + (inLine ? t('to confirm: ', 'уточнить: ') : t('To confirm: ', 'Уточнить: ')) + g.ask.length + ' · ' + (inLine ? t('excluded: ', 'исключены: ') : t('Excluded: ', 'Исключены: ')) + g.out.length;
+  }
+  // The line above a match: what stands in the list now, by group. `every` — the whole match, when `rows` is narrowed.
+  function suitCountsHtml(side, rows, every) {
+    suitAsk(every || rows, side, every || rows);
+    return '<div class="scm-note scm-suit-counts" data-qa="suit-counts-' + side + '">' + esc(suitCountsText(rows)) + '</div>';
+  }
+  function scopeNote(side, narrow, all) {
+    var q = clean(side === 'fleet' ? state.fq : state.q), n = activeCount(state.flt[side]), wide = suitWide(side);
+    if ((!q && !n) || (!wide && narrow.length >= all.length)) return '';
+    var by = [q ? t('the search «' + q + '»', 'поиск «' + q + '»') : '', n ? t('the filter (' + n + ')', 'фильтр (' + n + ')') : ''].filter(Boolean).join(t(' and ', ' и '));
+    return '<div class="scm-note" data-qa="suit-scope-' + side + '">' + esc(wide ? t('The whole match is shown; ' + by + ' is set aside for this record.', 'Показан весь подбор; ' + by + ' для этой записи не применяется.')
+      : t('Narrowed by ' + by + '. In the whole match — ' + suitCountsText(all, true) + '.', 'Сужено: ' + by + '. Во всём подборе — ' + suitCountsText(all, true) + '.'))
+      + ' <button type="button" class="scm-btn scm-small" data-qa="suit-' + (wide ? 'narrow' : 'all') + '-' + side + '" onclick="SkipiChartering.suitAll(\'' + side + '\')">'
+      + esc(wide ? t('Narrow by it again', 'Сузить снова') : t('Show the whole match', 'Показать весь подбор')) + '</button></div>';
+  }
+  // `every` — the whole match when `rows` is narrowed: what the opened record itself lacks is a fact of the record, not of
+  // the narrowed selection (case 905).
+  function suitHtml(rows, rowFn, kind, every) {
+    var own = suitAsk(rows, kind, every), g = suitGroups(rows), ok = g.ok, ask = g.ask, out = g.out;
     var h = (own.length ? '<div class="scm-note" data-qa="suit-own-gap-' + kind + '">' + esc((kind === 'fleet' ? t('Not stated for this cargo: ', 'У этого груза не указано: ') : t('Not stated for this ship: ', 'У этого судна не указано: ')) + own.join(', ')
       + t(' — not compared; the list is checked on the rest.', ' — не сравнивалось; список проверен по остальному.')) + '</div>' : '') + (ok.length ? ok.map(rowFn).join('') : '<div class="scm-note" data-qa="suit-none-' + kind + '">' + esc(rows.length
       ? (kind === 'fleet' ? t('No ship passed the checks. See below what is to confirm and why the others are excluded.', 'Ни одно судно не прошло проверку. Ниже — что уточнить и почему остальные исключены.')
@@ -2012,7 +2028,7 @@
       if (!state.pos && state.btab === 'orders' && !mineOnly) { left += ordersBoardHtml(); rows = []; cargoHead = ''; }
       else left += cargoHead + (state.pos ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Ships', 'Суда'), '')) + '</div>' + (dense('cargo') ? denseHead('cargo') : '');
       if (!rows.length && cargoHead && !state.pos) left += '<div class="scm-note" data-qa="bazar-cargo-empty">' + emptyText(q || activeCount(state.flt.cargo), mineCargo, mineCargo ? t('Nothing published yet. Press «Add» and your cargo goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — груз выйдет на Базар.') : t('No cargo here yet. Press + to add one.', 'Грузов пока нет. Нажмите +, чтобы добавить.'), 'cargo') + '</div>';
-      if (state.pos) left += indicativeNote(state.pos) + scopeNote('cargo', fits(rowsNarrow), fits(rowsAll)) + (suitOnMap() ? suitMapHtml('pos', rows) : suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo', rowsAll));
+      if (state.pos) left += indicativeNote(state.pos) + suitCountsHtml('cargo', rows, rowsAll) + scopeNote('cargo', rowsNarrow, rowsAll) + (suitOnMap() ? suitMapHtml('pos', rows) : suitHtml(rows, function (r) { return boardCargoRow(r.x, r.m); }, 'cargo', rowsAll));
       else rows.forEach(function (r) { left += boardCargoRow(r.x, r.m); });
       left += '</div>';
     }
@@ -2044,7 +2060,7 @@
       if (sharedGone(state.cargo)) right += '<div class="scm-note" data-qa="suit-timed-out">' + esc(t('Ships are not matched to a listing that has timed out.', 'К записи с истёкшим сроком суда не подбираются.')) + '</div>';
       else if (state.cargo) right += indicativeNote(state.cargo) + (spotCargo(state.cargo) ? '<div class="scm-note" data-qa="suit-spot-note">' + esc(t('Spot cargo without a laycan: a ship that opens within 10 days from today counts as in time. This is an assumption of the match, not the dates of the cargo.',
         'Спотовый груз без лейкана: судно, которое открывается в ближайшие 10 дней, считается успевающим. Это допущение подбора, а не даты груза.')) + '</div>' : '')
-        + scopeNote('fleet', fits(prowNarrow), fits(prowAll)) + (suitOnMap() ? suitMapHtml('cargo', prow) : suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet', prowAll));
+        + suitCountsHtml('fleet', prow, prowAll) + scopeNote('fleet', prowNarrow, prowAll) + (suitOnMap() ? suitMapHtml('cargo', prow) : suitHtml(prow, function (r) { return boardPosRow(r.x, r.m, r.n); }, 'fleet', prowAll));
       else prow.forEach(function (r) { right += boardPosRow(r.x, r.m, r.n); });
       right += '</div>';
     }
