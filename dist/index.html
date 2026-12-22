@@ -8309,19 +8309,23 @@ function mobileSetBottomNav(showNav){
 var HOOD_RAIL_KEY='skipi-hood-rail-v1';
 var HOOD_RAIL_MAX=4;                                            // besides Home
 var HOOD_RAIL_DEFAULT=['jobs','myvessel','apps','profile'];
-var HOOD_RAIL_ITEMS=['jobs','myvessel','apps','profile','chat','docs','experience','cv','packages','dispatch','information','vessels','ports'];
+// Case 934 (owner 22.12.2026, answer on the page: «Profile всегда справа и не убирается; AI в рейку не ставится, ChatGPT и Claude
+// остаются плитками на Home»): Profile is always the last tab and is not a choice; AI is not offered for the bar; a bar saved with
+// AI in it simply shows Profile in its place; the profile card therefore never stands on Home under the bar.
+var HOOD_RAIL_ITEMS=['jobs','myvessel','apps','profile','docs','experience','cv','packages','dispatch','information','vessels','ports'];
 function hoodRailItemOpen(id){return id!=='profile'||seafarerProfileOpen();}
+function hoodRailFixed(){return seafarerProfileOpen()?['profile']:[];}
 function hoodRailSaved(){
     try{var a=JSON.parse(localStorage.getItem(HOOD_RAIL_KEY)||'null');if(Array.isArray(a))return a;}catch(e){}
     return HOOD_RAIL_DEFAULT.slice();
 }
 // The modules in the bar after Home, in the chosen order.
 function hoodRail(){
-    var seen={};
+    var seen={},fixed=hoodRailFixed();
     return hoodRailSaved().filter(function(id){
-        if(seen[id]||HOOD_RAIL_ITEMS.indexOf(id)<0||!hoodRailItemOpen(id))return false;
+        if(seen[id]||HOOD_RAIL_ITEMS.indexOf(id)<0||fixed.indexOf(id)>=0||!hoodRailItemOpen(id))return false;
         seen[id]=1;return true;
-    }).slice(0,HOOD_RAIL_MAX);
+    }).slice(0,HOOD_RAIL_MAX-fixed.length).concat(fixed);
 }
 function hoodRailSave(list){try{localStorage.setItem(HOOD_RAIL_KEY,JSON.stringify(list));}catch(e){}}
 // Tiles of the Home grid that stand in the bar (Chat stands for the Claude and ChatGPT tiles).
@@ -8385,12 +8389,13 @@ function hoodRailBuild(){
         btn.style.order=String(at>=0?at:99);
     });
 }
-// Settings → Bottom bar: Home stands first and is not chosen; up to four modules after it, in the order ticked.
+// Settings → Bottom bar: Home stands first and Profile last, neither is chosen (case 934); up to three modules between them, in the
+// order ticked.
 function hoodRailSettingsHtml(){
-    var ru=getUiLang()==='ru',rail=hoodRail(),full=rail.length>=HOOD_RAIL_MAX;
+    var ru=getUiLang()==='ru',rail=hoodRail(),fixed=hoodRailFixed(),room=HOOD_RAIL_MAX-fixed.length,full=rail.length-fixed.length>=room;
     var h='<div class="setting-desc" style="margin-bottom:10px;">'+mobileEsc(ru
-        ?'Главная всегда первая. Выберите ещё до '+HOOD_RAIL_MAX+' модулей — они встанут в нижнюю панель в порядке выбора и уйдут с Главной.'
-        :'Home is always first. Choose up to '+HOOD_RAIL_MAX+' more modules — they stand in the bottom bar in the order you tick them and leave the Home grid.')+'</div>';
+        ?'Главная всегда первая'+(fixed.length?', Профиль всегда последний':'')+'. Выберите ещё до '+room+' модулей — они встанут в нижнюю панель в порядке выбора и уйдут с Главной.'
+        :'Home is always first'+(fixed.length?', Profile is always last':'')+'. Choose up to '+room+' more modules — they stand in the bottom bar in the order you tick them and leave the Home grid.')+'</div>';
     // The settings module styles its own rows; these carry their layout inline so a module stylesheet cannot stack them.
     var row='display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;text-align:left !important;padding:12px 4px !important;margin:0 !important;border-bottom:1px solid var(--border,#e3e6ea);';
     var name='flex:1 1 auto !important;display:block !important;text-align:left !important;font-size:16px;';
@@ -8398,11 +8403,16 @@ function hoodRailSettingsHtml(){
     var box='flex:0 0 auto !important;display:inline-block !important;width:22px !important;height:22px !important;margin:0 !important;accent-color:var(--accent,#004766);';
     h+='<div data-qa="rail-home" style="'+row+'"><span style="'+box+'text-align:center;color:var(--accent,#004766);" aria-hidden="true">✓</span><span style="'+name+'">'+mobileEsc(ru?'Главная':'Home')+'</span><span style="'+pos+'">1</span></div>';
     HOOD_RAIL_ITEMS.filter(hoodRailItemOpen).forEach(function(id){
+        if(fixed.indexOf(id)>=0)return;
         var at=rail.indexOf(id),on=at>=0,pair=HOOD_TITLES[id]||[id,id];
         h+='<label data-qa="rail-item-'+id+'" style="'+row+'cursor:pointer;'+(!on&&full?'opacity:.55;':'')+'">'
           +'<input type="checkbox" style="'+box+'"'+(on?' checked':'')+(!on&&full?' disabled':'')+' onchange="hoodRailToggle(\''+id+'\',this.checked)">'
           +'<span style="'+name+'">'+mobileEsc(ru?pair[1]:pair[0])+'</span>'
           +(on?'<span data-qa="rail-pos-'+id+'" style="'+pos+'">'+(at+2)+'</span>':'')+'</label>';
+    });
+    fixed.forEach(function(id){
+        var pair=HOOD_TITLES[id]||[id,id];
+        h+='<div data-qa="rail-fixed-'+id+'" style="'+row+'"><span style="'+box+'text-align:center;color:var(--accent,#004766);" aria-hidden="true">✓</span><span style="'+name+'">'+mobileEsc(ru?pair[1]:pair[0])+'</span><span style="'+pos+'">'+(rail.indexOf(id)+2)+'</span></div>';
     });
     h+='<button class="btn btn-sm" type="button" data-qa="rail-reset" style="margin-top:12px;" onclick="hoodRailReset()">'+mobileEsc(ru?'Как было: Работа, Моё судно, Приложения, Профиль':'Default: Jobs, My Vessel, Apps, Profile')+'</button>';
     return h;
@@ -8414,8 +8424,9 @@ function hoodRailApply(list){
     if(mobileView==='home'&&typeof mobileShow==='function')mobileShow('home');else hoodChrome();
 }
 function hoodRailToggle(id,on){
-    var list=hoodRail().filter(function(x){return x!==id;});
-    if(on&&list.length<HOOD_RAIL_MAX)list.push(id);
+    var fixed=hoodRailFixed();
+    var list=hoodRail().filter(function(x){return x!==id&&fixed.indexOf(x)<0;});
+    if(on&&fixed.indexOf(id)<0&&list.length<HOOD_RAIL_MAX-fixed.length)list.push(id);
     hoodRailApply(list);
 }
 function hoodRailReset(){hoodRailApply(HOOD_RAIL_DEFAULT.slice());}
