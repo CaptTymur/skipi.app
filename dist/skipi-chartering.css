@@ -259,6 +259,8 @@ select.scm-pill{cursor:pointer;padding-right:4px;}
 .scm-pulse b{color:var(--text);font-weight:700;}
 .scm-pulse-dot{width:8px;height:8px;border-radius:50%;background:var(--scm-go);flex:none;animation:scm-beat 2.4s ease-in-out infinite;}
 .scm-pulse-on{color:var(--scm-go);font-weight:600;}
+.scm-pulse-is-late .scm-pulse-dot{background:var(--orange,#d98a00);animation:none;}
+.scm-pulse-late{color:var(--orange,#b36b00);font-weight:600;}
 .scm-tick{flex:1 1 220px;min-width:0;overflow:hidden;}
 .scm-tick-open{all:unset;cursor:pointer;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 .scm-tick-open:hover .scm-tick-t,.scm-tick-open:focus-visible .scm-tick-t{text-decoration:underline;}
