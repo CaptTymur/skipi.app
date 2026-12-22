@@ -12420,7 +12420,9 @@ function pilotJobsPaintDetail(){
         +(about?'<h3>'+t('Job description','Описание работы')+'</h3><p class="pj-about" data-qa="jobs-profile-about-text">'+esc(about)+'</p>':'')
         +'<p class="pj-note">'+esc(tr('jobs.profiles.sub'))+'</p>'
         +'<div id="pj-response">'+jobsProfileRespondHtml(p,b.endpoint,b.identity,receipt)+'</div>'
-        +'<div class="jr-foot"><button type="button" class="sp-action sp-wide" data-pj-apply onclick="document.getElementById(\'pj-response\').scrollIntoView({block:\'center\',behavior:\'smooth\'})">'+(receipt?t('View application','Посмотреть отклик'):t('Apply now','Откликнуться'))+'</button></div></article>';
+        // Case 932 (owner 21.12.2026): «Apply» and a second «Apply now» stood one above the other. The one button to apply is in
+        // the response block, after the lines about the recipient; the bar under the card stays only to show a sent response.
+        +(receipt?'<div class="jr-foot"><button type="button" class="sp-action sp-wide" data-pj-view onclick="document.getElementById(\'pj-response\').scrollIntoView({block:\'center\',behavior:\'smooth\'})">'+t('View application','Посмотреть отклик')+'</button></div>':'')+'</article>';
 }
 
 async function renderMobileJobs(){
@@ -31187,6 +31189,8 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     }
     h+='<div data-qa="jobs-respond-irreversible" style="font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:8px;">'
       +esc(tr('jobs.profiles.respond_irreversible'))+'</div>';
+    // Case 932: who receives the response and what is sent is read BEFORE the button, not under it.
+    h+=jobsRespondDisclosureHtml(profile);
     h+=jobsNameAskHtml(pid, identity);
     h+='<button type="button" class="btn btn-accent" data-qa="jobs-respond-btn"'
       +' id="jobs-respond-btn-'+escAttr(pid)+'" style="display:block;width:100%;font-size:16px;font-weight:700;padding:12px;border-radius:10px;"'
@@ -31194,7 +31198,6 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
       +esc(tr('jobs.profiles.respond'))+'</button>';
     h+='<div data-qa="jobs-respond-status" id="jobs-respond-status-'+escAttr(pid)+'"'
       +' role="status" style="font-size:12px;margin-top:8px;line-height:1.45;"></div>';
-    h+=jobsRespondDisclosureHtml(profile);
     return h+'</div>';
 }
 
@@ -31311,7 +31314,7 @@ function jobsRespondDisclosureHtml(profile){
         'What is sent: your full CV (name and surname, date of birth, rank, nationality, contacts, certificates, sea service), your age, your sea time by rank, and your contact e-mail.',
         'What is not sent: scans of your passport, seaman\'s book or other documents, and the rest of your profile.'
     ];
-    var h='<div data-qa="jobs-respond-disclosure" style="font-size:11px;color:var(--text2);margin-top:6px;line-height:1.5;">';
+    var h='<div data-qa="jobs-respond-disclosure" style="font-size:11px;color:var(--text2);margin:0 0 10px;line-height:1.5;">';
     lines.forEach(function(l){ h+='<div>'+esc(l)+'</div>'; });
     return h+'</div>';
 }
