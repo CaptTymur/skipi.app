@@ -66,3 +66,43 @@ pub async fn company_offer_remove(state: State<'_, AppState>, offer_id: i64) -> 
     let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
     run(format!("{COMPANY}/offers/{offer_id}/remove"), Call::Post(serde_json::json!({})), Some(token)).await
 }
+
+// Check-in in a project — the common base for every project (owner 22.12.2026: «посадочное место должно быть универсальным…
+// сюрвеер это пилот»). The company turns it on for its project and names the services; a seafarer checks in on the showcase
+// (a port, the dates, the services, the own card, the consent); the company of the project decides by its letter. The page
+// sends the fields as typed; the accounts server checks them (`webapp/project_checkin.py`).
+
+/// The check-in settings of the company's own project `{on, services, certified, car}`; the answer is the whole state.
+#[tauri::command]
+pub async fn company_project_checkin(state: State<'_, AppState>, project_id: i64, body: Value) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{COMPANY}/projects/{project_id}/checkin"), Call::Post(body), Some(token)).await
+}
+
+/// `{checkin, background, setup}` — the seafarer's check-in in the project, what Skipi adds from the profile, the settings.
+#[tauri::command]
+pub async fn project_checkin_get(state: State<'_, AppState>, project_id: i64) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{PATH}/{project_id}/checkin"), Call::Get, Some(token)).await
+}
+
+/// The check-in for the decision of the project; refusals `port`, `dates`, `services`, `certificate`, `fill`, `consent`, `rate`.
+#[tauri::command]
+pub async fn project_checkin_save(state: State<'_, AppState>, project_id: i64, body: Value) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{PATH}/{project_id}/checkin"), Call::Post(body), Some(token)).await
+}
+
+/// Only the dates of availability; the decision stays.
+#[tauri::command]
+pub async fn project_checkin_dates(state: State<'_, AppState>, project_id: i64, body: Value) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{PATH}/{project_id}/checkin/dates"), Call::Post(body), Some(token)).await
+}
+
+/// The seafarer takes the check-in away.
+#[tauri::command]
+pub async fn project_checkin_remove(state: State<'_, AppState>, project_id: i64) -> Result<Value, String> {
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    run(format!("{PATH}/{project_id}/checkin/remove"), Call::Post(serde_json::json!({})), Some(token)).await
+}

@@ -10858,7 +10858,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     if (cmd === 'open_vault') throw new Error('no cache yet');
     if (cmd === 'create_vault') { created.push(args); return { account_type: args.accountType, name: args.name }; }
     if (cmd === 'company_get') { asked.push(cmd); if (company instanceof Error) throw company; return company; }
-    if (cmd === 'company_profile_save' || cmd === 'company_project_submit' || cmd === 'company_offer_add' || cmd === 'company_offer_remove') {
+    if (cmd === 'company_profile_save' || cmd === 'company_project_submit' || cmd === 'company_offer_add' || cmd === 'company_offer_remove' || cmd === 'company_project_checkin') {
       sent.push([cmd, args && args.body, args]); const a = replies.shift(); if (a instanceof Error) throw a.message; return a; }
     return undefined; } });
   await efSettle();
@@ -10953,6 +10953,22 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   const removeSent = sent[sent.length - 1];
   ok(removeSent[0] === 'company_offer_remove' && removeSent[2].offerId === 11 && !/data-qa="company-offer-confirm"/.test(tool.innerHTML),
     '916 offers: the company takes its own offer off — ' + JSON.stringify(removeSent));
+  // owner 22.12.2026: «посадочное место должно быть универсальным… ты делаешь посадочное под все проекты» — every project of
+  // every company has the check-in: on or off, its own services, which need a certificate, whether to ask about a car
+  ok(/data-qa="company-checkin-3"/.test(tool.innerHTML) && /data-qa="company-checkin-4"/.test(tool.innerHTML) && tool.innerHTML.includes('Off. Turn it on'),
+    'check-in: every project of the company has the check-in block, off until the company turns it on');
+  s.companyCheckinOpen(4);
+  ok(/data-qa="company-checkin-form"/.test(tool.innerHTML) && /id="cci-services"/.test(tool.innerHTML) && /id="cci-certified"/.test(tool.innerHTML) && /id="cci-car"/.test(tool.innerHTML),
+    'check-in: the company sets it up — on, the services, the ones with a certificate, the car');
+  field('cci-on', '', true); field('cci-services', ' Hold <cleaning> \n\nISM audit'); field('cci-certified', 'ISM audit'); field('cci-car', '', false);
+  const withCheckin = approved([]); withCheckin.projects[1].checkin = { on: true, services: ['Hold <cleaning>', 'ISM audit'], certified: ['ISM audit'], car: false };
+  replies.push(withCheckin); s.companyCheckinSave(null, 4); await efSettle();
+  const checkinSent = sent[sent.length - 1];
+  ok(checkinSent[0] === 'company_project_checkin' && checkinSent[2].projectId === 4 && checkinSent[1].on === true && checkinSent[1].car === false
+    && checkinSent[1].services.join('|') === 'Hold <cleaning>|ISM audit' && checkinSent[1].certified.join() === 'ISM audit',
+    'check-in: the settings go to the project — ' + JSON.stringify(checkinSent));
+  ok(!/data-qa="company-checkin-form"/.test(tool.innerHTML) && tool.innerHTML.includes('On: Hold &lt;cleaning&gt;, ISM audit') && !tool.innerHTML.includes('<cleaning>'),
+    'check-in: the saved settings are shown; a service stays text');
 }
 
 {
@@ -10970,7 +10986,9 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
     if (cmd === 'projects_section') { if (answer instanceof Error) throw answer; return answer; }
     if (cmd === 'open_external_url') { opened.push(args && args.url); return null; }
+    if (/^project_checkin_/.test(cmd)) { checkinCalls.push([cmd, args]); const a = checkinReplies.shift(); if (a instanceof Error) throw a.message; return a; }
     return undefined; } });
+  const checkinCalls = [], checkinReplies = [];
   await efSettle();
   s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer';
   const home = () => doc.getElementById('mobile-main').innerHTML;
@@ -11007,6 +11025,58 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(opened.join() === 'https://academy.example.com/bulk', 'Skipi Projects: an offer link opens outside; not http(s) — nothing — ' + opened.join());
   s.skipiProjectsBack();
   ok(/data-qa="skipi-projects-section"/.test(tool.innerHTML), 'Skipi Projects: back to the list');
+  ok(!/data-qa="project-checkin"/.test(tool.innerHTML) && checkinCalls.length === 0, 'check-in: a project that did not turn it on has no check-in');
+  {
+    // owner 22.12.2026: the check-in is the base for every project; the pilot is the surveyors (owner 21.12.2026: «сюрвеер
+    // чекинится, указывает… город, доступность, автомобиль личный, даты… какие сюрвеи делает… аудиты (если есть сертификат)…
+    // в скипи он может редактировать свои даты готовности»). Nothing on the screen is about one project: the setup is the server's.
+    const setup = { on: true, services: ['Draft <survey>', 'Bunker survey', 'ISM audit'], certified: ['ISM audit'], car: true };
+    const background = { rank: 'Master / Captain', sea_years: 6, vessels: 'Bulk Carrier', last: '', documents: '4 in Skipi', contracts: 2 };
+    const field = (id, value, checked) => { const el = doc._make('input', { id }); el.value = value; el.checked = !!checked; return el; };
+    answer.projects[2].checkin = setup; await s.skipiProjectsRefresh(); await efSettle();
+    checkinReplies.push({ checkin: null, background, setup }); s.skipiProjectsShow(5); await efSettle();
+    ok(checkinCalls[0][0] === 'project_checkin_get' && checkinCalls[0][1].projectId === 5 && /data-qa="project-checkin"/.test(tool.innerHTML) && /data-qa="checkin-start"/.test(tool.innerHTML),
+      'check-in: the showcase of a project with the check-in asks for it and offers «Check in»');
+    s.skipiCheckinEdit();
+    ok(/data-qa="checkin-form"/.test(tool.innerHTML) && /id="ci-port"/.test(tool.innerHTML) && /id="ci-svc-2"/.test(tool.innerHTML) && tool.innerHTML.includes('Draft &lt;survey&gt;')
+      && !tool.innerHTML.includes('<survey>') && tool.innerHTML.includes('ISM audit *') && /id="ci-cert"/.test(tool.innerHTML) && /id="ci-car"/.test(tool.innerHTML)
+      && tool.innerHTML.includes('Master / Captain · 6 years at sea · Bulk Carrier') && tool.innerHTML.includes('Your name and contacts are not shown.'),
+      'check-in: the form is built from the settings of the project and says what Skipi adds; a service stays text');
+    for (const [id, v] of Object.entries({ 'ci-from': '2027-03-15', 'ci-to': '2027-06-25', 'ci-exp': 'Five years of <draft> surveys', 'ci-area': 'Lisbon, Sines', 'ci-lang': 'English', 'ci-note': '', 'ci-cert': '' })) field(id, v);
+    field('ci-svc-0', '', true); field('ci-svc-1', '', false); field('ci-svc-2', '', false); field('ci-car', '', true); field('ci-consent', '', true);
+    s.skipiCheckinPort('ptlis', 'Lisboa, PT');
+    ok(/data-qa="checkin-port-chosen"/.test(tool.innerHTML) && tool.innerHTML.includes('<strong>Lisboa, PT</strong>') && tool.innerHTML.includes('Five years of &lt;draft&gt; surveys')
+      && !/id="ci-port"/.test(tool.innerHTML), 'check-in: a chosen port is shown and the typed text stays');
+    field('ci-exp', 'Five years of <draft> surveys'); field('ci-svc-0', '', true); field('ci-car', '', true); field('ci-consent', '', true);
+    field('ci-from', '2027-03-15'); field('ci-to', '2027-06-25'); field('ci-area', 'Lisbon, Sines'); field('ci-lang', 'English');
+    checkinReplies.push(new Error('certificate')); s.skipiCheckinSubmit(null); await efSettle();
+    const first = checkinCalls[checkinCalls.length - 1];
+    ok(first[0] === 'project_checkin_save' && first[1].projectId === 5 && first[1].body.port_code === 'PTLIS' && first[1].body.date_from === '2027-03-15'
+      && first[1].body.services.join() === 'Draft <survey>' && first[1].body.car === true && first[1].body.consent === true,
+      'check-in: the card goes to the project with the port code, the dates and the ticked services — ' + JSON.stringify(first));
+    ok(/data-qa="checkin-error"/.test(tool.innerHTML) && tool.innerHTML.includes('Name the certificate') && tool.innerHTML.includes('Five years of &lt;draft&gt; surveys') && /data-qa="checkin-port-chosen"/.test(tool.innerHTML),
+      'check-in: a refused card says what is wrong and keeps what was typed');
+    const stored = (status, more) => ({ background, setup, checkin: { id: 9, project_id: 5, port_code: 'PTLIS', port: 'Lisboa', country: 'PT', date_from: '2027-03-15', date_to: '2027-06-25',
+      status, services: ['Draft <survey>'], car: true, certificate: '', experience: 'Five years', languages: 'English', area: 'Lisbon, Sines', note: '', decision_note: '', ...more } });
+    checkinReplies.push(stored('submitted')); s.skipiCheckinSubmit(null); await efSettle();
+    ok(/data-qa="checkin-saved"/.test(tool.innerHTML) && !/data-qa="checkin-form"/.test(tool.innerHTML) && tool.innerHTML.includes('in review') && tool.innerHTML.includes('Lisboa, PT')
+      && /data-qa="checkin-dates-save"/.test(tool.innerHTML), 'check-in: a sent card shows its status and the dates to edit');
+    field('ci-from', '2027-04-01'); field('ci-to', '2027-05-01');
+    checkinReplies.push(stored('approved', { date_from: '2027-04-01', date_to: '2027-05-01' })); s.skipiCheckinDates(); await efSettle();
+    const dates = checkinCalls[checkinCalls.length - 1];
+    ok(dates[0] === 'project_checkin_dates' && dates[1].body.date_from === '2027-04-01' && dates[1].body.date_to === '2027-05-01' && tool.innerHTML.includes('Dates saved.')
+      && tool.innerHTML.includes('approved') && tool.innerHTML.includes('value="2027-04-01"'), 'check-in: the dates are edited without a new card — ' + JSON.stringify(dates));
+    checkinReplies.push(stored('rejected', { decision_note: 'Name the <ports>' })); s.skipiProjectsShow(5); await efSettle();
+    ok(/data-qa="checkin-note"/.test(tool.innerHTML) && tool.innerHTML.includes('Name the &lt;ports&gt;') && tool.innerHTML.includes('declined'), 'check-in: a declined card shows the reason of the project');
+    s.skipiCheckinConfirm(true);
+    ok(/data-qa="checkin-remove-yes"/.test(tool.innerHTML) && checkinCalls[checkinCalls.length - 1][0] === 'project_checkin_get', 'check-in: «Remove» asks first');
+    checkinReplies.push({ checkin: null, background, setup }); s.skipiCheckinRemove(); await efSettle();
+    ok(checkinCalls[checkinCalls.length - 1][0] === 'project_checkin_remove' && /data-qa="checkin-start"/.test(tool.innerHTML), 'check-in: a removed check-in leaves «Check in» again');
+    checkinReplies.push(new Error('offline')); s.skipiProjectsShow(5); await efSettle();
+    ok(/data-qa="checkin-error"/.test(tool.innerHTML) && tool.innerHTML.includes('No connection'), 'check-in: without a connection the block says so');
+    ok(Array.isArray(s.skipiCheckinPortFind('li')) && s.skipiCheckinPortFind('li').length === 0, 'check-in: the port search waits for three letters');
+    s.skipiProjectsBack();
+  }
   ok(s.hoodTitle('skipiprojects') === 'Skipi Projects', 'Skipi Projects: the phone header names the section, not «Home»');
   ok(s.localStorage.getItem('skipi-projects-section') !== null, 'Skipi Projects: the answer is kept (cache first)');
   s.currentAccountType = 'crewing';
