@@ -10774,6 +10774,17 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(rankOf(n).length === 0, '926: another profile type is not asked for a rank');
   s.currentAccountType = 'seafarer'; n = await s.notifRefresh();
   ok(rankOf(n).length === 1 && n.unread === 1, '926: emptied again — offered again, as new');
+  // Found on the Android build of 22.12.2026 with real taps: the Settings people use is the unified shell, closed by
+  // closeUnifiedSettings() (×, Back, Escape, the backdrop) — the legacy closeSettings() never runs there, so the notice stayed
+  // after the rank was saved. The check runs where the rank is saved and where the real Settings close.
+  personal.rank = ''; n = await s.notifRefresh();
+  ok(rankOf(n).length === 1, '926: (again without a rank — the notice is back)');
+  personal.rank = 'Master';
+  s.closeUnifiedSettings(); await efSettle();
+  ok(rankOf(s._notif).length === 0 && s._notif.unread === 0, '926: closing the real Settings (the unified shell) after the rank is saved takes the notice out');
+  ok(/var result=await invoke\('set_seafarer_personal',\{fields:fields\}\);\s*try\{ if\(typeof notifRankSync==='function'\)notifRankSync\(\); \}catch\(e\)\{\}/.test(HTML),
+    '926: «Save» of the profile form checks the rank at once');
+  personal.rank = ''; await s.notifRefresh();
   ok(/concat\(own,supportBellItems\(\)\)\.concat\(rankBellItems\(\)\)/.test(HTML) && /if\(typeof notifRankSync==='function'\)notifRankSync\(\);/.test(HTML), '926: the notice is a row of the bell, and closing Settings checks the rank again');
 }
 

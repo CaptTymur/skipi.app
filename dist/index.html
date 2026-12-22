@@ -35488,6 +35488,7 @@ async function spSave(){
     if(cs&&cs.value)fields.currency=cs.value;
     try{
         var result=await invoke('set_seafarer_personal',{fields:fields});
+        try{ if(typeof notifRankSync==='function')notifRankSync(); }catch(e){}   // case 926: the rank is checked as soon as the profile is saved
         if(ms)localStorage.setItem('skipi-sp-min_salary',ms.value.trim());
         if(cs&&cs.value)localStorage.setItem('skipi-sp-min_salary_currency',cs.value);
         await refreshDocsAfterFrameworkChange();
@@ -36678,6 +36679,8 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
         var root = document.getElementById('settings-root');
         if(root){ root.innerHTML = ''; }
         consumeOverlayHistory();
+        // case 926: the Settings people use close here (×, Back, Escape, the backdrop) - a rank just saved takes its notice out of the bell
+        try{ if(typeof notifRankSync==='function')notifRankSync(); }catch(e){}
         if(typeof renderSeafarerPilot==='function'&&seafarerProfileOpen()&&mobileView==='seafarerProfile')renderSeafarerPilot();
         if(typeof renderMobileJobs==='function'&&typeof profilePilotAllowed!=='undefined'&&profilePilotAllowed&&mobileView==='jobsPilotDetail')renderMobileJobs();
     };
