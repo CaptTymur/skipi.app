@@ -409,6 +409,7 @@ body.mobile-mode .desktop-stack-label { display:none; }
 .company-kind legend, .company-audience legend { padding:0 4px; font-size:12px; color:var(--text2); }
 .company-kind label { display:inline-flex; align-items:center; gap:6px; margin:4px 16px 4px 0; font-size:13px; }
 .company-group { margin:10px 0 4px; font-size:12px; font-weight:600; color:var(--text2); }
+.company-pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .company-pick { display:inline-flex; align-items:center; gap:6px; margin:3px 12px 3px 0; font-size:13px; }
 .company-terms { display:flex; gap:8px; align-items:flex-start; flex-wrap:wrap; margin:12px 0; font-size:13px; }
 /* the section Skipi Projects: the list and the showcase of a project (21.12.2026) */
@@ -6418,7 +6419,7 @@ async function initNoVaultLanding(hadVaultPath){
 // submits them (no project before it). The accounts server checks every field (webapp/company_projects.py, /api/app/company);
 // the screens keep what was typed when it refuses. Cache first (owner 07.12): the last answer is drawn at once.
 var COMPANY_CACHE_KEY='skipi-company-cache';
-var companyState={view:'',data:null,editing:false,formOpen:false,sent:false,saved:false,perr:'',jerr:'',busy:false,pdraft:null,jdraft:null,load:'',offerFor:null,odraft:null,oerr:'',oadded:null,oconfirm:null};
+var companyState={view:'',data:null,editing:false,formOpen:false,sent:false,saved:false,perr:'',jerr:'',busy:false,pdraft:null,jdraft:null,load:'',offerFor:null,odraft:null,oerr:'',oadded:null,oconfirm:null,checkinFor:null,cdraft:null,cerr:''};
 function coT(en,ru){ return getUiLang()==='ru'?ru:en; }
 var COMPANY_CATEGORY_WORDS={education:['Education','Образование'],freelance:['Freelance','Фриланс'],crewing:['Crewing','Крюинг'],supply:['Supply','Снабжение'],other:['Other','Другое']};
 var COMPANY_STATUS_WORDS={submitted:['in review','на рассмотрении'],approved:['approved','одобрен'],rejected:['declined','отклонён']};
@@ -6535,7 +6536,7 @@ function companyProjectsHtml(){
             return '<li data-qa="company-project"><div class="company-head"><strong>'+esc(p.name)+'</strong><span class="company-chip st-'+esc(p.status)+'" data-qa="company-project-status">'+esc(coWord(st))+'</span></div>'
                 +'<div class="company-hint">'+esc(coWord(COMPANY_CATEGORY_WORDS[p.category]||COMPANY_CATEGORY_WORDS.other))+(p.tags?' · '+esc(p.tags):'')+' · '+esc(p.website)+'</div>'
                 +(p.status==='rejected'&&p.decision_note?'<div class="company-hint" data-qa="company-project-note">'+esc(coT('Reason','Причина'))+': '+esc(p.decision_note)+'</div>':'')
-                +(p.status==='approved'?companyOffersHtml(p,d):'')+'</li>';
+                +(p.status==='approved'?companyOffersHtml(p,d):'')+companyCheckinHtml(p)+'</li>';
         }).join('')+'</ul>';
     } else h+='<p class="company-hint" data-qa="company-empty">'+esc(coT('No projects yet. Describe the first one — we will review it and reply by email.','Проектов пока нет. Опишите первый — мы рассмотрим его и ответим письмом.'))+'</p>';
     // answer fold-deploy (owner 21.12.2026): once there are projects, the form of the next one waits behind a button
@@ -6729,7 +6730,12 @@ function skipiProjectsOpen(){
     skipiProjectsRefresh();
 }
 function renderMobileSkipiProjects(){ mobileMainHtml(skipiProjectsHostHtml()); skipiProjectsPaint(); }
-function skipiProjectsShow(id){ _skipiProjectsOpenId=Number(id); skipiProjectsPaint(); }
+function skipiProjectsShow(id){
+    _skipiProjectsOpenId=Number(id);
+    var p=(_skipiProjects.projects||[]).filter(function(x){ return Number(x.id)===Number(id); })[0];
+    if(skipiCheckinOf(p))skipiCheckinOpen(id); else _skipiCheckin.pid=null;
+    skipiProjectsPaint();
+}
 function skipiProjectsBack(){ _skipiProjectsOpenId=null; skipiProjectsPaint(); }
 function skipiProjectsWebsite(id){
     var p=(_skipiProjects.projects||[]).filter(function(x){ return Number(x.id)===Number(id); })[0];
@@ -6768,7 +6774,7 @@ function skipiProjectsPaint(){
             +'<p class="skipi-sc-text" data-qa="skipi-project-summary">'+esc(open.summary).replace(/\n/g,'<br>')+'</p>'
             +'<dl class="company-facts"><dt>'+esc(coT('Who it is for','Для кого'))+'</dt><dd>'+esc(open.audience||coT('all seafarers','все моряки'))+'</dd>'
             +(open.tags?'<dt>'+esc(coT('Tags','Теги'))+'</dt><dd>'+esc(open.tags)+'</dd>':'')+'</dl>'
-            +skipiProjectsOffersHtml(open)
+            +skipiProjectsOffersHtml(open)+skipiCheckinHtml(open)
             +'<div class="company-actions"><button type="button" class="btn btn-accent" data-qa="skipi-project-website" onclick="skipiProjectsWebsite('+Number(open.id)+')">'+esc(coT('Website','Сайт проекта'))+'</button></div></section>';
         return;
     }
@@ -6786,6 +6792,168 @@ function skipiProjectsPaint(){
                 +'<span class="skipi-sc-sum">'+esc(p.summary)+'</span></button></li>';
         }).join('')+'</ul>';
     }).join('')+'</section>';
+}
+// Check-in in a project — the common base for every project (owner 22.12.2026: «посадочное место должно быть универсальным…
+// сюрвеер это пилот. ты делаешь посадочное под все проекты»). The company turns it on for its project and names the services
+// (companyCheckinHtml); a seafarer checks in on the showcase: a port of Skipi's base of ports, the dates, the services, the
+// own card and the consent. The company of the project decides by the buttons of its letter; the dates are edited here
+// without a new decision. The accounts server checks every field (webapp/project_checkin.py); the form keeps what was typed.
+var SKIPI_CHECKIN_ERRORS={port:['Choose the port from the list.','Выберите порт из списка.'],
+    dates:['Check the dates: from — to, not in the past and not further than two years.','Проверьте даты: с — по, не в прошлом и не дальше двух лет.'],
+    services:['Tick at least one service.','Отметьте хотя бы одну работу.'],
+    certificate:['Name the certificate: a ticked service needs one.','Назовите сертификат: отмеченная работа его требует.'],
+    fill:['Write a few words about your experience.','Напишите несколько слов о своём опыте.'],
+    consent:['Tick the consent to be shown in the project.','Отметьте согласие на показ в проекте.'],
+    rate:['Too many check-ins in one day. Try again tomorrow.','Слишком много чек-инов за сутки. Попробуйте завтра.'],
+    not_found:['This project does not take check-ins any more.','Этот проект больше не принимает чек-ины.'],
+    closed:['The check-in is not open for your account yet.','Чек-ин пока не открыт для вашего аккаунта.'],
+    not_seafarer:['The check-in is for seafarer accounts.','Чек-ин — для аккаунтов моряков.']};
+var _skipiCheckin={pid:null,data:null,edit:false,draft:null,err:'',busy:false,confirm:false,saved:''};
+function skipiCheckinOf(p){ return p&&p.checkin&&p.checkin.on?p.checkin:null; }
+function skipiCheckinOpen(pid){
+    _skipiCheckin={pid:Number(pid),data:null,edit:false,draft:null,err:'',busy:false,confirm:false,saved:''};
+    try{
+        invoke('project_checkin_get',{projectId:Number(pid)}).then(function(d){ if(_skipiCheckin.pid===Number(pid)){ _skipiCheckin.data=d; skipiProjectsPaint(); } })
+            .catch(function(e){ if(_skipiCheckin.pid===Number(pid)){ _skipiCheckin.err=String(e||'failed'); skipiProjectsPaint(); } });
+    }catch(e){}
+}
+function skipiCheckinDone(d,saved){ _skipiCheckin.data=d; _skipiCheckin.busy=false; _skipiCheckin.edit=false; _skipiCheckin.draft=null; _skipiCheckin.err=''; _skipiCheckin.confirm=false; _skipiCheckin.saved=saved||''; skipiProjectsPaint(); }
+function skipiCheckinFail(e){ _skipiCheckin.busy=false; _skipiCheckin.err=String(e||'failed'); skipiProjectsPaint(); }
+function skipiCheckinBackground(b){
+    if(!b)return '';
+    var parts=[b.rank,b.sea_years?b.sea_years+coT(' years at sea',' лет в море'):'',b.vessels,b.documents?coT('documents: ','документы: ')+b.documents:''].filter(function(x){ return !!x; });
+    return '<p class="company-hint" data-qa="checkin-background">'+esc(coT('Skipi adds from your profile: ','Skipi добавит из вашего профиля: '))+esc(parts.join(' · ')||coT('nothing yet — fill in your sea service','пока ничего — заполните стаж'))
+        +'. '+esc(coT('Your name and contacts are not shown.','Имя и контакты не показываются.'))+'</p>';
+}
+function skipiCheckinHtml(p){
+    var setup=skipiCheckinOf(p); if(!setup||_skipiCheckin.pid!==Number(p.id))return '';
+    var st=_skipiCheckin, d=st.data, h='<div class="skipi-sc-offers" data-qa="project-checkin"><h3>'+esc(coT('Check-in','Чек-ин'))+'</h3>';
+    if(!d)return h+(st.err?'<p class="company-warn" data-qa="checkin-error">'+esc(companyErrorText(SKIPI_CHECKIN_ERRORS,st.err))+'</p>':'<p class="company-hint">'+esc(coT('Loading…','Загрузка…'))+'</p>')+'</div>';
+    setup=d.setup||setup;
+    var c=d.checkin;
+    if(st.edit||!c&&st.draft)return h+skipiCheckinFormHtml(p,setup,d)+'</div>';
+    if(!c)return h+'<p class="company-hint">'+esc(coT('Tell the project where you are, when you are available and what you do. The project replies by email.','Расскажите проекту, где вы, когда свободны и что делаете. Проект ответит письмом.'))+'</p>'
+        +'<div class="company-actions"><button type="button" class="btn btn-accent" data-qa="checkin-start" onclick="skipiCheckinEdit()">'+esc(coT('Check in','Отметиться'))+'</button></div></div>';
+    var word=COMPANY_STATUS_WORDS[c.status]||[c.status,c.status];
+    if(st.saved)h+='<p class="company-ok" data-qa="checkin-saved">'+esc(st.saved==='dates'?coT('Dates saved.','Даты сохранены.'):coT('Sent. The project will reply to your account email.','Отправлено. Проект ответит на адрес аккаунта.'))+'</p>';
+    h+='<div class="company-head"><strong data-qa="checkin-port">'+esc(c.port)+', '+esc(c.country)+'</strong><span class="company-chip st-'+esc(c.status)+'" data-qa="checkin-status">'+esc(coWord(word))+'</span></div>';
+    if(c.status==='rejected'&&c.decision_note)h+='<p class="company-hint" data-qa="checkin-note">'+esc(coT('Reason','Причина'))+': '+esc(c.decision_note)+'</p>';
+    if((c.services||[]).length)h+='<p class="company-hint">'+esc(c.services.join(', '))+'</p>';
+    h+='<div class="company-pair">'+companyField('ci-from',coT('Available from','Свободен с'),c.date_from,'date')+companyField('ci-to',coT('to','по'),c.date_to,'date')+'</div>';
+    if(st.err)h+='<p class="company-warn" data-qa="checkin-error">'+esc(companyErrorText(SKIPI_CHECKIN_ERRORS,st.err))+'</p>';
+    h+='<div class="company-actions"><button type="button" class="btn btn-sm btn-accent" data-qa="checkin-dates-save" onclick="skipiCheckinDates()"'+(st.busy?' disabled':'')+'>'+esc(coT('Save dates','Сохранить даты'))+'</button>'
+        +'<button type="button" class="btn btn-sm btn-outline" data-qa="checkin-edit" onclick="skipiCheckinEdit()">'+esc(coT('Edit the card','Изменить карточку'))+'</button>';
+    h+=st.confirm?'<span class="company-hint">'+esc(coT('Remove your check-in?','Снять чек-ин?'))+'</span><button type="button" class="btn btn-sm btn-accent" data-qa="checkin-remove-yes" onclick="skipiCheckinRemove()">'+esc(coT('Remove','Снять'))+'</button>'
+        +'<button type="button" class="btn btn-sm btn-outline" data-qa="checkin-remove-no" onclick="skipiCheckinConfirm(false)">'+esc(coT('Keep','Оставить'))+'</button>'
+        :'<button type="button" class="btn btn-sm btn-outline" data-qa="checkin-remove" onclick="skipiCheckinConfirm(true)">'+esc(coT('Remove','Снять'))+'</button>';
+    return h+'</div></div>';
+}
+function skipiCheckinFormHtml(p,setup,d){
+    var st=_skipiCheckin, f=st.draft||d.checkin||{services:[]}, services=setup.services||[], certified=setup.certified||[];
+    var h='<form id="checkin-form" data-qa="checkin-form" onsubmit="return skipiCheckinSubmit(event)">';
+    h+=f.port_code?'<p data-qa="checkin-port-chosen"><strong>'+esc(f.port||f.port_code)+(f.country?', '+esc(f.country):'')+'</strong> <button type="button" class="btn btn-sm btn-outline" data-qa="checkin-port-change" onclick="skipiCheckinPort(\'\')">'+esc(coT('Change','Изменить'))+'</button></p>'
+        :'<div class="field"><label for="ci-port">'+esc(coT('Your port or city by the sea','Ваш порт или город у моря'))+'</label><input type="text" id="ci-port" autocomplete="off" maxlength="60" placeholder="'+esc(coT('Start typing: Lisbon','Начните вводить: Lisbon'))+'" oninput="skipiCheckinPortType(this.value)"></div><div id="ci-port-hits" class="company-actions" data-qa="checkin-port-hits"></div>';
+    h+='<div class="company-pair">'+companyField('ci-from',coT('Available from','Свободен с'),f.date_from,'date')+companyField('ci-to',coT('to','по'),f.date_to,'date')+'</div>';
+    if(services.length)h+='<fieldset class="company-audience" data-qa="checkin-services"><legend>'+esc(coT('What you do','Что вы делаете'))+'</legend>'+services.map(function(s,i){
+        return '<label class="company-pick"><input type="checkbox" id="ci-svc-'+i+'"'+((f.services||[]).indexOf(s)>=0?' checked':'')+'> '+esc(s)+(certified.indexOf(s)>=0?' *':'')+'</label>'; }).join('')+'</fieldset>';
+    if(certified.length)h+=companyField('ci-cert',coT('Certificate (needed for the services marked *)','Сертификат (нужен для работ со знаком *)'),f.certificate,'text',' maxlength="200"');
+    if(setup.car)h+='<label class="company-pick"><input type="checkbox" id="ci-car"'+(f.car?' checked':'')+'> '+esc(coT('I have my own car','Есть свой автомобиль'))+'</label>';
+    h+='<div class="field"><label for="ci-exp">'+esc(coT('Your experience in this work','Ваш опыт в этой работе'))+'</label><textarea id="ci-exp" rows="4" maxlength="600">'+esc(f.experience||'')+'</textarea></div>';
+    h+=companyField('ci-area',coT('Ports you cover (optional)','Какие порты покрываете (необязательно)'),f.area,'text',' maxlength="160"');
+    h+=companyField('ci-lang',coT('Languages (optional)','Языки (необязательно)'),f.languages,'text',' maxlength="120"');
+    h+=companyField('ci-note',coT('Note (optional)','Заметка (необязательно)'),f.note,'text',' maxlength="400"');
+    h+=skipiCheckinBackground(d.background);
+    h+='<label class="company-terms"><input type="checkbox" id="ci-consent"'+(f.consent?' checked':'')+'> '+esc(coT('Show my card in this project and on its website — without my name and contacts.','Показывать мою карточку в этом проекте и на его сайте — без имени и контактов.'))+'</label>';
+    if(st.err)h+='<p class="company-warn" data-qa="checkin-error">'+esc(companyErrorText(SKIPI_CHECKIN_ERRORS,st.err))+'</p>';
+    if(d.checkin&&d.checkin.status==='approved')h+='<p class="company-hint">'+esc(coT('A changed card goes to the project for a new decision. To change only the dates, press «Cancel» and save the dates.','Изменённая карточка уйдёт проекту на новое решение. Чтобы поменять только даты, нажмите «Отмена» и сохраните даты.'))+'</p>';
+    return h+'<div class="company-actions"><button type="submit" class="btn btn-accent" data-qa="checkin-submit"'+(st.busy?' disabled':'')+'>'+esc(coT('Send to the project','Отправить проекту'))+'</button>'
+        +'<button type="button" class="btn btn-outline" data-qa="checkin-cancel" onclick="skipiCheckinCancel()">'+esc(coT('Cancel','Отмена'))+'</button></div></form>';
+}
+function skipiCheckinRead(){
+    var st=_skipiCheckin, d=st.data||{}, setup=d.setup||{}, prev=st.draft||d.checkin||{};
+    var v=function(id){ var el=document.getElementById(id); return el?String(el.value||'').trim():''; };
+    var on=function(id){ var el=document.getElementById(id); return !!(el&&el.checked); };
+    return {port_code:prev.port_code||'',port:prev.port||'',country:prev.country||'',date_from:v('ci-from'),date_to:v('ci-to'),
+        services:(setup.services||[]).filter(function(s,i){ return on('ci-svc-'+i); }),certificate:v('ci-cert'),car:on('ci-car'),
+        experience:v('ci-exp'),area:v('ci-area'),languages:v('ci-lang'),note:v('ci-note'),consent:on('ci-consent')};
+}
+function skipiCheckinEdit(){ _skipiCheckin.edit=true; _skipiCheckin.draft=null; _skipiCheckin.err=''; _skipiCheckin.saved=''; _skipiCheckin.confirm=false; skipiProjectsPaint(); }
+function skipiCheckinCancel(){ _skipiCheckin.edit=false; _skipiCheckin.draft=null; _skipiCheckin.err=''; skipiProjectsPaint(); }
+function skipiCheckinConfirm(on){ _skipiCheckin.confirm=!!on; skipiProjectsPaint(); }
+// The port: sea ports with coordinates of Skipi's base of ports (@skipi/ports, UN/LOCODE) — the map of the project needs a place.
+function skipiCheckinPortFind(q){
+    q=String(q||'').trim();
+    if(q.length<3||!window.SKIPI_PORTS_DATA||!window.SkipiPorts||typeof window.SkipiPorts.search!=='function')return [];
+    try{ return window.SkipiPorts.search(q,{limit:60}).filter(function(x){ return x.coords&&x.functions.indexOf('1')>=0; }).slice(0,8); }catch(e){ return []; }
+}
+var _skipiCheckinPortsLoading=null;
+function skipiCheckinPortsLoad(){
+    if(window.SKIPI_PORTS_DATA)return Promise.resolve();
+    if(!_skipiCheckinPortsLoading)_skipiCheckinPortsLoading=new Promise(function(ok){ var s=document.createElement('script'); s.src='skipi-ports.data.js'; s.onload=function(){ ok(); }; s.onerror=function(){ _skipiCheckinPortsLoading=null; ok(); }; document.head.appendChild(s); });
+    return _skipiCheckinPortsLoading;
+}
+function skipiCheckinPortType(q){
+    skipiCheckinPortsLoad().then(function(){
+        var box=document.getElementById('ci-port-hits'); if(!box)return;
+        box.innerHTML=skipiCheckinPortFind(q).map(function(x){
+            return '<button type="button" class="btn btn-sm btn-outline" data-qa="checkin-port-hit" onclick="skipiCheckinPort(\''+esc(x.code)+'\',this.textContent)">'+esc((x.nameAscii||x.name)+', '+String(x.code).slice(0,2))+'</button>'; }).join('');
+    });
+}
+function skipiCheckinPort(code,label){
+    var f=skipiCheckinRead(); code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);
+    f.port_code=code; f.port=code?String(label||code).replace(/,\s*[A-Z]{2}$/,''):''; f.country=code?code.slice(0,2):'';
+    _skipiCheckin.draft=f; _skipiCheckin.edit=true; skipiProjectsPaint();
+}
+function skipiCheckinSubmit(e){
+    if(e&&e.preventDefault)e.preventDefault();
+    var st=_skipiCheckin; if(st.busy)return false;
+    var body=skipiCheckinRead(); st.draft=body; st.busy=true; st.err='';
+    invoke('project_checkin_save',{projectId:st.pid,body:body}).then(function(d){ skipiCheckinDone(d,'sent'); }).catch(skipiCheckinFail);
+    return false;
+}
+function skipiCheckinDates(){
+    var st=_skipiCheckin; if(st.busy)return;
+    var v=function(id){ var el=document.getElementById(id); return el?String(el.value||'').trim():''; };
+    st.busy=true; st.err='';
+    invoke('project_checkin_dates',{projectId:st.pid,body:{date_from:v('ci-from'),date_to:v('ci-to')}}).then(function(d){ skipiCheckinDone(d,'dates'); }).catch(skipiCheckinFail);
+}
+function skipiCheckinRemove(){
+    var st=_skipiCheckin; if(st.busy)return;
+    st.busy=true;
+    invoke('project_checkin_remove',{projectId:st.pid}).then(function(d){ skipiCheckinDone(d,''); }).catch(skipiCheckinFail);
+}
+// The company's side: the check-in of its own project — on or off, the services (one per line), which of them need a
+// certificate, whether to ask about an own car. Every project of every company has it; nothing here is about one project.
+function companyCheckinHtml(p){
+    var pid=Number(p.id), c=p.checkin||{on:false,services:[],certified:[],car:false};
+    var h='<div class="company-offers" data-qa="company-checkin-'+pid+'"><p class="company-group">'+esc(coT('Check-in of seafarers','Чек-ин моряков'))+'</p>';
+    if(companyState.checkinFor!==pid){
+        return h+'<p class="company-hint" data-qa="company-checkin-state">'+esc(c.on?coT('On','Включён')+((c.services||[]).length?': '+c.services.join(', '):''):coT('Off. Turn it on, and seafarers will tell your project where they are, when they are available and what they do.','Выключен. Включите — и моряки расскажут проекту, где они, когда свободны и что делают.'))+'</p>'
+            +'<div class="company-actions"><button type="button" class="btn btn-sm btn-outline" data-qa="company-checkin-open" onclick="companyCheckinOpen('+pid+')">'+esc(coT('Set up the check-in','Настроить чек-ин'))+'</button></div></div>';
+    }
+    var f=companyState.cdraft||c;
+    h+='<form data-qa="company-checkin-form" onsubmit="return companyCheckinSave(event,'+pid+')">'
+        +'<label class="company-pick"><input type="checkbox" id="cci-on"'+(f.on?' checked':'')+'> '+esc(coT('Seafarers can check in to this project','Моряки могут отметиться в этом проекте'))+'</label>'
+        +'<div class="field"><label for="cci-services">'+esc(coT('Services a seafarer can tick — one per line (optional)','Работы, которые моряк может отметить, — по одной в строке (необязательно)'))+'</label><textarea id="cci-services" rows="5">'+esc((f.services||[]).join('\n'))+'</textarea></div>'
+        +'<div class="field"><label for="cci-certified">'+esc(coT('Of them, only with a certificate — one per line','Из них только с сертификатом — по одной в строке'))+'</label><textarea id="cci-certified" rows="3">'+esc((f.certified||[]).join('\n'))+'</textarea></div>'
+        +'<label class="company-pick"><input type="checkbox" id="cci-car"'+(f.car?' checked':'')+'> '+esc(coT('Ask about an own car','Спрашивать про свой автомобиль'))+'</label>';
+    if(companyState.cerr)h+='<p class="company-warn" data-qa="company-checkin-error">'+esc(companyErrorText({},companyState.cerr))+'</p>';
+    h+='<p class="company-hint">'+esc(coT('Every check-in comes to your contact email with «Approve» and «Reject».','Каждый чек-ин приходит на вашу почту для связи с кнопками «Approve» и «Reject».'))+'</p>';
+    return h+'<div class="company-actions"><button type="submit" class="btn btn-sm btn-accent" data-qa="company-checkin-save"'+(companyState.busy?' disabled':'')+'>'+esc(coT('Save','Сохранить'))+'</button>'
+        +'<button type="button" class="btn btn-sm btn-outline" data-qa="company-checkin-cancel" onclick="companyCheckinOpen(null)">'+esc(coT('Cancel','Отмена'))+'</button></div></form></div>';
+}
+function companyCheckinOpen(pid){ companyState.checkinFor=pid===null?null:Number(pid); companyState.cdraft=null; companyState.cerr=''; companyPaint(); }
+function companyCheckinSave(e,pid){
+    if(e&&e.preventDefault)e.preventDefault();
+    if(companyState.busy)return false;
+    var lines=function(id){ var el=document.getElementById(id); return String(el?el.value||'':'').split('\n').map(function(x){ return x.trim(); }).filter(function(x){ return !!x; }); };
+    var on=function(id){ var el=document.getElementById(id); return !!(el&&el.checked); };
+    var body={on:on('cci-on'),services:lines('cci-services'),certified:lines('cci-certified'),car:on('cci-car')};
+    companyState.cdraft=body; companyState.busy=true; companyState.cerr='';
+    invoke('company_project_checkin',{projectId:Number(pid),body:body}).then(function(d){
+        companyKeep(d); companyState.busy=false; companyState.cdraft=null; companyState.checkinFor=null; companyPaint();
+    }).catch(function(err){ companyState.busy=false; companyState.cerr=String(err||'failed'); companyPaint(); });
+    return false;
 }
 // [skipi-projects:end]
 // «Retry» on the error screen: the one automatic attempt per sign-in context (D7) is
