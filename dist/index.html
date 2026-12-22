@@ -17780,11 +17780,26 @@ function profileVesselTypeSelectHtml(current, readonly) {
 // Two modes: «Any citizenship» (no restriction - what every older profile
 // means) or «Chosen countries» (one or more, never an empty list). Countries
 // come from the closed list and travel as ISO codes.
-var CITIZENSHIP_FALLBACK=[['UA','Ukraine'],['RU','Russia'],['IN','India'],['PH','Philippines'],['ID','Indonesia'],['LK','Sri Lanka'],['BD','Bangladesh'],['BG','Bulgaria'],['CN','China'],['HR','Croatia'],['EG','Egypt'],['GE','Georgia'],['GR','Greece'],['LV','Latvia'],['LT','Lithuania'],['MM','Myanmar'],['PK','Pakistan'],['PL','Poland'],['RO','Romania'],['RS','Serbia'],['TR','Turkey'],['VN','Vietnam']];
-function citizenshipCountries(){
-  var items=taxonomyItems('nationalities');
-  if(items&&items.length)return items.map(function(x){ return [String(x.id),String(x.label)]; });
-  return CITIZENSHIP_FALLBACK;
+// Case 930 (owner 22.12.2026): the list is every citizenship a seafarer can put in his profile - one country per
+// nationality word of `NATIONALITIES`, the same table the Jobs match reads (`JOBS_CITIZENSHIP_CODE`). Before it the list
+// was 22 supply countries, and a seafarer of any other citizenship could never fit a vacancy that names countries. The six
+// primary supply countries stay on top, the rest is in alphabetic order. The third field is the words a country is found
+// by when it is typed: the nationality word of the profile and the common short names. The server of crewing keeps the
+// same list and refuses a country outside it.
+var CITIZENSHIP_COUNTRIES=[['UA','Ukraine','Ukrainian'],['RU','Russia','Russian'],['IN','India','Indian'],['PH','Philippines','Filipino'],['ID','Indonesia','Indonesian'],['LK','Sri Lanka','Sri Lankan'],['AF','Afghanistan','Afghan'],['AL','Albania','Albanian'],['DZ','Algeria','Algerian'],['AD','Andorra','Andorran'],['AO','Angola','Angolan'],['AR','Argentina','Argentine'],['AM','Armenia','Armenian'],['AU','Australia','Australian'],['AT','Austria','Austrian'],['AZ','Azerbaijan','Azerbaijani'],['BS','Bahamas','Bahamian'],['BH','Bahrain','Bahraini'],['BD','Bangladesh','Bangladeshi'],['BB','Barbados','Barbadian'],['BY','Belarus','Belarusian'],['BE','Belgium','Belgian'],['BZ','Belize','Belizean'],['BJ','Benin','Beninese'],['BT','Bhutan','Bhutanese'],['BO','Bolivia','Bolivian'],['BA','Bosnia and Herzegovina','Bosnian'],['BW','Botswana','Botswanan'],['BR','Brazil','Brazilian'],['BN','Brunei','Bruneian'],['BG','Bulgaria','Bulgarian'],['BF','Burkina Faso','Burkinabe'],['BI','Burundi','Burundian'],['KH','Cambodia','Cambodian'],['CM','Cameroon','Cameroonian'],['CA','Canada','Canadian'],['CV','Cape Verde','Cape Verdean|Cabo Verde'],['CF','Central African Republic','Central African'],['TD','Chad','Chadian'],['CL','Chile','Chilean'],['CN','China','Chinese'],['CO','Colombia','Colombian'],['KM','Comoros','Comoran'],['CG','Congo','Congolese'],['CR','Costa Rica','Costa Rican'],['HR','Croatia','Croatian'],['CU','Cuba','Cuban'],['CY','Cyprus','Cypriot'],['CZ','Czech Republic','Czech|Czechia'],['DK','Denmark','Danish'],['DJ','Djibouti','Djiboutian'],['DO','Dominican Republic','Dominican'],['EC','Ecuador','Ecuadorian'],['EG','Egypt','Egyptian'],['SV','El Salvador','Salvadoran'],['GQ','Equatorial Guinea','Equatorial Guinean'],['ER','Eritrea','Eritrean'],['EE','Estonia','Estonian'],['SZ','Eswatini','Swazi|Swaziland'],['ET','Ethiopia','Ethiopian'],['FJ','Fiji','Fijian'],['FI','Finland','Finnish'],['FR','France','French'],['GA','Gabon','Gabonese'],['GM','Gambia','Gambian'],['GE','Georgia','Georgian'],['DE','Germany','German'],['GH','Ghana','Ghanaian'],['GR','Greece','Greek'],['GD','Grenada','Grenadian'],['GT','Guatemala','Guatemalan'],['GN','Guinea','Guinean'],['GW','Guinea-Bissau','Guinea-Bissauan'],['GY','Guyana','Guyanese'],['HT','Haiti','Haitian'],['HN','Honduras','Honduran'],['HU','Hungary','Hungarian'],['IS','Iceland','Icelandic'],['IR','Iran','Iranian'],['IQ','Iraq','Iraqi'],['IE','Ireland','Irish'],['IL','Israel','Israeli'],['IT','Italy','Italian'],['CI','Ivory Coast','Ivorian|Côte d\'Ivoire|Cote d\'Ivoire'],['JM','Jamaica','Jamaican'],['JP','Japan','Japanese'],['JO','Jordan','Jordanian'],['KZ','Kazakhstan','Kazakhstani|Kazakh'],['KE','Kenya','Kenyan'],['KI','Kiribati','Kiribati'],['XK','Kosovo','Kosovar'],['KW','Kuwait','Kuwaiti'],['KG','Kyrgyzstan','Kyrgyz'],['LA','Laos','Lao'],['LV','Latvia','Latvian'],['LB','Lebanon','Lebanese'],['LR','Liberia','Liberian'],['LY','Libya','Libyan'],['LI','Liechtenstein','Liechtensteiner'],['LT','Lithuania','Lithuanian'],['LU','Luxembourg','Luxembourger'],['MG','Madagascar','Malagasy'],['MW','Malawi','Malawian'],['MY','Malaysia','Malaysian'],['MV','Maldives','Maldivian'],['ML','Mali','Malian'],['MT','Malta','Maltese'],['MH','Marshall Islands','Marshallese'],['MR','Mauritania','Mauritanian'],['MU','Mauritius','Mauritian'],['MX','Mexico','Mexican'],['FM','Micronesia','Micronesian'],['MD','Moldova','Moldovan'],['MC','Monaco','Monacan'],['MN','Mongolia','Mongolian'],['ME','Montenegro','Montenegrin'],['MA','Morocco','Moroccan'],['MZ','Mozambique','Mozambican'],['MM','Myanmar','Burmese'],['NA','Namibia','Namibian'],['NR','Nauru','Nauruan'],['NP','Nepal','Nepalese'],['NL','Netherlands','Dutch|Holland'],['NZ','New Zealand','New Zealander'],['NI','Nicaragua','Nicaraguan'],['NE','Niger','Nigerien'],['NG','Nigeria','Nigerian'],['KP','North Korea','North Korean'],['MK','North Macedonia','Macedonian|Macedonia'],['NO','Norway','Norwegian'],['OM','Oman','Omani'],['PK','Pakistan','Pakistani'],['PW','Palau','Palauan'],['PS','Palestine','Palestinian'],['PA','Panama','Panamanian'],['PG','Papua New Guinea','Papua New Guinean'],['PY','Paraguay','Paraguayan'],['PE','Peru','Peruvian'],['PL','Poland','Polish'],['PT','Portugal','Portuguese'],['QA','Qatar','Qatari'],['RO','Romania','Romanian'],['RW','Rwanda','Rwandan'],['LC','Saint Lucia','Saint Lucian'],['WS','Samoa','Samoan'],['SM','San Marino','San Marinese'],['SA','Saudi Arabia','Saudi'],['SN','Senegal','Senegalese'],['RS','Serbia','Serbian'],['SC','Seychelles','Seychellois'],['SL','Sierra Leone','Sierra Leonean'],['SG','Singapore','Singaporean'],['SK','Slovakia','Slovak'],['SI','Slovenia','Slovenian'],['SB','Solomon Islands','Solomon Islander'],['SO','Somalia','Somali'],['ZA','South Africa','South African'],['KR','South Korea','South Korean|Korea'],['SS','South Sudan','South Sudanese'],['ES','Spain','Spanish'],['SD','Sudan','Sudanese'],['SR','Suriname','Surinamese'],['SE','Sweden','Swedish'],['CH','Switzerland','Swiss'],['SY','Syria','Syrian'],['TW','Taiwan','Taiwanese'],['TJ','Tajikistan','Tajik'],['TZ','Tanzania','Tanzanian'],['TH','Thailand','Thai'],['TL','Timor-Leste','East Timorese|East Timor'],['TG','Togo','Togolese'],['TO','Tonga','Tongan'],['TT','Trinidad and Tobago','Trinidadian'],['TN','Tunisia','Tunisian'],['TR','Turkey','Turkish'],['TM','Turkmenistan','Turkmen'],['TV','Tuvalu','Tuvaluan'],['UG','Uganda','Ugandan'],['AE','United Arab Emirates','Emirati|UAE'],['GB','United Kingdom','British|UK|Great Britain'],['US','United States','American|USA'],['UY','Uruguay','Uruguayan'],['UZ','Uzbekistan','Uzbek'],['VU','Vanuatu','Vanuatuan'],['VE','Venezuela','Venezuelan'],['VN','Vietnam','Vietnamese'],['YE','Yemen','Yemeni'],['ZM','Zambia','Zambian'],['ZW','Zimbabwe','Zimbabwean']];
+function citizenshipCountries(){ return CITIZENSHIP_COUNTRIES; }
+// Typing finds a country by its name, its code, the nationality word («Dutch» finds Netherlands) or a short name («UK»).
+// A name that STARTS with what is typed comes first: with this many countries «ma» must offer Malta before Romania.
+function citizenshipFind(query, taken, limit){
+  var q=String(query||'').trim().toLowerCase(), head=[], tail=[];
+  citizenshipCountries().forEach(function(c){
+    if((taken||[]).indexOf(c[0])!==-1)return;
+    if(!q){ head.push(c); return; }
+    var names=[String(c[1]).toLowerCase()].concat(String(c[2]||'').toLowerCase().split('|'));
+    if(c[0].toLowerCase()===q||names.some(function(n){ return n.indexOf(q)===0; }))head.push(c);
+    else if(names.some(function(n){ return n&&n.indexOf(q)>=0; }))tail.push(c);
+  });
+  return head.concat(tail).slice(0,limit);
 }
 function citizenshipT(en,ru){ return getUiLang()==='ru'?ru:en; }
 function profileCitizenshipCodes(p){
@@ -18158,17 +18173,19 @@ function cpCitBoxHtml(query){
   if(cpW.readonly)return h;
   var q=String(query||'').trim().toLowerCase();
   h+='<input type="text" id="cp-cit-input" autocomplete="off" placeholder="'+escapeAttr(T('Type a country','Начните вводить страну'))+'" value="'+escapeAttr(query||'')+'" oninput="cpCitSuggest(this)">';
-  var list=citizenshipCountries().filter(function(c){ return d.nationalities.indexOf(c[0])===-1&&(!q||c[1].toLowerCase().indexOf(q)>=0||c[0].toLowerCase()===q); }).slice(0,q?8:5);
+  var list=citizenshipFind(q,d.nationalities,q?8:5);
   h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">';
   if(!d.citAny&&!q)h+='<button type="button" class="ghost" data-cit-add="any" onclick="cpCitAny()" style="border-radius:16px;padding:4px 11px;">'+escapeHtml(T('Any citizenship','Любое гражданство'))+'</button>';
   list.forEach(function(c){ h+='<button type="button" class="ghost" data-cit-add="'+escapeAttr(c[0])+'" onclick="cpCitAdd(\''+escapeAttr(c[0])+'\')" style="border-radius:16px;padding:4px 11px;">+ '+escapeHtml(c[1])+'</button>'; });
   return h+'</div>';
 }
-function cpCitPaint(query){
+function cpCitPaint(query, typing){
   var box=document.getElementById('cp-cit-box');
   if(box)box.innerHTML=cpCitBoxHtml(query);
   var input=document.getElementById('cp-cit-input');
-  if(input&&query&&input.focus){
+  // Case 930 (22.12.2026): a field the agent has just emptied with the keyboard keeps the focus too - he is still typing.
+  // After a country is added or removed with a tap the field does not take it (on a phone that would open the keyboard).
+  if(input&&(query||typing)&&input.focus){
     input.focus();
     // Found in the control run of case 930 (22.12.2026): the box is redrawn on every letter and the caret of the new field stood at
     // its start - «Ukr» came out as «rkU» and no country was offered. The caret goes after what is typed.
@@ -18176,7 +18193,7 @@ function cpCitPaint(query){
   }
   cpReveal();
 }
-function cpCitSuggest(el){ cpCitPaint(String((el&&el.value)||'')); }
+function cpCitSuggest(el){ cpCitPaint(String((el&&el.value)||''),true); }
 function cpCitAdd(code){
   var d=cpW.draft;
   code=String(code||'').toUpperCase();
@@ -30728,10 +30745,12 @@ function jobsRespondStatusHtml(state, text){
 // profile, an empty list is «any», a list is his choice.
 var jobsFilters={rank:null,cit:null,type:null};
 // The citizenship a requirement profile names is a country code of the closed
-// supply list; the seafarer's profile holds a nationality word. This is the
-// bridge, for exactly those countries. A nationality outside it can only match
+// list; the seafarer's profile holds a nationality word. This is the bridge.
+// Case 930 (owner 22.12.2026): it covers every nationality of the profile list
+// (`NATIONALITIES`), as the list of countries of a vacancy does
+// (`CITIZENSHIP_COUNTRIES`). Only «Other» has no country: it can match only
 // profiles that accept any citizenship - which is the true answer.
-var JOBS_CITIZENSHIP_CODE={'Ukrainian':'UA','Russian':'RU','Indian':'IN','Filipino':'PH','Indonesian':'ID','Sri Lankan':'LK','Bangladeshi':'BD','Bulgarian':'BG','Chinese':'CN','Croatian':'HR','Egyptian':'EG','Georgian':'GE','Greek':'GR','Latvian':'LV','Lithuanian':'LT','Burmese':'MM','Pakistani':'PK','Polish':'PL','Romanian':'RO','Serbian':'RS','Turkish':'TR','Vietnamese':'VN'};
+var JOBS_CITIZENSHIP_CODE={'Afghan':'AF','Albanian':'AL','Algerian':'DZ','American':'US','Andorran':'AD','Angolan':'AO','Argentine':'AR','Armenian':'AM','Australian':'AU','Austrian':'AT','Azerbaijani':'AZ','Bahamian':'BS','Bahraini':'BH','Bangladeshi':'BD','Barbadian':'BB','Belarusian':'BY','Belgian':'BE','Belizean':'BZ','Beninese':'BJ','Bhutanese':'BT','Bolivian':'BO','Bosnian':'BA','Botswanan':'BW','Brazilian':'BR','British':'GB','Bruneian':'BN','Bulgarian':'BG','Burkinabe':'BF','Burmese':'MM','Burundian':'BI','Cambodian':'KH','Cameroonian':'CM','Canadian':'CA','Cape Verdean':'CV','Central African':'CF','Chadian':'TD','Chilean':'CL','Chinese':'CN','Colombian':'CO','Comoran':'KM','Congolese':'CG','Costa Rican':'CR','Croatian':'HR','Cuban':'CU','Cypriot':'CY','Czech':'CZ','Danish':'DK','Djiboutian':'DJ','Dominican':'DO','Dutch':'NL','East Timorese':'TL','Ecuadorian':'EC','Egyptian':'EG','Emirati':'AE','Equatorial Guinean':'GQ','Eritrean':'ER','Estonian':'EE','Ethiopian':'ET','Fijian':'FJ','Filipino':'PH','Finnish':'FI','French':'FR','Gabonese':'GA','Gambian':'GM','Georgian':'GE','German':'DE','Ghanaian':'GH','Greek':'GR','Grenadian':'GD','Guatemalan':'GT','Guinean':'GN','Guinea-Bissauan':'GW','Guyanese':'GY','Haitian':'HT','Honduran':'HN','Hungarian':'HU','Icelandic':'IS','Indian':'IN','Indonesian':'ID','Iranian':'IR','Iraqi':'IQ','Irish':'IE','Israeli':'IL','Italian':'IT','Ivorian':'CI','Jamaican':'JM','Japanese':'JP','Jordanian':'JO','Kazakhstani':'KZ','Kenyan':'KE','Kiribati':'KI','North Korean':'KP','South Korean':'KR','Kosovar':'XK','Kuwaiti':'KW','Kyrgyz':'KG','Lao':'LA','Latvian':'LV','Lebanese':'LB','Liberian':'LR','Libyan':'LY','Liechtensteiner':'LI','Lithuanian':'LT','Luxembourger':'LU','Macedonian':'MK','Malagasy':'MG','Malawian':'MW','Malaysian':'MY','Maldivian':'MV','Malian':'ML','Maltese':'MT','Marshallese':'MH','Mauritanian':'MR','Mauritian':'MU','Mexican':'MX','Micronesian':'FM','Moldovan':'MD','Monacan':'MC','Mongolian':'MN','Montenegrin':'ME','Moroccan':'MA','Mozambican':'MZ','Namibian':'NA','Nauruan':'NR','Nepalese':'NP','New Zealander':'NZ','Nicaraguan':'NI','Nigerian':'NG','Nigerien':'NE','Norwegian':'NO','Omani':'OM','Pakistani':'PK','Palauan':'PW','Palestinian':'PS','Panamanian':'PA','Papua New Guinean':'PG','Paraguayan':'PY','Peruvian':'PE','Polish':'PL','Portuguese':'PT','Qatari':'QA','Romanian':'RO','Russian':'RU','Rwandan':'RW','Saint Lucian':'LC','Salvadoran':'SV','Samoan':'WS','San Marinese':'SM','Saudi':'SA','Senegalese':'SN','Serbian':'RS','Seychellois':'SC','Sierra Leonean':'SL','Singaporean':'SG','Slovak':'SK','Slovenian':'SI','Solomon Islander':'SB','Somali':'SO','South African':'ZA','South Sudanese':'SS','Spanish':'ES','Sri Lankan':'LK','Sudanese':'SD','Surinamese':'SR','Swazi':'SZ','Swedish':'SE','Swiss':'CH','Syrian':'SY','Taiwanese':'TW','Tajik':'TJ','Tanzanian':'TZ','Thai':'TH','Togolese':'TG','Tongan':'TO','Trinidadian':'TT','Tunisian':'TN','Turkish':'TR','Turkmen':'TM','Tuvaluan':'TV','Ugandan':'UG','Ukrainian':'UA','Uruguayan':'UY','Uzbek':'UZ','Vanuatuan':'VU','Venezuelan':'VE','Vietnamese':'VN','Yemeni':'YE','Zambian':'ZM','Zimbabwean':'ZW'};
 // ONE NAME PER VESSEL TYPE. The seafarer's profile stores a short word
 // («general_cargo», «bulker»), an agency's profile carries the label of the
 // crewing list («General Cargo», «Bulk Carrier»). Both are brought to that
