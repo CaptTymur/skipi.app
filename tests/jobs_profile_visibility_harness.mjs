@@ -5260,7 +5260,13 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
     s.pilotJobsPaintDetail();
     const detail = app.document.getElementById('jobs-profiles-host').innerHTML;
     ok(detail.includes('jobs-req-group') && detail.includes('jobs-profile-respond'), p.profile_id+' retains full requirements and response flow');
-    ok(detail.includes('class="pj-grid"') && detail.includes('data-pj-apply') && !detail.includes('data-pj-preview'), p.profile_id+' opens in the one vacancy layout, with no manual preview');
+    ok(detail.includes('class="pj-grid"') && !detail.includes('data-pj-preview'), p.profile_id+' opens in the one vacancy layout, with no manual preview');
+    // case 932 (owner 21.12.2026, Jobs on an iPhone): «Apply» and «Apply now» stood one above the other with the lines about the
+    // recipient between them. One button, and it comes AFTER the lines that say who receives the response and what is sent.
+    ok((detail.match(/data-qa="jobs-respond-btn"/g)||[]).length === 1 && !detail.includes('data-pj-apply') && !/Apply now/.test(detail),
+      p.profile_id+' has one button to apply: no second «Apply now» under the card');
+    ok(detail.indexOf('data-qa="jobs-respond-disclosure"') > -1 && detail.indexOf('data-qa="jobs-respond-disclosure"') < detail.indexOf('data-qa="jobs-respond-btn"'),
+      p.profile_id+' says who receives the response and what is sent before the button');
     ok(detail.includes('data-kind="'+(p === pool ? 'standing' : 'vessel')+'"'), p.profile_id+' says its kind: the server word, else an advertised joining date');
     ok(p === vessel ? !detail.includes('data-cell="date"') : detail.includes('data-cell="date"') && detail.includes(p === pool ? 'Standing search' : '01-01-2027'), p.profile_id+' shows the start date it advertised, the standing search, or no invented date');
   }
