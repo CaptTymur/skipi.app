@@ -12372,6 +12372,7 @@ function pilotJobsPaintList(){
             return !picked[axis].length||!key||picked[axis].indexOf(key)>=0;
         });
     });
+    if(pilotJobsTab==='all'&&mine.length)jobsStep('cards');   // case 930
     host.innerHTML=mine.map(function(p){return pilotJobsCard(p,live.has(p.profile_id),ids.has(p.profile_id));}).join('')
         ||(shown.length?pilotJobsEmpty(t('No jobs for this rank and vessel type yet','Для этой должности и типа судна предложений пока нет'))+'<button type="button" class="pj-link" data-pj-all onclick="pilotJobsPickAll()">'+t('Show all jobs','Показать все')+'</button>'
         :pilotJobsEmpty(t('No jobs yet','Предложений пока нет')));
@@ -12458,6 +12459,7 @@ function pilotJobsPaintDetail(){
     if(!host||!profilePilotAllowed||!pilotJobsBoard||mobileView!=='jobsPilotDetail')return;
     var p=jobsProfileById(pilotJobsId), t=mobileSetupText;
     if(!p){host.textContent=t('Profile unavailable','Профиль недоступен');return;}
+    jobsStepCard(String(p.profile_id));   // case 930
     var b=jobsProfilesLastRender, pid=p.profile_id, rows=jobsProfileRequirementRows(p,b.docs,b.docsKnown);
     var receipt=jobsProfileReceipt(b.receipts,pid), match=jobsProfileMatchText(jobsProfileMatch(p,b.own)), about=jobsProfileAboutText(p);
     var joining=pilotJobsJoining(p), labels=function(kind){return rows.filter(function(r){return r.kind===kind;}).map(function(r){return r.label;}).join(', ');};
@@ -30919,6 +30921,12 @@ function jobsFilterPanelHtml(axis, items, own){
       +esc(ru?('Показать: '+n):('Show '+n+(n===1?' offer':' offers')))+'</button></div>';
     return h+'</div>';
 }
+// Case 930: a card is opened; «cv» - when what he finds in it instead of Apply is the list his CV still lacks.
+function jobsStepCard(pid){
+    jobsStep('card');
+    var lacks=(jobsProfilesLastRender&&jobsProfilesLastRender.cvMissing)||[];
+    if(lacks.length&&!jobsProfileReceiptById(pid)&&jobsProfileRecipientName(jobsProfileById(pid)))jobsStep('cv');
+}
 // Opens or closes the details of one card IN PLACE: the card is not redrawn,
 // so a status line written by a response in flight stays where it is.
 function jobsProfileToggle(pid){
@@ -30926,6 +30934,7 @@ function jobsProfileToggle(pid){
     if(!pid)return;
     var open=!jobsOpenProfiles[pid];
     if(open)jobsOpenProfiles[pid]=true; else delete jobsOpenProfiles[pid];
+    if(open)jobsStepCard(pid);
     var box=document.getElementById('jobs-details-'+pid);
     if(box&&box.style)box.style.display=open?'block':'none';
     var btn=document.getElementById('jobs-details-btn-'+pid);
@@ -31058,6 +31067,7 @@ function jobsProfilesSectionHtml(items, docs, docsKnown, endpoint, identity, rec
           +esc(ru?'Показать все вакансии: '+items.length:'Show all '+items.length+' jobs')+'</button></div></div>';
         return h+'</div>';
     }
+    jobsStep('cards');   // case 930: at least one job is in the list he sees
     shown.forEach(function(p){
         var pid=String(p.profile_id);
         var version=jobsProfilePublishedVersion(p);
@@ -31786,6 +31796,7 @@ async function jobsRespondToProfile(profileId){
     }
     if(btn)btn.disabled=true;
     jobsRespondSetStatus(box,'pending',tr('jobs.profiles.respond_sending'));
+    jobsStep('apply');   // case 930: Apply is pressed and nothing on this device refused it
 
     // Owner 10.12.2026: the id the agency answers to is obtained here, silently, for the Skipi account - only
     // when this device has none. A failure is said as a failed response, in the words that tell him what to do.
@@ -31896,6 +31907,7 @@ async function jobsRespondToProfile(profileId){
     var version=(ack.published_version===null||ack.published_version===undefined)
         ?'' :' '+tr('jobs.profiles.respond_ack_version')+' '+String(ack.published_version);
     jobsRespondSetStatus(box,'ok',tr('jobs.profiles.respond_ok')+version);
+    jobsStep('sent');   // case 930: the response is accepted
     // The same fact Rust has just written into the vault, kept where every later
     // redraw of this session reads from.
     jobsProfileRememberReceipt(pid,{
@@ -31903,6 +31915,32 @@ async function jobsRespondToProfile(profileId){
         published_version:(ack.published_version===null||ack.published_version===undefined)
             ?null:ack.published_version
     });
+}
+
+// Case 930 (owner 22.12.2026: «Делай счётчик»). In the week of 15-21.12.2026 sixty-three seafarers were active and one
+// responded; where the others dropped - the feed, a card, the CV needed for Apply - was written nowhere. Each step of the
+// way to a response is told to the accounts server, which keeps the day, the step and where the app runs: no job, no
+// account, no name. A device tells a step once a day (the mark is kept here), so the number reads «devices that day»,
+// not presses. A step that could not be told - no network, no signed-in account - is not marked and is told at the
+// next occasion. Nothing on the screen waits for it or changes with it.
+var JOBS_STEPS_KEY='skipi-jobs-steps-v1';
+var JOBS_STEPS=['feed','cards','card','cv','apply','sent'];
+var _jobsStepBusy={};
+function jobsStepsToday(){
+    var day=new Date().toISOString().slice(0,10);
+    try{ var o=JSON.parse(localStorage.getItem(JOBS_STEPS_KEY)||'null'); if(o&&o.day===day&&o.steps&&typeof o.steps==='object')return {day:day,steps:o.steps}; }catch(e){}
+    return {day:day,steps:{}};
+}
+function jobsStep(step){
+    try{
+        if(JOBS_STEPS.indexOf(step)<0||_jobsStepBusy[step]||jobsStepsToday().steps[step])return;
+        _jobsStepBusy[step]=true;
+        Promise.resolve().then(function(){ return invoke('jobs_step',{step:step}); }).then(function(){
+            var seen=jobsStepsToday();
+            seen.steps[step]=1;
+            try{ localStorage.setItem(JOBS_STEPS_KEY,JSON.stringify(seen)); }catch(e){}
+        }).catch(function(){}).then(function(){ delete _jobsStepBusy[step]; });
+    }catch(e){}
 }
 
 // The only loader of this section, called from exactly two places: the desktop
@@ -31965,6 +32003,7 @@ async function loadJobsProfiles(sp){
         types:String((sp&&sp.preferred_vessel_types)||'').split(',')};
     if(host!==document.getElementById('jobs-profiles-host'))return [];
     jobsProfilesLastRender={items:visible,docs:docs,docsKnown:docsKnown,endpoint:endpoint,receipts:receipts,cvMissing:identity.cvMissing,identity:identity,own:own};
+    jobsStep('feed');   // case 930: Jobs is open and the board is read
     if(pilot){
         pilotJobsBoard=jobsProfilesLastRender;
         if(mobileView==='jobsPilotDetail')pilotJobsPaintDetail();else pilotJobsPaintList();
