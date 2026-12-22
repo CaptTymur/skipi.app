@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.21.0';
+  var VERSION = '1.21.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -589,8 +589,17 @@
     // v1.21 (case 960, owner 22.12.2026): «обновлено» — по последней успешной проверке источника, не по последней записи; при сбое —
     // «обновление задерживается с …», и «+0 / +0» за час не выдаётся за подтверждённый ноль.
     var src = state.source, late = !!src && src.state === 'delayed', at = src ? stamp(late ? src.since : src.checked_at) : null;
+    // v1.21.1 (case 940, Montline 21–22.12.2026: «297 ships» above a list of 276 rows): the header counts what the lists show. The market
+    // sends publications; the Fleet shows one ship as one row, whoever sent it — so a ship is one here too, and the title says what the
+    // numbers are made of. Until the board is read, the numbers of the market itself stand.
+    var read = state.marketRead && !state.marketFailed, mc = state.market.cargoes, mp = state.market.positions, ships = read ? oneRowPerShip(mp) : null;
+    var nCargo = read ? mc.length : n(p.cargoes), nShips = read ? ships.length : n(p.positions);
+    var made = !read ? '' : t('Market records of the last 96 hours, as the lists show them. Cargoes: ', 'Записи рынка за последние 96 часов, как их показывают списки. Грузов: ') + nCargo
+      + t(' (timed out: ', ' (срок вышел: ') + mc.filter(function (c) { return !!timedOut(c); }).length + t('). Ships: ', '). Судов: ') + nShips
+      + t(' - one ship is one row; publications received: ', ' — одно судно одной строкой; получено публикаций: ') + mp.reduce(function (a, x) { return a + Math.max(1, Math.floor(num(x.repeats)) || 1); }, 0)
+      + t('; dates passed: ', '; даты прошли: ') + ships.filter(function (g) { return posStale(g.x); }).length + '.';
     var h = '<div class="scm-pulse' + (late ? ' scm-pulse-is-late' : '') + '" data-qa="bazar-pulse" role="status" aria-live="off"><span class="scm-pulse-dot" aria-hidden="true"></span>'
-      + '<span class="scm-pulse-n" data-qa="pulse-counts"><b>' + n(p.cargoes) + '</b> ' + esc(t('cargoes', 'грузов')) + ' · <b>' + n(p.positions) + '</b> ' + esc(t('ships', 'судов')) + '</span>'
+      + '<span class="scm-pulse-n" data-qa="pulse-counts"' + (made ? ' title="' + esc(made) + '"' : '') + '><b>' + nCargo + '</b> ' + esc(t('cargoes', 'грузов')) + ' · <b>' + nShips + '</b> ' + esc(t('ships', 'судов')) + '</span>'
       + (late ? '<span class="scm-pulse-late" data-qa="pulse-delayed">' + esc(t('Updates delayed', 'Обновление задерживается') + (at === null ? '' : t(' since ', ' с ') + clockDay(at))) + '</span>'
         : '<span class="scm-pulse-new" data-qa="pulse-new">' + esc(t('last hour: ', 'за час: ')) + '+' + n(p.new_cargoes) + ' / +' + n(p.new_positions) + '</span>'
           + (at === null ? '' : '<span class="scm-pulse-at" data-qa="pulse-updated">' + esc(t('Updated ', 'Обновлено ') + clockDay(at)) + '</span>'))
