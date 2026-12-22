@@ -579,6 +579,16 @@ details.cf-fold > .cf-fold-body { margin-top:10px; }
 .cf-first { padding:14px 16px; }
 .cf-first-line { font-size:13.5px; margin-bottom:8px; overflow-wrap:anywhere; }
 .cf-first-actions { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
+/* case 961: the CV in the card - pages as pictures, scrolled in place */
+.cf-cv { padding:0; margin-top:12px; overflow:hidden; }
+.cf-cv-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 16px; font-size:13px; border-bottom:1px solid var(--border); }
+.cf-cv-head span { color:var(--text2); }
+.cf-cv-note { padding:12px 16px; font-size:13px; color:var(--text2); }
+.cf-cv-pages { max-height:min(72vh, 760px); overflow:auto; -webkit-overflow-scrolling:touch; padding:12px 16px; background:var(--bg2, #eef1f4); }
+.cf-cv-pages img { display:block; width:100%; max-width:820px; height:auto; margin:0 auto 12px; background:#fff; border:1px solid var(--border); border-radius:4px; }
+.cf-cv-pages img:last-of-type { margin-bottom:0; }
+/* on a phone a whole A4 page across the screen is too small to read: the page is wider than the block and is moved both ways */
+@media (max-width: 720px) { .cf-cv-pages { padding:10px; } .cf-cv-pages img { width:640px; max-width:none; } }
 .crew-shell .cf-row-time { font-size:11px; color:var(--text2); white-space:nowrap; flex:0 0 auto; }
 .crew-shell .cf-row-sub { font-size:11.5px; color:var(--text2); margin-top:2px; overflow-wrap:anywhere; }
 .crew-shell .cf-fitwrap { margin-top:6px; }
@@ -4171,7 +4181,7 @@ var SUPPORT_READ_ALSO=' app_login app_logout app_social_claim app_social_start a
     +' export_cv_pdf export_cv_docx export_documents_bundle export_package export_vault_backup pilot_documents_zip pilot_package_document_ids'
     +' category_has_template compute_local_experience_hash agency_mailing_database_path seafarer_identity_of_account messaging_proof sign_self_session_challenge'
     +' chartering_access chartering_cargoes chartering_cargo chartering_positions chartering_counterparts chartering_counterpart chartering_market chartering_pulse chartering_circulation_stats'
-    +' crewing_connection crewing_seafarer_documents crewing_intake_response_messages crewing_intake_attachment_download crewing_intake_object_download crewing_intake_open_saved'
+    +' crewing_connection crewing_seafarer_documents crewing_intake_response_messages crewing_intake_attachment_download crewing_intake_attachment_page crewing_intake_object_download crewing_intake_open_saved'
     +' jobs_my_responses jobs_response_receipts jobs_response_endpoint vessel_space_me vessel_file_content vessel_file_text vessel_file_open download_encrypted_attachment academy_code'
     +' notifications_own_review delete_account_options delete_account delete_account_social_start delete_account_social_finish sync_account_now'
     +' plugin_keep_awake plugin_motion_start plugin_motion_stop plugin_motion_drain plugin_speak plugin_speech_stop plugin_vibrate ';
@@ -23467,6 +23477,70 @@ function pilotCardRecordName() {
   d.form = Object.assign({}, d.form, { mode:'record', field:'name', value:'', source_object:(objects[0] && objects[0].id) ? String(objects[0].id) : '' });
   pilotCardOpenFold('pilot-section-facts', '#pilot-fact-value');
 }
+// [cv-961:begin] Case 961 (owner 22.12.2026): the card shows the CV at once and scrolls it in place - «нужно чтобы пользователь
+// сразу мог окинуть взглядом резюме и поскролить его. мне не слишком важно как это достигается». The file itself cannot be
+// embedded (the web page forbids embedded documents on purpose; the Linux and Android apps have no PDF viewer), so the
+// crewing server draws the pages and the card shows pictures. The pages are asked one by one and stand in the card as they
+// come; only this block is redrawn, so a form in progress, an open fold and the place the CV is scrolled to stay as they are.
+var PILOT_CV_PAGE_LIMIT = 12;
+function pilotCvT(en, ru) { return getUiLang() === 'ru' ? ru : en; }
+function pilotCardCvNote(qa, en, ru) { return '<div class="cf-cv-note" data-qa="' + qa + '">' + escapeHtml(pilotCvT(en, ru)) + '</div>'; }
+function pilotCardCvPreviewHtml() {
+  var d = pilotDetail(); if (!d || !d.card) return '';
+  if (!pilotCardCvAttachment()) {
+    return pilotCardIsResponse() ? '<section class="pilot-card cf-cv" data-qa="pilot-cv-preview" data-state="none">'
+      + pilotCardCvNote('pilot-cv-none', 'No CV file came with this response.', 'С этим откликом файл CV не пришёл.') + '</section>' : '';
+  }
+  var cv = d.cv || { state:'loading', pages:0, images:[] };
+  var retry = '<button class="ghost" type="button" data-qa="pilot-cv-retry" onclick="pilotCardCvPreviewLoad(true)">' + escapeHtml(pilotCvT('Try again', 'Повторить')) + '</button>';
+  var head = '<div class="cf-cv-head"><b>CV</b>' + (cv.pages ? '<span data-qa="pilot-cv-count">'
+    + escapeHtml(pilotCvT(cv.pages + (cv.pages === 1 ? ' page' : ' pages'), cv.pages + ' стр.')) + '</span>' : '') + '</div>';
+  var body;
+  if (cv.state === 'unavailable') {
+    body = pilotCardCvNote('pilot-cv-unavailable', 'A preview of this file is not available. Use «Open CV» to read it.', 'Предпросмотр этого файла недоступен. Откройте его кнопкой «Открыть CV».');
+  } else if (cv.state === 'error' && !cv.images.length) {
+    body = pilotCardCvNote('pilot-cv-error', 'The CV could not be shown.', 'CV не удалось показать.') + '<div class="cf-cv-note">' + retry + '</div>';
+  } else {
+    var pages = '';
+    for (var i = 0; i < cv.images.length; i++) {
+      pages += '<img data-qa="pilot-cv-page" alt="' + escapeAttr(pilotCvT('CV, page ' + (i + 1) + ' of ' + cv.pages, 'CV, страница ' + (i + 1) + ' из ' + cv.pages)) + '" src="' + escapeAttr(cv.images[i]) + '">';
+    }
+    if (cv.state === 'loading') pages += pilotCardCvNote('pilot-cv-loading', 'Loading the CV…', 'Загружаем CV…');
+    if (cv.state === 'error') pages += pilotCardCvNote('pilot-cv-error', 'The rest of the CV could not be shown.', 'Остальные страницы CV не удалось показать.') + '<div class="cf-cv-note">' + retry + '</div>';
+    body = '<div class="cf-cv-pages" data-qa="pilot-cv-pages" tabindex="0">' + pages + '</div>';
+  }
+  return '<section class="pilot-card cf-cv" data-qa="pilot-cv-preview" data-state="' + escapeAttr(cv.state) + '">' + head + body + '</section>';
+}
+function pilotCardCvPaint() {
+  var host = document.querySelector('[data-qa="pilot-cv-preview"]'); if (!host) return;
+  var was = host.querySelector ? host.querySelector('[data-qa="pilot-cv-pages"]') : null, at = was ? was.scrollTop : 0;
+  host.outerHTML = pilotCardCvPreviewHtml();
+  var now = document.querySelector('[data-qa="pilot-cv-pages"]'); if (now && at) now.scrollTop = at;
+}
+// Asked once per opened card; «Try again» keeps the pages that came and asks for the rest.
+async function pilotCardCvPreviewLoad(again) {
+  var d = pilotDetail(), token = pilotDetailToken(), file = pilotCardCvAttachment();
+  if (!d || !token || !file || (d.cv && !again)) return;
+  var cv = d.cv = { state:'loading', pages:(again && d.cv && d.cv.pages) || 0, images:(again && d.cv && d.cv.images ? d.cv.images.slice() : []), ordinal:Number(file.ordinal || 0) };
+  pilotCardCvPaint();
+  try {
+    for (var page = cv.images.length + 1; page <= (cv.pages || 1) && page <= PILOT_CV_PAGE_LIMIT; page++) {
+      var got = await invoke('crewing_intake_attachment_page', Object.assign(pilotExpected(token.context), { intakeId:d.intakeId, ordinal:cv.ordinal, page:page }));
+      if (!pilotDetailStillCurrent(token) || pilotDetail().cv !== cv) return;      // another card is open now
+      var image = String((got && got.image) || '');
+      if (image.indexOf('data:image/png;base64,') !== 0) throw { kind:'invalid_request', detail:'page_not_a_picture' };
+      cv.pages = Math.max(1, Math.min(Number(got.pages) || 1, PILOT_CV_PAGE_LIMIT));
+      cv.images.push(image);
+      pilotCardCvPaint();
+    }
+    cv.state = 'ready';
+  } catch (error) {
+    if (!pilotDetailStillCurrent(token) || pilotDetail().cv !== cv) return;
+    cv.state = (error && error.detail === 'preview_unavailable') ? 'unavailable' : 'error';
+  }
+  pilotCardCvPaint();
+}
+// [cv-961:end]
 function pilotCardFirstScreenHtml() {
   var d = pilotDetail(); if (!d || !d.card) return '';
   var ru = getUiLang() === 'ru', T = function(en, rus){ return ru ? rus : en; };
@@ -23521,6 +23595,8 @@ function pilotRenderCard(main, afterHeroHtml) {
   // работать с кандидатом (смотреть его доки), связаться с ним.. и все». One card with who and the answer, then
   // his documents and the ways to reach him side by side; everything else is one fold below, whole.
   var docsHtml = pilotCardSeafarerDocsHtml();
+  // case 961: a redraw of the whole card keeps the place the CV is scrolled to
+  var cvWas = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('[data-qa="pilot-cv-pages"]') : null, cvAt = cvWas ? cvWas.scrollTop : 0;
   main.innerHTML = '<div class="pilot-shell cfa" data-qa="crewing-intake-card-view" data-intake="'+escapeAttr(d.intakeId)+'">'
     + '<section class="cfa-hero" data-qa="crew-card-hero">'
     // 1. WHO.
@@ -23529,6 +23605,7 @@ function pilotRenderCard(main, afterHeroHtml) {
     + pilotCardFirstScreenHtml()
     + pilotCardVerdictHtml()
     + '</section>'
+    + pilotCardCvPreviewHtml()   // case 961: the CV itself, at once, under the answer
     + pilotCardAttemptsHtml()
     + pilotDraftHtml()
     // 3. His documents and the ways to reach him.
@@ -23557,6 +23634,8 @@ function pilotRenderCard(main, afterHeroHtml) {
     + pilotCardFold('pilot-section-history', T('History', 'История'), pilotCardHistoryHtml()
         + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>')))
     + '</div>';
+  var cvNow = cvAt ? document.querySelector('[data-qa="pilot-cv-pages"]') : null; if (cvNow) cvNow.scrollTop = cvAt;
+  pilotCardCvPreviewLoad();   // case 961: the CV is asked for as soon as the card is drawn - once per opened card
 }
 function pilotCardKeydown(ev) {
   if (!ev || ev.key !== 'Escape' || !pilotViewActive() || !pilotDetail()) return;

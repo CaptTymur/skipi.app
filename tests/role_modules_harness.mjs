@@ -217,6 +217,84 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(/d\.letterLoading \|\| cardWebShell\(\)\) return;/.test(html), 'the original letter is still not downloaded in the web version');
 }
 
+// Case 961 (owner 22.12.2026): the card of a candidate shows the CV at once and scrolls it in place -
+// «нужно чтобы пользователь сразу мог окинуть взглядом резюме и поскролить его. мне не слишком важно как это достигается».
+// The crewing server draws the pages; the card asks for them one by one and shows pictures. Only the preview is redrawn.
+{
+  const from = html.indexOf('// [cv-961:begin]'), to = html.indexOf('// [cv-961:end]');
+  assert.ok(from > 0 && to > from, 'the CV preview of the card is on the page');
+  const PNG = 'data:image/png;base64,AAAA';
+  const make = (answers, opts = {}) => {
+    const calls = [], painted = [];
+    const d = { intakeId: 'c1', generation: 1, card: { id: 'c1' }, attach: {} };
+    const host = { scrollTop: 0, get outerHTML() { return ''; }, set outerHTML(v) { painted.push(v); }, querySelector: () => ({ scrollTop: 240 }) };
+    const box = {
+      lang: 'en', d, calls, painted, restored: [],
+      getUiLang: () => box.lang, escapeHtml: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (x) => String(x).replace(/"/g, '&quot;'),
+      pilotDetail: () => box.d, pilotDetailToken: () => ({ context: { n: 1 }, intakeId: box.d.intakeId, generation: box.d.generation }),
+      pilotDetailStillCurrent: (t) => !!box.d && t.intakeId === box.d.intakeId && t.generation === box.d.generation,
+      pilotExpected: (c) => ({ expectedContext: c }), pilotCardIsResponse: () => opts.response !== false,
+      pilotCardCvAttachment: () => (opts.noFile ? null : { ordinal: 2, eligible: true }),
+      document: { querySelector: (q) => (/pilot-cv-preview/.test(q) ? host : { set scrollTop(v) { box.restored.push(v); }, get scrollTop() { return 0; } }) },
+      invoke: async (cmd, args) => { calls.push([cmd, JSON.parse(JSON.stringify(args))]); const a = answers.shift(); if (a instanceof Error || (a && a.kind)) throw a; return a; },
+    };
+    vm.runInNewContext(html.slice(from, to), box);
+    return box;
+  };
+  // three pages: asked one by one, each for this card and this attachment, shown as they come
+  let b = make([{ pages: 3, image: PNG + '1' }, { pages: 3, image: PNG + '2' }, { pages: 3, image: PNG + '3' }]);
+  assert.ok(/data-state="loading"/.test(b.pilotCardCvPreviewHtml()) && /Loading the CV/.test(b.pilotCardCvPreviewHtml()), 'before the first page the card says it is loading the CV');
+  await b.pilotCardCvPreviewLoad();
+  assert.deepEqual(b.calls.map((c) => [c[0], c[1].intakeId, c[1].ordinal, c[1].page, c[1].expectedContext.n]),
+    [1, 2, 3].map((n) => ['crewing_intake_attachment_page', 'c1', 2, n, 1]), 'the pages are asked one by one, for this card and this attachment');
+  const shown = b.pilotCardCvPreviewHtml();
+  assert.ok(/data-state="ready"/.test(shown) && (shown.match(/data-qa="pilot-cv-page"/g) || []).length === 3 && />3 pages</.test(shown), 'all three pages stand in the card');
+  assert.ok(shown.indexOf(PNG + '1') < shown.indexOf(PNG + '2') && shown.indexOf(PNG + '2') < shown.indexOf(PNG + '3') && /alt="CV, page 2 of 3"/.test(shown), 'in their order, each named');
+  assert.ok(/class="cf-cv-pages" data-qa="pilot-cv-pages"/.test(shown), 'inside a block that scrolls in place');
+  assert.ok(b.painted.length >= 4 && b.restored.includes(240), 'only the preview is redrawn as pages come, and the place the operator scrolled to is kept');
+  await b.pilotCardCvPreviewLoad();
+  assert.equal(b.calls.length, 3, 'an opened card asks for its CV once');
+  b.lang = 'ru';
+  assert.ok(/>3 стр\.</.test(b.pilotCardCvPreviewHtml()) && /alt="CV, страница 1 из 3"/.test(b.pilotCardCvPreviewHtml()), 'the same in Russian');
+  // never more pages than may be asked for, whatever the server says
+  b = make(Array.from({ length: 20 }, (_, i) => ({ pages: 400, image: PNG + i })));
+  await b.pilotCardCvPreviewLoad();
+  assert.equal(b.calls.length, 12, 'twelve pages at most');
+  // a file with no pages to draw: said in words, the way to the file stays
+  b = make([{ kind: 'server', status: 415, detail: 'preview_unavailable' }]);
+  await b.pilotCardCvPreviewLoad();
+  assert.ok(/data-state="unavailable"/.test(b.pilotCardCvPreviewHtml()) && /A preview of this file is not available/.test(b.pilotCardCvPreviewHtml()) && !/pilot-cv-retry/.test(b.pilotCardCvPreviewHtml()), 'no preview: said in words, nothing to retry');
+  // a failure on the way: what came stays, «Try again» asks only for the rest
+  b = make([{ pages: 2, image: PNG + '1' }, { kind: 'network' }, { pages: 2, image: PNG + '2' }]);
+  await b.pilotCardCvPreviewLoad();
+  let part = b.pilotCardCvPreviewHtml();
+  assert.ok(/data-state="error"/.test(part) && (part.match(/data-qa="pilot-cv-page"/g) || []).length === 1 && /data-qa="pilot-cv-retry"/.test(part), 'the page that came stays, with «Try again»');
+  await b.pilotCardCvPreviewLoad(true);
+  assert.deepEqual(b.calls.map((c) => c[1].page), [1, 2, 2], '«Try again» asks for the missing page only');
+  assert.ok(/data-state="ready"/.test(b.pilotCardCvPreviewHtml()) && (b.pilotCardCvPreviewHtml().match(/data-qa="pilot-cv-page"/g) || []).length === 2);
+  // what is not a picture does not get into the card
+  b = make([{ pages: 1, image: 'javascript:alert(1)' }]);
+  await b.pilotCardCvPreviewLoad();
+  assert.ok(/data-state="error"/.test(b.pilotCardCvPreviewHtml()) && !/javascript:/.test(b.pilotCardCvPreviewHtml()), 'only a PNG data address is ever put into the card');
+  // another card opened meanwhile: the answer of the old one is dropped
+  b = make([{ pages: 2, image: PNG + '1' }, { pages: 2, image: PNG + '2' }]);
+  const first = b.pilotCardCvPreviewLoad();
+  b.d = { intakeId: 'c2', generation: 1, card: { id: 'c2' }, attach: {} };
+  await first;
+  assert.ok(!b.d.cv && b.calls.length === 1, 'pages of the card that was left are not put into the one that is open');
+  // no CV file: a response says so in words; a letter without one shows nothing
+  assert.ok(/No CV file came with this response/.test(make([], { noFile: true }).pilotCardCvPreviewHtml()));
+  assert.equal(make([], { noFile: true, response: false }).pilotCardCvPreviewHtml(), '');
+  // wired in: under the answer of the card, started when the card is drawn; a read-only command
+  assert.ok(/\+ pilotCardVerdictHtml\(\)\s*\+ '<\/section>'\s*\+ pilotCardCvPreviewHtml\(\)/.test(html) && /pilotCardCvPreviewLoad\(\);/.test(html.slice(html.indexOf('function pilotRenderCard('), html.indexOf('function pilotRenderCard(') + 9000)),
+    'the preview stands right under the answer and starts with the card');
+  assert.ok(/crewing_intake_attachment_download crewing_intake_attachment_page /.test(html), 'reading a page is allowed in the read-only state, like the download');
+  assert.ok(/@media \(max-width: 720px\) \{ \.cf-cv-pages \{ padding:10px; \} \.cf-cv-pages img \{ width:640px; max-width:none; \} \}/.test(html), 'on a phone the page is wide enough to read and is moved both ways');
+  const rs961 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_intake.rs', import.meta.url), 'utf8');
+  const lib961 = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  assert.ok(/pub\(crate\) async fn crewing_intake_attachment_page\(/.test(rs961) && /crewing_intake::crewing_intake_attachment_page,/.test(lib961) && /"pages", &page\.to_string\(\)/.test(rs961), 'the native command asks the crewing server for the page');
+}
+
 // Case 414 (owner 04.12.2026): the compliance profile is made in steps, STCW last.
 {
   const start = html.indexOf('var CP_STEPS=');
