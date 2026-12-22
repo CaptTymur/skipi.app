@@ -681,5 +681,56 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   ok(d.vessel_imo === '' && d.search === '', '733: a hand-over that waited too long (the workplace did not connect) does not surprise a later «New»');
 }
 
+// ---- Case 966 (owner 22.12.2026): the card of a ship shows the publications about it - «In the news», first in «History» ----
+// «Все новости про конкретные суда, идентифицированные по ИМО, нужно собирать ссылки и накапливать в базе данных судов.»
+// Every link of the card is a row with the headline, the source and the dates; only an http(s) address becomes a row and
+// opens, through the one door for outside pages; nothing of the server's text reaches the page as markup; a card without
+// news has no block at all.
+{
+  const from = vdb.indexOf('function vdbNewsAddress('), to = vdb.indexOf('function renderVesselDbBiography(');
+  ok(from > 0 && to > from, 'the block of the news stands right before the «History» pane');
+  const opened = [];
+  const box = vm.createContext({ String, Number, Array, lang: 'en', openExternalUrlSafe: (u) => { opened.push(u); } });
+  vm.runInContext('function getUiLang(){return lang;}\nfunction rvText(ru,en){return getUiLang()===\'ru\'?ru:en;}\n'
+    + html.slice(html.indexOf('\nfunction esc(s){'), html.indexOf('\n', html.indexOf('\nfunction esc(s){') + 1)) + '\n'
+    + html.slice(html.indexOf('\nfunction escAttr(v){'), html.indexOf('\n', html.indexOf('\nfunction escAttr(v){') + 1)) + '\n'
+    + fnSource(html, 'jsString') + '\n' + vdb.slice(from, to), box);
+  const run = (code) => vm.runInContext(code, box);
+
+  const ARTICLE = 'https://maritime-executive.com/article/good-samaritans-rescue-23-from-burning-product-tanker-in-bay-of-bengal';
+  const EVIDENCE = 'https://www.defence.lk/Article/view_article/29497';
+  box.card = { imo: 9244984, name_current: 'RAON TERESA', news: [
+    { title: 'Пожар на Raon Teresa. Century Zhengzhou спас 23 человека', url: ARTICLE, source: 'maritime-executive.com', vessel_name: 'Raon Teresa', published_at: '2026-12-20', event_date: '2026-12-18' },
+    { title: 'Fire <b>on board</b> "Raon Teresa"', url: EVIDENCE, source: null, vessel_name: 'Ocean Pride', published_at: '2026-12-18', event_date: '2026-12-18' },
+    { title: 'A trap', url: 'javascript:alert(1)', source: 'x' },
+    { title: 'Another trap', url: 'https://example.org/a\');alert(1);(\'', source: 'x' },
+    { title: null, url: 'https://example.org/undated', source: null, vessel_name: null, published_at: null, event_date: null },
+    null, 'text',
+  ] };
+  const out = run('renderVesselDbNews(card)');
+  const rows = out.split('data-qa="vdb-news-row"').length - 1;
+  ok(out.startsWith('<div class="vdb-section" data-qa="vdb-news"><h3>In the news</h3>'), 'the block is called «In the news»');
+  ok(rows === 3, 'three links of the card are three rows; what is not an http(s) address is not a row (' + rows + ')');
+  ok(out.indexOf('Пожар на Raon Teresa') < out.indexOf('Fire &lt;b&gt;on board') && out.indexOf('Fire &lt;b&gt;') < out.indexOf('example.org'), 'the order of the server is kept');
+  ok(out.includes('18 Dec 2026 · maritime-executive.com · published 20 Dec 2026</div>'), 'a row names the day of the event, the source and the day of the publication');
+  ok(!out.includes('then Raon Teresa'), 'the name of that day is not repeated when it is the name of the card');
+  ok(out.includes('18 Dec 2026 · defence.lk · then Ocean Pride</div>'), 'no source named - the site of the page; one date is not said twice; another name of that day is shown');
+  ok(out.includes('<div class="vdb-row-title">example.org <span') && out.includes('<div class="vdb-row-meta">example.org</div>'), 'a link without a headline and dates is still a row');
+  ok(!out.includes('<b>') && out.includes('&quot;Raon Teresa&quot;'), 'the headline reaches the page as text');
+  ok(!out.includes('javascript:') && !out.includes('alert(1)'), 'a trap of an address is not on the page');
+  ok(out.includes('role="link" tabindex="0"') && out.includes("onkeydown=\"if(event.key==='Enter'){vdbNewsOpen("), 'a row opens from the keyboard too');
+  run('vdbNewsOpen(' + JSON.stringify(ARTICLE) + ')'); run('vdbNewsOpen("javascript:alert(1)")'); run('vdbNewsOpen("ftp://example.org/a")'); run('vdbNewsOpen(null)');
+  ok(opened.length === 1 && opened[0] === ARTICLE, 'only an http(s) address opens, through openExternalUrlSafe');
+  const click = /onclick="([^"]+)"/.exec(out)[1].replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  opened.length = 0; run(click);
+  ok(opened[0] === ARTICLE, 'the click of a row opens exactly its address');
+  ok(run('renderVesselDbNews({name_current:"X"})') === '' && run('renderVesselDbNews({news:[]})') === '' && run('renderVesselDbNews({news:"x"})') === '', 'a card without news has no block');
+  box.lang = 'ru';
+  ok(run('renderVesselDbNews(card)').includes('<h3>В новостях</h3>') && run('renderVesselDbNews(card)').includes('опубликовано 20 Dec 2026'), 'in Russian the block is «В новостях»');
+  ok(/function renderVesselDbBiography\(data\)\{[\s\S]{0,260}var h=renderVesselDbNews\(data\)\+'<div class="vdb-section"><h3>Biography facts/.test(vdb), '«History» opens with the news, the facts follow');
+  ok(read('dist', 'vessel-db.css').includes('.vdb-pane .vdb-section + .vdb-section'), 'the two blocks of «History» do not stick together');
+  ok(/async function openExternalUrlSafe\(url\)/.test(html), 'the page has the one door for outside pages');
+}
+
 console.log('chartering_vessel_set_harness: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

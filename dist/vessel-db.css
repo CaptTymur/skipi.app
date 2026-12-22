@@ -144,3 +144,6 @@ body.mobile-mode .mobile-vdb-demo-card .vdb-demo-state-grid { grid-template-colu
 .vdb-flags { display:flex; flex-wrap:wrap; gap:6px; }
 .vdb-flag { font-size:12px; color:var(--red,#b3261e); border:1px solid var(--red,#b3261e); border-radius:999px; padding:3px 10px; }
 .vdb-foot { display:flex; gap:8px; }
+
+/* Case 966: «In the news» stands above the facts in «History». */
+.vdb-pane .vdb-section + .vdb-section { margin-top:16px; }
