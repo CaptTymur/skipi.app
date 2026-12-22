@@ -18115,7 +18115,12 @@ function cpCitPaint(query){
   var box=document.getElementById('cp-cit-box');
   if(box)box.innerHTML=cpCitBoxHtml(query);
   var input=document.getElementById('cp-cit-input');
-  if(input&&query&&input.focus)input.focus();
+  if(input&&query&&input.focus){
+    input.focus();
+    // Found in the control run of case 930 (22.12.2026): the box is redrawn on every letter and the caret of the new field stood at
+    // its start - «Ukr» came out as «rkU» and no country was offered. The caret goes after what is typed.
+    try{ if(input.setSelectionRange)input.setSelectionRange(String(query).length,String(query).length); }catch(e){}
+  }
   cpReveal();
 }
 function cpCitSuggest(el){ cpCitPaint(String((el&&el.value)||'')); }

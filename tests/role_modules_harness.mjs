@@ -242,7 +242,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     jobsVesselTypeLabel: (v) => ({ Bulker: 'Bulk Carrier' }[v] || v),
     expVesselStatusHtml: (lk, st) => (lk && lk.status === 'found' ? '<b>' + lk.name + '</b>' : lk && lk.status === 'not_found' ? '<input id="cp-vessel-name">' : ''), crewMobileMain: (h) => { host.innerHTML = h; }, crewMT: (en) => en, crewTr: (k) => k, crewState: {},
     document: {
-      getElementById: (id) => (id === 'crew-main' ? host : id === 'cp-cit-box' ? dom.citBox : id === 'cp-other-text' ? (dom.other ? { value: dom.other.text } : null) : id === 'cp-extras' ? (dom.extras ? {} : null) : id in dom.values ? { value: dom.values[id] } : null),
+      getElementById: (id) => (id === 'crew-main' ? host : id === 'cp-cit-box' ? dom.citBox : id === 'cp-cit-input' ? (dom.citInput || null) : id === 'cp-other-text' ? (dom.other ? { value: dom.other.text } : null) : id === 'cp-extras' ? (dom.extras ? {} : null) : id in dom.values ? { value: dom.values[id] } : null),
       querySelector: (q) => (/data-cp-other/.test(q) ? (dom.other ? { checked: dom.other.on } : null) : /cp-search/.test(q) ? (dom.search === null ? null : { value: dom.search }) : /cp-exp/.test(q) ? (dom.radio === null ? null : { value: dom.radio }) : null),
       querySelectorAll: (q) => (/data-cp-cert/.test(q) ? dom.certs : /data-cp-flag/.test(q) ? dom.flags : []),
     },
@@ -289,6 +289,15 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(!/data-cit-add="PH"/.test(pills()), 'a chosen country is not offered again');
   box.cpCitSuggest({ value: 'ukr' });
   assert.ok(/data-cit-add="UA"/.test(pills()) && !/data-cit-add="GE"/.test(pills()), 'typing narrows the countries');
+  // Control run of case 930 (22.12.2026, Skipi web 0.4.229): typing in «Citizenship» came out backwards - «Ukr» became «rkU» and no
+  // country was offered. The box is redrawn on every letter, and the caret of the new field stood at its start. After the redraw
+  // the field keeps the focus and the caret stands after what is typed.
+  dom.citInput = { focused: 0, caret: null, focus() { this.focused += 1; }, setSelectionRange(a, b) { this.caret = [a, b]; } };
+  box.cpCitSuggest({ value: 'ukr' });
+  assert.ok(dom.citInput.focused === 1 && String(dom.citInput.caret) === '3,3', 'the caret stands after the typed letters, so the next one goes to the end - got ' + dom.citInput.caret);
+  box.cpCitPaint('');
+  assert.ok(dom.citInput.focused === 1, 'an emptied box does not grab the focus');
+  dom.citInput = null;
   // a specific vessel: the IMO first, then the date, then the rest
   box.cpStart(null, false);
   dom.search = 'vessel'; dom.values = {}; box.cpReveal();
