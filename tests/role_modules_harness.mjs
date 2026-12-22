@@ -314,7 +314,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     taxonomyItems: (k) => (k === 'positions' ? [{ id: 'master', label: 'Master', aliases: ['Captain'] }, { id: 'second_officer', label: 'Second Officer', aliases: [] }, { id: 'ab', label: 'Able Seaman (AB)', aliases: [] }] : []),
     certCatalog: () => certs, profileVesselTypeSelectHtml: () => '<select id="cp-vessel-type"></select>', profileCitizenshipHtml: () => '', profileCitizenshipFromDom: () => dom.cit,
     profileCitizenshipEmptyText: () => 'empty', profileExtrasCount: (p) => ((p && p.extra_requirements) || []).length, renderProfileExtras() {}, currentProfileExtrasFromDom: () => dom.extras || [],
-    citizenshipCountries: () => [['UA', 'Ukraine'], ['GE', 'Georgia'], ['PH', 'Philippines']],
+    citizenshipCountries: () => [['UA', 'Ukraine', 'Ukrainian'], ['GE', 'Georgia', 'Georgian'], ['PH', 'Philippines', 'Filipino']],
     crewMobileNav() {}, lookups: [],
     expVesselLookup: async (imo) => { box.lookups.push(imo); return imo === '9074729' ? { status: 'found', imo, name: 'STAND STAR', type: 'Bulker' } : { status: 'not_found', imo }; },
     jobsVesselTypeLabel: (v) => ({ Bulker: 'Bulk Carrier' }[v] || v),
@@ -326,7 +326,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
     },
   };
   box.citizenshipT = (en) => en;
-  vm.runInNewContext(html.slice(start, end), box);
+  vm.runInNewContext(html.match(/\nfunction citizenshipFind\(query, taken, limit\)\{[\s\S]*?\n\}\n/)[0] + html.slice(start, end), box);
   const keys = Array.from(box.CP_STEPS).map((x) => x.k);
   box.cpStart(null, false);
   assert.ok(/id="cp-name"/.test(host.innerHTML) && /id="cp-desc"/.test(host.innerHTML) && !/<details[^>]*>\s*<summary[^>]*>[^<]*Name and note/.test(host.innerHTML) && /Only your team sees/.test(host.innerHTML) && /phones, e-mails/.test(host.innerHTML), 'the case name and the notes are open fields, not folded away');
@@ -367,6 +367,8 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(!/data-cit-add="PH"/.test(pills()), 'a chosen country is not offered again');
   box.cpCitSuggest({ value: 'ukr' });
   assert.ok(/data-cit-add="UA"/.test(pills()) && !/data-cit-add="GE"/.test(pills()), 'typing narrows the countries');
+  box.cpCitSuggest({ value: 'Georgian' });
+  assert.ok(/data-cit-add="GE"/.test(pills()) && !/data-cit-add="UA"/.test(pills()), 'case 930: the nationality word finds the country');
   // Control run of case 930 (22.12.2026, Skipi web 0.4.229): typing in «Citizenship» came out backwards - «Ukr» became «rkU» and no
   // country was offered. The box is redrawn on every letter, and the caret of the new field stood at its start. After the redraw
   // the field keeps the focus and the caret stands after what is typed.
@@ -374,7 +376,9 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   box.cpCitSuggest({ value: 'ukr' });
   assert.ok(dom.citInput.focused === 1 && String(dom.citInput.caret) === '3,3', 'the caret stands after the typed letters, so the next one goes to the end - got ' + dom.citInput.caret);
   box.cpCitPaint('');
-  assert.ok(dom.citInput.focused === 1, 'an emptied box does not grab the focus');
+  assert.ok(dom.citInput.focused === 1, 'a box redrawn after a tap on a country does not grab the focus');
+  box.cpCitSuggest({ value: '' });
+  assert.ok(dom.citInput.focused === 2, 'case 930: a field emptied with the keyboard keeps the focus - the agent is still typing');
   dom.citInput = null;
   // a specific vessel: the IMO first, then the date, then the rest
   box.cpStart(null, false);
@@ -560,7 +564,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
 
 // Case 413: citizenship is the third criterion of a compliance profile.
 {
-  const start = html.indexOf('var CITIZENSHIP_FALLBACK=');
+  const start = html.indexOf('var CITIZENSHIP_COUNTRIES=');
   const end = html.indexOf('\nfunction renderComplianceProfileForm(', start);
   assert.ok(start > 0 && end > start, 'the citizenship block is on the page');
   const dom = { mode: 'any', ticked: [] };
@@ -584,7 +588,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.equal(box.profileCitizenshipText({ nationalities: ['UA', 'GE'] }), 'Ukraine, Georgia');
   assert.equal(box.profileCitizenshipText({ nationalities: ['XX'] }), 'XX', 'a code the list does not know is shown as the code, not dropped');
   box.taxonomy = [{ id: 'UA', label: 'Ukraine (server)' }];
-  assert.equal(box.profileCitizenshipText({ nationalities: ['UA'] }), 'Ukraine (server)', 'the server list is used when it is loaded');
+  assert.equal(box.profileCitizenshipText({ nationalities: ['UA'] }), 'Ukraine', 'the list is the one of the app: the catalog of the server neither renames nor shortens it');
   box.taxonomy = [];
   box.lang = 'ru';
   assert.equal(box.profileCitizenshipText({}), 'Любое гражданство');
@@ -615,6 +619,46 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(/data-verdict="other"/.test(box.citizenshipVerdictHtml(P, { citizenship_code: 'ES' })) && box.citizenshipVerdictHtml({}, { citizenship_code: 'ES' }) === '');
   assert.ok(/profileShortlistCell\('citizenship'[^\n]*\) \+ citizenshipVerdictHtml\(shortlistProfile, s\)/.test(html), 'the selection of a profile shows the verdict next to the citizenship');
   assert.ok(/data-qa="profile-citizenship"/.test(html) && /data-qa="crew-mobile-profile-citizenship"/.test(html), 'the profile card shows the criterion, computer and phone');
+
+  // Case 930 (owner 22.12.2026, answer «930-countries» = 1): the countries of a vacancy are every citizenship of the seafarer's
+  // profile. Three lists are one list: the nationality words of the profile, the bridge «word -> code» of the Jobs match and the
+  // countries the crewing agent chooses from. The server of crewing pins the same codes (tests/test_crewing_p2_s2a_published_profiles.py).
+  {
+    const CODES_930 = 'AD AE AF AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CF CG CH CI CL CM CN CO CR CU CV CY CZ DE DJ DK DO DZ EC EE EG ER ES ET FI FJ FM FR GA GB GD GE GH GM GN GQ GR GT GW GY HN HR HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KI KM KP KR KW KZ LA LB LC LI LK LR LT LU LV LY MA MC MD ME MG MH MK ML MM MN MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ OM PA PE PG PH PK PL PS PT PW PY QA RO RS RU RW SA SB SC SD SE SG SI SK SL SM SN SO SR SS SV SY SZ TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VE VN VU WS XK YE ZA ZM ZW'.split(' ');
+    const words = JSON.parse('[' + html.match(/var NATIONALITIES = \[([\s\S]*?)\];/)[1] + ']').filter((n) => n !== 'Other');
+    const bridge = vm.runInNewContext('(' + html.match(/\nvar JOBS_CITIZENSHIP_CODE=(\{[^\n]*\});\n/)[1] + ')');
+    const list = Array.from(box.citizenshipCountries()).map((c) => Array.from(c));
+    assert.equal(words.length, 189, 'the profile offers 189 nationalities and «Other»');
+    assert.deepEqual(Object.keys(bridge).sort(), words.slice().sort(), 'every nationality of the profile has a country, and nothing else has');
+    assert.deepEqual(list.map((c) => c[0]).sort(), CODES_930, 'the list of countries is those countries, once each');
+    assert.deepEqual(Object.values(bridge).sort(), CODES_930, 'no two nationalities share a country');
+    for (const c of list) assert.equal(bridge[c[2].split('|')[0]], c[0], c[1] + ' is found by the nationality word that stands for it');
+    assert.deepEqual(list.slice(0, 6).map((c) => c[0]), ['UA', 'RU', 'IN', 'PH', 'ID', 'LK'], 'the six primary supply countries stay on top');
+    const rest = list.slice(6).map((c) => c[1]);
+    assert.deepEqual(rest, rest.slice().sort(), 'the rest is in alphabetic order');
+    assert.equal(box.profileCitizenshipText({ nationalities: ['CY', 'NL'] }), 'Cyprus, Netherlands', 'a country outside the old 22 is named');
+    // typing
+    const find = (q, taken) => Array.from(box.citizenshipFind(q, taken || [], q ? 8 : 5)).map((c) => c[0]);
+    assert.deepEqual(find(''), ['UA', 'RU', 'IN', 'PH', 'ID'], 'nothing typed: the first five, as before');
+    assert.equal(find('cypr')[0], 'CY', 'Cyprus is in the list now');
+    assert.equal(find('dutch')[0], 'NL', 'the nationality word finds the country');
+    assert.equal(find('ukrainian')[0], 'UA', 'also when the word is typed in full');
+    assert.ok(find('uk').slice(0, 2).includes('UA') && find('uk').slice(0, 2).includes('GB'), '«UK» offers the United Kingdom next to Ukraine');
+    assert.equal(find('usa')[0], 'US');
+    assert.equal(find('gb')[0], 'GB', 'the code finds the country');
+    assert.equal(find('malt')[0], 'MT');
+    assert.ok(find('ma').length === 8 && !find('ma').includes('RO'), 'names that start with the letters come before names that only contain them: ' + find('ma'));
+    assert.ok(find('oman')[0] === 'OM' && find('oman').includes('RO'), 'and the ones that contain them follow');
+    assert.ok(!find('ukr', ['UA']).includes('UA'), 'a chosen country is not offered again');
+    assert.deepEqual(find('atlantis'), []);
+    // the Jobs match of the seafarer reads the same table
+    const jobs = { String, Array };
+    vm.runInNewContext(html.match(/\nvar JOBS_CITIZENSHIP_CODE=\{[^\n]*\};\n/)[0] + html.match(/\nfunction jobsProfileCitizenshipCodes\(p\)\{[\s\S]*?\n\}\n/)[0] + html.match(/\nfunction jobsProfileAcceptsCitizenship\(p, nationality\)\{[\s\S]*?\n\}\n/)[0], jobs);
+    assert.equal(jobs.jobsProfileAcceptsCitizenship({ nationalities: ['CY', 'GR'] }, 'Cypriot'), true, 'a Cypriot fits a vacancy for Cyprus');
+    assert.equal(jobs.jobsProfileAcceptsCitizenship({ nationalities: ['GR'] }, 'Cypriot'), false);
+    assert.equal(jobs.jobsProfileAcceptsCitizenship({ nationalities: ['CY'] }, 'Other'), false, '«Other» fits only a vacancy open to any citizenship');
+    assert.equal(jobs.jobsProfileAcceptsCitizenship({}, 'Other'), true);
+  }
 
   const comp413 = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_compliance.rs', import.meta.url), 'utf8');
   assert.ok(/pub nationalities: Option<Option<Vec<String>>>,/.test(comp413) && /pub nationalities: Option<Vec<String>>,/.test(comp413), 'the app carries the criterion both ways');

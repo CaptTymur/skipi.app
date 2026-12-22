@@ -9757,7 +9757,7 @@ async function s1Boot(map, consent, opts) {
     getUiLang: () => 'en', citizenshipT: (en) => en, escapeHtml: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (x) => String(x).replace(/"/g, '&quot;'), escapeJsString: String,
     certCatalog: () => certs, taxonomyItems: () => [], taxonomyLabels: () => [], crewTr: (k) => k, crewMT: (en) => en, crewState: {},
     profileCitizenshipText: (p) => ((p && p.nationalities && p.nationalities.length) ? p.nationalities.join(', ') : 'Any citizenship'),
-    profileVesselTypeSelectHtml: () => '', citizenshipCountries: () => [], expVesselStatusHtml: () => '', showToast() {}, crewMobileMain() {}, crewMobileNav() {},
+    profileVesselTypeSelectHtml: () => '', citizenshipCountries: () => [], citizenshipFind: () => [], expVesselStatusHtml: () => '', showToast() {}, crewMobileMain() {}, crewMobileNav() {},
     document: { getElementById: (id) => (id === 'crew-main' ? host : null), querySelector: () => null, querySelectorAll: () => [] },
   };
   vm.createContext(card);
