@@ -8704,7 +8704,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,release,shortlisted,support,updated,vessel_added,vessel_notice,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,rank,release,shortlisted,support,updated,vessel_added,vessel_notice,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -10744,6 +10744,8 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(rankOf(n).length === 1 && n.unread === 1, '926: a seafarer with no rank gets one notice, and the bubble counts it');
   const card = s.notifItemHtml(rankOf(n)[0], n.seen_at);
   ok(card.includes('Add your rank to receive job offers for your role.') && /data-qa="notif-rank"[^>]*>Add rank</.test(card), '926: the notice says why and carries «Add rank»');
+  // on the Android build of 22.12.2026 the card stood with an empty circle: every kind the bell draws carries its sign (case 580)
+  ok(/data-qa="notif-icon"[^>]*><svg[^>]*><(?:circle|path) /.test(card), '926: the notice carries its sign, not an empty circle');
   const key926 = s.notifKey(rankOf(n)[0]), at926 = rankOf(n)[0].at;
   n = await s.notifRefresh();
   ok(rankOf(n).length === 1 && s.notifKey(rankOf(n)[0]) === key926 && rankOf(n)[0].at === at926, '926: the next sign-in does not double the notice or move it');
