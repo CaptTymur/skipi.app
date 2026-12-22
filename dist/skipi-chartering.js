@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.21.3';
+  var VERSION = '1.22.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -754,6 +754,73 @@
   function sharedHead(title) {
     return '<div class="scm-head"><div class="scm-title">' + esc(title) + '</div><span class="scm-step scm-step-quoted" data-qa="shared-mark">' + esc(t('Skipi market', 'Рынок Skipi')) + '</span></div>';
   }
+  // Case 914 (Montline 19.12.2026; owner 22.12.2026: «А сейчас, Б позже по итогам»). In a long circular the parcel of the opened record
+  // lies among similar ones: checking the terms against «Original text», a broker could take the dates or the quantity of the
+  // neighbour. The text is split into parts (blank lines, rules). A part belongs to the record when it carries at least two of
+  // its signs - a port in any known spelling, the quantity, the cargo; for a ship its name, where it opens, its deadweight -
+  // never one word alone. One such part: it is highlighted and the box opens on it. Several equally likely: all are marked to
+  // check and none is picked. A text of one part, or a record without a text, is shown as before.
+  function fragParts(text) {
+    var parts = [], at = 0, start = -1, end = -1;
+    String(text).split('\n').forEach(function (ln) {
+      var blank = !ln.trim() || /^[\s\-=*_~#.]{3,}$/.test(ln);
+      if (blank) { if (start >= 0) { parts.push({ start: start, end: end }); start = -1; } }
+      else { if (start < 0) start = at; end = at + ln.length; }
+      at += ln.length + 1;
+    });
+    if (start >= 0) parts.push({ start: start, end: end });
+    return parts;
+  }
+  function fragWords(v) { return ' ' + oneSpelling(v).replace(/[^a-z0-9а-яё]+/g, ' ').trim() + ' '; }
+  function fragHasPlace(words, places) {
+    return places.some(function (p) { var key = fragWords(portOf(p) || p); return key.trim().length >= 3 && words.indexOf(key) >= 0; });
+  }
+  function fragHasNumber(part, values) {
+    var want = values.map(num).filter(function (n) { return n > 0; });
+    if (!want.length) return false;
+    return (part.match(/\d[\d.,' ]*\d|\d/g) || []).some(function (m) { var n = Number(m.replace(/[.,' ]/g, '')); return want.indexOf(n) >= 0; });
+  }
+  function fragmentOf(text, x, kind) {
+    var parts = fragParts(text);
+    if (parts.length < 2) return { parts: [], sure: false };
+    var best = 0, scored = parts.map(function (b) {
+      var part = text.slice(b.start, b.end), words = fragWords(part), n = 0;
+      if (kind === 'pos') {
+        var name = fragWords(x.ship_name);
+        if (name.trim().length >= 3 && words.indexOf(name) >= 0) n++;
+        if (fragHasPlace(words, [x.open_place].filter(clean))) n++;
+        if (fragHasNumber(part, [x.dwt])) n++;
+      } else {
+        if (fragHasPlace(words, [x.load_port, x.load_port2].filter(clean))) n++;
+        if (fragHasPlace(words, [x.discharge_port, x.discharge_port2].filter(clean))) n++;
+        if (fragHasNumber(part, [x.qty_min, x.qty_max])) n++;
+        if (clean(x.cargo_name).toLowerCase().split(/[^a-zа-яё]+/).some(function (w) { return w.length >= 4 && words.indexOf(' ' + w + ' ') >= 0; })) n++;
+      }
+      if (n > best) best = n;
+      return n;
+    });
+    if (best < 2) return { parts: [], sure: false };
+    var won = parts.filter(function (b, i) { return scored[i] === best; });
+    return { parts: won, sure: won.length === 1 };
+  }
+  function enquiryHtml(x, kind) {
+    var text = String(x.enquiry || ''), f = fragmentOf(text, x, kind), h = '', at = 0;
+    if (!f.parts.length) return '<div class="scm-enquiry" data-qa="shared-text">' + esc(text) + '</div>';
+    f.parts.forEach(function (b) {
+      h += esc(text.slice(at, b.start)) + '<mark class="scm-frag' + (f.sure ? '' : ' scm-frag-ask') + '" data-qa="shared-frag">' + esc(text.slice(b.start, b.end)) + '</mark>';
+      at = b.end;
+    });
+    return '<div class="scm-frag-note" data-qa="shared-frag-note">' + esc(f.sure
+      ? t('The part of the text about this record is highlighted.', 'Часть текста об этой записи выделена.')
+      : t(f.parts.length + ' similar parts of the text are highlighted - check which one is this record.', 'Выделено ' + f.parts.length + ' похожих части текста — проверьте, какая относится к этой записи.')) + '</div>'
+      + '<div class="scm-enquiry" data-qa="shared-text" data-scm-frag="1">' + h + esc(text.slice(at)) + '</div>';
+  }
+  // After the page is drawn: the box of the original text opens on the highlighted part.
+  function placeFragment() {
+    if (!root || typeof root.querySelector !== 'function') return;
+    var box = root.querySelector('[data-scm-frag]'), mark = box && typeof box.querySelector === 'function' ? box.querySelector('mark') : null;
+    if (box && mark && typeof mark.offsetTop === 'number') box.scrollTop = Math.max(0, mark.offsetTop - box.offsetTop - 8);
+  }
   function sharedCargoHtml(c, bare) {
     var gone = sharedGone(c);
     return '<div class="scm-pane scm-card" data-qa="shared-cargo">' + sharedHead([portsText(c, 'load') || '—', portsText(c, 'discharge') || '—'].join(' → '))
@@ -764,7 +831,7 @@
       + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', '))
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
       + line(t('Published', 'Опубликовано'), utcMoment(c.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(c.supplier) || 'Skipi') + publisherLine(c) + addrLine(c)
-      + (clean(c.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(c.enquiry) + '</div>' : '')
+      + (clean(c.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div>' + enquiryHtml(c, 'cargo') : '')
       + (bare ? '' : (gone ? '' : '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your cargoes to work on it: request freight, keep the negotiation.',
         'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои грузы, чтобы работать: запрашивать фрахт, вести торг.')) + '</div>') + (isPhone() ? '' : sharedActions(c, 'cargo'))) + '</div>';
   }
@@ -774,7 +841,7 @@
       + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + intakeLine(p)
       + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(p.supplier) || 'Skipi') + publisherLine(p) + addrLine(p)
-      + (clean(p.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div><div class="scm-enquiry" data-qa="shared-text">' + esc(p.enquiry) + '</div>' : '')
+      + (clean(p.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div>' + enquiryHtml(p, 'pos') : '')
       + (bare ? '' : '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your positions to keep it with your notes.',
         'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои позиции, чтобы держать со своими заметками.')) + '</div>' + (isPhone() ? '' : sharedActions(p, 'pos'))) + '</div>';
   }
@@ -2401,7 +2468,7 @@
     }
     return '<div class="scm-wrap" data-qa="chartering-module">' + body + '</div>';
   }
-  function rerender() { if (root && root.isConnected !== false) { state.mapAsk = null; root.innerHTML = html(); placeMap(); } }
+  function rerender() { if (root && root.isConnected !== false) { state.mapAsk = null; root.innerHTML = html(); placeMap(); placeFragment(); } }
 
   // v1.5.1 (owner 06.12.2026: «в порт погрузки и выгрузки нужно добавить валидные ограничения (draft, air draft)»): metres, a plain
   // number within what a port can have — [field, the largest value, an example].

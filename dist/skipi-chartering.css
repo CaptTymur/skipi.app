@@ -263,6 +263,9 @@ select.scm-pill{cursor:pointer;padding-right:4px;}
 .scm-pulse-late{color:var(--orange,#b36b00);font-weight:600;}
 .scm-odd{color:var(--orange,#b36b00);font-weight:600;}
 .scm-suit-counts{font-weight:600;}
+.scm-frag{background:#fff1b8;color:#1a1a1a;border-radius:3px;box-shadow:0 0 0 2px #fff1b8;}
+.scm-frag-ask{background:#ffe0bd;box-shadow:0 0 0 2px #ffe0bd;outline:1px dashed #b36b00;outline-offset:2px;}
+.scm-frag-note{font-size:12px;color:var(--text2,#5b6770);margin:2px 0 6px;}
 .scm-tick{flex:1 1 220px;min-width:0;overflow:hidden;}
 .scm-tick-open{all:unset;cursor:pointer;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 .scm-tick-open:hover .scm-tick-t,.scm-tick-open:focus-visible .scm-tick-t{text-decoration:underline;}
