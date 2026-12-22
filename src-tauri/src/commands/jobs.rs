@@ -326,6 +326,30 @@ pub fn fetch_published_profiles(
     Ok(parsed.items)
 }
 
+/// Case 930 (owner 22.12.2026): one step of the seafarer's way to a response - the Jobs feed read, a job in the list,
+/// a card opened, the CV asked for instead of Apply, Apply pressed, the response accepted - is told to the accounts
+/// server. It keeps the day, the step and where the app runs, and nothing else: no job, no account, no name. The page
+/// tells a step once a day; an error here (no signed-in account, no network) only means the step is told later.
+#[tauri::command]
+pub async fn jobs_step(state: tauri::State<'_, crate::AppState>, step: String) -> Result<(), String> {
+    use crate::commands::plugin_reviews::{run, session_token, Call};
+    let token = session_token(&state).ok_or_else(|| "sign_in".to_string())?;
+    let surface = if cfg!(target_os = "android") {
+        "android"
+    } else if cfg!(target_os = "ios") {
+        "ios"
+    } else {
+        "desktop"
+    };
+    run(
+        "/api/app/jobs/step".to_string(),
+        Call::Post(serde_json::json!({ "step": step, "surface": surface })),
+        Some(token),
+    )
+    .await
+    .map(|_| ())
+}
+
 #[tauri::command]
 pub fn fetch_vessel_projection(imo: String) -> Result<serde_json::Value, String> {
     let digits: String = imo.chars().filter(|c| c.is_ascii_digit()).collect();

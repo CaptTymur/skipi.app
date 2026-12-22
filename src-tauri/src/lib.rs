@@ -425,6 +425,7 @@ pub fn run() {
             // Public jobs board
             jobs::fetch_jobs,
             jobs::fetch_published_profiles,
+            jobs::jobs_step,
             jobs::jobs_response_endpoint,
             jobs::ensure_profile_response_id,
             jobs::jobs_response_receipts,

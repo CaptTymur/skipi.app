@@ -658,6 +658,8 @@ function makeInvoke(state) {
         return JSON.parse(JSON.stringify(state.feedbackPromptState));
       case 'get_optional_categories': return [];
       case 'get_settings': return {};
+      // case 930: the step counter; `stepThrows` models a device without a network or a signed-in account
+      case 'jobs_step': if (state.stepThrows) throw new Error('offline'); return null;
       default: return {};
     }
   };
@@ -669,6 +671,7 @@ function boot(opts = {}) {
     writes: [],
     personal: JSON.parse(JSON.stringify(opts.personal || PERSONAL_READY)),
     profiles: opts.profiles || [],
+    stepThrows: !!opts.stepThrows,
     documents: opts.documents === undefined ? DOCUMENTS : opts.documents,
     work: opts.work,
     workThrow: opts.workThrow,
@@ -5426,6 +5429,54 @@ section('A standing search has a shelf life: the agency extends it, the seafarer
   ok(cards(now.profilesHost.innerHTML).includes(A.profile_id) && /jobs-profile-responded/.test(now.profilesHost.innerHTML), '#12-8 the job just answered stays in view with «Response sent» till the next visit');
   await now.sandbox.showJobs(); await settle();
   ok(!cards(now.profilesHost.innerHTML).includes(A.profile_id), '#12-9 …and leaves the new ones on the next visit');
+}
+
+// ------------------------------------------------ case 930: the step counter --
+section('Case 930 (owner 22.12.2026): each step of the way to a response is told once a day, with nothing about the seafarer or the job');
+{
+  // In the week of 15-21.12.2026 sixty-three seafarers were active and one responded; where the others dropped - the feed,
+  // a card, the CV needed for Apply - was written nowhere. The page tells the step and nothing else; the accounts server
+  // keeps the day, the step and where the app runs.
+  const told = (b) => b.state.calls.filter((c) => c[0] === 'jobs_step');
+  const steps = (b) => told(b).map((c) => c[1] && c[1].step).join();
+  const pid = PROFILE_MATCH.profile_id;
+  const a = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
+  ok(steps(a) === 'feed,cards', `930-1 the Jobs screen with a job on it tells «feed» and «cards» - got ${steps(a)}`);
+  ok(told(a).every((c) => /^\{"step":"[a-z]+"\}$/.test(JSON.stringify(c[1]))), '930-2 only the name of the step goes: no job, no rank, nothing of the profile');
+  a.sandbox.jobsProfileToggle(pid); await settle();
+  ok(steps(a) === 'feed,cards,card', `930-3 opening a card tells «card»; a complete CV tells no «cv» - got ${steps(a)}`);
+  a.sandbox.jobsProfileToggle(pid); a.sandbox.jobsProfileToggle(pid); await settle();
+  a.sandbox.jobsFeedRedraw(); await settle(); await a.sandbox.showJobs(); await settle();
+  ok(steps(a) === 'feed,cards,card', `930-4 the same steps on the same day are told once, whatever is opened again - got ${steps(a)}`);
+  ok(/^\{"day":"\d{4}-\d\d-\d\d","steps":\{"feed":1,"cards":1,"card":1\}\}$/.test(a.sandbox.localStorage.getItem('skipi-jobs-steps-v1') || ''),
+    '930-5 the mark of the day is kept on the device, and holds nothing but the day and the steps - ' + a.sandbox.localStorage.getItem('skipi-jobs-steps-v1'));
+  a.sandbox.localStorage.setItem('skipi-jobs-steps-v1', JSON.stringify({ day: '2026-12-21', steps: { feed: 1, cards: 1, card: 1 } }));
+  await a.sandbox.showJobs(); await settle();
+  ok(steps(a) === 'feed,cards,card,feed,cards', `930-6 a new day tells the steps again - got ${steps(a)}`);
+
+  const empty = await renderJobsScreen({ profiles: [] });
+  ok(steps(empty) === 'feed', `930-7 an empty board tells «feed» without «cards» - got ${steps(empty)}`);
+
+  const lacking = await renderJobsScreen({ profiles: [PROFILE_MATCH], documents: [DOCUMENTS[0]] });
+  lacking.sandbox.jobsProfileToggle(pid); await settle();
+  ok(steps(lacking) === 'feed,cards,card,cv', `930-8 a card that asks to complete the CV instead of Apply tells «cv» - got ${steps(lacking)}`);
+  await lacking.sandbox.jobsRespondToProfile(pid); await settle();
+  ok(steps(lacking) === 'feed,cards,card,cv', `930-9 a press refused for the CV is not «apply» - got ${steps(lacking)}`);
+
+  const sent = await runRespond();
+  ok(sent.statusState === 'ok' && steps(sent) === 'feed,cards,apply,sent', `930-10 Apply pressed and the response accepted tell «apply» and «sent» - got ${steps(sent)}`);
+  const refused = await runRespond({ submitThrows: 'offline' });
+  ok(refused.statusState !== 'ok' && steps(refused) === 'feed,cards,apply', `930-11 a response that was not accepted tells «apply» without «sent» - got ${steps(refused)}`);
+
+  const offline = await renderJobsScreen({ profiles: [PROFILE_MATCH], stepThrows: true });
+  ok(steps(offline) === 'feed,cards' && !offline.error && /jobs-profile-card|jobs-published-profile/.test(offline.sectionHtml),
+    '930-12 a step that could not be told changes nothing on the screen');
+  ok(!offline.sandbox.localStorage.getItem('skipi-jobs-steps-v1'), '930-13 …and is not marked as told');
+  offline.state.stepThrows = false; await offline.sandbox.showJobs(); await settle();
+  ok(steps(offline) === 'feed,cards,feed,cards', `930-14 …so it is told at the next occasion - got ${steps(offline)}`);
+  ok(/#\[tauri::command\]\s*pub async fn jobs_step\(/.test(jobsRs) && /jobs::jobs_step/.test(libRs) && /"\/api\/app\/jobs\/step"/.test(jobsRs)
+    && !/profile_id|rank|vessel/.test(rustFnBody(jobsRs, 'jobs_step') || 'profile_id'),
+    '930-15 the native command posts the step to the accounts server and carries nothing of the job or the profile');
 }
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
