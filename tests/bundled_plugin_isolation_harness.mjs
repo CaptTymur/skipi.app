@@ -8681,6 +8681,76 @@ async function s1Boot(map, consent, opts) {
         ok(/notifications::vessel_review_via_account,/.test(libRs) && /"\/api\/app\/reviews"/.test(notifRs) && /json!\(\{ "review": review, "entry": entry \}\)/.test(notifRs),
           'case 315: the app command posts {review, entry} to /api/app/reviews of the accounts server');
       }
+      // case 971 (owner 22.12.2026: «отлично. принимаю. берем.»): a review says what the seafarer said and nothing else -
+      // the stars go as the overall rating (not copied into every section), an empty field stays empty (the app writes no
+      // words), nothing that names the seafarer goes with a review on any way, and the form says what really goes
+      {
+        const saved = { invoke: s.invoke, host: s.hostPlatform, state: s.REVIEW_FORM_STATE };
+        const asked = [], sent = [], eq971 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        s.hostPlatform = 'android';
+        s.invoke = async (cmd, args) => {
+          asked.push(cmd);
+          if (cmd === 'get_or_create_review_pubkey') return 'phone-key-0000000000000001';
+          if (cmd === 'compute_local_experience_hash') return 'ab'.repeat(16);
+          if (cmd === 'vessel_review_via_account') { sent.push(JSON.parse(JSON.stringify(args))); return { ok: true, feed_mark: 'via-account' }; }
+          return null;
+        };
+        const schema = { version_id: 'v1', definition: { sections: Array.from({ length: 16 }, (_, i) => ({ id: 'sec' + i })), warning_flags: [{ id: 'delayed_wages' }], minimum_required: { rated_sections: 10 } } };
+        const entry = { id: 'w1', imo: '9811000', position: 'Master', company: 'Example Shipco', sign_on: '2025-01-10', sign_off: '2025-07-01', vessel_name: 'EVER GIVEN' };
+        const NAMES = ['public_seafarer_id', 'identity_vault_user_id'];
+        const APP_WORDS = /Overall experience (was|needs)|No critical issue marked|acceptable parts of the contract|Some parts of the contract were acceptable|Общее впечатление|Критичных проблем не отмечено|Были отдельные нормальные/;
+        // a phone: five stars and nothing else
+        await s.mobileTryPublishAssessment(schema, { entry, tags: [], comment: '', rating: 5 }, {});
+        let rv = sent[sent.length - 1].review;
+        ok(rv.overall_rating === 5 && eq971(rv.section_ratings, []) && eq971(rv.item_ratings, []), '971: a phone sends the stars as the overall rating, without a rating of any section (got ' + rv.section_ratings.length + ' sections)');
+        ok(rv.best_thing === null && rv.worst_thing === null && rv.advice === null, '971: no comment written - no words sent (got ' + JSON.stringify([rv.best_thing, rv.worst_thing, rv.advice]) + ')');
+        ok(NAMES.every((k) => !(k in rv)) && !asked.includes('get_matchable_profile'), '971: nothing that names the seafarer goes with the review, and his profile is not even read for it');
+        ok(rv.rank_at_time === 'Master' && rv.company_at_time === 'Example Shipco' && rv.sign_on_bucket === '2025-H1' && rv.sign_off_bucket === '2025-H2', '971: the context of the contract goes as before - and the form now says so');
+        // his own comment goes once, where the stars put it
+        await s.mobileTryPublishAssessment(schema, { entry, tags: [], comment: '  Good cook.  ', rating: 4 }, {});
+        rv = sent[sent.length - 1].review;
+        ok(rv.best_thing === 'Good cook.' && rv.worst_thing === null && rv.advice === null, '971: with four or five stars his comment is «best» - once, not copied into «advice»');
+        await s.mobileTryPublishAssessment(schema, { entry, tags: [], comment: 'Wages two months late.', rating: 2 }, {});
+        rv = sent[sent.length - 1].review;
+        ok(rv.worst_thing === 'Wages two months late.' && rv.best_thing === null && rv.advice === null && rv.overall_rating === 2, '971: with fewer stars his comment is «worst»');
+        const own = s.mobileBuildAssessmentSummary(schema, { entry, tags: [], comment: '', rating: 5 });
+        ok(own.best_thing === null && own.worst_thing === null && own.advice === null && own.overall_rating === 5, '971: his own copy of the review holds no words of the app either');
+        // a computer: the quick block is a review of its own
+        const form = (more) => Object.assign({ schema, sections: {}, warning_flags: [], best_thing: '', worst_thing: '', advice: '', quick_overall: 4, quick_tags: [], quick_comment: '',
+          work: entry, imo: '9811000', evidence_level: 'vault_experience', retro: false }, more || {});
+        s.REVIEW_FORM_STATE = form();
+        let v = s.validateReviewForm();
+        ok(v.ok && v.quick === true && v.rated === 0, '971: on a computer the overall rating alone is a review (' + JSON.stringify(v.errors) + ')');
+        rv = JSON.parse(JSON.stringify(s.reviewFormPayload(s.REVIEW_FORM_STATE, 'key', 'leh')));
+        ok(rv.overall_rating === 4 && eq971(rv.section_ratings, []) && rv.best_thing === null && rv.worst_thing === null && rv.advice === null && NAMES.every((k) => !(k in rv)),
+          '971: the form sends the stars as the overall rating - no sections, no words, no identity');
+        ok(s.computeLocalReviewOverall(s.REVIEW_FORM_STATE) === 4, '971: his own copy shows the stars he gave');
+        s.REVIEW_FORM_STATE = form({ quick_comment: 'Fair master.', best_thing: 'Good food', quick_overall: 5 });
+        rv = JSON.parse(JSON.stringify(s.reviewFormPayload(s.REVIEW_FORM_STATE, 'key', 'leh')));
+        ok(rv.best_thing === 'Good food' && rv.advice === 'Fair master.' && rv.worst_thing === null, '971: what he typed in a field stays there; the quick comment does not overwrite it');
+        s.REVIEW_FORM_STATE = form({ quick_overall: null });
+        v = s.validateReviewForm();
+        ok(!v.ok && /overall rating in stars/.test(v.errors[0]), '971: neither stars nor sections - the form asks for one of them (' + v.errors[0] + ')');
+        const rate = (n, r) => Object.fromEntries(Array.from({ length: n }, (_, i) => ['sec' + i, { mode: 'rough', rating: r, comment: '', items: {} }]));
+        s.REVIEW_FORM_STATE = form({ sections: rate(3, 4) });
+        v = s.validateReviewForm();
+        ok(!v.ok && /at least 10 rated sections/.test(v.errors[0]), '971: sections, once started, keep the rule of the schema');
+        s.REVIEW_FORM_STATE = form({ sections: rate(10, 3), quick_overall: 5 });
+        v = s.validateReviewForm();
+        rv = JSON.parse(JSON.stringify(s.reviewFormPayload(s.REVIEW_FORM_STATE, 'key', 'leh')));
+        ok(v.ok && !v.quick && rv.section_ratings.length === 10 && !('overall_rating' in rv) && rv.best_thing === null && rv.worst_thing === null,
+          '971: a review by sections goes by sections, without words nobody wrote and without a second overall rating');
+        ok(s.computeLocalReviewOverall(s.REVIEW_FORM_STATE) === 3, '971: by sections the overall is counted from them');
+        Object.assign(s, { invoke: saved.invoke, hostPlatform: saved.host, REVIEW_FORM_STATE: saved.state });
+        // the page itself
+        ok(!APP_WORDS.test(HTML), '971: the page holds no ready-made words of a review');
+        ok(!/reviewIdentityContext|mobileSectionRatingsForSchema|applyQuickReviewPreset/.test(HTML), '971: the code that named the seafarer, copied the stars and filled the form is gone');
+        ok(!/anonymous review key|Сервер видит только анонимный ключ|anonymous vessel signal/.test(HTML)
+          && (HTML.match(/your rank, the company, the half-years the contract began and ended and its length/g) || []).length === 2
+          && (HTML.match(/должность, компания, полугодия начала и конца контракта и его длительность/g) || []).length === 2,
+          '971: the note of the form says what really goes with a review - on both forms, in both languages');
+        ok(/data-qa="review-quick-publish" onclick="publishQuickReview\(\)">'\+esc\(rvText\('Опубликовать оценку','Publish rating'\)\)/.test(HTML), '971: the button of the quick block publishes the rating - it no longer «fills the review»');
+      }
     }
     ok(/expVesselContractRead\(s,'mwh-vessel'\);/.test(String(s.mobileExperienceSyncStep)) && /expVesselContractRead\(st,'wh-vessel-name'\);/.test(String(s.workVesselValue)), 'case 514: both forms read the contract name before saving');
   }

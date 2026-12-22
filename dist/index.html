@@ -12031,7 +12031,7 @@ function mobileRenderAssessment(){
         h+='<button type="button" class="'+(on?'on':'')+'" onclick="mobileAssessmentToggleTag(\''+jsString(tag.id)+'\')">'+mobileEsc(mobileAssessmentTagLabel(tag))+'</button>';
     });
     h+='</div>';
-    h+='<div class="mobile-field"><label>Short comment</label><textarea placeholder="Short note for your vault and anonymous vessel signal" oninput="mobileAssessmentCommentChanged(this.value)">'+mobileEsc(s.comment||'')+'</textarea></div>';
+    h+='<div class="mobile-field"><label>Short comment</label><textarea placeholder="Optional. Your own words - nothing is written for you." oninput="mobileAssessmentCommentChanged(this.value)">'+mobileEsc(s.comment||'')+'</textarea></div>';
     h+='<div class="mobile-actions" style="margin-top:12px;">';
     h+='<button class="btn btn-accent mobile-grow" type="button" onclick="mobileSubmitAssessment()">Save assessment</button>';
     h+='<button class="btn btn-outline mobile-grow" type="button" onclick="renderMobileExperience()">Cancel</button>';
@@ -12052,6 +12052,7 @@ function mobileAssessmentWarningFlags(schema,tags){
 function mobileBuildAssessmentSummary(schema,state){
     var tags=quickTagsByIds(state.tags||[]).map(function(tag){return {id:tag.id,title:mobileAssessmentTagLabel(tag),kind:tag.kind||'note'};});
     var warnings=mobileAssessmentWarningFlags(schema,state.tags||[]).map(function(id){return {id:id,title:String(id).replace(/_/g,' ')};});
+    var words=reviewOwnWords(state.rating,state.comment,{best_thing:null,worst_thing:null,advice:null});
     return {
         schema_version:schema&&schema.version_id||null,
         overall_rating:Number(state.rating),
@@ -12059,17 +12060,22 @@ function mobileBuildAssessmentSummary(schema,state){
         warning_flags:warnings,
         quick_tags:tags,
         quick_comment:(state.comment||'').trim()||null,
-        best_thing:Number(state.rating)>=4?((state.comment||'').trim()||'Overall experience was positive.'):'Some parts of the contract were acceptable.',
-        worst_thing:Number(state.rating)<4?((state.comment||'').trim()||'Overall experience needs caution.'):'No critical issue marked in the quick assessment.',
-        advice:(state.comment||'').trim()||null
+        best_thing:words.best_thing,      // case 971: the seafarer's own copy of the review holds his words only
+        worst_thing:words.worst_thing,
+        advice:words.advice
     };
 }
-function mobileSectionRatingsForSchema(schema,rating,comment){
-    var sections=((((schema||{}).definition||{}).sections)||[]).filter(function(sec){return sec&&sec.id;});
-    if(!sections.length)return [];
-    return sections.map(function(sec){
-        return {section_id:sec.id,rating_mode:'rough',section_rating:Number(rating),comment:(comment||'').trim()||null};
-    });
+// Case 971 (owner 22.12.2026: «отлично. принимаю. берем.»): a review says what the seafarer said and nothing else. The stars
+// he gave go as the overall rating - they are not copied into every section of the schema; a field he left empty stays
+// empty - the app writes no words for him; nothing that names him goes with a review on any way to the server.
+// His one comment goes where the stars put it: to «best» with four or five stars, to «worst» with fewer.
+function reviewOwnWords(rating,comment,into){
+    var words=String(comment||'').trim();
+    if(!words)return into;
+    var field=Number(rating)>=4?'best_thing':'worst_thing';
+    if(!into[field])into[field]=words;
+    else into.advice=into.advice?into.advice+'\n'+words:words;
+    return into;
 }
 // Case 315 (owner 09.12.2026: «один аккаунт может иметь только один активный отзыв о судне»), case 505: on a device the
 // review goes through the account, as from the web - the accounts server gives it the account's key (one author on every
@@ -12087,18 +12093,6 @@ async function reviewPost(payload,entry){
         }
     }
     return apiFetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},15000);
-}
-async function reviewIdentityContext(){
-    try{
-        var profile=await invoke('get_matchable_profile');
-        if(profile&&profile.public_seafarer_id&&profile.user_id){
-            return {
-                public_seafarer_id:profile.public_seafarer_id,
-                identity_vault_user_id:profile.user_id
-            };
-        }
-    }catch(e){}
-    return {};
 }
 async function mobileTryPublishAssessment(schema,state,summary){
     if(!schema||!schema.version_id)return {ok:false,reason:'schema unavailable'};
@@ -12121,14 +12115,15 @@ async function mobileTryPublishAssessment(schema,state,summary){
         sign_off_bucket:bucketForDate(e.sign_off),
         contract_months:monthsBetween(e.sign_on,e.sign_off)||1,
         retro:false,
-        best_thing:rating>=4?(comment||'Overall experience was positive.'):'Some parts of the contract were acceptable.',
-        worst_thing:rating<4?(comment||'Overall experience needs caution.'):'No critical issue marked in the quick assessment.',
-        advice:comment||null,
+        best_thing:null,
+        worst_thing:null,
+        advice:null,
         warning_flags:warnings,
-        section_ratings:mobileSectionRatingsForSchema(schema,rating,comment),
+        overall_rating:rating,        // case 971: the overall rating as given; no sections, no words of the app
+        section_ratings:[],
         item_ratings:[]
     };
-    Object.assign(payload,await reviewIdentityContext());
+    reviewOwnWords(rating,comment,payload);
     var r=await reviewPost(payload,{id:e.id,overall_rating:rating,vessel_name:e.vessel_name||null,summary:summary||{}});
     if(!r.ok)throw new Error('HTTP '+r.status+': '+(await r.text()).slice(0,180));
     expVesselForget(e.imo);   // issue 6: the ship's stars are read again after this review
@@ -28935,32 +28930,16 @@ function quickReviewWarningFlags(state){
         return tag.kind==='warning'&&allowed[id];
     });
 }
-function applyQuickReviewPreset(){
+// Case 971: the quick block is a review of its own - stars, the warnings marked and a comment. It no longer fills the
+// sections with copies of the stars or the text fields with phrases; «Publish rating» sends what is there.
+function reviewQuickStars(state){
+    var n=Number(state&&state.quick_overall);
+    return isFinite(n)&&n>=1&&n<=5&&n===Math.floor(n)?n:null;
+}
+function publishQuickReview(){
     var s=REVIEW_FORM_STATE;if(!s)return;
-    var rating=Number(s.quick_overall);
-    if(!isFinite(rating)||rating<1||rating>5){showToast(rvText('Сначала выберите звёзды','Choose stars first'),'warn');return;}
-    var def=(s.schema&&s.schema.definition)||{};
-    (def.sections||[]).forEach(function(sec){
-        if(!sec||!sec.id)return;
-        s.sections[sec.id]={mode:'rough',rating:rating,comment:'',items:{}};
-    });
-    var warnings=quickReviewWarningFlags(s);
-    s.warning_flags=warnings;
-    var tags=quickTagsByIds(s.quick_tags||[]);
-    var positive=tags.filter(function(t){return t.kind==='positive';}).map(quickTagLabel);
-    var negative=tags.filter(function(t){return t.kind==='warning';}).map(quickTagLabel);
-    var comment=(s.quick_comment||'').trim();
-    if(rating>=4){
-        s.best_thing=comment||positive.join(', ')||rvText('Общее впечатление положительное.','Overall experience was positive.');
-        s.worst_thing=negative.join(', ')||rvText('Критичных проблем не отмечено.','No critical issue marked.');
-    }else{
-        s.best_thing=positive.join(', ')||rvText('Были отдельные нормальные стороны рейса.','There were some acceptable parts of the contract.');
-        s.worst_thing=comment||negative.join(', ')||rvText('Общее впечатление отрицательное.','Overall experience was negative.');
-    }
-    s.advice=comment||s.advice||'';
-    saveReviewDraft();
-    renderReviewForm();
-    showToast(rvText('Быстрый отзыв заполнен. Проверьте и опубликуйте.','Quick review filled. Review and publish.'),'success');
+    if(reviewQuickStars(s)===null){showToast(rvText('Сначала выберите звёзды','Choose stars first'),'warn');return;}
+    submitReviewForm();
 }
 async function openReviewFromEntryId(entryId){
     try{
@@ -29013,7 +28992,7 @@ function showLocalReviewDetailsForEntry(entry){
     if(locked)h+=' · cannot be changed until '+esc(formatLocalReviewDate(review.lock_until));
     else h+=' · available for update';
     h+=' · <span class="review-trust-chip">verified by Sea Service</span></span></div>';
-    h+='<div class="review-privacy-note"><span class="review-trust-chip">'+esc(rvText('анонимно','anonymous'))+'</span><span>'+esc(rvText('Этот отзыв не раскрывает ваше имя, CV или документы. В публичной базе используются только агрегированные оценки.','This review does not disclose your name, CV, or documents. Public vessel intelligence uses aggregate ratings only.'))+'</span></div>';
+    h+='<div class="review-privacy-note"><span class="review-trust-chip">'+esc(rvText('без имени','no name'))+'</span><span>'+esc(rvText('С отзывом уходят: ключ отзыва без имени, номер ИМО, ваши оценки и слова, а также должность, компания, полугодия начала и конца контракта и его длительность. Имя, CV, документы и отклики не отправляются.','A review carries: a review key without your name, the IMO number, your ratings and words, and also your rank, the company, the half-years the contract began and ended and its length. Your name, CV, documents and applications are not sent.'))+'</span></div>';
     var quickTags=summary.quick_tags||[];
     if(quickTags.length){
         h+='<div style="margin-top:10px;"><div class="local-review-meta" style="font-weight:700;color:var(--text);">'+esc(rvText('Быстрые теги','Quick tags'))+'</div>';
@@ -29123,7 +29102,6 @@ function validateReviewForm(){
     var s=REVIEW_FORM_STATE;if(!s)return{ok:false,errors:['No state'],rated:0,min:10};
     var def=(s.schema&&s.schema.definition)||{};
     var minRated=(def.minimum_required&&def.minimum_required.rated_sections)||10;
-    var minChars=(def.minimum_required&&def.minimum_required.warning_flag_or_best_worst_chars)||20;
     var rated=0;
     Object.keys(s.sections).forEach(function(sid){
         var sec=s.sections[sid];if(!sec||!sec.mode||sec.mode==='na')return;
@@ -29134,14 +29112,11 @@ function validateReviewForm(){
         }
     });
     var errors=[];
-    if(rated<minRated)errors.push('Need at least '+minRated+' rated sections (currently '+rated+')');
-    if(!s.warning_flags.length){
-        var best=(s.best_thing||'').trim();var worst=(s.worst_thing||'').trim();
-        if(!best||!worst||(best.length+worst.length)<minChars){
-            errors.push('Mark a warning flag, OR fill Best+Worst (≥'+minChars+' chars combined)');
-        }
-    }
-    return{ok:errors.length===0,errors:errors,rated:rated,min:minRated};
+    // Case 971: the overall rating alone is a review. Sections, once started, keep the rule of the schema; words are never asked for.
+    var quick=rated===0&&reviewQuickStars(s)!==null;
+    if(rated===0&&!quick)errors.push('Give the overall rating in stars, or rate the sections');
+    else if(rated>0&&rated<minRated)errors.push('Need at least '+minRated+' rated sections (currently '+rated+')');
+    return{ok:errors.length===0,errors:errors,rated:rated,min:minRated,quick:quick};
 }
 function computeLocalReviewOverall(state){
     var vals=[];
@@ -29157,7 +29132,7 @@ function computeLocalReviewOverall(state){
         }
     });
     vals=vals.filter(function(v){return isFinite(v)&&v>=1&&v<=5;});
-    if(!vals.length)return null;
+    if(!vals.length)return reviewQuickStars(state);   // case 971: no section rated - the overall rating is the stars given
     var sum=vals.reduce(function(a,b){return a+b;},0);
     return Math.round((sum/vals.length)*10)/10;
 }
@@ -29226,7 +29201,7 @@ function renderReviewForm(){
     h+='<div class="rfh"><div>';
     h+='<h3>Review your contract on '+esc(w.vessel_name)+'</h3>';
     h+='<div class="meta">IMO '+esc(s.imo)+(w.position?' &middot; '+esc(w.position):'')+' &middot; '+esc((w.sign_on||'?')+' → '+(w.sign_off||'present'))+'</div>';
-    h+='<div class="review-privacy-note"><span class="review-trust-chip">'+esc(rvText('анонимно','anonymous'))+'</span><span>'+esc(rvText('Ваше имя, CV, документы и отклики крюингам не отправляются с отзывом. Сервер видит только анонимный ключ отзыва, IMO и агрегируемые оценки.','Your name, CV, documents, and crewing applications are not sent with this review. The server sees only an anonymous review key, IMO, and aggregateable ratings.'))+'</span></div>';
+    h+='<div class="review-privacy-note"><span class="review-trust-chip">'+esc(rvText('без имени','no name'))+'</span><span>'+esc(rvText('С отзывом уходят: ключ отзыва без имени, номер ИМО, ваши оценки и слова, а также должность, компания, полугодия начала и конца контракта и его длительность. Имя, CV, документы и отклики не отправляются.','A review carries: a review key without your name, the IMO number, your ratings and words, and also your rank, the company, the half-years the contract began and ended and its length. Your name, CV, documents and applications are not sent.'))+'</span></div>';
     h+='</div><button class="btn btn-sm btn-outline" onclick="closeReviewForm()">&times;</button></div>';
     h+='<div class="rfb">';
     h+='<div class="quick-review-box">';
@@ -29245,8 +29220,8 @@ function renderReviewForm(){
     h+='</div>';
     h+='<textarea class="quick-review-note" rows="2" maxlength="600" placeholder="'+escAttr(rvText('Короткий комментарий: что важно знать следующему экипажу?','Short comment: what should the next crew know?'))+'" oninput="setQuickReviewComment(this.value)">'+esc(s.quick_comment||'')+'</textarea>';
     h+='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">';
-    h+='<div class="quick-review-desc">'+esc(rvText('Комментарий желателен, но короткий. Подробности можно добавить в секциях ниже.','A short comment is helpful. You can add detail in the sections below.'))+'</div>';
-    h+='<button class="btn btn-accent btn-sm" onclick="applyQuickReviewPreset()">'+esc(rvText('Заполнить отзыв','Fill review'))+'</button>';
+    h+='<div class="quick-review-desc">'+esc(rvText('Можно опубликовать одну общую оценку — или оценить разделы ниже. Комментарий не обязателен: за вас ничего не дописывается.','You can publish the overall rating alone - or rate the sections below. A comment is optional: nothing is written for you.'))+'</div>';
+    h+='<button class="btn btn-accent btn-sm" data-qa="review-quick-publish" onclick="publishQuickReview()">'+esc(rvText('Опубликовать оценку','Publish rating'))+'</button>';
     h+='</div></div>';
     sections.forEach(function(sec){
         var st=reviewSectionState(sec.id);
@@ -29315,6 +29290,59 @@ function renderReviewForm(){
         });
     }
 }
+// Case 971: what the form sends - exactly what it holds. No section rated: the stars of the quick block go as the overall
+// rating and there are no sections at all. The warnings marked in the quick block are warnings; his comment is his words.
+function reviewFormPayload(s,pubkey,leh){
+    var sectionRatings=[];var itemRatings=[];
+    Object.keys(s.sections).forEach(function(sid){
+        var sec=s.sections[sid];if(!sec||!sec.mode)return;
+        var hasDetailedRating=false;
+        if(sec.mode==='detailed'){
+            hasDetailedRating=Object.keys(sec.items||{}).some(function(iid){
+                return sec.items[iid]&&sec.items[iid].rating!=null;
+            });
+            if(!hasDetailedRating)return;
+        }
+        if(sec.mode==='rough'&&sec.rating==null)return;
+        sectionRatings.push({
+            section_id:sid,
+            rating_mode:sec.mode,
+            section_rating:sec.mode==='rough'?sec.rating:null,
+            comment:(sec.comment||'').trim()||null
+        });
+        if(sec.mode==='detailed'){
+            Object.keys(sec.items||{}).forEach(function(iid){
+                var it=sec.items[iid];
+                if(it&&(it.rating!=null||(it.comment||'').trim())){
+                    itemRatings.push({section_id:sid,item_id:iid,rating:it.rating,comment:(it.comment||'').trim()||null});
+                }
+            });
+        }
+    });
+    var payload={
+        review_pubkey:pubkey,
+        local_experience_hash:leh,
+        vessel_imo:parseInt(s.imo,10),
+        schema_version:s.schema.version_id||null,
+        evidence_level:s.evidence_level,
+        rank_at_time:s.work.position||null,
+        company_at_time:s.work.company||null,
+        sign_on_bucket:bucketForDate(s.work.sign_on),
+        sign_off_bucket:bucketForDate(s.work.sign_off),
+        contract_months:monthsBetween(s.work.sign_on,s.work.sign_off)||1,
+        retro:!!s.retro,
+        best_thing:(s.best_thing||'').trim()||null,
+        worst_thing:(s.worst_thing||'').trim()||null,
+        advice:(s.advice||'').trim()||null,
+        warning_flags:s.warning_flags,
+        section_ratings:sectionRatings,
+        item_ratings:itemRatings
+    };
+    if(!sectionRatings.length&&!itemRatings.length)payload.overall_rating=reviewQuickStars(s);
+    quickReviewWarningFlags(s).forEach(function(id){ if(payload.warning_flags.indexOf(id)<0)payload.warning_flags=payload.warning_flags.concat([id]); });
+    reviewOwnWords(payload.overall_rating!=null?payload.overall_rating:computeLocalReviewOverall(s),s.quick_comment,payload);
+    return payload;
+}
 async function submitReviewForm(){
     var s=REVIEW_FORM_STATE;if(!s||s.submitting)return;
     var v=validateReviewForm();if(!v.ok){showToast(v.errors[0],'warn');return;}
@@ -29322,52 +29350,7 @@ async function submitReviewForm(){
     try{
         var pubkey=await invoke('get_or_create_review_pubkey');
         var leh=await invoke('compute_local_experience_hash',{workHistoryId:s.work.id});
-        var sectionRatings=[];var itemRatings=[];
-        Object.keys(s.sections).forEach(function(sid){
-            var sec=s.sections[sid];if(!sec||!sec.mode)return;
-            var hasDetailedRating=false;
-            if(sec.mode==='detailed'){
-                hasDetailedRating=Object.keys(sec.items||{}).some(function(iid){
-                    return sec.items[iid]&&sec.items[iid].rating!=null;
-                });
-                if(!hasDetailedRating)return;
-            }
-            if(sec.mode==='rough'&&sec.rating==null)return;
-            sectionRatings.push({
-                section_id:sid,
-                rating_mode:sec.mode,
-                section_rating:sec.mode==='rough'?sec.rating:null,
-                comment:(sec.comment||'').trim()||null
-            });
-            if(sec.mode==='detailed'){
-                Object.keys(sec.items||{}).forEach(function(iid){
-                    var it=sec.items[iid];
-                    if(it&&(it.rating!=null||(it.comment||'').trim())){
-                        itemRatings.push({section_id:sid,item_id:iid,rating:it.rating,comment:(it.comment||'').trim()||null});
-                    }
-                });
-            }
-        });
-        var payload={
-            review_pubkey:pubkey,
-            local_experience_hash:leh,
-            vessel_imo:parseInt(s.imo,10),
-            schema_version:s.schema.version_id||null,
-            evidence_level:s.evidence_level,
-            rank_at_time:s.work.position||null,
-            company_at_time:s.work.company||null,
-            sign_on_bucket:bucketForDate(s.work.sign_on),
-            sign_off_bucket:bucketForDate(s.work.sign_off),
-            contract_months:monthsBetween(s.work.sign_on,s.work.sign_off)||1,
-            retro:!!s.retro,
-            best_thing:(s.best_thing||'').trim()||null,
-            worst_thing:(s.worst_thing||'').trim()||null,
-            advice:(s.advice||'').trim()||null,
-            warning_flags:s.warning_flags,
-            section_ratings:sectionRatings,
-            item_ratings:itemRatings
-        };
-        Object.assign(payload,await reviewIdentityContext());
+        var payload=reviewFormPayload(s,pubkey,leh);
         var sentSummary=buildLocalReviewSummary(s);
         var r=await reviewPost(payload,{id:s.work.id,overall_rating:sentSummary.overall_rating,vessel_name:s.work.vessel_name||null,summary:sentSummary});
         if(!r.ok){
