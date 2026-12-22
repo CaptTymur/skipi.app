@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.20.0';
+  var VERSION = '1.21.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -252,7 +252,7 @@
     compose: null, sform: null, btab: 'cargo', ftab: 'fleet', route: ['', ''], split: 0, suitView: 'list', mapAsk: null,
     hist: null, eform: null, flt: { cargo: {}, fleet: {} }, fpanel: null, fltform: null,
     pipe: '', oform: null, cdraft: {}, tform: null, sort: 'match', vpick: null, mside: 'left', msearch: false, msort: { left: 'new', right: 'new' }, market: { cargoes: [], positions: [] }, marketAt: 0, suit: {},
-    marketFailed: false, marketRead: false, pulse: null, online: null, events: [], ev: 0, evPause: false, evHold: false, stats: {}, fresh: {}
+    marketFailed: false, marketRead: false, pulse: null, online: null, source: null, events: [], ev: 0, evPause: false, evHold: false, stats: {}, fresh: {}
   };
 
   function ru() { try { return deps.lang && deps.lang() === 'ru'; } catch (e) { return false; } }
@@ -502,6 +502,7 @@
       var p = res && res.pulse; if (!p) return;
       var before = state.pulse;
       state.pulse = p; state.online = typeof res.online === 'number' ? res.online : null;
+      state.source = res.source && /^(ok|delayed)$/.test(res.source.state) ? res.source : null;
       state.events = ((res && res.events) || []).filter(function (e) { return e && e.title && /^(cargo|position|match)$/.test(e.kind); }).slice(0, 12);
       if (state.ev >= state.events.length) state.ev = 0;
       var known = state.market.cargoes.length + state.market.positions.length;
@@ -557,6 +558,11 @@
     if (days === 1) return t('yesterday', 'вчера') + ', ' + clock;
     return days + t(' days ago', ' дн. назад') + ', ' + two(d.getDate()) + '.' + two(d.getMonth() + 1) + ' ' + clock;
   }
+  // The viewer's own clock: «14:51» today, «21.12 11:30» on another day.
+  function clockDay(at) {
+    var d = new Date(at), now = new Date(), clock = two(d.getHours()) + ':' + two(d.getMinutes());
+    return d.toDateString() === now.toDateString() ? clock : two(d.getDate()) + '.' + two(d.getMonth() + 1) + ' ' + clock;
+  }
   function ageText(x) {
     var at = x && (x.shared || pubState(x) === 'live') ? signalAt(x) : null;
     return at === null ? '' : '<span class="scm-ago" data-qa="age-text">' + esc(ago(at)) + '</span>';
@@ -580,9 +586,14 @@
   function pulseHtml() {
     var p = state.pulse; if (!p || circ()) return '';
     var n = function (v) { return Number(v) || 0; };
-    var h = '<div class="scm-pulse" data-qa="bazar-pulse" role="status" aria-live="off"><span class="scm-pulse-dot" aria-hidden="true"></span>'
+    // v1.21 (case 960, owner 22.12.2026): «обновлено» — по последней успешной проверке источника, не по последней записи; при сбое —
+    // «обновление задерживается с …», и «+0 / +0» за час не выдаётся за подтверждённый ноль.
+    var src = state.source, late = !!src && src.state === 'delayed', at = src ? stamp(late ? src.since : src.checked_at) : null;
+    var h = '<div class="scm-pulse' + (late ? ' scm-pulse-is-late' : '') + '" data-qa="bazar-pulse" role="status" aria-live="off"><span class="scm-pulse-dot" aria-hidden="true"></span>'
       + '<span class="scm-pulse-n" data-qa="pulse-counts"><b>' + n(p.cargoes) + '</b> ' + esc(t('cargoes', 'грузов')) + ' · <b>' + n(p.positions) + '</b> ' + esc(t('ships', 'судов')) + '</span>'
-      + '<span class="scm-pulse-new" data-qa="pulse-new">' + esc(t('last hour: ', 'за час: ')) + '+' + n(p.new_cargoes) + ' / +' + n(p.new_positions) + '</span>'
+      + (late ? '<span class="scm-pulse-late" data-qa="pulse-delayed">' + esc(t('Updates delayed', 'Обновление задерживается') + (at === null ? '' : t(' since ', ' с ') + clockDay(at))) + '</span>'
+        : '<span class="scm-pulse-new" data-qa="pulse-new">' + esc(t('last hour: ', 'за час: ')) + '+' + n(p.new_cargoes) + ' / +' + n(p.new_positions) + '</span>'
+          + (at === null ? '' : '<span class="scm-pulse-at" data-qa="pulse-updated">' + esc(t('Updated ', 'Обновлено ') + clockDay(at)) + '</span>'))
       + (typeof state.online === 'number' ? '<span class="scm-pulse-on" data-qa="pulse-online">' + state.online + ' ' + esc(t('chartering desks online', 'фрахтовиков онлайн')) + '</span>' : '');
     if (state.events.length) h += '<span class="scm-tick" data-qa="pulse-ticker" onmouseenter="SkipiChartering.tickerHold(true)" onmouseleave="SkipiChartering.tickerHold(false)">' + tickerInner() + '</span>'
       + '<button type="button" class="scm-tick-stop" data-qa="pulse-pause" aria-pressed="' + (state.evPause ? 'true' : 'false') + '" title="' + esc(state.evPause ? t('Run the events', 'Запустить события') : t('Stop the events', 'Остановить события')) + '" onclick="SkipiChartering.tickerPause()">' + (state.evPause ? '&#9654;' : '&#10073;&#10073;') + '</button>';
