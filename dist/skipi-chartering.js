@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.21.1';
+  var VERSION = '1.21.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1249,6 +1249,10 @@
   // not a ship whose dates have passed: nothing is concluded from it, the dates are to confirm; the year is not guessed.
   function datesOdd(p) { return !!p.open_from && !!p.open_to && p.open_to < p.open_from; }
   function posStale(p) { var last = p.open_to || p.open_from; return !datesOdd(p) && !!last && last < nowLocal().slice(0, 10); }
+  // Case 939 (Montline 21.12.2026): «01.10.2027 – 31.10.2026» stood in the Fleet as «Open» — the slip was named only inside the match.
+  // The row says it before the card is opened; the dates stay as written, the year is not guessed (case 903).
+  function posOddWord() { return t('Dates to confirm', 'Даты уточнить'); }
+  function posStateWord(p) { return datesOdd(p) ? posOddWord() : posStale(p) ? t('Dates passed', 'Даты прошли') : posStatusName(p.status || 'open'); }
   // Case 905: a «spot» cargo has no laycan of its own — the match takes the next 10 days as its window and says so.
   // Case 911 (19.12.2026): a spot cargo and a cargo loading 17 days after the ship opens both read «in time» at the same
   // score. The reason names both dates and the days between them; the score itself is not touched.
@@ -1894,7 +1898,7 @@
       return denseRow({ side: 'fleet', id: p.id, idArg: idArg(p), qa: 'board-pos-' + esc(p.id), on: (state.pos && state.pos.id === p.id) || (m && state.peeked === p.id), dim: circ() ? pubState(p) !== 'live' : posStale(p), fresh: isFresh(p),
         click: m && state.cargo ? "SkipiChartering.peek('pos'," + idArg(p) + ')' : 'SkipiChartering.openPos(' + idArg(p) + ')',
         cells: [[posTitle(p), 'scm-dc-b'], [clean(p.open_place) || areaName(p.open_area), 'scm-dc-b'], [rowSpan(p.open_from, p.open_to)], [posType(p)], [sizeTxt(p, ' / '), 'scm-dc-n'], [p.gear]],
-        last: dm ? dm.last : '<span class="scm-dc scm-dc-n scm-dc-age">' + esc(posStale(p) ? t('Dates passed', 'Даты прошли') : agoShort(p)) + '</span>', under: dm ? dm.under : '',
+        last: dm ? dm.last : '<span class="scm-dc scm-dc-n scm-dc-age' + (datesOdd(p) ? ' scm-odd' : '') + '">' + esc(datesOdd(p) ? posOddWord() : posStale(p) ? t('Dates passed', 'Даты прошли') : agoShort(p)) + '</span>', under: dm ? dm.under : '',
         more: (p.imo ? chip('IMO', p.imo) : '') + chip(t('Built', 'Год'), p.built) + chip(t('From', 'От'), p.company || p.contact_name) + chip(t('Ref', 'Номер'), p.ref) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine'))
           + chip('', posStatusName(p.status || 'open')) + statChips(p) + (dm ? '' : times) });
     }
@@ -1904,7 +1908,7 @@
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length
         ? '<button type="button" class="scm-link" data-qa="board-request-' + esc(p.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.requestPosition(' + idArg(p) + ')">' + esc(t('Request freight', 'Запросить фрахт')) + '</button>' : '')
-        : '<span class="scm-state">' + esc(posStale(p) ? t('Dates passed', 'Даты прошли') : posStatusName(p.status || 'open')) + '</span>' });
+        : '<span class="scm-state' + (datesOdd(p) ? ' scm-odd' : '') + '" data-qa="pos-state-' + esc(p.id) + '">' + esc(posStateWord(p)) + '</span>' });
   }
   function kindRow(kind, x, qa, click, on) {
     var K = KINDS[kind], r = K.row(x), chips = '';
@@ -2272,7 +2276,7 @@
       + '<span>' + esc([posType(p), sizeTxt(p)].filter(Boolean).join(' · ') || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc([clean(p.gear), clean(p.built)].filter(Boolean).join(' · ')) + ageText(p) + '</span><span class="scm-tags">' + tagChips(p.tags) + statChips(p)
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + qid + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : '') + '</span></div>'
-      + '<div class="scm-dcol scm-dright"><span class="scm-pill">' + esc(posStale(p) ? t('Dates passed', 'Даты прошли') : posStatusName(p.status || 'open')) + '</span><b>' + esc(clean(p.open_place) || areaName(p.open_area) || '—') + '</b>'
+      + '<div class="scm-dcol scm-dright"><span class="scm-pill' + (datesOdd(p) ? ' scm-odd' : '') + '">' + esc(posStateWord(p)) + '</span><b>' + esc(clean(p.open_place) || areaName(p.open_area) || '—') + '</b>'
       + '<span>' + esc(clean(p.open_place) ? areaName(p.open_area) : '') + '</span><span>' + esc(shortSpan(p.open_from, p.open_to) || '—') + '</span><span class="scm-dsoft">' + esc(clean(p.hire_idea) ? t('Idea ', 'Идея ') + clean(p.hire_idea) : '') + '</span></div></div>';
   }
   function phoneBazarHtml(cargoes, positions) {
