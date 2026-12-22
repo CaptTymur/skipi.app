@@ -5271,6 +5271,50 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
     ok(p === vessel ? !detail.includes('data-cell="date"') : detail.includes('data-cell="date"') && detail.includes(p === pool ? 'Standing search' : '01-01-2027'), p.profile_id+' shows the start date it advertised, the standing search, or no invented date');
   }
 }
+section('Case 933 (owner 21.12.2026): the Jobs icon carries the number of jobs that fit the profile');
+{
+  // The owner's own test: three jobs fit by rank, vessel type and citizenship; the fourth fits by rank and type only.
+  const mine = { ...PERSONAL_READY, rank: 'Second Officer', preferred_vessel_types: 'Container, Bulk Carrier', nationality: 'Ukrainian' };   // the profile keeps the word of its own list
+  const fitNamed = { ...PROFILE_MATCH, profile_id: 'fit-named', nationalities: ['PH', 'UA'] };
+  const fitAny = { ...PROFILE_MATCH, profile_id: 'fit-any', nationalities: [] };
+  const fitSecondType = { ...PROFILE_MATCH, profile_id: 'fit-second-type', vessel_type: 'Container' };
+  const otherCitizens = { ...PROFILE_MATCH, profile_id: 'other-citizens', nationalities: ['PH', 'IN'] };
+  const otherRank = { ...PROFILE_MATCH, profile_id: 'other-rank', rank: 'Master' };
+  const otherType = { ...PROFILE_MATCH, profile_id: 'other-type', vessel_type: 'Oil Tanker' };
+  const all = [fitNamed, fitAny, fitSecondType, otherCitizens, otherRank, otherType];
+  const app = boot({ profiles: all });
+  await settle();
+  const s = app.sandbox;
+  ok(typeof s.jobsBadgeCount === 'function' && s.jobsBadgeCount(all, mine) === 3, '933: three jobs fit by rank, one of the vessel types and citizenship; rank and type alone are not a match');
+  ok(typeof s.jobsBadgeCount === 'function' && s.jobsBadgeCount(all.concat([fitNamed, { ...fitAny }]), mine) === 3, '933: a job is counted once');
+  ok(typeof s.jobsBadgeCount === 'function' && s.jobsBadgeCount(all.filter(p => p !== fitAny), mine) === 2, '933: one of the three is closed — two');
+  ok(typeof s.jobsBadgeCount === 'function' && s.jobsBadgeCount(all, { ...mine, nationality: 'Filipino' }) === 4, '933: another citizenship in the profile — another count');
+  ok(typeof s.jobsBadgeCount === 'function' && s.jobsBadgeCount(all, { ...mine, nationality: '' }) === 2, '933: an unknown citizenship fits only a job open to any citizenship');
+  ok(typeof s.jobsBadgeCount === 'function' && s.jobsBadgeCount(all, { ...mine, rank: '' }) === 0 && s.jobsBadgeCount(all, { ...mine, preferred_vessel_types: '' }) === 0,
+    '933: without a rank or a vessel type in the profile nothing is called a match');
+  ok(typeof s.jobsBadgeCount === 'function' && s.jobsBadgeCount([PROFILE_NO_RANK, PROFILE_NO_VESSEL, PROFILE_NO_VERSION], mine) === 0, '933: a job the feed does not show is not counted');
+  // the icon: a number when something fits, nothing when nothing does or the feed could not be read
+  const page = fs.readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  ok(/data-tab="jobs" data-qa="tab-jobs"[^>]*>(?:(?!<\/button>).)*<b class="hood-badge" id="hood-jobs-badge" data-qa="tab-jobs-badge" hidden><\/b>/s.test(page), '933: the Jobs tab has a place for the number, empty until it is known');
+  const badge = { hidden: true, textContent: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
+  const realGet = app.document.getElementById.bind(app.document);
+  app.document.getElementById = (id) => id === 'hood-jobs-badge' ? badge : realGet(id);
+  ok(typeof s.jobsBadgePaint === 'function' && (s.jobsBadgePaint(3), badge.hidden === false && badge.textContent === '3'), '933: three fit — «3» on the icon');
+  ok(typeof s.jobsBadgePaint === 'function' && (s.jobsBadgePaint(120), badge.textContent === '99+'), '933: a long number stays inside the icon');
+  ok(typeof s.jobsBadgePaint === 'function' && (s.jobsBadgePaint(0), badge.hidden === true && badge.textContent === ''), '933: nothing fits — no badge, not «0»');
+  ok(typeof s.jobsBadgePaint === 'function' && (s.jobsBadgePaint(2), s.jobsBadgePaint(null), badge.hidden === true), '933: the feed could not be read — no number is shown');
+  // the count follows the feed and the profile, not the search or the filters of the list
+  if (typeof s.jobsBadgeRefresh === 'function') {
+    app.state.personal = mine;
+    await s.jobsBadgeRefresh(true);
+    ok(badge.textContent === '3' && app.state.calls.some(([cmd]) => cmd === 'fetch_published_profiles'), '933: the number is read from the feed at the start, before Jobs is opened');
+    const before = app.state.calls.filter(([cmd]) => cmd === 'fetch_published_profiles').length;
+    app.state.personal = { ...mine, nationality: 'Filipino' };
+    await s.jobsBadgeRefresh(false);
+    ok(badge.textContent === '4' && app.state.calls.filter(([cmd]) => cmd === 'fetch_published_profiles').length === before, '933: a change of the profile recounts the same feed without a new request');
+  } else ok(false, '933: jobsBadgeRefresh exists');
+  app.document.getElementById = realGet;
+}
 section('The pilot feed opens on the seafarer\'s own rank and vessel types, and the pills say so (owner 14.12.2026)');
 {
   const bulk = { ...PROFILE_MATCH, profile_id: 'type-bulk' };
