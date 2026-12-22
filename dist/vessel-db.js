@@ -917,11 +917,41 @@ function renderVesselDbManagers(data){
     h+='</div></div>';
     return h;
 }
+// ---- Case 966 (owner 22.12.2026): links to publications about this ship ---------------------------------------------
+// «Все новости про конкретные суда, идентифицированные по ИМО, нужно собирать ссылки и накапливать в базе данных судов.»
+// The card carries `news`: what the editors gathered by IMO - a headline, the source, the day of the event and of the
+// publication, the address of the page. The block stands first in «History». Only an http(s) address opens, and only
+// through the one door for outside pages (openExternalUrlSafe). The name the ship carried then is shown when it is not
+// the name of the card.
+function vdbNewsAddress(v){ var url=String(v||''); return /^https?:\/\/[^\s<>"'`]+$/i.test(url)?url:''; }
+function vdbNewsOpen(url){
+    url=vdbNewsAddress(url);
+    if(url&&typeof openExternalUrlSafe==='function')openExternalUrlSafe(url);
+}
+function vdbNewsDay(v){
+    var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||'')), months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return m&&months[Number(m[2])-1]?Number(m[3])+' '+months[Number(m[2])-1]+' '+m[1]:'';
+}
+function renderVesselDbNews(data){
+    var rows='', ship=String(data.name_current||'').trim().toLowerCase();
+    (Array.isArray(data.news)?data.news:[]).forEach(function(n){
+        var url=n?vdbNewsAddress(n.url):'';
+        if(!url)return;
+        var host=url.replace(/^https?:\/\/(www\.)?/i,'').split('/')[0], source=String(n.source||host);
+        var day=vdbNewsDay(n.event_date), out=vdbNewsDay(n.published_at), name=String(n.vessel_name||'').trim();
+        var meta=[day||out,source,day&&out&&out!==day?rvText('опубликовано ','published ')+out:'',name&&name.toLowerCase()!==ship?rvText('тогда ','then ')+name:''].filter(Boolean);
+        var run='vdbNewsOpen(\''+escAttr(jsString(url))+'\')';
+        rows+='<div class="vdb-row vdb-row-link" data-qa="vdb-news-row" role="link" tabindex="0" onclick="'+run+'" onkeydown="if(event.key===\'Enter\'){'+run+'}">'
+            +'<div class="vdb-row-title">'+esc(n.title||source)+' <span aria-hidden="true">↗</span></div><div class="vdb-row-meta">'+esc(meta.join(' · '))+'</div></div>';
+    });
+    if(!rows)return '';
+    return '<div class="vdb-section" data-qa="vdb-news"><h3>'+esc(rvText('В новостях','In the news'))+'</h3><div class="vdb-list">'+rows+'</div></div>';
+}
 function renderVesselDbBiography(data){
     var facts=data.facts||[];
     var events=data.events||[];
     var sanctions=data.sanctions||[];
-    var h='<div class="vdb-section"><h3>Biography facts</h3><div class="vdb-list">';
+    var h=renderVesselDbNews(data)+'<div class="vdb-section"><h3>Biography facts</h3><div class="vdb-list">';
     if(!facts.length&&!events.length&&!sanctions.length){
         h+='<div class="vdb-row"><div class="vdb-row-title">No public facts or events recorded yet.</div></div>';
     }
