@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.22.1';
+  var VERSION = '1.24.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -736,6 +736,86 @@
   }
   // A guest of the public Bazar is not shown ship names at all — there the type stands as the title. To an account a ship
   // without a name says so (case 871, Montline 18.12.2026: «open hatch» read as a ship's name); the type stays a particular.
+  // ---- v1.23 (case 825, owner 22.12.2026): the side profile of a ship - «кораблик» --------------------------------
+  // The owner's order: a drawing for every ship of Bazar, in ONE scale - 0.34 px per metre of length in a row of Fleet,
+  // the frame 16 px high, the waterline on one level, so that ships compare by eye; the card shows the same drawing five
+  // times larger; a ship with no drawing of its own gets the generic outline (its size says nothing). A record carries
+  // GEOMETRY in `profile` - filled rectangles [x, y, w, h], lines [x1, y1, x2, y2, px] (a jib of a crane) and closed filled
+  // polygons [x1, y1, x2, y2, …] in metres, the form the vessel card of the server keeps. The picture is built from the
+  // numbers only: nothing a record carries is put into the page as markup, and a value of another form is not drawn at all.
+  // A guest who is not shown the name of a ship is not shown its own drawing either - the ship could be told by it.
+  var SHIP_PX = { mini: 0.34, big: 1.7 }, SHIP_H = { mini: 16, big: 80 }, SHIP_TOP = 36, SHIP_FRAME = 39.6;
+  var SHIP_GENERIC_LOA = 110, SHIP_GENERIC_STROKE = { mini: 1.3, big: 2 };
+  var SHIP_GENERIC = [[0, -4.8, 110, -5.6, 103.4, 1.44, 4.4, 1.44], [3.3, -4.8, 3.3, -17.3, 19.8, -17.3, 19.8, -4.8], [7.42, -17.3, 7.42, -20.8, 10.72, -20.8, 10.72, -17.3]];
+  function shipNum(x) { return typeof x === 'number' && isFinite(x) ? x : null; }
+  function shipShapes(list, loa) {
+    if (!Array.isArray(list) || !list.length || list.length > 64) return null;
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i], n = Array.isArray(s) ? s.length : 0, nums = [];
+      if (n !== 4 && n !== 5 && !(n >= 6 && n <= 128 && n % 2 === 0)) return null;
+      for (var k = 0; k < n; k++) { var v = shipNum(s[k]); if (v === null) return null; nums.push(Math.round(v * 100) / 100); }
+      if (n === 4 && (nums[2] <= 0 || nums[3] <= 0)) return null;
+      if (n === 5 && (nums[4] < 0.5 || nums[4] > 3)) return null;
+      var pts = n === 4 ? [nums[0], nums[1], nums[0] + nums[2], nums[1] + nums[3]] : n === 5 ? nums.slice(0, 4) : nums;
+      for (var j = 0; j < pts.length; j++) if (j % 2 === 0 ? (pts[j] < -2 || pts[j] > loa + 2) : (pts[j] < -60 || pts[j] > 10)) return null;
+      out.push(nums);
+    }
+    return out;
+  }
+  function shipProfile(p) {
+    var d = p && p.profile, loa = d && typeof d === 'object' && d.v === 1 ? shipNum(d.loa) : null;
+    if (loa === null || loa < 10 || loa > 500) return null;
+    var mini = shipShapes(d.mini, loa), big = shipShapes(d.big, loa);
+    return mini && big ? { loa: Math.round(loa * 10) / 10, mini: mini, big: big } : null;
+  }
+  function shipPath(s) { var d = ''; for (var i = 0; i < s.length; i += 2) d += (i ? ' L' : 'M') + s[i] + ',' + s[i + 1]; return d + ' Z'; }
+  // view: 'mini' - a row of Fleet, 'big' - the card. The ship's own drawing needs the name to be shown (see above).
+  function shipIcon(p, view) {
+    var own = clean(p && p.ship_name) ? shipProfile(p) : null, loa = own ? own.loa : SHIP_GENERIC_LOA, body = '';
+    (own ? own[view] : SHIP_GENERIC).forEach(function (s) {
+      body += !own ? '<path d="' + shipPath(s) + '" fill="none" stroke="currentColor" stroke-width="' + SHIP_GENERIC_STROKE[view] + '" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+        : s.length === 4 ? '<rect x="' + s[0] + '" y="' + s[1] + '" width="' + s[2] + '" height="' + s[3] + '" fill="currentColor"/>'
+        : s.length === 5 ? '<line x1="' + s[0] + '" y1="' + s[1] + '" x2="' + s[2] + '" y2="' + s[3] + '" stroke="currentColor" stroke-width="' + s[4] + '" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
+        : '<path d="' + shipPath(s) + '" fill="currentColor"/>';
+    });
+    return '<svg class="scm-ship scm-ship-' + view + (own ? '' : ' scm-ship-generic') + '" data-qa="ship-icon" data-own="' + (own ? 1 : 0) + '" width="' + Math.round((loa + 2) * SHIP_PX[view]) + '" height="' + SHIP_H[view]
+      + '" viewBox="-1 -' + SHIP_TOP + ' ' + (Math.round((loa + 2) * 100) / 100) + ' ' + SHIP_FRAME + '" preserveAspectRatio="none" role="img" aria-label="'
+      + esc(own ? t('Side profile of the ship, ' + Math.round(loa) + ' m', 'Профиль судна, ' + Math.round(loa) + ' м') : t('No drawing of this ship yet', 'Рисунка этого судна пока нет')) + '">' + body + '</svg>';
+  }
+  // Compact rows keep the drawings in a column of their own, next to the name: the sterns stand on one line and the sizes
+  // read like a bar chart. The column is as wide as the longest ship of the list (`shipColW`, set before the rows are built).
+  var shipColW = 58;
+  function shipWidth(p) { var own = clean(p && p.ship_name) ? shipProfile(p) : null; return Math.round(((own ? own.loa : SHIP_GENERIC_LOA) + 2) * SHIP_PX.mini); }
+  function shipBox(p) { return '<div class="scm-shipbox" data-qa="ship-drawing">' + shipIcon(p, 'big') + '</div>'; }
+  // v1.24 (case 825, the owner 22.12.2026: «в Базаре внутри приложения у кораблика видно, сколько у него звёзд, и по нажатию
+  // открывается карточка судна»). A position may carry `rating` {avg, n}: the crew rating of the ship - the numbers of its card in
+  // Vessel DB. It belongs to a ship that is named and has its IMO; a guest of the showcase is shown neither the stars nor the door.
+  // With deps.openVessel the stars are a button of their own: the press opens the card of the ship, the row stays where it was.
+  var SHIP_STARS_W = 54;
+  function shipKnown(p) { return !guest() && !!clean(p && p.ship_name) && !!clean(p && p.imo); }
+  function shipRating(p) {
+    var r = p && p.rating, avg = r && typeof r === 'object' ? shipNum(r.avg) : null, n = r && typeof r === 'object' ? shipNum(r.n) : null;
+    if (!shipKnown(p) || avg === null || n === null || avg < 1 || avg > 5 || n < 1 || n !== Math.floor(n)) return null;
+    return { avg: (Math.round(avg * 10) / 10).toFixed(1), n: n };
+  }
+  function shipStars(p, wide) {
+    var r = shipRating(p);
+    if (!r) return '';
+    var say = esc(t(r.avg + ' of 5, crew reviews: ' + r.n, r.avg + ' из 5, отзывов экипажа: ' + r.n));
+    var inner = '<svg width="12" height="12" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L10 15.4l-5.7 3.1 1.2-6.4L.8 7.7l6.4-.8z" fill="currentColor"/></svg><b>' + r.avg + '</b><small>'
+      + (wide ? esc(t(r.n === 1 ? '1 crew review' : r.n + ' crew reviews', 'отзывов экипажа: ' + r.n)) : r.n) + '</small>';
+    return typeof deps.openVessel === 'function'
+      ? '<button type="button" class="scm-stars" data-qa="ship-stars" title="' + say + '" aria-label="' + say + '" onclick="event.stopPropagation();SkipiChartering.openVessel(' + idArg(p) + (wide ? ',1' : '') + ')">' + inner + '</button>'
+      : '<span class="scm-stars" data-qa="ship-stars" title="' + say + '">' + inner + '</span>';
+  }
+  // the card of a position: the rating in words and the door to the card of the ship (any named ship with its IMO has the door)
+  function shipCardLine(p) {
+    var door = shipKnown(p) && typeof deps.openVessel === 'function'
+      ? '<button type="button" class="scm-link" data-qa="ship-card-open" onclick="SkipiChartering.openVessel(' + idArg(p) + ',1)">' + esc(t('Vessel card', 'Карточка судна')) + '</button>' : '';
+    var stars = shipStars(p, true);
+    return stars || door ? '<div class="scm-starline" data-qa="ship-rating">' + stars + door + '</div>' : '';
+  }
   function posTitle(p) { var type = clean(p.ship_type); return clean(p.ship_name) || (!guest() ? t('Name not given', 'Имя не указано') : type ? type.charAt(0).toUpperCase() + type.slice(1) : t('Vessel', 'Судно')); }
   function posType(p) { return clean(p.ship_name) || !guest() ? clean(p.ship_type) : ''; }
   // Case 891 (owner 19.12.2026): a market cargo whose listing has timed out is still read by a direct link (from a letter,
@@ -882,7 +962,7 @@
   }
   function sharedPosHtml(p, bare) {
     // case 889: on a phone the actions stand right under the title — a long original text does not push them off the screen
-    return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (isPhone() && !bare ? sharedActions(p, 'pos') : '')
+    return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (isPhone() && !bare ? sharedActions(p, 'pos') : '') + shipBox(p) + shipCardLine(p)
       + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + intakeLine(p)
       + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(p.supplier) || 'Skipi') + publisherLine(p) + addrLine(p)
@@ -1945,7 +2025,7 @@
   function chip(label, value) { return clean(value) ? '<span class="scm-chip">' + (label ? '<span class="scm-chip-k">' + esc(label) + '</span>' : '') + esc(clean(value)) + '</span>' : ''; }
   function cardRow(o) {
     return '<div class="scm-cardrow' + (o.on ? ' scm-on' : '') + (o.dim ? ' scm-dim' : '') + (o.pub ? ' scm-pub' : '') + (o.fresh ? ' scm-fresh' : '') + '" data-qa="' + o.qa + '" role="button" tabindex="0" onclick="' + o.click + '">'
-      + '<div class="scm-card-main"><div class="scm-card-title">' + (o.ring || '') + esc(o.title || '—') + '</div>' + (o.sub || o.ago ? '<div class="scm-card-sub">' + esc(o.sub || '') + (o.ago || '') + '</div>' : '')
+      + '<div class="scm-card-main"><div class="scm-card-title">' + (o.ring || '') + esc(o.title || '—') + (o.icon || '') + '</div>' + (o.sub || o.ago ? '<div class="scm-card-sub">' + esc(o.sub || '') + (o.ago || '') + '</div>' : '')
       + (o.chips ? '<div class="scm-chips">' + o.chips + '</div>' : '') + '</div>' + (o.side ? '<div class="scm-card-side">' + o.side + '</div>' : '') + '</div>';
   }
   // v1.17 (case 912, the owner's word 19.12.2026 «делай по макету»): «Cards / Compact», a switch of its own on either pane.
@@ -1977,14 +2057,14 @@
   }
   function denseHead(side) {
     var cols = side === 'cargo' ? [t('Loading', 'Погрузка'), t('Discharging', 'Выгрузка'), t('Cargo', 'Груз'), t('Quantity', 'Количество'), t('Laycan', 'Лейкан'), t('Age', 'Возраст'), state.pos ? t('Match', 'Совпадение') : t('Status', 'Статус')]
-      : [t('Ship', 'Судно'), t('Open', 'Открыто'), t('Dates', 'Даты'), t('Type', 'Тип'), t('Size', 'Размер'), t('Gear', 'Краны'), state.cargo ? t('Match', 'Совпадение') : t('Age', 'Возраст')];
-    return '<div class="scm-dhead scm-d-' + side + '" data-qa="dense-head-' + side + '">' + cols.map(function (c, i) { return '<span' + ((side === 'cargo' ? i === 3 || i === 5 : i === 4 || i === 6) ? ' class="scm-dc-n"' : '') + '>' + esc(c) + '</span>'; }).join('') + '</div>';
+      : [t('Ship', 'Судно'), '', t('Open', 'Открыто'), t('Dates', 'Даты'), t('Type', 'Тип'), t('Size', 'Размер'), t('Gear', 'Краны'), state.cargo ? t('Match', 'Совпадение') : t('Age', 'Возраст')];   // the second column is the drawing of the ship (v1.23)
+    return '<div class="scm-dhead scm-d-' + side + '" data-qa="dense-head-' + side + '"' + (side === 'fleet' ? ' style="--scm-shipw:' + shipColW + 'px"' : '') + '>' + cols.map(function (c, i) { return '<span' + ((side === 'cargo' ? i === 3 || i === 5 : i === 5 || i === 7) ? ' class="scm-dc-n"' : '') + '>' + esc(c) + '</span>'; }).join('') + '</div>';
   }
   // o: side, id, qa, on, dim, click, cells [[text, class]], last (html of the last cell), under (html under the row, always), more (html opened on a press)
   function denseRow(o) {
     var open = !!(state.denseOpen && state.denseOpen[o.id]);
-    return '<div class="scm-drow scm-d-' + o.side + (o.on ? ' scm-on' : '') + (o.dim ? ' scm-dim' : '') + (o.fresh ? ' scm-fresh' : '') + '" data-qa="' + o.qa + '" role="button" tabindex="0" onclick="' + o.click + '">'
-      + o.cells.map(function (c) { var v = clean(c[0]); return '<span class="scm-dc' + (c[1] ? ' ' + c[1] : '') + '" title="' + esc(v) + '">' + esc(v || '—') + '</span>'; }).join('') + o.last
+    return '<div class="scm-drow scm-d-' + o.side + (o.on ? ' scm-on' : '') + (o.dim ? ' scm-dim' : '') + (o.fresh ? ' scm-fresh' : '') + '" data-qa="' + o.qa + '"' + (o.side === 'fleet' ? ' style="--scm-shipw:' + shipColW + 'px"' : '') + ' role="button" tabindex="0" onclick="' + o.click + '">'
+      + o.cells.map(function (c) { var v = clean(c[0]); return c[2] ? '<span class="scm-dc scm-dc-ship">' + c[2] + '</span>' : '<span class="scm-dc' + (c[1] ? ' ' + c[1] : '') + '" title="' + esc(v) + '">' + esc(v || '—') + '</span>'; }).join('') + o.last
       + '<button type="button" class="scm-dmore" data-qa="dense-more-' + esc(o.id) + '" aria-expanded="' + open + '" title="' + esc(t('Reference, source and the rest', 'Номер, источник и остальное')) + '" onclick="event.stopPropagation();SkipiChartering.denseMore(' + o.idArg + ')">' + (open ? '▾' : '▸') + '</button></div>'
       + (o.under || '') + (open ? '<div class="scm-dbox" data-qa="dense-box-' + esc(o.id) + '"><span class="scm-chips">' + o.more + '</span></div>' : '');
   }
@@ -2025,13 +2105,13 @@
       var dm = m ? denseMatch(m, p.id, ask + (times ? ' ' + times : '')) : null;
       return denseRow({ side: 'fleet', id: p.id, idArg: idArg(p), qa: 'board-pos-' + esc(p.id), on: (state.pos && state.pos.id === p.id) || (m && state.peeked === p.id), dim: circ() ? pubState(p) !== 'live' : posStale(p), fresh: isFresh(p),
         click: m && state.cargo ? "SkipiChartering.peek('pos'," + idArg(p) + ')' : 'SkipiChartering.openPos(' + idArg(p) + ')',
-        cells: [[posTitle(p), 'scm-dc-b'], [clean(p.open_place) || areaName(p.open_area), 'scm-dc-b'], [rowSpan(p.open_from, p.open_to)], [posType(p)], [sizeTxt(p, ' / '), 'scm-dc-n'], [p.gear]],
+        cells: [[posTitle(p), 'scm-dc-b'], ['', '', shipIcon(p, 'mini') + shipStars(p)], [clean(p.open_place) || areaName(p.open_area), 'scm-dc-b'], [rowSpan(p.open_from, p.open_to)], [posType(p)], [sizeTxt(p, ' / '), 'scm-dc-n'], [p.gear]],
         last: dm ? dm.last : '<span class="scm-dc scm-dc-n scm-dc-age' + (datesOdd(p) ? ' scm-odd' : '') + '">' + esc(datesOdd(p) ? posOddWord() : posStale(p) ? t('Dates passed', 'Даты прошли') : agoShort(p)) + '</span>', under: dm ? dm.under : '',
         more: (p.imo ? chip('IMO', p.imo) : '') + chip(t('Built', 'Год'), p.built) + chip(t('From', 'От'), p.company || p.contact_name) + chip(t('Ref', 'Номер'), p.ref) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine'))
           + chip('', posStatusName(p.status || 'open')) + statChips(p) + (dm ? '' : times) });
     }
     return cardRow({ qa: 'board-pos-' + esc(p.id), on: (state.pos && state.pos.id === p.id) || (m && state.peeked === p.id), dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', ring: ageRing(p), ago: ageText(p), fresh: isFresh(p), click: m && state.cargo ? "SkipiChartering.peek('pos'," + idArg(p) + ')' : 'SkipiChartering.openPos(' + idArg(p) + ')',
-      title: posTitle(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), sizeTxt(p), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
+      title: posTitle(p), icon: shipIcon(p, 'mini') + shipStars(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), sizeTxt(p), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
       chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip(t('Ref', 'Номер'), p.ref) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine')) + statChips(p)
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length
@@ -2085,7 +2165,7 @@
   function posCardHtml() {
     if (state.pos.shared) return sharedPosHtml(state.pos);
     var p = state.pos, h = '<div class="scm-pane scm-card" data-qa="pos-card"><div class="scm-head"><div class="scm-title">' + esc(clean(p.ship_name)) + '</div>'
-      + '<span class="scm-step">' + esc(posStatusName(p.status || 'open')) + '</span></div>'
+      + '<span class="scm-step">' + esc(posStatusName(p.status || 'open')) + '</span></div>' + shipBox(p) + shipCardLine(p)
       + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / '))
       + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + intakeLine(p) + line(t('Capacity', 'Вместимость'), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '')
@@ -2167,6 +2247,8 @@
       if (state.cargo && state.sort === 'dwt') prow.sort(function (a, b) { return (b.m.fit - a.m.fit) || (num(b.x.dwt) - num(a.x.dwt)); });
       if (state.cargo && state.sort === 'open') prow.sort(function (a, b) { return (b.m.fit - a.m.fit) || String(a.x.open_from || a.x.open_to || '9').localeCompare(String(b.x.open_from || b.x.open_to || '9')); });
       if (!state.cargo && state.ftab === 'routes' && !mineOnly) { right += '</div>'; return frame(left, right.replace(/<\/div>$/, '') + routesHtml() + '</div>', 'two'); }
+      shipColW = (prowAll || []).concat(prow).reduce(function (w, r) { return Math.max(w, shipWidth(r.x)); }, Math.round((SHIP_GENERIC_LOA + 2) * SHIP_PX.mini));
+      if ((prowAll || []).concat(prow).some(function (r) { return shipRating(r.x); })) shipColW += SHIP_STARS_W;   // v1.24: room for the stars, one edge for all rows
       right += posHead + (state.cargo ? th(t('Match', 'Совпадение'), t('Why', 'Почему')) + th('', '') : th(t('Status', 'Статус'), '')) + '</div>' + (dense('fleet') ? denseHead('fleet') : '');
       if (!prow.length && !state.cargo) right += '<div class="scm-note" data-qa="bazar-fleet-empty">' + emptyText(fq || activeCount(state.flt.fleet), minePos, minePos ? t('Nothing published yet. Press «Add» and your open ship goes to Bazar.', 'Пока ничего не опубликовано. Нажмите «Добавить» — открытое судно выйдет на Базар.') : t('No open positions yet. Press + to add a ship that is open.', 'Открытых позиций пока нет. Нажмите +, чтобы добавить открытое судно.'), 'fleet') + '</div>';
       if (sharedGone(state.cargo)) right += '<div class="scm-note" data-qa="suit-timed-out">' + esc(t('Ships are not matched to a listing that has timed out.', 'К записи с истёкшим сроком суда не подбираются.')) + '</div>';
@@ -2400,7 +2482,7 @@
   function phonePosRow(p, n) {
     var id = idArg(p), qid = esc(String(p.id));
     return '<div class="scm-drow' + ((circ() ? pubState(p) !== 'live' : posStale(p)) ? ' scm-dim' : '') + (pubState(p) === 'live' ? ' scm-pub' : '') + (isFresh(p) ? ' scm-fresh' : '') + '" data-qa="board-pos-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.openPos(' + id + ')">'
-      + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(p) + dot(p.source) + esc(clean(p.company) || clean(p.contact_name) || clean(p.ref) || '—') + '</span><b>' + esc(posTitle(p)) + '</b>'
+      + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(p) + dot(p.source) + esc(clean(p.company) || clean(p.contact_name) || clean(p.ref) || '—') + '</span><b class="scm-dship' + (shipRating(p) ? ' scm-dship-rated' : '') + '"><span class="scm-dship-t">' + esc(posTitle(p)) + '</span>' + shipIcon(p, 'mini') + shipStars(p) + '</b>'
       + '<span>' + esc([posType(p), sizeTxt(p)].filter(Boolean).join(' · ') || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc([clean(p.gear), clean(p.built)].filter(Boolean).join(' · ')) + ageText(p) + '</span><span class="scm-tags">' + tagChips(p.tags) + statChips(p)
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + qid + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : '') + '</span></div>'
@@ -3016,6 +3098,16 @@
       for (var i = 0; i < every.length; i++) if (every[i].id === id) { state.pos = every[i]; state.posform = null; state.removing = null; state.cargo = null; state.pairs = []; state.form = null; state.pform = null; noteSeen(state.pos); rerender(); return; }
     },
     closePos: function () { state.pos = null; state.removing = null; rerender(); },
+    // v1.24 (case 825): the card of the ship in the home's Vessel DB. The module only names the ship and says where the press
+    // was (a row of the list or the opened card of the position); the home opens the card and brings the person back there.
+    openVessel: function (id, card) {
+      if (typeof deps.openVessel !== 'function') return;
+      var every = allPositions();
+      for (var i = 0; i < every.length; i++) if (every[i].id === id) {
+        if (shipKnown(every[i])) { try { deps.openVessel({ imo: clean(every[i].imo), name: clean(every[i].ship_name), id: every[i].id, card: !!card }); } catch (e) { /* the home's own business */ } }
+        return;
+      }
+    },
     // Case 335: no source until the person picks it — a received offer must not become «Mine» unnoticed.
     // v1.12 (case 733): the home may hand over what it already knows about the ship (the card of a vessel → «Open a
     // position»); only fields of a position are taken, the rest of the form is typed by the person as before.
