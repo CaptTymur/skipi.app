@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.22.0';
+  var VERSION = '1.22.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -756,52 +756,97 @@
   }
   // Case 914 (Montline 19.12.2026; owner 22.12.2026: «А сейчас, Б позже по итогам»). In a long circular the parcel of the opened record
   // lies among similar ones: checking the terms against «Original text», a broker could take the dates or the quantity of the
-  // neighbour. The text is split into parts (blank lines, rules). A part belongs to the record when it carries at least two of
-  // its signs - a port in any known spelling, the quantity, the cargo; for a ship its name, where it opens, its deadweight -
-  // never one word alone. One such part: it is highlighted and the box opens on it. Several equally likely: all are marked to
-  // check and none is picked. A text of one part, or a record without a text, is shown as before.
-  function fragParts(text) {
-    var parts = [], at = 0, start = -1, end = -1;
+  // neighbour. The signs of the record are looked for line by line - a port in any known spelling, the quantity, the cargo, the
+  // first day of the laycan; for a ship its name, IMO, where and when it opens, its deadweight. The place of the record is the
+  // shortest run of lines (FRAG_SPAN at most - real letters put every field on a line of its own, often with a blank line
+  // between) that carries the most signs, two at least - never one word alone. The heading the source puts first gives way to
+  // the body that says the same; a run does not borrow lines from the neighbour parcel (see below). One such place: its lines
+  // are highlighted and the box opens on them. Several equally likely: all are marked to check and none is picked. A text of
+  // a line or two, or a record without a text, is shown as before.
+  var FRAG_SPAN = 8;
+  var FRAG_MONTHS = ['jan(uary)?', 'feb(ruary)?', 'mar(ch)?', 'apr(il)?', 'may', 'june?', 'july?', 'aug(ust)?', 'sep(t|tember)?', 'oct(ober)?', 'nov(ember)?', 'dec(ember)?'];
+  var FRAG_MONTHS_RU = ['янв(ар[ья])?', 'фев(рал[ья])?', 'мар(та?)?', 'апр(ел[ья])?', 'ма[йя]', 'июн[ья]?', 'июл[ья]?', 'авг(уста?)?', 'сен(тябр[ья])?', 'окт(ябр[ья])?', 'ноя(бр[ья])?', 'дек(абр[ья])?'];
+  function fragLines(text) {
+    var out = [], at = 0, para = 0, gap = false;
     String(text).split('\n').forEach(function (ln) {
-      var blank = !ln.trim() || /^[\s\-=*_~#.]{3,}$/.test(ln);
-      if (blank) { if (start >= 0) { parts.push({ start: start, end: end }); start = -1; } }
-      else { if (start < 0) start = at; end = at + ln.length; }
+      if (!ln.trim() || /^[\s\-=*_~#.]{3,}$/.test(ln)) gap = true;
+      else { if (gap && out.length) para++; gap = false; out.push({ start: at, end: at + ln.length, para: para, text: ln }); }
       at += ln.length + 1;
     });
-    if (start >= 0) parts.push({ start: start, end: end });
-    return parts;
+    return out;
   }
   function fragWords(v) { return ' ' + oneSpelling(v).replace(/[^a-z0-9а-яё]+/g, ' ').trim() + ' '; }
   function fragHasPlace(words, places) {
     return places.some(function (p) { var key = fragWords(portOf(p) || p); return key.trim().length >= 3 && words.indexOf(key) >= 0; });
   }
-  function fragHasNumber(part, values) {
+  function fragHasNumber(line, values) {
     var want = values.map(num).filter(function (n) { return n > 0; });
     if (!want.length) return false;
-    return (part.match(/\d[\d.,' ]*\d|\d/g) || []).some(function (m) { var n = Number(m.replace(/[.,' ]/g, '')); return want.indexOf(n) >= 0; });
+    return (line.match(/\d{1,3}(?:[ ,.']\d{3})+(?!\d)|\d+/g) || []).some(function (m) { return want.indexOf(Number(m.replace(/[ ,.']/g, ''))) >= 0; });
+  }
+  function fragHasDate(line, iso) {   // «10-15 JAN», «13 Jan 2027», «10.01», «10/01», «10-15.01.2027» for 2027-01-10
+    var m = /^\d{4}-(\d\d)-(\d\d)/.exec(String(iso || ''));
+    if (!m) return false;
+    var day = Number(m[2]), mon = Number(m[1]), low = String(line).toLowerCase();
+    if (!new RegExp('(^|[^0-9])0?' + day + '(st|nd|rd|th)?([^0-9]|$)').test(low)) return false;
+    return new RegExp('(^|[^a-z])' + FRAG_MONTHS[mon - 1] + '([^a-z]|$)').test(low) || new RegExp('(^|[^а-яё])' + FRAG_MONTHS_RU[mon - 1] + '([^а-яё]|$)').test(low)
+      || new RegExp('(^|[^0-9])0?' + day + '(\\s*[-–]\\s*\\d{1,2})?[./]0?' + mon + '([^0-9]|$)').test(low);
+  }
+  function fragSigns(line, x, kind) {
+    var words = fragWords(line), out = [];
+    if (kind === 'pos') {
+      var name = fragWords(x.ship_name);
+      if (name.trim().length >= 3 && words.indexOf(name) >= 0) out.push('name');
+      if (/^\d{7}$/.test(clean(x.imo)) && fragHasNumber(line, [x.imo])) out.push('imo');
+      if (fragHasPlace(words, [x.open_place].filter(clean))) out.push('place');
+      if (fragHasNumber(line, [x.dwt])) out.push('dwt');
+      if (fragHasDate(line, x.open_from)) out.push('date');
+    } else {
+      if (fragHasPlace(words, [x.load_port, x.load_port2].filter(clean))) out.push('load');
+      if (fragHasPlace(words, [x.discharge_port, x.discharge_port2].filter(clean))) out.push('dis');
+      if (fragHasNumber(line, [x.qty_min, x.qty_max])) out.push('qty');
+      if (clean(x.cargo_name).toLowerCase().split(/[^a-zа-яё]+/).some(function (w) { return w.length >= 4 && words.indexOf(' ' + w + ' ') >= 0; })) out.push('cargo');
+      if (fragHasDate(line, x.laycan_from)) out.push('date');
+    }
+    return out;
   }
   function fragmentOf(text, x, kind) {
-    var parts = fragParts(text);
-    if (parts.length < 2) return { parts: [], sure: false };
-    var best = 0, scored = parts.map(function (b) {
-      var part = text.slice(b.start, b.end), words = fragWords(part), n = 0;
-      if (kind === 'pos') {
-        var name = fragWords(x.ship_name);
-        if (name.trim().length >= 3 && words.indexOf(name) >= 0) n++;
-        if (fragHasPlace(words, [x.open_place].filter(clean))) n++;
-        if (fragHasNumber(part, [x.dwt])) n++;
-      } else {
-        if (fragHasPlace(words, [x.load_port, x.load_port2].filter(clean))) n++;
-        if (fragHasPlace(words, [x.discharge_port, x.discharge_port2].filter(clean))) n++;
-        if (fragHasNumber(part, [x.qty_min, x.qty_max])) n++;
-        if (clean(x.cargo_name).toLowerCase().split(/[^a-zа-яё]+/).some(function (w) { return w.length >= 4 && words.indexOf(' ' + w + ' ') >= 0; })) n++;
+    var none = { parts: [], sure: false }, lines = fragLines(text);
+    if (lines.length < 3) return none;                                    // a text of a line or two has nothing to tell apart
+    var signs = lines.map(function (l) { return fragSigns(l.text, x, kind); });
+    var heading = lines.length > 1 && lines[1].para > 0;                  // the first paragraph is one line: the heading of the source
+    var size = {};
+    lines.forEach(function (l) { size[l.para] = (size[l.para] || 0) + 1; });
+    var best = null, wins = [];
+    lines.forEach(function (first, i) {
+      var seen = {}, k = 0;
+      for (var j = i; j < lines.length && j < i + FRAG_SPAN; j++) {
+        if (j > i && lines[j].para !== lines[j - 1].para) {
+          // A paragraph of several lines is one parcel: a run does not leave it, and enters one only from the single line
+          // right above it that does not make a place by itself (the name of a ship over its particulars).
+          if (size[lines[j - 1].para] > 1 || (size[lines[j].para] > 1 && (j - 1 !== i || k >= 2))) break;
+        }
+        // A line that says again what the run has said is the next parcel.
+        if (j > i && signs[j].some(function (s) { return seen[s]; })) break;
+        var grew = false;
+        signs[j].forEach(function (s) { if (!seen[s]) { seen[s] = 1; k++; grew = true; } });
+        if (j === i && !grew) return;                                      // a run starts and ends at a line that carries a sign
+        if (!grew || k < 2) continue;
+        // most signs; the body before the heading; within one paragraph before across several; the shortest
+        var w = { from: i, to: j, k: k, len: j - i + 1, head: heading && first.para === 0 ? 1 : 0, across: lines[j].para - first.para };
+        var cmp = !best ? 1 : (w.k - best.k) || (best.head - w.head) || (best.across - w.across) || (best.len - w.len);
+        if (cmp > 0) { best = w; wins = [w]; } else if (cmp === 0) wins.push(w);
       }
-      if (n > best) best = n;
-      return n;
     });
-    if (best < 2) return { parts: [], sure: false };
-    var won = parts.filter(function (b, i) { return scored[i] === best; });
-    return { parts: won, sure: won.length === 1 };
+    if (!best) return none;
+    // What is highlighted is the run itself, from its first line to its last: real letters list parcels and ships line after
+    // line with no blank line between, and a whole paragraph would be every one of them.
+    var parts = [];
+    wins.forEach(function (w) {
+      var last = parts[parts.length - 1];                                // two runs that overlap are two readings of one place: the earlier stays
+      if (!last || lines[w.from].start > last.end) parts.push({ start: lines[w.from].start, end: lines[w.to].end });
+    });
+    return { parts: parts, sure: parts.length === 1 };
   }
   function enquiryHtml(x, kind) {
     var text = String(x.enquiry || ''), f = fragmentOf(text, x, kind), h = '', at = 0;
@@ -1638,7 +1683,7 @@
   // A text is brought to one spelling (no diacritics, the known variants of a port or an area to its one name) before it is
   // searched or compared. Case 656: a port without an area of its own gives one — the Danube ports are the Black Sea.
   var PORT_NAMES = [
-    ['giurgiulesti', 'blacksea', ['giurgiuleshti', 'giurgulesti', 'giurgiulesty']], ['constanta', 'blacksea', ['constanza', 'constantza', 'konstanza', 'konstanca']],
+    ['giurgiulesti', 'blacksea', ['giurgiuleshti', 'giurgulesti', 'giurgiulesty', 'giurguleshti']], ['constanta', 'blacksea', ['constanza', 'constantza', 'konstanza', 'konstanca']],
     ['kiliya', 'blacksea', ['kilya', 'kilia']], ['izmail', 'blacksea', ['ismail', 'izmayil']], ['reni', 'blacksea', []], ['tulcea', 'blacksea', ['tulcha']],
     ['sulina', 'blacksea', []], ['galati', 'blacksea', ['galatz']], ['braila', 'blacksea', []], ['ustdunaisk', 'blacksea', ['ust-dunaisk', 'ust dunaisk']],
     ['novorossiysk', 'blacksea', ['novorossisk', 'novo']], ['saintpetersburg', 'baltic', ['st petersburg', 'st. petersburg', 'st.petersburg', 'saint petersburg', 'sankt petersburg', 'spb']]];
