@@ -8704,7 +8704,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,rank,release,shortlisted,support,updated,vessel_added,vessel_notice,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,rank,release,sea,shortlisted,support,updated,vessel_added,vessel_notice,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -8875,7 +8875,7 @@ async function s1Boot(map, consent, opts) {
     { id: 'release:0.0.1', kind: 'release', at: '2026-01-01T00:00:00', version: '0.0.1' },
     { id: 'later:1', kind: 'a_kind_from_the_future', at: '2026-12-05T12:00:00' },
   ] };
-  let answer = LIST, work = [], calls = [];
+  let answer = LIST, work = [{ id: 'sea-1' }], calls = [];   // case 930: a vault with sea service — these checks are not about that notice
   const app = bootApp({ invokeOverride: async (cmd) => {
     calls.push(cmd);
     if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
@@ -8987,7 +8987,7 @@ async function s1Boot(map, consent, opts) {
   const app = bootApp({ invokeOverride: async (cmd) => {
     if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
     if (cmd === 'notifications_seen') return { seen_at: '2026-12-05T13:00:00', unread: 0, items: [] };
-    if (cmd === 'get_work_history') return [];
+    if (cmd === 'get_work_history') return [{ id: 'sea-1' }];   // case 930: a vault with sea service — these checks are not about that notice
     if (cmd === 'get_seafarer_personal') return { rank: 'Master' };   // case 926: a profile with a rank — these checks are not about the rank notice
     return undefined;
   } });
@@ -9037,7 +9037,7 @@ async function s1Boot(map, consent, opts) {
   const MINE = 'a'.repeat(32), THEIRS = 'b'.repeat(32), OLD = 'c'.repeat(32);
   const item = (mark, at) => ({ id: 'vessel-review:9811000:' + mark, kind: 'vessel_review', at, imo: '9811000', vessel: 'ALENTEJO', mark });
   let list = { seen_at: '2026-12-05T09:00:00', unread: 2, items: [item(THEIRS, '2026-12-05T10:08:00'), item(MINE, '2026-12-05T10:00:00')] };
-  let work = [], told = [], tellFails = false, asked = [], lookup = () => ({ ok: false, status: 404, json: async () => ({ detail: 'Not Found' }) });
+  let work = [{ id: 'sea-1' }], told = [], tellFails = false, asked = [], lookup = () => ({ ok: false, status: 404, json: async () => ({ detail: 'Not Found' }) });
   const app = bootApp({ invokeOverride: async (cmd, args) => {
     if (cmd === 'notifications_list') return list;
     if (cmd === 'get_work_history') return work;
@@ -10737,7 +10737,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   s.invoke = async (cmd) => {
     calls.push(cmd);
     if (cmd === 'get_seafarer_personal') return { ...personal };
-    if (cmd === 'get_work_history') return [];
+    if (cmd === 'get_work_history') return [{ id: 1 }];   // case 930: a vault with sea service — these checks are not about that notice
     if (cmd === 'notifications_list') return { items: [{ id: 'release:0.4.228', kind: 'release', at: '2026-12-22T01:35:00', version: '0.4.228' }], seen_at: '2026-12-22T02:00:00' };
     if (cmd === 'document_access_list') return { items: [] };
     return {};
@@ -10789,7 +10789,62 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/var result=await invoke\('set_seafarer_personal',\{fields:fields\}\);\s*try\{ if\(typeof notifRankSync==='function'\)notifRankSync\(\); \}catch\(e\)\{\}/.test(HTML),
     '926: «Save» of the profile form checks the rank at once');
   personal.rank = ''; await s.notifRefresh();
-  ok(/concat\(own,supportBellItems\(\)\)\.concat\(rankBellItems\(\)\)/.test(HTML) && /if\(typeof notifRankSync==='function'\)notifRankSync\(\);/.test(HTML), '926: the notice is a row of the bell, and closing Settings checks the rank again');
+  ok(/concat\(own,supportBellItems\(\)\)\.concat\(rankBellItems\(\),seaBellItems\(\)\)/.test(HTML) && /if\(typeof notifRankSync==='function'\)notifRankSync\(\);/.test(HTML), '926: the notice is a row of the bell, and closing Settings checks the rank again');
+}
+
+{
+  section('case 930 — the bell tells a seafarer with no sea service to add it before applying (owner 22.12.2026)');
+  // Answer on the page of 22.12.2026: «Стаж (одна запись) обязателен, документы — нет; плюс напоминание о стаже». Apply needs one
+  // sea-service record; whoever has none is told so in the bell, with the way to Experience. Worked out from the vault as it
+  // is now, like the rank notice: nothing is stored on the server.
+  const { sandbox: s } = bootApp({ platform: 'linux' });
+  await efSettle();
+  let work = [];
+  const calls = [];
+  s.invoke = async (cmd) => {
+    calls.push(cmd);
+    if (cmd === 'get_seafarer_personal') return { first_name: 'Ivan', surname: 'Petrov', rank: 'Master' };
+    if (cmd === 'get_work_history') { if (work === null) throw new Error('vault locked'); return work.slice(); }
+    if (cmd === 'notifications_list') return { items: [], seen_at: '2026-12-22T02:00:00' };
+    if (cmd === 'document_access_list') return { items: [] };
+    return {};
+  };
+  const seaOf = (n) => n.items.filter((x) => x.kind === 'sea');
+  s.currentAccountType = 'seafarer';
+  let n = await s.notifRefresh();
+  ok(seaOf(n).length === 1 && n.unread === 1 && n.items.filter((x) => x.kind === 'rank').length === 0, '930: a seafarer with no sea service gets one notice, and the bubble counts it');
+  const card = s.notifItemHtml(seaOf(n)[0], n.seen_at);
+  ok(card.includes('Add your sea service to apply for jobs.') && /data-qa="notif-sea"[^>]*>Add sea service</.test(card) && /data-qa="notif-icon"[^>]*><svg[^>]*><(?:circle|path) /.test(card),
+    '930: the notice says why, carries «Add sea service» and its sign');
+  const key930 = s.notifKey(seaOf(n)[0]), at930 = seaOf(n)[0].at;
+  n = await s.notifRefresh();
+  ok(seaOf(n).length === 1 && s.notifKey(seaOf(n)[0]) === key930 && seaOf(n)[0].at === at930, '930: the next sign-in does not double the notice or move it');
+  const keepLang = s.getUiLang; s.getUiLang = () => 'ru';
+  const ru930 = s.notifItemHtml(seaOf(n)[0], n.seen_at);
+  ok(ru930.includes('Добавьте стаж, чтобы откликаться на вакансии.') && />Добавить стаж</.test(ru930), '930: the same in Russian');
+  s.getUiLang = keepLang;
+  const went = []; const keepView = s.showView, keepMobile = s.mobileShow, keepMode = s.isMobileMode;
+  s.showView = (v) => { went.push('desktop:' + v); }; s.mobileShow = (v) => { went.push('phone:' + v); };
+  s.isMobileMode = () => false; s.notifAct(null, 'sea', '', '');
+  s.isMobileMode = () => true; s.notifAct(null, 'sea', '', '');
+  ok(went.join() === 'desktop:experience,phone:experience', '930: «Add sea service» opens Experience, on a computer and on a phone — ' + went.join());
+  s.showView = keepView; s.mobileShow = keepMobile; s.isMobileMode = keepMode;
+  work = [{ id: 1 }];
+  const asked = calls.filter((c) => c === 'notifications_list').length;
+  await s.notifSeaSync();
+  ok(seaOf(s._notif).length === 0 && s._notif.unread === 0 && calls.filter((c) => c === 'notifications_list').length === asked, '930: once a record is added the notice goes, without asking the server for the list again');
+  work = null; n = await s.notifRefresh();
+  ok(seaOf(n).length === 0, '930: a vault that could not be read is not told it has no sea service');
+  work = []; n = await s.notifRefresh();
+  ok(seaOf(n).length === 1 && n.unread === 1, '930: the last record deleted — the notice is back, as new');
+  work = null; n = await s.notifRefresh();
+  ok(seaOf(n).length === 1, '930: …and what was known stands while the vault cannot be read');
+  work = []; s.currentAccountType = 'crewing'; n = await s.notifRefresh();
+  ok(seaOf(n).length === 0, '930: another profile type is not asked for sea service');
+  s.currentAccountType = 'seafarer';
+  ok((HTML.match(/invoke\('add_work_history',[^)]*\);(?:(?!invoke\(')[\s\S]){0,400}?notifSeaSync\(\)/g) || []).length === 3 && (HTML.match(/invoke\('delete_work_entry',[^)]*\);(?:(?!invoke\(')[\s\S]){0,400}?notifSeaSync\(\)/g) || []).length === 2,
+    '930: every place that adds or deletes a sea-service record checks the notice at once');
+  ok(/var JOBS_CV_MIN_SEA_RECORDS=1;/.test(HTML) && !/if\(!has\(function\(t\)\{ return t\.indexOf\('coc_'\)===0; \}\)\)out\.push\('coc'\);/.test(HTML), '930: Apply needs one sea-service record and no document file');
 }
 
 {

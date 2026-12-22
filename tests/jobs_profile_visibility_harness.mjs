@@ -4497,11 +4497,12 @@ section('PT. the conditions the agency advertised (case 354)');
   ok(/pub public_terms: Option<serde_json::Value>/.test(jobsRs), 'PT11 the app carries public_terms from the feed to the screen');
 }
 
-section('CV. a response is sent only with a CV the agency can consider (case 470)');
-// Owner 03.12.2026: a CoC, a passport, a seaman's book and at least a couple
-// of sea-service records, plus contact e-mail, rank and nationality. The
-// missing items are NAMED before the button, the way back leads to the same
-// card, and the announcement itself stays readable whatever the CV lacks.
+section('CV. a response is sent only with a CV the agency can consider (case 470; the threshold of case 930)');
+// Owner 03.12.2026 (case 470): a CoC, a passport, a seaman's book and at least a couple of sea-service records, plus rank
+// and nationality. Owner 22.12.2026 (case 930, answer on the page: «Стаж (одна запись) обязателен, документы — нет; плюс
+// напоминание о стаже»): in a week 9 of 63 active seafarers passed that threshold; the scans are not sent to the agency
+// anyway - the CV is. Now: rank, nationality and one sea-service record. The missing items are NAMED before the button,
+// the way back leads to the same card, and the announcement itself stays readable whatever the CV lacks.
 {
   const ready = await renderJobsScreen({ profiles: [PROFILE_MATCH] });
   ok(ready.sectionHtml.includes('data-qa="jobs-respond-btn"') && !ready.sectionHtml.includes('data-qa="jobs-cv-step"'),
@@ -4513,12 +4514,17 @@ section('CV. a response is sent only with a CV the agency can consider (case 470
 
   const bare = await renderJobsScreen({ profiles: [PROFILE_MATCH], documents: [DOCUMENTS[0]], work: [] });
   const missing = [...bare.sectionHtml.matchAll(/data-cv-missing="([a-z_]+)"/g)].map((m) => m[1]);
-  ok(JSON.stringify(missing) === JSON.stringify(['coc', 'passport', 'seamans_book', 'sea_service']),
-    `CV4 the missing items are named one by one (got ${JSON.stringify(missing)})`);
+  ok(JSON.stringify(missing) === JSON.stringify(['sea_service']),
+    `CV4 without a sea-service record that is what is named; the documents are not asked for (case 930) (got ${JSON.stringify(missing)})`);
+  ok(/Sea service - at least one record/.test(bare.sectionHtml) && !/Certificate of Competency - the file|Passport - the file|Seaman's book - the file/.test(bare.sectionHtml),
+    'CV4a the list says «Sea service - at least one record» and names no document file');
+  const noDocs = await renderJobsScreen({ profiles: [PROFILE_MATCH], documents: [], work: [{ id: 1 }] });
+  ok(!noDocs.sectionHtml.includes('data-qa="jobs-cv-step"') && /data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(noDocs.sectionHtml),
+    'CV4b one sea-service record and no documents at all: Apply is live (case 930)');
   ok(!/data-qa="jobs-respond-btn"(?![^>]*\sdisabled)/.test(bare.sectionHtml), 'CV5 and the respond button is not offered while they are missing');
   ok(bare.sectionHtml.includes(String(PROFILE_MATCH.rank)) && bare.sectionHtml.includes('data-qa="jobs-published-profile"'),
     'CV6 the announcement itself is still shown: viewing is not gated by the CV');
-  ok(bare.sectionHtml.includes('data-qa="jobs-cv-go-documents"') && bare.sectionHtml.includes('data-qa="jobs-cv-go-experience"') && !bare.sectionHtml.includes('data-qa="jobs-cv-go-profile"'),
+  ok(!bare.sectionHtml.includes('data-qa="jobs-cv-go-documents"') && bare.sectionHtml.includes('data-qa="jobs-cv-go-experience"') && !bare.sectionHtml.includes('data-qa="jobs-cv-go-profile"'),
     'CV7 a button leads to each place that has something to fill, and to no other');
 
   // owner 04.12.2026: «apply видна всегда - но если нет необходимого она дисейблед»
@@ -4530,11 +4536,11 @@ section('CV. a response is sent only with a CV the agency can consider (case 470
   const full = { email: 'a@b.c', rank: 'Master', nationality: 'UA' };
   const docsOk = [{ template_id: 'coc_master', file_name: 'c.pdf' }, { template_id: 'passport', file_name: 'p.pdf' }, { template_id: 'sid', file_name: 's.pdf' }];
   const two = [{}, {}];
-  ok(fn(full, docsOk, true, two).length === 0, 'CV8 a seafarer identity document counts as the seaman\'s book; nothing is missing');
+  ok(fn(full, docsOk, true, two).length === 0 && fn(full, [], true, two).length === 0, 'CV8 with or without documents nothing is missing when the rank, the nationality and the sea service are there');
   // Owner 10.12.2026 (case 708): Skipi does not ask for what it already knows - the account has an address.
   ok(JSON.stringify(fn({}, docsOk, true, two)) === JSON.stringify(['rank', 'nationality']), 'CV9 rank and nationality are part of the minimum; an e-mail typed into the profile is not');
-  ok(JSON.stringify(fn(full, docsOk, true, [{}])) === JSON.stringify(['sea_service']), 'CV10 one sea-service record is not "a few"');
-  ok(JSON.stringify(fn(full, [{ template_id: 'coc_master' }, docsOk[1], docsOk[2]], true, two)) === JSON.stringify(['coc']), 'CV11 a slot without a file is not a document');
+  ok(fn(full, docsOk, true, [{}]).length === 0 && JSON.stringify(fn(full, docsOk, true, [])) === JSON.stringify(['sea_service']), 'CV10 one sea-service record is enough; none is not (case 930)');
+  ok(fn(full, [{ template_id: 'coc_master' }, docsOk[1], docsOk[2]], true, two).length === 0, 'CV11 a document slot without a file keeps nobody from applying (case 930)');
   ok(fn(full, null, false, null).length === 0, 'CV12 what the app could not read is not reported as missing');
 
   // the way out remembers the card, the next draw of the section brings it back
@@ -5457,7 +5463,7 @@ section('Case 930 (owner 22.12.2026): each step of the way to a response is told
   const empty = await renderJobsScreen({ profiles: [] });
   ok(steps(empty) === 'feed', `930-7 an empty board tells «feed» without «cards» - got ${steps(empty)}`);
 
-  const lacking = await renderJobsScreen({ profiles: [PROFILE_MATCH], documents: [DOCUMENTS[0]] });
+  const lacking = await renderJobsScreen({ profiles: [PROFILE_MATCH], work: [] });
   lacking.sandbox.jobsProfileToggle(pid); await settle();
   ok(steps(lacking) === 'feed,cards,card,cv', `930-8 a card that asks to complete the CV instead of Apply tells «cv» - got ${steps(lacking)}`);
   await lacking.sandbox.jobsRespondToProfile(pid); await settle();

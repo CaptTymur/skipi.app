@@ -4017,7 +4017,7 @@ function notifReadSet(){
 }
 function notifReadKeep(set){ _notifRead=set; try{ localStorage.setItem(NOTIF_READ_KEY,JSON.stringify(set)); }catch(e){} }
 // a row is new when it is newer than «read up to» (a note of this device - until it is read) and its card has not been tapped
-function notifFresh(x,seen){ if(x&&notifReadSet()[notifKey(x)])return false; if(x&&x.kind==='rank')return true; return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
+function notifFresh(x,seen){ if(x&&notifReadSet()[notifKey(x)])return false; if(x&&(x.kind==='rank'||x.kind==='sea'))return true; return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
 // What the bubble counts: the new cards this version draws. A kind it does not know has no card to tap, so it is not counted.
 function notifUnread(items,seen){ return (items||[]).filter(function(x){ return notifFresh(x,seen)&&notifItemHtml(x,seen)!==''; }).length; }
 function notifRead(el,key){
@@ -4050,7 +4050,7 @@ function notifFit(){
 function notifClose(el){ try{ var ov=el&&el.closest?el.closest('.skipi-fs-overlay'):null, c=ov?ov.querySelector('#uic-cancel'):null; if(c)c.click(); }catch(e){} }
 function notifWithUpdated(items){
     var o=notifUpdatedRead(), own=((o&&o.notes)||[]).filter(function(x){ return x&&x.version&&x.at; }).map(function(x){ return {id:'updated:'+x.version,kind:'updated',at:String(x.at),version:String(x.version),seen:!!x.seen}; });
-    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'&&x.kind!=='support'&&x.kind!=='rank'; }).concat(own,supportBellItems()).concat(rankBellItems()).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
+    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'&&x.kind!=='support'&&x.kind!=='rank'&&x.kind!=='sea'; }).concat(own,supportBellItems()).concat(rankBellItems(),seaBellItems()).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
 }
 // Case 926 (owner 21.12.2026: «тем кто не указал должность в уведомлениях предложить указать должность чтобы ему приходили вакансии»).
 // A seafarer whose profile names no rank has one row in the bell with «Add rank». The row is worked out from the profile as it
@@ -4080,6 +4080,36 @@ async function notifRankSync(){
     var was=_notifRankMissing;
     await notifRankCheck();
     if(was===_notifRankMissing||!_notif||!Array.isArray(_notif.items))return;
+    _notif.items=notifWithUpdated(_notif.items); _notif.unread=notifUnread(_notif.items,_notif.seen_at);
+    notifCacheWrite(); notifPaint();
+}
+// Case 930 (owner 22.12.2026, answer on the page: «Стаж (одна запись) обязателен, документы — нет; плюс напоминание о стаже»).
+// Apply needs one sea-service record; a seafarer whose vault has none is told so by one row in the bell, with the way to
+// Experience. Like the rank row it is worked out from the vault as it is now and nothing is stored on the server; it goes
+// when a record is added and comes back when the last one is deleted. A vault that could not be read is told nothing.
+var _notifSeaMissing=false, NOTIF_SEA_AT_KEY='skipi-notif-sea-at';
+function seaBellItems(){
+    if(!_notifSeaMissing)return [];
+    var at=''; try{ at=String(localStorage.getItem(NOTIF_SEA_AT_KEY)||''); }catch(e){}
+    if(!at){ at=new Date().toISOString().slice(0,19); try{ localStorage.setItem(NOTIF_SEA_AT_KEY,at); }catch(e){} }
+    return [{id:'sea:missing',kind:'sea',at:at,seen:false}];
+}
+async function notifSeaCheck(){
+    var missing=false;
+    try{
+        if(isSeafarerVault()&&!roleModules()){ var w=await invoke('get_work_history'); missing=Array.isArray(w)&&w.length<JOBS_CV_MIN_SEA_RECORDS; }
+    }catch(e){ missing=_notifSeaMissing; }   // the vault could not be read: what was known stands
+    if(!missing){
+        try{ localStorage.removeItem(NOTIF_SEA_AT_KEY); }catch(e){}
+        var had=notifReadSet(); if(had['sea:missing']){ var keep={}; Object.keys(had).forEach(function(k){ if(k!=='sea:missing')keep[k]=1; }); notifReadKeep(keep); }
+    }
+    _notifSeaMissing=missing;
+}
+// After a sea-service record is added or deleted: the row goes (or comes) at once, from the list this device already has.
+async function notifSeaSync(){
+    var was=_notifSeaMissing;
+    await notifSeaCheck();
+    if(was===_notifSeaMissing||!_notif||!Array.isArray(_notif.items))return;
     _notif.items=notifWithUpdated(_notif.items); _notif.unread=notifUnread(_notif.items,_notif.seen_at);
     notifCacheWrite(); notifPaint();
 }
@@ -4286,6 +4316,7 @@ function notifPaint(){
 async function notifRefresh(){
     try{ notifUpdatedCheck(); }catch(e){}
     try{ await notifRankCheck(); }catch(e){}
+    try{ await notifSeaCheck(); }catch(e){}
     try{
         var work=[]; try{ work=(await invoke('get_work_history'))||[]; }catch(e){}
         try{ await notifOwnSync(work); }catch(e){}
@@ -4527,7 +4558,8 @@ var NOTIF_ICONS={
     document_access:'<path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4"/><path d="M10 13h5"/><path d="M10 16.5h5"/>',
     vessel_notice:'<path d="M4 9.5v5"/><path d="M4 10l12-5v14L4 14"/><path d="M16 9.5a3 3 0 0 1 0 5"/><path d="M7 14.5l1.2 4.5h3"/>',
     shortlisted:'<path d="M8 7h11"/><path d="M8 12h11"/><path d="M8 17h11"/><path d="M3.5 7l1 1 1.8-2"/><path d="M3.5 12l1 1 1.8-2"/><path d="M3.5 17l1 1 1.8-2"/>',
-    rank:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/>'
+    rank:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/>',
+    sea:'<path d="M3 17.5l1.6 3h14.8l1.6-3"/><path d="M5.5 17.5v-5h13v5"/><path d="M9 12.5V8h6v4.5"/><path d="M12 8V4.5"/>'
 };
 function notifIconHtml(kind,fresh){
     return '<span data-qa="notif-icon" aria-hidden="true" style="flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;'
@@ -4555,6 +4587,10 @@ function notifItemHtml(x,seen){
         // case 926: a profile without a rank gets no job offers for the seafarer's role
         title=notifT('Add your rank to receive job offers for your role.','Укажите должность в профиле, чтобы получать предложения о работе по вашей специальности.');
         act=btn('notif-rank','rank','','',notifT('Add rank','Указать должность'));
+    }else if(x.kind==='sea'){
+        // case 930: Apply needs one sea-service record
+        title=notifT('Add your sea service to apply for jobs.','Добавьте стаж, чтобы откликаться на вакансии.');
+        act=btn('notif-sea','sea','','',notifT('Add sea service','Добавить стаж'));
     }else if(x.kind==='vessel_review'){
         title=notifT('New review of ','Новый отзыв о судне ')+(x.vessel||('IMO '+x.imo));
         sub=notifT('A vessel you worked on.','Вы работали на этом судне.');
@@ -4653,6 +4689,9 @@ function notifAct(el,kind,imo,name){
         // case 926: straight to the rank of the seafarer's profile
         openSettings('seafarer');
         setTimeout(function(){ try{ var f=document.getElementById('sp-rank'); if(f){ if(f.scrollIntoView)f.scrollIntoView({block:'center'}); if(f.focus)f.focus(); } }catch(e){} },250);
+    }else if(kind==='sea'){
+        // case 930: straight to Experience, where a sea-service record is added
+        if(typeof isMobileMode==='function'&&isMobileMode())mobileShow('experience'); else showView('experience');
     }else if(kind==='myvessel'){
         if(typeof isMobileMode==='function'&&isMobileMode())mobileShow('myvessel'); else if(typeof showVesselSpace==='function')showVesselSpace();
     }else if(kind==='circ-yes'||kind==='circ-no'){
@@ -9103,6 +9142,7 @@ const SeafarerPilot = (() => {
                 signOn:s('sign_on'),signOff:s('sign_off'),dwt:s('dwt'),teu:s('teu'),notes:s('notes'),gt:s('gt')||'',engine:s('engine')||'',powerKw:s('power')||''};
             if(old?.id)await invoke('update_work_history',{...payload,id:old.id});
             else vals.id=await invoke('add_work_history',payload);
+            try{ if(typeof notifSeaSync==='function')notifSeaSync(); }catch(e){}   // case 930: the notice about sea service follows the vault
             return;
         }
         const sent={...vals};delete sent.email;
@@ -9245,7 +9285,7 @@ const SeafarerPilot = (() => {
             const gone=records(k)[Number(i)];
             if(!gone||(mode==='vault'&&k!=='access'&&!await uiConfirm(t('Delete this entry from your profile?','Удалить эту запись из профиля?'))))break;
             try{
-                if(mode==='vault'&&k==='sea'&&gone?.id)await invoke('delete_work_entry',{id:gone.id});
+                if(mode==='vault'&&k==='sea'&&gone?.id){await invoke('delete_work_entry',{id:gone.id});try{ if(typeof notifSeaSync==='function')notifSeaSync(); }catch(e){}}
                 else if(k!=='sea')await store(k,null,records(k).filter(r=>r!==gone));
             }catch(err){failed(err);break;}
             records(k).splice(Number(i),1);back();break;
@@ -11621,6 +11661,7 @@ async function mobileSaveExperience(entryId){
             await renderMobileExperience();
         }else{
             var newId=await invoke('add_work_history',payload);
+            try{ if(typeof notifSeaSync==='function')notifSeaSync(); }catch(e){}   // case 930
             mobileExperienceWizardState=null;
             var autoAssess=mobileShouldAutoAssess(payload);
             var ruSave=getUiLang()==='ru';
@@ -29634,6 +29675,7 @@ async function saveWork(){
     if(!payload)return;
     try{
         var newId=await invoke('add_work_history',payload);
+        try{ if(typeof notifSeaSync==='function')notifSeaSync(); }catch(e){}   // case 930
         vesselReviewHighlightEntryId=newId||null;
         await showWorkHistory();
         showToast(rvText('Sea Service сохранён. Теперь можно оценить судно.','Sea Service saved. You can now rate this vessel.'),'success');
@@ -29653,7 +29695,7 @@ async function updateWork(id){
 
 async function delWork(id){
     if(!await uiConfirm('Delete this entry?', {confirmLabel:'Delete', danger:true}))return;
-    try{await invoke('delete_work_entry',{id:id});await showWorkHistory();}catch(e){showToast('Error: '+e,'error');logError('op',e);}
+    try{await invoke('delete_work_entry',{id:id});try{ if(typeof notifSeaSync==='function')notifSeaSync(); }catch(e){}await showWorkHistory();}catch(e){showToast('Error: '+e,'error');logError('op',e);}
 }
 
 // Evidence folder — user-selected folder on disk where they keep contract
@@ -31455,19 +31497,19 @@ function jobsRespondDisclosureHtml(profile){
 // in the order the seafarer fills them. A source the app could not read
 // (`docsKnown` false, `work` not an array) is NOT reported as missing: he
 // cannot act on a refusal about something he did enter.
-var JOBS_CV_MIN_SEA_RECORDS=2;
+//
+// Case 930 (owner 22.12.2026, answer on the page: «Стаж (одна запись) обязателен, документы — нет; плюс напоминание о стаже»).
+// In the week of 15-21.12.2026 nine of 63 active seafarers passed the threshold above. The files of the CoC, the passport and
+// the seaman's book are not sent to the agency anyway - the CV is - so they no longer stand between a seafarer and Apply; what
+// stays is what an empty CV lacks: the rank, the nationality and one sea-service record. `docs` and `docsKnown` are kept in the
+// signature for the callers and are not read.
+var JOBS_CV_MIN_SEA_RECORDS=1;
 function jobsCvMissing(sp, docs, docsKnown, work){
     sp=sp||{};
     var out=[];
     // Owner 10.12.2026 (case 708): no e-mail is asked for here - the Skipi account already has one.
     if(!String(sp.rank||'').trim())out.push('rank');
     if(!String(sp.nationality||'').trim())out.push('nationality');
-    if(docsKnown&&Array.isArray(docs)){
-        var has=function(test){ return docs.some(function(d){ return d&&d.file_name&&test(String(d.template_id||'')); }); };
-        if(!has(function(t){ return t.indexOf('coc_')===0; }))out.push('coc');
-        if(!has(function(t){ return t==='passport'; }))out.push('passport');
-        if(!has(function(t){ return t==='seamans_book'||t==='sid'; }))out.push('seamans_book');
-    }
     if(Array.isArray(work)&&work.length<JOBS_CV_MIN_SEA_RECORDS)out.push('sea_service');
     return out;
 }
@@ -31478,11 +31520,11 @@ function jobsCvStepBody(pid, missing){
     var LABEL=ru?{
         email:'Адрес почты для связи',rank:'Должность',nationality:'Гражданство',
         coc:'Диплом (Certificate of Competency) — файл',passport:'Загранпаспорт — файл',seamans_book:'Паспорт моряка — файл',
-        sea_service:'Записи о стаже — не меньше '+JOBS_CV_MIN_SEA_RECORDS
+        sea_service:'Стаж — хотя бы одна запись'
     }:{
         email:'Contact e-mail',rank:'Rank',nationality:'Nationality',
         coc:'Certificate of Competency - the file',passport:'Passport - the file',seamans_book:'Seaman\'s book - the file',
-        sea_service:'Sea service records - at least '+JOBS_CV_MIN_SEA_RECORDS
+        sea_service:'Sea service - at least one record'
     };
     var BTN=ru?{profile:'Открыть профиль',documents:'Открыть документы',experience:'Открыть стаж'}
               :{profile:'Open profile',documents:'Open documents',experience:'Open sea service'};
