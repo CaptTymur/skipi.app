@@ -10497,13 +10497,15 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(active().join() === 'myvessel' && title() === 'My Vessel' && doc.getElementById('mobile-top-back').style.display === 'none', '105: My Vessel is a tab — a root without ‹');
   s.mobileShow('apps');
   ok(active().join() === 'apps' && title() === 'Apps' && doc.getElementById('mobile-top-back').style.display === 'none', '105: Apps in the bar is a tab — a root without ‹');
+  // Case 934 (owner 22.12.2026, answer on the page: «Profile всегда справа и не убирается; AI в рейку не ставится, ChatGPT и Claude
+  // остаются плитками на Home»): Profile is always the last tab; AI is not a tab; whoever had AI in the bar gets Profile there.
+  s.hoodRailApply(['jobs', 'myvessel', 'apps', 'chat']);
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,apps,profile', '934: a bar saved with AI in the place of Profile shows Profile there — got ' + tabs().map((b) => b.getAttribute('data-tab')).join());
+  s.mobileShow('home');
+  ok(/id="mhb-docs"/.test(doc.getElementById('mobile-main').innerHTML) && !/Seafarer profile/.test(doc.getElementById('mobile-main').innerHTML), '934: the profile card is not on Home');
   s.hoodRailApply(['jobs', 'myvessel', 'chat', 'profile']);
-  await s.hoodChatRefresh(); s.mobileShow('chat'); await efSettle();
-  const chat = doc.getElementById('mobile-main').innerHTML;
-  ok(active().join() === 'chat' && title() === 'AI' && /data-qa="chat-screen"/.test(chat) && /data-qa="chat-open-claude"/.test(chat) && /data-qa="chat-connect-chatgpt"/.test(chat)
-    && /Connected · reads and enters data/.test(chat) && /Not connected to this account/.test(chat) && /openUnifiedSettings\('ai-assistants'\)/.test(chat),
-    '105: Chat (AI since case 922) — Claude connected opens the chat, ChatGPT not connected offers Connect, reconnecting is in Settings');
-  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,chat,profile', '105: Chat chosen in Settings stands in the bar again');
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,profile', '934: AI saved in the bar is simply not shown; Profile stays last');
+  ok(s.HOOD_RAIL_ITEMS.indexOf('chat') < 0 && !/data-qa="rail-item-chat"/.test(s.hoodRailSettingsHtml()), '934: Settings → Bottom bar does not offer AI');
   // case 922 (owner 20.12.2026): the tab of the assistant says what it is — AI / ИИ — with an icon of sparkles; on Home,
   // right after Course author, two tiles of their own — ChatGPT and Claude — each opening its assistant directly, also
   // when the AI tab stands in the bar.
@@ -10524,9 +10526,9 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     s._academy = { available: false, author: 'none', courses: [] }; }
   s.hoodRailReset();
   const opened = []; const show = s.mobileShow; s.mobileShow = (v) => opened.push(v);
-  s.profilePilotAllowed = false; s.hoodTab('jobs'); s.hoodTab('myvessel'); s.hoodTab('chat'); s.hoodTab('home');
+  s.profilePilotAllowed = false; s.hoodTab('jobs'); s.hoodTab('myvessel'); s.hoodTab('apps'); s.hoodTab('home');
   s.mobileShow = show;
-  ok(opened.join() === 'jobs,myvessel,chat,home', '105: the tabs open Jobs, My Vessel, Chat and Home');
+  ok(opened.join() === 'jobs,myvessel,apps,home', '105: the tabs open Jobs, My Vessel, Apps and Home');
   s.mobileShow('add');
   ok(bar().style.display === 'none', '105: the document capture keeps the whole screen');
   const lang = s.getUiLang; s.getUiLang = () => 'ru'; s.mobileShow('home');
@@ -10542,16 +10544,18 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   s.mobileShow('home');
   const rows = () => [...s.hoodRailSettingsHtml().matchAll(/data-qa="rail-item-([a-z]+)"[^>]*><input type="checkbox" style="[^"]*"( checked)?( disabled)?/g)].map((m) => ({ id: m[1], on: !!m[2], off: !!m[3] }));
   const sett = s.hoodRailSettingsHtml();
-  ok(/data-qa="rail-home"/.test(sett) && !/data-qa="rail-item-home"/.test(sett) && rows().filter((r) => r.on).map((r) => r.id).sort().join() === 'apps,jobs,myvessel,profile' && rows().length === 13,
-    '105 bar: Settings → Bottom bar shows Home as always there (not a choice) and the four chosen modules ticked among 13');
-  ok(rows().filter((r) => !r.on).every((r) => r.off), '105 bar: four chosen — the rest wait until one is taken out');
+  ok(/data-qa="rail-home"/.test(sett) && !/data-qa="rail-item-home"/.test(sett) && rows().filter((r) => r.on).map((r) => r.id).sort().join() === 'apps,jobs,myvessel' && rows().length === 11,
+    '105 bar / 934: Settings → Bottom bar shows Home as always there (not a choice) and the three chosen modules ticked among 11');
+  ok(/data-qa="rail-fixed-profile"[^>]*>(?:(?!<\/div>)[\s\S])*Profile(?:(?!<\/div>)[\s\S])*>5<\/span><\/div>/.test(sett) && !/data-qa="rail-item-profile"/.test(sett) && /Profile is always last/.test(sett),
+    '934: Profile stands in the list as always there, the fifth, with no tick to take it out');
+  ok(rows().filter((r) => !r.on).every((r) => r.off), '105 bar / 934: three chosen — the rest wait until one is taken out');
   s.hoodRailToggle('apps', false);
   ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,profile' && /id="mhb-apps"/.test(doc.getElementById('mobile-main').innerHTML),
     '105 bar: a module taken out of the bar leaves it and returns to the Home grid');
   s.hoodRailToggle('docs', true);
-  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,profile,docs' && !/id="mhb-docs"/.test(doc.getElementById('mobile-main').innerHTML)
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,jobs,myvessel,docs,profile' && !/id="mhb-docs"/.test(doc.getElementById('mobile-main').innerHTML)
     && /data-tab="docs"[^>]*><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7/.test(HTML) && doc.getElementById('hood-tab-label-docs').textContent === 'Documents',
-    '105 bar: a module ticked in Settings stands last in the bar with its Home icon and name, and leaves the Home grid');
+    '105 bar / 934: a module ticked in Settings stands in the bar before Profile, with its Home icon and name, and leaves the Home grid');
   ok(JSON.stringify(s.mobileHomeLayoutLoad().slice(0, 2)) === JSON.stringify([['experience', 'cv', 'packages', 'dispatch'], ['information', 'vessels', 'ports', 'apps']]),
     '105 bar: the Home grid closes up in rows of four when a module of the first row goes to the bar — got ' + JSON.stringify(s.mobileHomeLayoutLoad()));
   s.hoodRailToggle('cv', true);
@@ -10559,9 +10563,9 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   s.mobileShow('docs');
   ok(active().join() === 'docs' && doc.getElementById('mobile-top-back').style.display === 'none', '105 bar: Documents in the bar is its own tab, a root without ‹');
   s.hoodRailApply([]);
-  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home', '105 bar: Home stays in the bar even when nothing else is chosen');
+  ok(tabs().map((b) => b.getAttribute('data-tab')).join() === 'home,profile', '105 bar / 934: Home and Profile stay in the bar even when nothing else is chosen');
   s.localStorage && s.localStorage.setItem('skipi-hood-rail-v1', '["home","nonsense","jobs","jobs"]');
-  ok(s.hoodRail().join() === 'jobs', '105 bar: a saved list keeps only known modules, once each; Home is never a choice');
+  ok(s.hoodRail().join() === 'jobs,profile', '105 bar / 934: a saved list keeps only known modules, once each; Home is never a choice, Profile is always there');
   s.hoodRailReset();
   ok(s.hoodRail().join() === 'jobs,myvessel,apps,profile', '105 bar: «Default» brings back Jobs, My Vessel, Apps, Profile');
   ok(/bottomBarSection\(\)\{\s*if\(!\(typeof hoodTabsOn==='function'&&hoodTabsOn\(\)\)\)return null;/.test(HTML), '105 bar: the section is only where the bar is (a seafarer on a phone)');
