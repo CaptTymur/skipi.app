@@ -305,7 +305,9 @@ pub fn fetch_published_profiles(
     let rank = rank.trim();
     let vessel_type = vessel_type.unwrap_or_default();
     let vessel_type = vessel_type.trim();
-    let mut path = "/api/published-profiles?limit=50".to_string();
+    // Case 923 (owner 20.12.2026): the screen filters what was read. With 50 asked and more than 50 published, a job
+    // further down the board was invisible even by its exact filters. 200 is the most the server gives in one answer.
+    let mut path = "/api/published-profiles?limit=200".to_string();
     if include_search_mode == Some(true) {
         path.push_str("&include_search_mode=true");
     }

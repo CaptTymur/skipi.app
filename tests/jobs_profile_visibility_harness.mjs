@@ -1102,6 +1102,10 @@ if (publishedStruct) {
 
 const fetchProfilesBody = rustFnBody(jobsRs, 'fetch_published_profiles');
 ok(fetchProfilesBody !== null, 'S7 fetch_published_profiles body found');
+// case 923 (owner 20.12.2026): with more than 50 jobs published the screen filtered the first 50 and said «No jobs match these
+// filters» while the job stood further down. The whole board the server gives at once is asked for.
+ok(fetchProfilesBody !== null && fetchProfilesBody.includes('/api/published-profiles?limit=200') && !fetchProfilesBody.includes('limit=50'),
+  '923: the feed asks for the whole board the server gives at once (200), not the first 50');
 if (fetchProfilesBody) {
   // Case 354 (owner 30.11.2026): an empty rank or vessel type is no refusal —
   // the request is made and the empty criterion is left out of the query.
