@@ -1996,6 +1996,91 @@ pub(crate) async fn crewing_intake_attachment_download(
     .await
 }
 
+/// Case 961 (owner 22.12.2026): the card shows the CV at once and scrolls it -
+/// «нужно чтобы пользователь сразу мог окинуть взглядом резюме и поскролить его.
+/// мне не слишком важно как это достигается». The crewing server draws the pages;
+/// what reaches the screen is one picture and the number of pages that may be
+/// asked for. The candidate's file is not written anywhere by this road.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub(crate) struct CandidateIntakePage {
+    pub pages: u32,
+    pub image: String,
+}
+
+const PAGE_LIMIT: i64 = 12;
+const PAGE_CEILING_BYTES: usize = 8 * 1024 * 1024;
+const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// One page as ONE sync function, for the reason `download_attachment` is one: a
+/// unit test drives it against a real request line without a Tauri runtime.
+fn attachment_page(
+    context: &PilotContext,
+    intake_id: &str,
+    ordinal: i64,
+    page: i64,
+) -> Result<CandidateIntakePage, PilotBridgeError> {
+    let ordinal = checked_attachment_ordinal(ordinal)?;
+    if !(1..=PAGE_LIMIT).contains(&page) {
+        return Err(invalid_request("page_out_of_range"));
+    }
+    let url = intake_url(
+        context,
+        intake_id,
+        &["attachments", &ordinal.to_string(), "pages", &page.to_string()],
+    )?;
+    let response = client()?
+        .request(Method::GET, url)
+        .bearer_auth(&context.bearer_token)
+        .header(reqwest::header::ACCEPT, "image/png")
+        .send()
+        .map_err(|_| PilotBridgeError::new("network"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let mut err = PilotBridgeError::new(if status.is_redirection() {
+            "redirect_refused"
+        } else {
+            "server"
+        });
+        err.status = Some(status.as_u16());
+        // The file is there and may be opened or saved; it only has no pages to draw.
+        if status == StatusCode::UNSUPPORTED_MEDIA_TYPE {
+            err.detail = Some("preview_unavailable".to_string());
+        }
+        return Err(err);
+    }
+    let pages = response
+        .headers()
+        .get("x-skipi-pages")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .unwrap_or(1)
+        .clamp(1, PAGE_LIMIT as u32);
+    let bytes = response
+        .bytes()
+        .map_err(|_| PilotBridgeError::new("network"))?
+        .to_vec();
+    // Only a picture goes to the screen: anything else under this address is refused.
+    if bytes.len() > PAGE_CEILING_BYTES || !bytes.starts_with(PNG_MAGIC) {
+        return Err(invalid_request("page_not_a_picture"));
+    }
+    Ok(CandidateIntakePage {
+        pages,
+        image: format!("data:image/png;base64,{}", BASE64_STANDARD.encode(&bytes)),
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn crewing_intake_attachment_page(
+    expected_context: PilotExpectedContext,
+    intake_id: String,
+    ordinal: i64,
+    page: i64,
+    state: tauri::State<'_, AppState>,
+) -> Result<CandidateIntakePage, PilotBridgeError> {
+    let context = context_from_state(&state, &expected_context).await?;
+    without_blocking_ui(move || attachment_page(&context, &intake_id, ordinal, page)).await
+}
+
 /// The guard and the opener are separated on purpose: the guard can then be
 /// measured with the side effect STUBBED, so a drill that removes the check fails
 /// a test instead of opening a file on the machine running the drill (skipi-ops
@@ -3783,6 +3868,119 @@ mod tests {
             assert_eq!(err.kind, "invalid_request");
             assert_eq!(err.detail, Some("ordinal_out_of_range".to_string()));
         }
+    }
+
+    // ---------------- case 961: a page of the CV as a picture ----------------
+
+    fn page_reply(status_line: &str, content_type: &str, pages: Option<&str>, body: &[u8]) -> String {
+        // The body of the stand is ASCII-safe here: the PNG signature is sent as its
+        // escaped bytes through a `String` only where every byte is below 0x80, so
+        // the picture of the stand is a signature look-alike made of the real magic.
+        let extra = pages
+            .map(|n| format!("X-Skipi-Pages: {n}\r\n"))
+            .unwrap_or_default();
+        format!(
+            "HTTP/1.1 {status_line}\r\nContent-Type: {content_type}\r\n{extra}Content-Length: {}\r\n\r\n{}",
+            body.len(),
+            String::from_utf8_lossy(body)
+        )
+    }
+
+    fn page_call(
+        reply: String,
+        ordinal: i64,
+        page: i64,
+    ) -> (Option<String>, Result<CandidateIntakePage, PilotBridgeError>) {
+        let (base, server) = one_shot_server_or_silence(reply, Duration::from_millis(1500));
+        let context = snapshot_context(&settings(&base), &expected(&base)).unwrap();
+        let result = attachment_page(&context, "intake-1", ordinal, page);
+        let request = server
+            .join()
+            .unwrap()
+            .map(|bytes| String::from_utf8_lossy(&bytes).to_string())
+            .map(|text| text.lines().next().unwrap_or("").to_string());
+        (request, result)
+    }
+
+    #[test]
+    fn a_page_of_the_cv_is_asked_at_its_own_address_and_only_a_picture_comes_back() {
+        // An ASCII stand-in that starts like no PNG: refused, whatever the header says.
+        let (request, result) = page_call(
+            page_reply("200 OK", "image/png", Some("3"), b"<html>not a picture</html>"),
+            0,
+            2,
+        );
+        assert_eq!(
+            request.as_deref(),
+            Some("GET /api/crewings/crew-test/candidate-intake/intake-1/attachments/0/pages/2 HTTP/1.1")
+        );
+        let err = result.expect_err("what is not a picture does not reach the screen");
+        assert_eq!(err.kind, "invalid_request");
+        assert_eq!(err.detail, Some("page_not_a_picture".to_string()));
+    }
+
+    #[test]
+    fn a_file_with_no_pages_to_draw_says_so_in_one_word() {
+        let (_, result) = page_call(
+            json_reply("415 Unsupported Media Type", "{\"detail\":\"preview_unavailable\"}"),
+            0,
+            1,
+        );
+        let err = result.expect_err("415 is a refusal");
+        assert_eq!(err.kind, "server");
+        assert_eq!(err.status, Some(415));
+        assert_eq!(err.detail, Some("preview_unavailable".to_string()));
+        let (_, result) = page_call(json_reply("404 Not Found", "{\"detail\":\"Not Found\"}"), 0, 1);
+        let err = result.expect_err("404 is a refusal");
+        assert_eq!((err.status, err.detail), (Some(404), None));
+    }
+
+    #[test]
+    fn a_page_out_of_range_is_refused_before_any_dispatch() {
+        for page in [0_i64, -1, 13, 10000] {
+            let (request, result) = page_call(json_reply("404 Not Found", "{}"), 0, page);
+            assert_eq!(request, None, "page {page} must not be dispatched");
+            let err = result.expect_err("out of range");
+            assert_eq!(err.kind, "invalid_request");
+            assert_eq!(err.detail, Some("page_out_of_range".to_string()));
+        }
+        let (request, result) = page_call(json_reply("404 Not Found", "{}"), -1, 1);
+        assert_eq!(request, None);
+        assert_eq!(
+            result.expect_err("ordinal").detail,
+            Some("ordinal_out_of_range".to_string())
+        );
+    }
+
+    #[test]
+    fn a_picture_reaches_the_screen_as_a_data_address_with_the_page_count() {
+        // The real signature, sent as bytes: the stand writes them raw.
+        let source = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = source.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = source.accept().unwrap();
+            let mut request = [0_u8; 4096];
+            let _ = stream.read(&mut request).unwrap_or(0);
+            let mut body = PNG_MAGIC.to_vec();
+            body.extend_from_slice(b"picture");
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nX-Skipi-Pages: 40\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&body).unwrap();
+        });
+        let base = format!("http://{addr}");
+        let context = snapshot_context(&settings(&base), &expected(&base)).unwrap();
+        let page = attachment_page(&context, "intake-1", 0, 1).expect("a picture");
+        server.join().unwrap();
+        assert_eq!(page.pages, 12, "never more pages than may be asked for");
+        let mut expected_bytes = PNG_MAGIC.to_vec();
+        expected_bytes.extend_from_slice(b"picture");
+        assert_eq!(
+            page.image,
+            format!("data:image/png;base64,{}", BASE64_STANDARD.encode(&expected_bytes))
+        );
     }
 
     // ================= No.637/S6: THE SEAM, ON SERVER BYTES =================

@@ -387,6 +387,7 @@ pub fn run() {
             commands::crewing_intake::crewing_intake_matching_profile_publication,
             commands::crewing_intake::crewing_intake_object_download,
             commands::crewing_intake::crewing_intake_attachment_download,
+            commands::crewing_intake::crewing_intake_attachment_page,
             commands::crewing_intake::crewing_intake_open_saved,
             commands::crewing_intake::crewing_customer_letter_prepare,
             commands::crewing_contact::open_mailto,
