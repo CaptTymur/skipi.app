@@ -210,7 +210,7 @@ ok(/function portsText\(c, side\)/.test(read('dist', 'skipi-chartering.js')) && 
 // Montline 334 / 335 / 658 / 659 (module 1.10.2) 332 (1.11.0) 336 (1.11.1) 749 (1.11.2), 669 and 656 (1.11.3): rates as written, no default source, the board line, the card stays in its section
 {
   const js = read('dist', 'skipi-chartering.js');
-  ok(/var VERSION = '1\.22\.1'/.test(js) && /function port2ModeHtml\(side\)/.test(js) && /'load_port2_mode', 'discharge_port2_mode'/.test(js) && /function intakeLine\(p\)/.test(js) && /'intake_qty', 'intake_terms'/.test(js) && /function scopeNote\(side, narrow, all\)/.test(js) && /data-qa="peek"/.test(js) && /function gearState\(v\)/.test(js) && /function datesOdd\(p\)/.test(js) && /function addrOf\(to\)/.test(js) && /data-qa="compose-addr"/.test(js) && /data-qa="shared-timed-out"/.test(js) && /scm-m-pos/.test(js) && /clearSearch: function \(board\)/.test(js) && /function qtyText\(c, max\)/.test(js) && /t\('Name not given', 'Имя не указано'\)/.test(js) && /chip\(t\('Ref', 'Номер'\), p\.ref\)/.test(js) && /t\('until ', 'до '\)/.test(js) && !/Choose «Mine»/.test(js) && /subject: sharedSubject\(x, x === state\.cargo\)/.test(js) && /state\.marketRead && !mine\) return esc\(t\('Loading the market…'/.test(js) && /deps\.matchMap\(\{ kind: kind, own: own, ids: ids \}\)/.test(js) && /data-qa="indicative-note"/.test(js) && /Preliminary estimate on the market circulars/.test(js) && /within the upper limit of the cargo/.test(js) && /state\.marketFailed = true/.test(js) && /Nothing matches this search or filter/.test(js) && /newPos: function \(prefill\)/.test(js) && /gearless only/.test(js) && /giurgiuleshti/.test(js) && /'laycan_note'/.test(js) && /Stays in your account only/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
+  ok(/var VERSION = '1\.24\.0'/.test(js) && /function port2ModeHtml\(side\)/.test(js) && /'load_port2_mode', 'discharge_port2_mode'/.test(js) && /function intakeLine\(p\)/.test(js) && /'intake_qty', 'intake_terms'/.test(js) && /function scopeNote\(side, narrow, all\)/.test(js) && /data-qa="peek"/.test(js) && /function gearState\(v\)/.test(js) && /function datesOdd\(p\)/.test(js) && /function addrOf\(to\)/.test(js) && /data-qa="compose-addr"/.test(js) && /data-qa="shared-timed-out"/.test(js) && /scm-m-pos/.test(js) && /clearSearch: function \(board\)/.test(js) && /function qtyText\(c, max\)/.test(js) && /t\('Name not given', 'Имя не указано'\)/.test(js) && /chip\(t\('Ref', 'Номер'\), p\.ref\)/.test(js) && /t\('until ', 'до '\)/.test(js) && !/Choose «Mine»/.test(js) && /subject: sharedSubject\(x, x === state\.cargo\)/.test(js) && /state\.marketRead && !mine\) return esc\(t\('Loading the market…'/.test(js) && /deps\.matchMap\(\{ kind: kind, own: own, ids: ids \}\)/.test(js) && /data-qa="indicative-note"/.test(js) && /Preliminary estimate on the market circulars/.test(js) && /within the upper limit of the cargo/.test(js) && /state\.marketFailed = true/.test(js) && /Nothing matches this search or filter/.test(js) && /newPos: function \(prefill\)/.test(js) && /gearless only/.test(js) && /giurgiuleshti/.test(js) && /'laycan_note'/.test(js) && /Stays in your account only/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
     'module 1.11.0: rates kept as written, source chosen by the person, honest board line, a card stays in its section, laycan as written (332), audience before Save (336), gearless only (749), one port one spelling (669), Danube area and spot dates (656); 1.12.0: a new position opens with the ship the home handed over (733); 1.12.1: «up to» quantity is an upper limit (820); 1.12.2: an empty board is read again and an empty list says why (818)');
 }
 // case 796: the four new methods reach the four native commands, and an id travels as the module gives it
@@ -446,6 +446,61 @@ ok(!/smtp|lettre|send_mail/i.test(rust), 'Skipi itself sends nothing');
   back('pos', { id: '5' }); timers.pop()();
   ok(JSON.stringify(openedRec[1]) === '["pos",5]', '827: a published position the same way');
   ok(/var ready=charteringShown\(\)&&list&&list\.some/.test(page), '827: «Open in Bazar» of the map waits for the drawn workplace the same way');
+}
+
+// ---- case 825 (CONTRACT v1.24): the stars of a ship in Bazar open its card in Vessel DB; «Back to Bazar» returns ----
+// Owner 22.12.2026: «в Базаре внутри приложения у кораблика видно, сколько у него звёзд, и по нажатию открывается карточка
+// судна»; the brief of the vessel base: «из Базара в карточку и обратно возвращаемся к тому же списку».
+{
+  ok(/var VERSION = '1\.24\.0'/.test(moduleJs) && /deps\.openVessel\(\{ imo: clean\(every\[i\]\.imo\), name: clean\(every\[i\]\.ship_name\), id: every\[i\]\.id, card: !!card \}\)/.test(moduleJs),
+    '825: module 1.24.0 names the ship and the record the press came from');
+  ok(/openVessel: charteringOpenVessel,/.test(html) && typeof deps.openVessel === 'function', '825: the home gives the module the door to the card of a ship');
+  const from = html.indexOf('var charteringBazarAsk=null, charteringFromBazar=null;'), to = html.indexOf('// Vessel DB of a chartering account (vessel-db.js hands the screen over)');
+  ok(from > 0 && to > from, '825: the way from Bazar to the card and back stands next to the Vessel DB screen of the account');
+  let role = true, lang = 'en';
+  const went = [], inModule = [], asked = [], rows = {}, later = [], reopened = [];
+  const box = vm.createContext({ String, setTimeout: (f) => later.push(f), esc: sandbox.esc, chT: (ru, en) => (lang === 'ru' ? ru : en),
+    normalizeImo: (v) => (/^\d{7}$/.test(String(v || '').trim()) ? String(v).trim() : ''), charteringVesselRole: () => role,
+    roleShowModule: (k) => went.push(k), chShipInModule: (section, step) => { inModule.push(section); step({ openPos: (id) => reopened.push(id) }); },
+    document: { querySelector: (sel) => { asked.push(sel); return rows[sel] || null; } } });
+  vm.runInContext(html.slice(from, to), box);
+  const run = (code) => vm.runInContext(code, box);
+  const take = () => run('charteringFromBazar=charteringBazarAsk; charteringBazarAsk=null;');     // what the screen does when it opens
+  role = false; run("charteringOpenVessel({imo:'9683116',name:'An Hai 88',id:'m51'})");
+  role = true; run("charteringOpenVessel({imo:'12',name:'No number',id:'m1'})"); run('charteringOpenVessel(null)');
+  ok(went.length === 0 && run('charteringBazarAsk') === null, '825: another profile or a ship without a true IMO opens nothing');
+  run("charteringOpenVessel({imo:'9683116',name:'An Hai <b>88</b>',id:'m51'})");
+  ok(same(went, ['vessels']) && same(run('JSON.stringify(charteringBazarAsk)'), JSON.stringify({ imo: '9683116', name: 'An Hai <b>88</b>', id: 'm51', card: false })), '825: the press opens Vessel DB and leaves it the ship to show');
+  ok(run('charteringBazarBackHtml(false)') === '', '825: no «Opened from Bazar» until the screen has taken the ship');
+  take();
+  const wide = run('charteringBazarBackHtml(false)'), phone = run('charteringBazarBackHtml(true)');
+  ok(/^<div class="vdb-context" data-qa="ch-from-bazar">/.test(wide) && wide.includes('Opened from Bazar') && wide.includes('An Hai &lt;b&gt;88&lt;/b&gt;') && !wide.includes('<b>88')
+    && /<button class="btn btn-accent btn-sm" type="button" data-qa="ch-back-bazar" onclick="charteringBackToBazar\(\)">Back to Bazar<\/button>/.test(wide),
+    '825: above the search - «Opened from Bazar», the name of the ship as text, the button «Back to Bazar»');
+  ok(phone.includes('style="min-height:44px;"') && !wide.includes('min-height'), '825: on a phone the button is tall enough for a finger');
+  lang = 'ru';
+  ok(run('charteringBazarBackHtml(false)').includes('Открыто из Базара') && run('charteringBazarBackHtml(false)').includes('Назад в Базар'), '825: in Russian too');
+  lang = 'en';
+  const row = { scrolled: null, style: {}, scrollIntoView(o) { this.scrolled = o; } };
+  rows['#chartering-root [data-qa="board-pos-m51"]'] = row;
+  run('charteringBackToBazar()');
+  ok(same(inModule, ['bazar']) && same(asked, ['#chartering-root [data-qa="board-pos-m51"]']) && same(row.scrolled, { block: 'center' }) && !!row.style.boxShadow,
+    '825: «Back to Bazar» shows Bazar again and brings the row of that record into view');
+  later.forEach((f) => f());
+  ok(row.style.boxShadow === '' && run('charteringFromBazar') === null && run('charteringBazarBackHtml(false)') === '', '825: the mark fades, and the next opening of Vessel DB has no «Opened from Bazar»');
+  run("charteringOpenVessel({imo:'9683116',name:'',id:'m5\"] x[y'})"); take();
+  ok(run('charteringBazarBackHtml(false)').includes('<div class="vdb-context-meta">IMO 9683116</div>'), '825: a ship without a name is called by its IMO');
+  asked.length = 0; run('charteringBackToBazar()');
+  ok(same(asked, ['#chartering-root [data-qa="board-pos-m5xy"]']), '825: the id of a record reaches the page as letters and digits only');
+  run("charteringOpenVessel({imo:'9683116',name:'Own',id:12})"); take(); asked.length = 0; run('charteringBackToBazar()');
+  ok(same(asked, ['#chartering-root [data-qa="board-pos-12"]']) && reopened.length === 0, '825: an own position (a number) is found the same way; a press in a row opens no card');
+  run("charteringOpenVessel({imo:'9683116',name:'An Hai 88',id:'m51',card:true})"); take(); asked.length = 0; run('charteringBackToBazar()');
+  ok(same(reopened, ['m51']) && asked.length === 0, '825: a press in the opened card of a position returns to that card');
+  const screen = html.slice(to, html.indexOf('// [chartering-vessel-set:end]', to));
+  ok(/charteringFromBazar=charteringBazarAsk; charteringBazarAsk=null;/.test(screen) && /mobileMainHtml\(charteringBazarBackHtml\(true\)\+/.test(screen)
+    && /data-qa="ch-vessel-db">'\+charteringBazarBackHtml\(false\)\+chVesselSearchHtml\(false\)/.test(screen), '825: the screen takes the ship once and shows «Opened from Bazar» on a computer and on a phone');
+  ok(/if\(charteringFromBazar&&typeof vesselDbRefresh==='function'\)\{ var asked=charteringFromBazar\.imo; setTimeout\(function\(\)\{ if\(charteringFromBazar&&charteringFromBazar\.imo===asked\)vesselDbRefresh\(asked\); \},80\); \}/.test(screen),
+    '825: the ship is found through the same search a person would use');
 }
 
 console.log('chartering_harness: ' + pass + ' passed, ' + fail + ' failed');

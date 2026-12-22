@@ -25556,6 +25556,8 @@ function charteringDeps(){
         // case 886 (CONTRACT v1.20): «Map» in the panel of matches of an opened record — the same map, inside the panel
         mapInto: charteringMapInto,
         openMail: function(mail){ return invoke('chartering_open_mail', { mail: mail }); },
+        // case 825 (CONTRACT v1.24): the stars of a ship in Bazar and «Vessel card» open its card in Vessel DB
+        openVessel: charteringOpenVessel,
         api: {
             list: function(){ return invoke('chartering_cargoes'); },
             get: function(id){ return invoke('chartering_cargo', { cargoId: id }); },
@@ -26029,17 +26031,53 @@ function chVesselSearchHtml(mobile){
     return '<div class="vdb-lookup-row"><div class="field"><label>'+esc(label)+'</label><input id="vdb-imo-input" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="'+escAttr(ph)+'" onkeydown="if(event.key===\'Enter\')lookupVesselByImo(false)"></div>'
         +'<button class="btn btn-accent" id="vdb-search-btn" type="button" onclick="lookupVesselByImo(false)">'+esc(go)+'</button></div>';
 }
+// Case 825 (owner 22.12.2026: «в Базаре внутри приложения у кораблика видно, сколько у него звёзд, и по нажатию открывается
+// карточка судна»; the brief of the vessel base: «из Базара в карточку и обратно возвращаемся к тому же списку»). The module
+// names the ship and the record the press came from (CONTRACT v1.24, deps.openVessel); the home opens Vessel DB on that
+// ship with «Opened from Bazar» above the search. «Back to Bazar» shows Bazar again - the module keeps its search, filters
+// between mounts - and brings the row of that record into view, or opens the card of the position the press was in.
+var charteringBazarAsk=null, charteringFromBazar=null;
+function charteringOpenVessel(v){
+    var imo=normalizeImo(v&&v.imo);
+    if(!imo||!charteringVesselRole())return;
+    charteringBazarAsk={ imo:imo, name:String((v&&v.name)||'').trim().slice(0,120), id:v?v.id:null, card:!!(v&&v.card) };
+    roleShowModule('vessels');
+}
+function charteringBazarBackHtml(mobile){
+    var f=charteringFromBazar;
+    if(!f)return '';
+    return '<div class="vdb-context" data-qa="ch-from-bazar"><div><div class="vdb-context-title">'+esc(chT('Открыто из Базара','Opened from Bazar'))+'</div>'
+        +'<div class="vdb-context-meta">'+esc(f.name||('IMO '+f.imo))+'</div></div>'
+        +'<button class="btn btn-accent btn-sm" type="button" data-qa="ch-back-bazar"'+(mobile?' style="min-height:44px;"':'')+' onclick="charteringBackToBazar()">'+esc(chT('Назад в Базар','Back to Bazar'))+'</button></div>';
+}
+function charteringBackToBazar(){
+    var f=charteringFromBazar;
+    charteringFromBazar=null; charteringBazarAsk=null;
+    chShipInModule('bazar',function(C){
+        // the press was in the opened card of the position: the same card opens again; a press in a row returns to the row
+        if(f&&f.card&&f.id!==null&&f.id!==undefined&&C&&typeof C.openPos==='function'){ C.openPos(f.id); return; }
+        var id=f&&f.id!==null&&f.id!==undefined?String(f.id).replace(/[^A-Za-z0-9_-]/g,''):'';
+        var row=id?document.querySelector('#chartering-root [data-qa="board-pos-'+id+'"]'):null;
+        if(!row||!row.scrollIntoView)return;
+        row.scrollIntoView({block:'center'});
+        row.style.boxShadow='0 0 0 3px var(--accent-bg2)';
+        setTimeout(function(){ row.style.boxShadow=''; },1800);
+    });
+}
 // Vessel DB of a chartering account (vessel-db.js hands the screen over): search in the shared base, the card, «My ships».
 function charteringShowVesselDb(){
     chShipCtx=null;
     var mobile=shouldUseMobileShell();
+    charteringFromBazar=charteringBazarAsk; charteringBazarAsk=null;   // case 825: one opening from Bazar - one «Back to Bazar»
     if(mobile){
-        mobileMainHtml('<div class="mobile-card" data-qa="ch-vessel-db"><div class="mobile-card-title">'+esc(chT('База судов','Vessel DB'))+'</div><div class="mobile-card-sub">'+esc(chT('Найдите судно в базе Skipi по номеру ИМО или откройте одно из своих.','Find a ship in the Skipi base by its IMO number, or open one of yours.'))+'</div></div>'
+        mobileMainHtml(charteringBazarBackHtml(true)+'<div class="mobile-card" data-qa="ch-vessel-db"><div class="mobile-card-title">'+esc(chT('База судов','Vessel DB'))+'</div><div class="mobile-card-sub">'+esc(chT('Найдите судно в базе Skipi по номеру ИМО или откройте одно из своих.','Find a ship in the Skipi base by its IMO number, or open one of yours.'))+'</div></div>'
             +chVesselSearchHtml(true)+'<div id="mobile-vdb-result"></div><div id="vdb-recent-reviews" data-qa="mobile-vdb-recent" style="margin-bottom:12px;"></div><div id="ch-my-ships"></div>');
     }else{
-        document.getElementById('scr-content').innerHTML='<div class="editor-narrow vdb-lookup-shell" data-qa="ch-vessel-db">'+chVesselSearchHtml(false)+'<div class="vdb-result" id="vdb-result"></div><div id="vdb-recent-reviews"></div><div id="ch-my-ships"></div></div>';
+        document.getElementById('scr-content').innerHTML='<div class="editor-narrow vdb-lookup-shell" data-qa="ch-vessel-db">'+charteringBazarBackHtml(false)+chVesselSearchHtml(false)+'<div class="vdb-result" id="vdb-result"></div><div id="vdb-recent-reviews"></div><div id="ch-my-ships"></div></div>';
         show('scr-content'); updateTabs(chT('База судов','Vessel DB'));
     }
+    // case 825: the ship Bazar asked for is found right away - through the same search a person would use
+    if(charteringFromBazar&&typeof vesselDbRefresh==='function'){ var asked=charteringFromBazar.imo; setTimeout(function(){ if(charteringFromBazar&&charteringFromBazar.imo===asked)vesselDbRefresh(asked); },80); }
     chShips=null; chShipPos.own=null; chShipPos.market=[]; chShipPos.tried=0;   // the screen opens: the account's records are read again
     chShipsLoad(true).then(chMyShipsRender,chMyShipsRender);
     // Case 563 (owner 05.12.2026): the shared module opens the same way in every profile - the feed of the
