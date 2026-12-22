@@ -4017,7 +4017,7 @@ function notifReadSet(){
 }
 function notifReadKeep(set){ _notifRead=set; try{ localStorage.setItem(NOTIF_READ_KEY,JSON.stringify(set)); }catch(e){} }
 // a row is new when it is newer than «read up to» (a note of this device - until it is read) and its card has not been tapped
-function notifFresh(x,seen){ if(x&&notifReadSet()[notifKey(x)])return false; return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
+function notifFresh(x,seen){ if(x&&notifReadSet()[notifKey(x)])return false; if(x&&x.kind==='rank')return true; return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
 // What the bubble counts: the new cards this version draws. A kind it does not know has no card to tap, so it is not counted.
 function notifUnread(items,seen){ return (items||[]).filter(function(x){ return notifFresh(x,seen)&&notifItemHtml(x,seen)!==''; }).length; }
 function notifRead(el,key){
@@ -4050,7 +4050,38 @@ function notifFit(){
 function notifClose(el){ try{ var ov=el&&el.closest?el.closest('.skipi-fs-overlay'):null, c=ov?ov.querySelector('#uic-cancel'):null; if(c)c.click(); }catch(e){} }
 function notifWithUpdated(items){
     var o=notifUpdatedRead(), own=((o&&o.notes)||[]).filter(function(x){ return x&&x.version&&x.at; }).map(function(x){ return {id:'updated:'+x.version,kind:'updated',at:String(x.at),version:String(x.version),seen:!!x.seen}; });
-    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'&&x.kind!=='support'; }).concat(own,supportBellItems()).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
+    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'&&x.kind!=='support'&&x.kind!=='rank'; }).concat(own,supportBellItems()).concat(rankBellItems()).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
+}
+// Case 926 (owner 21.12.2026: «тем кто не указал должность в уведомлениях предложить указать должность чтобы ему приходили вакансии»).
+// A seafarer whose profile names no rank has one row in the bell with «Add rank». The row is worked out from the profile as it
+// is now - nothing is stored on the server, so a second sign-in or a second device cannot double it; it goes when the rank is
+// saved and is not offered while the rank stands («Other» is a rank chosen). Other profile types are not asked.
+var _notifRankMissing=false, NOTIF_RANK_AT_KEY='skipi-notif-rank-at';
+function rankBellItems(){
+    if(!_notifRankMissing)return [];
+    var at=''; try{ at=String(localStorage.getItem(NOTIF_RANK_AT_KEY)||''); }catch(e){}
+    if(!at){ at=new Date().toISOString().slice(0,19); try{ localStorage.setItem(NOTIF_RANK_AT_KEY,at); }catch(e){} }
+    return [{id:'rank:missing',kind:'rank',at:at,seen:false}];
+}
+async function notifRankCheck(){
+    var missing=false;
+    try{
+        if(isSeafarerVault()&&!roleModules()){ var sp=await invoke('get_seafarer_personal'); missing=!!sp&&!String(sp.rank||'').trim(); }
+    }catch(e){ missing=_notifRankMissing; }   // the profile could not be read: what was known stands
+    if(!missing){
+        try{ localStorage.removeItem(NOTIF_RANK_AT_KEY); }catch(e){}
+        // a rank saved and emptied again is offered again as new
+        var had=notifReadSet(); if(had['rank:missing']){ var keep={}; Object.keys(had).forEach(function(k){ if(k!=='rank:missing')keep[k]=1; }); notifReadKeep(keep); }
+    }
+    _notifRankMissing=missing;
+}
+// After the profile is saved: the row goes (or comes) at once, from the list this device already has.
+async function notifRankSync(){
+    var was=_notifRankMissing;
+    await notifRankCheck();
+    if(was===_notifRankMissing||!_notif||!Array.isArray(_notif.items))return;
+    _notif.items=notifWithUpdated(_notif.items); _notif.unread=notifUnread(_notif.items,_notif.seen_at);
+    notifCacheWrite(); notifPaint();
 }
 // «1.2.10» is newer than «1.2.9»: numbers, not text.
 function notifVersionNewer(a,b){
@@ -4254,6 +4285,7 @@ function notifPaint(){
 }
 async function notifRefresh(){
     try{ notifUpdatedCheck(); }catch(e){}
+    try{ await notifRankCheck(); }catch(e){}
     try{
         var work=[]; try{ work=(await invoke('get_work_history'))||[]; }catch(e){}
         try{ await notifOwnSync(work); }catch(e){}
@@ -4518,6 +4550,10 @@ function notifItemHtml(x,seen){
         act=btn('notif-support-update','update','','',notifT('Update','Обновить'));
     }else if(x.kind==='updated'){
         title=notifT('Skipi has been updated to version '+x.version,'Skipi обновлён до версии '+x.version);
+    }else if(x.kind==='rank'){
+        // case 926: a profile without a rank gets no job offers for the seafarer's role
+        title=notifT('Add your rank to receive job offers for your role.','Укажите должность в профиле, чтобы получать предложения о работе по вашей специальности.');
+        act=btn('notif-rank','rank','','',notifT('Add rank','Указать должность'));
     }else if(x.kind==='vessel_review'){
         title=notifT('New review of ','Новый отзыв о судне ')+(x.vessel||('IMO '+x.imo));
         sub=notifT('A vessel you worked on.','Вы работали на этом судне.');
@@ -4612,6 +4648,10 @@ function notifAct(el,kind,imo,name){
         else checkForUpdate(false);
     }else if(kind==='vessel'){
         if(typeof isMobileMode==='function'&&isMobileMode())mobileOpenVesselFromExperience('',imo,name); else openVesselFromExperience('',imo,name);
+    }else if(kind==='rank'){
+        // case 926: straight to the rank of the seafarer's profile
+        openSettings('seafarer');
+        setTimeout(function(){ try{ var f=document.getElementById('sp-rank'); if(f){ if(f.scrollIntoView)f.scrollIntoView({block:'center'}); if(f.focus)f.focus(); } }catch(e){} },250);
     }else if(kind==='myvessel'){
         if(typeof isMobileMode==='function'&&isMobileMode())mobileShow('myvessel'); else if(typeof showVesselSpace==='function')showVesselSpace();
     }else if(kind==='circ-yes'||kind==='circ-no'){
@@ -34677,6 +34717,7 @@ function openSettings(tab){
 
 function closeSettings(){
     var overlay=document.getElementById('settings-overlay');if(overlay)overlay.classList.remove('open');
+    try{ if(typeof notifRankSync==='function')notifRankSync(); }catch(e){}   // case 926: a rank just saved takes its notice out of the bell
     // Case 701: a Jobs card sends the seafarer to his profile; the screen behind Settings was drawn from the
     // profile as it was, so it is drawn again from what he has just saved.
     try{

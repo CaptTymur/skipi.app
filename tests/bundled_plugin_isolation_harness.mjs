@@ -8881,6 +8881,7 @@ async function s1Boot(map, consent, opts) {
     if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
     if (cmd === 'notifications_seen') return { seen_at: '2026-12-05T13:00:00', unread: 0, items: [] };
     if (cmd === 'get_work_history') return work;
+    if (cmd === 'get_seafarer_personal') return { rank: 'Master' };   // case 926: a profile with a rank — these checks are not about the rank notice
     return undefined;
   } });
   await efSettle(); const s = app.sandbox;
@@ -8987,6 +8988,7 @@ async function s1Boot(map, consent, opts) {
     if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
     if (cmd === 'notifications_seen') return { seen_at: '2026-12-05T13:00:00', unread: 0, items: [] };
     if (cmd === 'get_work_history') return [];
+    if (cmd === 'get_seafarer_personal') return { rank: 'Master' };   // case 926: a profile with a rank — these checks are not about the rank notice
     return undefined;
   } });
   await efSettle(); const s = app.sandbox;
@@ -9040,6 +9042,7 @@ async function s1Boot(map, consent, opts) {
     if (cmd === 'notifications_list') return list;
     if (cmd === 'get_work_history') return work;
     if (cmd === 'get_or_create_review_pubkey') return 'pubkey-of-this-device';
+    if (cmd === 'get_seafarer_personal') return { rank: 'Master' };   // case 926: a profile with a rank — these checks are not about the rank notice
     if (cmd === 'compute_local_experience_hash') return 'leh-' + args.workHistoryId;
     if (cmd === 'notifications_own_review') { if (tellFails) throw new Error('offline'); told.push(args.mark); return { ok: true }; }
     return undefined;
@@ -10719,6 +10722,57 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/concat\(own,supportBellItems\(\)\)/.test(HTML) && /x\.kind==='updated'\|\|x\.kind==='support'\)\?!x\.seen/.test(HTML) && /notifUpdatedSeen\(\); supportBellSeen\(\);/.test(HTML) && /x\.kind==='support'\)\{[\s\S]{0,400}notif-support-update/.test(HTML),
     '489: the bell draws the row of the ending term with «Обновить» and counts it unread until opened');
   ok(/notifPaint\(\);\s*try\{ supportPaint\(\); \}catch\(e\)\{\}\s*return _notif;/.test(HTML), '489: the banner and the screen follow every refresh of the list');
+}
+
+{
+  section('case 926 — the bell offers a seafarer without a rank to add it (owner 21.12.2026)');
+  const { sandbox: s } = bootApp({ platform: 'linux' });
+  await efSettle();
+  const personal = { first_name: 'Ivan', surname: 'Petrov', rank: '' };
+  const calls = [];
+  s.invoke = async (cmd) => {
+    calls.push(cmd);
+    if (cmd === 'get_seafarer_personal') return { ...personal };
+    if (cmd === 'get_work_history') return [];
+    if (cmd === 'notifications_list') return { items: [{ id: 'release:0.4.228', kind: 'release', at: '2026-12-22T01:35:00', version: '0.4.228' }], seen_at: '2026-12-22T02:00:00' };
+    if (cmd === 'document_access_list') return { items: [] };
+    return {};
+  };
+  const rankOf = (n) => n.items.filter((x) => x.kind === 'rank');
+  s.currentAccountType = 'seafarer';
+  let n = await s.notifRefresh();
+  ok(rankOf(n).length === 1 && n.unread === 1, '926: a seafarer with no rank gets one notice, and the bubble counts it');
+  const card = s.notifItemHtml(rankOf(n)[0], n.seen_at);
+  ok(card.includes('Add your rank to receive job offers for your role.') && /data-qa="notif-rank"[^>]*>Add rank</.test(card), '926: the notice says why and carries «Add rank»');
+  const key926 = s.notifKey(rankOf(n)[0]), at926 = rankOf(n)[0].at;
+  n = await s.notifRefresh();
+  ok(rankOf(n).length === 1 && s.notifKey(rankOf(n)[0]) === key926 && rankOf(n)[0].at === at926, '926: the next sign-in does not double the notice or move it');
+  s.setUiLang ? s.setUiLang('ru') : null;
+  const keepLang = s.getUiLang; s.getUiLang = () => 'ru';
+  const ru926 = s.notifItemHtml(rankOf(n)[0], n.seen_at);
+  ok(ru926.includes('Укажите должность в профиле, чтобы получать предложения о работе по вашей специальности') && />Указать должность</.test(ru926), '926: the same in Russian');
+  s.getUiLang = keepLang;
+  let opened = '', focused = ''; const keepOpen = s.openSettings, keepTimeout = s.setTimeout, keepGet = s.document.getElementById;
+  s.openSettings = (tab) => { opened = tab; };
+  s.setTimeout = (fn) => { fn(); return 0; };
+  s.document.getElementById = (id) => (id === 'sp-rank' ? { scrollIntoView() {}, focus() { focused = id; } } : keepGet.call(s.document, id));
+  s.notifAct(null, 'rank', '', '');
+  ok(opened === 'seafarer' && focused === 'sp-rank', '926: «Add rank» opens the profile of the seafarer at the rank');
+  s.openSettings = keepOpen; s.setTimeout = keepTimeout; s.document.getElementById = keepGet;
+  ok(s.notifRead(null, key926) === true && s._notif.unread === 0 && rankOf(s._notif).length === 1, '926: a tap reads the notice; it stays in the list while the rank is empty');
+  personal.rank = 'Chief Officer';
+  const asked = calls.filter((c) => c === 'notifications_list').length;
+  await s.notifRankSync();
+  ok(rankOf(s._notif).length === 0 && calls.filter((c) => c === 'notifications_list').length === asked, '926: once the rank is saved the notice goes, without asking the server for the list again');
+  n = await s.notifRefresh();
+  ok(rankOf(n).length === 0 && n.unread === 0, '926: with a rank in the profile it is not offered again');
+  personal.rank = 'Other'; n = await s.notifRefresh();
+  ok(rankOf(n).length === 0, '926: «Other» is a choice made — no notice');
+  personal.rank = ''; s.currentAccountType = 'crewing'; n = await s.notifRefresh();
+  ok(rankOf(n).length === 0, '926: another profile type is not asked for a rank');
+  s.currentAccountType = 'seafarer'; n = await s.notifRefresh();
+  ok(rankOf(n).length === 1 && n.unread === 1, '926: emptied again — offered again, as new');
+  ok(/concat\(own,supportBellItems\(\)\)\.concat\(rankBellItems\(\)\)/.test(HTML) && /if\(typeof notifRankSync==='function'\)notifRankSync\(\);/.test(HTML), '926: the notice is a row of the bell, and closing Settings checks the rank again');
 }
 
 {
