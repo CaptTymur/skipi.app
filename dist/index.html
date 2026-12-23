@@ -10644,9 +10644,9 @@ function mobileDispatchPill(tab,icon,title,desc,count,label,enabled,loading,disa
     var h='<button class="mobile-mailing-pill '+(active?'active':'')+'" type="button"'+(disabled?' disabled':'')+titleAttr+click+'>';
     h+='<span class="mobile-mailing-pill-icon">'+icon+'</span>';
     h+='<span class="mobile-mailing-pill-main"><span class="mobile-mailing-pill-title">'+mobileEsc(title)+'</span><span class="mobile-mailing-pill-desc">'+mobileEsc(desc)+'</span>';
-    if(disabled&&disabledReason)h+='<span class="mobile-mailing-pill-desc" style="color:var(--orange);">'+mobileEsc(disabledReason)+'</span>';
+    if(disabled&&disabledReason)h+='<span class="mobile-mailing-pill-desc" style="color:var(--text);font-weight:600;">'+mobileEsc(disabledReason)+'</span>';
     h+='</span>';
-    h+='<span class="mobile-mailing-pill-meta"><strong>'+mobileEsc(loading?'...':String(count))+'</strong><span>'+mobileEsc(label)+'</span></span>';
+    if(loading||String(count)!=='')h+='<span class="mobile-mailing-pill-meta"><strong>'+mobileEsc(loading?'...':String(count))+'</strong><span>'+mobileEsc(label)+'</span></span>';   // a counter only where it counts something
     h+='</button>';
     return h;
 }
@@ -10774,12 +10774,20 @@ function mobileDispatchOptionSummary(pkgs){
     var cv=ru?'актуальное CV':'current CV';
     return cv+' / '+mobileDispatchDocModeTitle(pkgs||[]);
 }
+// Case 973 (owner 23.12.2026, the review of the phone screens): a step that offers one available way out of two is not a
+// choice. When the seafarer can send and the Skipi database has answered with no address for his profile, the wizard
+// starts with «How do we send it?»; the counter counts the steps that are really there (it used to say «of 5» with four).
+function mobileDispatchOnlyManual(sendGate){
+    return !!(sendGate&&sendGate.ok)&&!!lastAgencyDbResult&&!agencyDbLoading&&!agencyDbStats().allowed;
+}
+var mobileDispatchChooseSkipped=false;
 function mobileDispatchStepLabel(){
     var ru=getUiLang()==='ru';
     if(mobileDispatchStep==='done')return ru?'Готово':'Done';
     var order={choose:1,method:2,address:2,content:3,docs:3,review:4};
-    var n=order[mobileDispatchStep]||1;
-    return ru?('Шаг '+n+' из 5'):('Step '+n+' of 5');
+    var skip=mobileDispatchChooseSkipped&&dispatchTab==='manual'?1:0;
+    var n=Math.max(1,(order[mobileDispatchStep]||1)-skip), total=4-skip;
+    return ru?('Шаг '+n+' из '+total):('Step '+n+' of '+total);
 }
 function mobileDispatchHeader(title,sub){
     var h='<div class="mobile-card"><div class="mobile-focus-head"><div style="min-width:0;">';
@@ -10800,6 +10808,8 @@ function mobileDispatchBackStep(){
     return 'choose';
 }
 function mobileDispatchBack(){
+    // with the choice skipped there is nothing behind the first step - Back leaves Mailings
+    if(mobileDispatchStep==='method'&&mobileDispatchChooseSkipped){mobileDispatchStep='choose';mobileShow('home');return;}
     mobileDispatchSetStep(mobileDispatchBackStep());
 }
 function mobileDispatchChooseButton(active,title,sub,onClick,side){
@@ -10837,8 +10847,8 @@ function mobileDispatchChooseHtml(sendGate){
         h+='<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(ru?'Пока нечего отправлять':'Nothing to send yet')+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Заполните CV или загрузите документы. После этого выберите один из двух способов рассылки.':'Complete a CV or upload documents. Then choose one of the two mailing options.')+'</div></div>';
     }
     h+='<div class="mobile-mailing-pills">';
-    h+=mobileDispatchPill('manual','@',ru?'Свой адрес':'Custom address',ru?'Email или меню «поделиться».':'Email or phone share sheet.','1',ru?'вариант':'option',sendGate.ok,false,!sendGate.ok?(ru?'Нет CV/документов':'No CV/documents'):'');
-    h+=mobileDispatchPill('agency_db','AG',ru?'База Skipi':'Skipi database',ru?'Адреса агентств по вашему профилю.':'Agency contacts for your profile.',stats.allowed,ru?'адресов':'addresses',agencyReady,agencyLoading,agencyReason);
+    h+=mobileDispatchPill('manual','@',ru?'Свой адрес':'Custom address',ru?'Email или любое приложение телефона.':'Email or any app on your phone.','','',sendGate.ok,false,!sendGate.ok?(ru?'Нет CV/документов':'No CV/documents'):'');
+    h+=mobileDispatchPill('agency_db','AG',ru?'База Skipi':'Skipi database',ru?'Адреса агентств по вашему профилю.':'Agency contacts for your profile.',stats.allowed||'',stats.allowed?(ru?'адресов':'addresses'):'',agencyReady,agencyLoading,agencyReason);
     h+='</div>';
     return h;
 }
@@ -11070,6 +11080,10 @@ async function renderMobileDispatch(){
         var sp={};try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
         var pkgs=[];try{pkgs=await invoke('get_packages');}catch(e){pkgs=[];}
         if(mobileDispatchStep==='choose')mobileWarmDispatchData(sendGate);
+        if(mobileDispatchStep==='choose'){
+            mobileDispatchChooseSkipped=mobileDispatchOnlyManual(sendGate);
+            if(mobileDispatchChooseSkipped){dispatchTab='manual';mobileDispatchStep='method';}
+        }
         var h='<div data-mobile-dispatch-root="1">';
         if(mobileDispatchStep==='choose'){
             h+=mobileDispatchChooseHtml(sendGate);

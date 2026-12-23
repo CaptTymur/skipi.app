@@ -8485,6 +8485,33 @@ async function s1Boot(map, consent, opts) {
   ok(st.demo === true && /data-qa="trust-score-demo"/.test(s.trustScoreCardHtml(st)) && /Demo data — an example, not your rating\./.test(s.trustScoreDetailsHtml(st)), 'trust: demo data is marked as an example');
   // Where it is shown and what a tap does.
   ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /el\.innerHTML=trustScoreDetailsHtml\(st,true\);/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, the action inside it');
+  { // case 973, Mailings: a step with one available way out of two is not a choice - it is skipped, and the counter is honest
+    const keep = { result: s.lastAgencyDbResult, loading: s.agencyDbLoading, stats: s.agencyDbStats, step: s.mobileDispatchStep, tab: s.dispatchTab, skipped: s.mobileDispatchChooseSkipped, lang: s.getUiLang };
+    let allowed = 0;
+    s.agencyDbStats = () => ({ allowed });
+    s.lastAgencyDbResult = { recipients: [] }; s.agencyDbLoading = false;
+    ok(s.mobileDispatchOnlyManual({ ok: true }) === true, '973: nothing to send to from the Skipi database - the own address is the only way');
+    allowed = 3;
+    ok(s.mobileDispatchOnlyManual({ ok: true }) === false, '973: with agency addresses available the choice stays');
+    allowed = 0; s.lastAgencyDbResult = null;
+    ok(s.mobileDispatchOnlyManual({ ok: true }) === false, '973: while the database has not answered yet the choice is not hidden');
+    s.lastAgencyDbResult = { recipients: [] };
+    ok(s.mobileDispatchOnlyManual({ ok: false }) === false && s.mobileDispatchOnlyManual(null) === false, '973: with nothing to send the first screen still says so');
+    s.getUiLang = () => 'en'; s.dispatchTab = 'manual';
+    s.mobileDispatchChooseSkipped = true; s.mobileDispatchStep = 'method';
+    ok(s.mobileDispatchStepLabel() === 'Step 1 of 3', '973: with the choice skipped the wizard starts at step 1 of 3 (got ' + s.mobileDispatchStepLabel() + ')');
+    s.mobileDispatchStep = 'review';
+    ok(s.mobileDispatchStepLabel() === 'Step 3 of 3', '973: and ends at 3 of 3');
+    s.mobileDispatchChooseSkipped = false; s.mobileDispatchStep = 'choose';
+    ok(s.mobileDispatchStepLabel() === 'Step 1 of 4', '973: with the choice shown there are four steps - the counter no longer says «of 5»');
+    s.mobileDispatchStep = 'review';
+    ok(s.mobileDispatchStepLabel() === 'Step 4 of 4', '973: the last of four');
+    const choose = s.mobileDispatchChooseHtml({ ok: true });
+    ok(!/share sheet/i.test(choose) && !/>1<\/strong>/.test(choose) && !/>0<\/strong>/.test(choose) && /Email or any app on your phone\./.test(choose),
+      '973: the chooser has no «1 option» / «0 addresses» counters and no «share sheet»');
+    ok(/if\(mobileDispatchStep==='method'&&mobileDispatchChooseSkipped\)\{mobileDispatchStep='choose';mobileShow\('home'\);return;\}/.test(String(s.mobileDispatchBack)), '973: Back from the first step of a skipped choice leaves Mailings');
+    Object.assign(s, { lastAgencyDbResult: keep.result, agencyDbLoading: keep.loading, agencyDbStats: keep.stats, mobileDispatchStep: keep.step, dispatchTab: keep.tab, mobileDispatchChooseSkipped: keep.skipped, getUiLang: keep.lang });
+  }
   { // case 973 (owner 23.12.2026): the header of the phone screen already says «Trust rating» - the body does not repeat it or label the level
     const plain = s.trustScoreDetailsHtml(st, true), full = s.trustScoreDetailsHtml(st);
     ok(!/data-qa="trust-score-title"/.test(plain) && !/Current status/.test(plain) && /data-qa="trust-score-level"/.test(plain) && /It is not a check of your data/.test(plain),
