@@ -269,6 +269,9 @@ jobs:
   # only when that release is 6 or more days old (or none exists). On the
   # releases in between the job is skipped: latest.json has no darwin entry,
   # Macs stay on their version until the next weekly build.
+  # More often — only on the owner's separate word: set the repository
+  # variable MACOS_BUILD_NOW to `true` before pushing the tag
+  # (`gh variable set MACOS_BUILD_NOW --body true`) and delete it afterwards.
   # ----------------------------------------------------------------------
   macos-cadence:
     name: macOS cadence (about once a week)
@@ -282,8 +285,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          FORCE: ${{ vars.MACOS_BUILD_NOW }}
         run: |
           set -eu
+          if [ "${FORCE:-}" = "true" ]; then
+            echo "MACOS_BUILD_NOW is set: building macOS on the owner's word"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           LAST="$(gh api "repos/${REPO}/releases?per_page=100" --jq \
             '[.[] | select(.tag_name != env.TAG) | select(any(.assets[]; .name | endswith(".app.tar.gz")))][0] | "\(.tag_name) \(.published_at)"')"
           BUILD=true
