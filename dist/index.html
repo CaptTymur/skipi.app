@@ -9020,6 +9020,7 @@ function hoodChrome(){
     if(!on)return;
     hoodRailBuild();
     jobsBadgeRefresh(false);   // case 933: the number on the Jobs icon follows the feed and the profile
+    jobsBoardWarm();           // case 839: the board is ready before Jobs is pressed
     var ru=getUiLang()==='ru',cur=hoodTabOf(mobileView);
     document.querySelectorAll('.hood-tab').forEach(function(btn){
         var tab=btn.getAttribute('data-tab'),active=tab===cur;
@@ -33248,6 +33249,7 @@ function jobsProfileRememberReceipt(pid, receipt){
         jobsProfilesLastRender.receipts={};
     }
     jobsProfilesLastRender.receipts[key]=receipt;
+    jobsBoardRekeep();   // case 839
     jobsJustResponded[key]=true;   // agents-cases #12: the card stays till the next visit, so the seafarer sees it went
     return true;
 }
@@ -33565,16 +33567,32 @@ function jobsStep(step){
 // Jobs screen (showJobs) and the mobile Jobs screen (renderMobileJobs). A
 // third call site without the two refusals below is how this rule would
 // quietly stop holding, so the count is asserted in the harness.
-async function loadJobsProfiles(sp){
-    var host=document.getElementById('jobs-profiles-host');
-    jobsFilterPanel='';
-    var pilot=typeof mobileView!=='undefined'&&(mobileView==='jobsPilot'||mobileView==='jobsPilotDetail')&&profilePilotAllowed;
-    if(!host)return [];
-    if(!sp){ try{ sp=await invoke('get_seafarer_personal'); }catch(e){ sp={}; } }
-    // U3 - readiness off or unknown: no section at all. Not an empty state:
-    // an empty state would say "nothing matches you", which is a claim, and
-    // this app has not been told it may look.
-    if(!jobsProfilesReadyForOffers(sp)){ host.innerHTML=''; return []; }
+// [jobs-board-kept-839:begin] Case 839 (owner 23.12.2026): «a module opens its screen at once». The board last read is
+// kept on the device for the account and the profile it was read for; Jobs paints it the moment it opens and reads the
+// server behind it. With no network the kept board stays. It is read in advance when the seafarer's bars are drawn.
+var JOBS_BOARD_KEY='skipi-jobs-board-v1', JOBS_BOARD_WARM_EVERY=600000, jobsBoardMem=null, jobsBoardBusy=false;
+function jobsBoardWho(sp,pilot){
+    return [jobsOwner,pilot?'tabs':'feed',jobsProfilesOwnRank(sp),jobsProfilesOwnVesselType(sp),String((sp&&sp.nationality)||'').trim(),String((sp&&sp.preferred_vessel_types)||'')].join('|');
+}
+function jobsBoardForget(){ jobsBoardMem=null; try{ localStorage.removeItem(JOBS_BOARD_KEY); }catch(e){} }
+function jobsBoardKeep(sp,pilot,board){
+    jobsBoardMem={who:jobsBoardWho(sp,pilot),at:Date.now(),board:board};
+    try{ localStorage.setItem(JOBS_BOARD_KEY,JSON.stringify(jobsBoardMem)); }catch(e){}
+}
+async function jobsBoardKept(sp,pilot){
+    var r=jobsBoardMem;
+    if(!r){ try{ r=JSON.parse(localStorage.getItem(JOBS_BOARD_KEY)||'null'); }catch(e){ r=null; } }
+    if(!r)return null;
+    await jobsLoadOwner();   // whose copy it is: the account may have changed since it was kept
+    if(!r||!r.board||!Array.isArray(r.board.items)||r.who!==jobsBoardWho(sp,pilot))return null;
+    jobsBoardMem=r;
+    return r.board;
+}
+// A response delivered in this session is written into the kept copy at once: a restart must not bring Apply back (№605).
+function jobsBoardRekeep(){ if(jobsBoardMem&&jobsBoardMem.board===jobsProfilesLastRender){ try{ localStorage.setItem(JOBS_BOARD_KEY,JSON.stringify(jobsBoardMem)); }catch(e){} } }
+function jobsBoardSame(a,b){ try{ return JSON.stringify(a)===JSON.stringify(b); }catch(e){ return false; } }
+// The board as the server and the vault have it now; null when the server did not answer.
+async function jobsBoardRead(sp,pilot){
     var items=[];
     try{
         items=await invoke('fetch_published_profiles',{
@@ -33582,13 +33600,9 @@ async function loadJobsProfiles(sp){
             vesselType: jobsProfilesOwnVesselType(sp),
             includeSearchMode: pilot
         })||[];
-    }catch(e){
-        host.innerHTML=jobsFeedErrorHtml();
-        return [];
-    }
+    }catch(e){ return null; }
     var visible=jobsProfilesVisibleItems(items);
     await jobsLoadOwner();
-    jobsJustResponded={};   // a new visit: what was answered before leaves the list of new jobs
     try{ await loadServerCatalog(); }catch(e){}
     var docs=null, docsKnown=false;
     try{
@@ -33619,13 +33633,55 @@ async function loadJobsProfiles(sp){
     }catch(e){ receipts=null; }
     var own={rank:jobsProfilesOwnRank(sp),type:jobsProfilesOwnVesselType(sp),cit:String((sp&&sp.nationality)||'').trim(),
         types:String((sp&&sp.preferred_vessel_types)||'').split(',')};
-    if(host!==document.getElementById('jobs-profiles-host'))return [];
-    jobsProfilesLastRender={items:visible,docs:docs,docsKnown:docsKnown,endpoint:endpoint,receipts:receipts,cvMissing:identity.cvMissing,identity:identity,own:own};
-    jobsStep('feed');   // case 930: Jobs is open and the board is read
+    return {items:visible,docs:docs,docsKnown:docsKnown,endpoint:endpoint,receipts:receipts,cvMissing:identity.cvMissing,identity:identity,own:own};
+}
+function jobsBoardPaint(host,pilot,board){
+    jobsProfilesLastRender=board;
     if(pilot){
-        pilotJobsBoard=jobsProfilesLastRender;
+        pilotJobsBoard=board;
         if(mobileView==='jobsPilotDetail')pilotJobsPaintDetail();else pilotJobsPaintList();
-    }else host.innerHTML=jobsProfilesSectionHtml(visible, docs, docsKnown, endpoint, identity, receipts, own);
+    }else host.innerHTML=jobsProfilesSectionHtml(board.items, board.docs, board.docsKnown, board.endpoint, board.identity, board.receipts, board.own);
+}
+async function jobsBoardWarm(){
+    if(jobsBoardBusy)return;
+    jobsBoardBusy=true;
+    try{
+        var pilot=!!profilePilotAllowed&&typeof isMobileMode==='function'&&isMobileMode(), sp=null;
+        try{ sp=await invoke('get_seafarer_personal'); }catch(e){ sp=null; }
+        if(!sp||!jobsProfilesReadyForOffers(sp))return;
+        var kept=await jobsBoardKept(sp,pilot);
+        if(kept&&jobsBoardMem&&Date.now()-jobsBoardMem.at<JOBS_BOARD_WARM_EVERY)return;
+        var board=await jobsBoardRead(sp,pilot);
+        if(board)jobsBoardKeep(sp,pilot,board);
+    }catch(e){}
+    finally{ jobsBoardBusy=false; }
+}
+// [jobs-board-kept-839:end]
+async function loadJobsProfiles(sp){
+    var host=document.getElementById('jobs-profiles-host');
+    jobsFilterPanel='';
+    var pilot=typeof mobileView!=='undefined'&&(mobileView==='jobsPilot'||mobileView==='jobsPilotDetail')&&profilePilotAllowed;
+    if(!host)return [];
+    if(!sp){ try{ sp=await invoke('get_seafarer_personal'); }catch(e){ sp={}; } }
+    // U3 - readiness off or unknown: no section at all. Not an empty state:
+    // an empty state would say "nothing matches you", which is a claim, and
+    // this app has not been told it may look.
+    if(!jobsProfilesReadyForOffers(sp)){ jobsBoardForget(); host.innerHTML=''; return []; }
+    // Case 839: what was kept is on the screen first; the server is read behind it.
+    var kept=await jobsBoardKept(sp,pilot);
+    if(host!==document.getElementById('jobs-profiles-host'))return [];
+    jobsJustResponded={};   // a new visit: what was answered before leaves the list of new jobs
+    if(kept){ jobsStep('feed'); jobsBoardPaint(host,pilot,kept); }   // case 930: Jobs is open and the board is on the screen
+    var board=await jobsBoardRead(sp,pilot);
+    if(!board){
+        if(!kept&&host===document.getElementById('jobs-profiles-host'))host.innerHTML=jobsFeedErrorHtml();
+        return kept?kept.items:[];
+    }
+    var visible=board.items;
+    jobsBoardKeep(sp,pilot,board);
+    if(host!==document.getElementById('jobs-profiles-host'))return [];
+    if(!kept)jobsStep('feed');   // case 930: Jobs is open and the board is read
+    if(!kept||!jobsBoardSame(kept,board))jobsBoardPaint(host,pilot,board); else jobsProfilesLastRender=board;
     jobsCvReturnFocus();
     return visible;
 }

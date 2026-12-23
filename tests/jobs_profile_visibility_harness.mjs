@@ -1620,7 +1620,8 @@ const endpointReadSites = countOf(html, "invoke('jobs_response_endpoint')");
 ok(endpointReadSites === ENDPOINT_READERS.length,
   `U13 exactly ${ENDPOINT_READERS.length} places in dist/index.html ask which server this build talks to (found ${endpointReadSites}) — a new one appears here as a mismatch`);
 ENDPOINT_READERS.forEach((fn) => {
-  ok(String(fnBody(html, fn) || '').includes("invoke('jobs_response_endpoint')"),
+  // case 839: the loader reads the board through jobsBoardRead (the same read serves the copy kept on the device)
+  ok(String(fnBody(html, fn === 'loadJobsProfiles' ? 'jobsBoardRead' : fn) || '').includes("invoke('jobs_response_endpoint')") && (fn !== 'loadJobsProfiles' || /await jobsBoardRead\(sp,pilot\)/.test(fnBody(html, fn) || '')),
     `U13b ${fn} is one of them`);
 });
 const WRITE_DECIDERS = ENDPOINT_READERS.filter((f) => f !== 'loadJobsProfiles');
@@ -2251,7 +2252,7 @@ ok(!missingStep.includes('data-qa="jobs-identity-btn"'),
   'I16d the button that could only earn a 422 is not offered');
 ok(missingStep.includes('openSettings('),
   'I16e and there is a way to the profile from here');
-ok(String(fnBody(html, 'loadJobsProfiles') || '').includes('jobsIdentityMissingProfileFields(sp)'),
+ok(String(fnBody(html, 'jobsBoardRead') || '').includes('jobsIdentityMissingProfileFields(sp)') && /await jobsBoardRead\(sp,pilot\)/.test(fnBody(html, 'loadJobsProfiles') || ''),
   'I16f the loader is what fills that list, from the profile it already holds');
 
 // ---- I17: the identity is the vault's own, and nothing may substitute it ---
@@ -5557,6 +5558,85 @@ section('Case 930 (owner 22.12.2026): each step of the way to a response is told
   ok(/#\[tauri::command\]\s*pub async fn jobs_step\(/.test(jobsRs) && /jobs::jobs_step/.test(libRs) && /"\/api\/app\/jobs\/step"/.test(jobsRs)
     && !/profile_id|rank|vessel/.test(rustFnBody(jobsRs, 'jobs_step') || 'profile_id'),
     '930-15 the native command posts the step to the accounts server and carries nothing of the job or the profile');
+}
+section('Case 839 (owner 23.12.2026): Jobs opens at once on the board kept on the device and refreshes it behind');
+{
+  const KEY = 'skipi-jobs-board-v1';
+  const A = { ...PROFILE_MATCH, profile_id: 'kept-job' }, B = { ...PROFILE_MATCH, profile_id: 'new-job' };
+  const cardsOf = (h) => (h.match(/data-profile-id="[^"]+"/g) || []).map((x) => x.replace(/.*="/, '').replace('"', '')).filter((v, i, a) => a.indexOf(v) === i);
+  const me = { logged_in: true, email: 'Second@Example.com' };
+  const first = await renderJobsScreen({ profiles: [A], login: me });
+  ok(cardsOf(first.sectionHtml).join() === 'kept-job' && !!first.sandbox.localStorage.getItem(KEY), '839-1 the board read from the server is kept on the device');
+  // no network: the kept board stays on the screen, no error in its place
+  first.state.profilesThrow = true;
+  await first.sandbox.showJobs(); await settle();
+  ok(cardsOf(first.profilesHost.innerHTML).join() === 'kept-job' && !first.profilesHost.innerHTML.includes('jobs-feed-error'),
+    '839-2 with no network Jobs shows the kept board, not an error — ' + first.profilesHost.innerHTML.slice(0, 120));
+  // the kept board is on the screen BEFORE the server answers
+  first.state.profilesThrow = false; first.state.profiles = [A, B];
+  const calls0 = first.state.calls.length;
+  const opening = first.sandbox.showJobs();
+  let seenBefore = null;
+  for (let i = 0; i < 400 && seenBefore === null; i++) {
+    await Promise.resolve();
+    if (first.state.calls.slice(calls0).some((c) => c[0] === 'fetch_published_profiles')) seenBefore = first.profilesHost.innerHTML;
+  }
+  ok(seenBefore !== null && cardsOf(seenBefore).join() === 'kept-job' && !seenBefore.includes('jobs-feed-loading'),
+    '839-3 the kept board is on the screen by the time the server is asked');
+  await opening; await settle();
+  ok(cardsOf(first.profilesHost.innerHTML).join() === 'kept-job,new-job', '839-4 the fresh board replaces the kept one — ' + cardsOf(first.profilesHost.innerHTML));
+  ok(JSON.parse(first.sandbox.localStorage.getItem(KEY)).board.items.length === 2, '839-5 and is what is kept from then on');
+
+  // a new start of the app: the kept board of the same account and the same profile is shown; another account or another rank is not
+  const kept = first.sandbox.localStorage.getItem(KEY);
+  const cold = boot({ profiles: [], profilesThrow: true, login: me });
+  cold.sandbox.localStorage.setItem(KEY, kept);
+  await cold.sandbox.showJobs(); await settle();
+  ok(cardsOf(cold.profilesHost.innerHTML).join() === 'kept-job,new-job', '839-6 after a restart, with no network, the kept board is shown');
+  const other = boot({ profiles: [], profilesThrow: true, login: { logged_in: true, email: 'other@example.com' } });
+  other.sandbox.localStorage.setItem(KEY, kept);
+  await other.sandbox.showJobs(); await settle();
+  ok(cardsOf(other.profilesHost.innerHTML).length === 0 && other.profilesHost.innerHTML.includes('jobs-feed-error'), '839-7 the board kept for one account is not shown to another');
+  const moved = boot({ profiles: [], profilesThrow: true, login: me, personal: { ...PERSONAL_READY, rank: 'Chief Engineer' } });
+  moved.sandbox.localStorage.setItem(KEY, kept);
+  await moved.sandbox.showJobs(); await settle();
+  ok(cardsOf(moved.profilesHost.innerHTML).length === 0, '839-8 nor after the rank of the profile changed');
+
+  // a response delivered now is in the kept copy at once (№605 must not come back through the copy)
+  ok(first.sandbox.jobsProfileRememberReceipt('new-job', { ...RECEIPT_ACK, profile_id: 'new-job' }) === true
+    && !!(JSON.parse(first.sandbox.localStorage.getItem(KEY)).board.receipts || {})['new-job'], '839-9 a response delivered in this session is written into the kept board');
+  const after = boot({ profiles: [], profilesThrow: true, login: me });
+  after.sandbox.localStorage.setItem(KEY, first.sandbox.localStorage.getItem(KEY));
+  await after.sandbox.showJobs(); await settle();
+  ok(cardsOf(after.profilesHost.innerHTML).join() === 'kept-job', '839-14 so after a restart with no network the job answered is not offered as new — ' + cardsOf(after.profilesHost.innerHTML));
+  // the board is read before Jobs is opened
+  const warm = boot({ profiles: [A], login: me });
+  await settle();
+  ok(typeof warm.sandbox.jobsBoardWarm === 'function', '839-10 jobsBoardWarm exists');
+  if (typeof warm.sandbox.jobsBoardWarm === 'function') {
+    await warm.sandbox.jobsBoardWarm(); await settle();
+    ok(!!warm.sandbox.localStorage.getItem(KEY) && warm.state.calls.some((c) => c[0] === 'fetch_published_profiles'), '839-11 the board is read and kept without the screen');
+    const n = warm.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length;
+    await warm.sandbox.jobsBoardWarm(); await settle();
+    ok(warm.state.calls.filter((c) => c[0] === 'fetch_published_profiles').length === n, '839-12 a board just read is not read again in advance');
+    warm.state.profilesThrow = true;
+    await warm.sandbox.showJobs(); await settle();
+    ok(cardsOf(warm.profilesHost.innerHTML).join() === 'kept-job', '839-13 Jobs opened after that shows it at once');
+  }
+  ok(/jobsBadgeRefresh\(false\);[^\n]*\n\s*jobsBoardWarm\(\);/.test(html), '839-15 the board is prepared when the seafarer’s bars are drawn, before Jobs is pressed');
+
+  // the Jobs of the owner's account (tabs): the list and an opened job come from the kept board too
+  const app = boot({ profiles: [{ ...A, vessel_specific: true }], login: me });
+  await settle();
+  const s = app.sandbox;
+  s.profilePilotAllowed = true; s.mobileView = 'jobsPilot'; s.mobileScrollMainTop = () => {};
+  app.document.parse(s.pilotJobsListShell());
+  await s.loadJobsProfiles(PERSONAL_READY); await settle();
+  app.state.profilesThrow = true; s.pilotJobsBoard = null;
+  app.document.parse(s.pilotJobsListShell());
+  await s.loadJobsProfiles(PERSONAL_READY); await settle();
+  const list = app.document.getElementById('pj-results').innerHTML;
+  ok(list.includes('kept-job') && !list.includes('jobs-feed-error') && !list.includes('jobs-feed-loading'), '839-16 the tabbed Jobs shows the kept board with no network — ' + list.slice(0, 100));
 }
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
