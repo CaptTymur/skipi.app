@@ -649,12 +649,15 @@ function renderRecentVesselReviews(items){
         return h;
     }
     h+='<div class="vdb-list">';
+    var oneType=vdbRecentChosen().length===1;
     shown.forEach(function(item){
         var imo=normalizeImo(item.imo);
         if(!imo)return;
         var name=item.name_current||('IMO '+imo);
         var meta=[];
-        if(item.vessel_type)meta.push(vdbRecentTypeName(vdbRecentTypeLabel(item.vessel_type)));
+        // Case 973 (owner 23.12.2026): a row does not repeat what every row says — the type is left out when
+        // one type is chosen, and «small sample» stays on the vessel's card (the row gives the number of reviews).
+        if(item.vessel_type&&!oneType)meta.push(vdbRecentTypeName(vdbRecentTypeLabel(item.vessel_type)));
         if(item.flag_current)meta.push(item.flag_current);
         if(item.latest_review_at)meta.push('latest '+vdbDate(item.latest_review_at));
         meta.push((item.review_count||0)+' review'+(Number(item.review_count)===1?'':'s'));
@@ -665,7 +668,6 @@ function renderRecentVesselReviews(items){
             // review, as the Port DB feed does; the number of reviews stays in the line below.
             if(isFinite(n)&&n>0){
                 stars='<span data-qa="vdb-recent-stars" title="'+escAttr(n.toFixed(1)+' / 5')+'" style="color:var(--yellow);letter-spacing:1px;font-weight:400;white-space:nowrap;">'+vdbStarLine(n)+'</span>';
-                rating=vesselRatingSampleText(item.review_count,item.low_sample);
             }
         }else if(item.signals_available){
             rating=' · rating locked';
