@@ -72,9 +72,10 @@ const run = (code) => vm.runInContext(code, ctx);
 const fields = () => run('CH_PORT_GROUPS.reduce(function(a,g){ return a.concat(g.fields.map(function(f){ return f[0]; })); },[])');
 // case 733: the home hands the screen the profile, the one tab rail and the chartering tabs, tiles and button of a port
 vm.runInContext((html.match(/\/\/ \[skipi-rail:begin\][\s\S]*?\/\/ \[skipi-rail:end\]/) || [''])[0], ctx);
-const mount = () => run('SkipiPortDb.mount')(rootEl, { invoke: sandbox.invoke, lang: sandbox.getUiLang, toast: sandbox.showToast, portExtra: run('charteringPortBlock'), listExtra: run('charteringPortList'),
+// Case 967: the screen opens on the map; these checks are about the list and the card, so they start from «Ports».
+const mount = () => { run('SkipiPortDb.mount')(rootEl, { invoke: sandbox.invoke, lang: sandbox.getUiLang, toast: sandbox.showToast, portExtra: run('charteringPortBlock'), listExtra: run('charteringPortList'),
   profile: () => (sandbox.currentAccountType === 'broker' ? 'chartering' : sandbox.currentAccountType === 'crewing' ? 'crewing' : 'seafarer'), rail: run('skipiRailHtml'),
-  portTabs: run('charteringPortTabs'), portTiles: run('charteringPortTiles'), portAction: run('charteringPortAction'), portActionRun: run('charteringPortActionRun') });
+  portTabs: run('charteringPortTabs'), portTiles: run('charteringPortTiles'), portAction: run('charteringPortAction'), portActionRun: run('charteringPortActionRun') }); if (run('SkipiPortDb._pm.screen') === 'map') run('SkipiPortDb.view')('port'); };
 const railTabs = () => (rootEl.innerHTML.match(/data-rail-tab="[a-z_]+" aria-selected="(?:true|false)"/g) || []).map((m) => m.replace(/data-rail-tab="([a-z_]+)" aria-selected="(true|false)"/, (a, k, on) => k + (on === 'true' ? '*' : '')));
 
 // ---- the structure taken from the module's port record ------------------------
