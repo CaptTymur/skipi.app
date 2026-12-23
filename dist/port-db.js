@@ -637,7 +637,7 @@
     return '<div class="pdbm-bar' + (map ? ' pdbm-night' : '') + '" data-qa="port-view-bar">'
       + (map ? '<div class="pdbm-ask"><input type="search" id="pdbm-q" data-qa="port-map-search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="' + esc(t('Find a port', 'Найти порт'))
         + '" placeholder="' + esc(t('Port or country', 'Порт или страна')) + '" value="' + esc(pm.q) + '" oninput="SkipiPortDb.mapSearch(this.value)"><div class="pdbm-found" id="pdbm-found" data-qa="port-map-found"' + (pm.q.trim() ? '' : ' hidden') + '>' + pmFoundHtml() + '</div></div>' : '<span></span>')
-      + '<div class="pdbm-toggle" role="group" aria-label="' + esc(t('View', 'Вид')) + '">' + side('map', t('Map', 'Карта')) + side('port', t('Ports', 'Порты')) + '</div></div>';
+      + '<div class="pdbm-toggle" role="group" aria-label="' + esc(t('View', 'Вид')) + '">' + side('map', t('Chart', 'Карта')) + side('port', t('Ports', 'Порты')) + '</div></div>';
   }
   // «Port or country»: a port by its name or code first; a country by its name in the language of the screen.
   function pmFind(q) {
