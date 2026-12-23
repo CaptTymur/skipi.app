@@ -198,6 +198,20 @@ body.mobile-mode .mobile-vdb-demo-card .vdb-demo-state-grid { grid-template-colu
 .vdbx-arrows button { width:48px; height:48px; border:1.5px solid #EAF3F5; border-radius:50%; background:none; color:#EAF3F5; display:grid; place-items:center; cursor:pointer; }
 .vdbx-fresh { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:20px 40px; }
 .vdbx-fresh p { margin:0 0 6px; font-size:17px; line-height:1.35; }
+.vdbx-stars { position:relative; display:inline-block; font-size:16px; line-height:1; white-space:nowrap; color:rgba(128,128,128,.4); }
+.vdbx-stars-on { position:absolute; left:0; top:0; overflow:hidden; white-space:nowrap; color:#FFB454; }
+.vdb-head-rating .vdbx-stars { font-size:18px; }
+.vdbx-count { min-width:64px; text-align:center; font-size:15px; font-weight:600; align-self:center; }
+.vdbx-arrows button[disabled] { opacity:.35; cursor:default; }
+.vdbx-one { touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+.vdbx-one-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:6px 16px; margin-bottom:10px; }
+.vdbx-one-head strong { font-size:20px; color:#fff; }
+.vdbx-one-avg { display:inline-flex; align-items:center; gap:8px; font-size:15px; white-space:nowrap; }
+.vdbx-ship-one { display:block; max-width:420px; margin:6px 0 12px; color:#EAF3F5; }
+.vdbx-one-facts { margin:0 0 6px; display:grid; gap:6px; }
+.vdbx-one-facts div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 16px; font-size:15px; }
+.vdbx-one-facts dt { color:#B9D3DC; } .vdbx-one-facts dd { margin:0; font-weight:600; }
+.vdbx-one-hint { margin:8px 0 0; font-size:14px; color:#FFC67D; }
 .vdbx-link { min-height:44px; padding:0; border:0; background:none; color:#FFC67D; font:inherit; font-weight:500; text-decoration:underline; text-underline-offset:4px; cursor:pointer; text-align:left; }
 .vdbx-back { flex:none; min-height:44px; padding:0 20px; border:1.5px solid var(--text); border-radius:24px; background:transparent; color:var(--text); font:inherit; font-weight:500; cursor:pointer; }
 /* the card: «Vessel condition» and «Company» first, the other six as bars; all out of 10 */
@@ -245,7 +259,7 @@ body.mobile-mode .mobile-vdb-demo-card .vdb-demo-state-grid { grid-template-colu
   .vdbx-scene-one { min-height:190px; }
   .vdbx-deep { padding:12px 16px 24px; border-radius:0 0 12px 12px; }
   .vdbx-deep-head h3 { font-size:20px; }
-  .vdbx-arrows { display:none; }
+  .vdbx-arrows button { width:44px; height:44px; }
   .vdbx-tools { justify-content:flex-start; }
   .vdbx-one { padding:24px 12px 24px; }
   .vdb-card733[data-view="raid"] .vdb-head-main h2 { font-size:26px; }
