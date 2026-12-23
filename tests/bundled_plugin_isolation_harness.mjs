@@ -8977,10 +8977,10 @@ async function s1Boot(map, consent, opts) {
 
 {
   section('agents-cases #9 — the introduction at the first sign-in of a new account: once per account, then the first action');
-  let answer = { items: [], unread: 0, seen_at: '', intro: false }, calls = [];
+  let answer = { items: [], unread: 0, seen_at: '', intro: false }, calls = [], actDuringWait = false;
   const app = bootApp({ invokeOverride: async (cmd) => {
     calls.push(cmd);
-    if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; return answer; }
+    if (cmd === 'notifications_list') { if (answer instanceof Error) throw answer; if (actDuringWait) app.sandbox.introActed = true; return answer; }
     if (cmd === 'intro_seen') return { intro: false };
     return undefined;
   } });
@@ -8998,6 +8998,13 @@ async function s1Boot(map, consent, opts) {
   ok(await s.introMaybe('seafarer') === false && ran === null && !calls.includes('intro_seen'), '#9: no network — nothing is shown and nothing is marked');
   answer = { items: [], unread: 0, seen_at: '', intro: true }; calls = [];
   ok(await s.introMaybe('broker') === true && ran === 'broker' && calls.includes('intro_seen'), '#9: a new account sees its role\'s introduction, and it is marked shown on the server');
+  // case 977: the introduction is marked shown the moment it opens, and never opens over work already begun
+  let seenWhenOpened = null; s.introRun = async (role) => { ran = role; seenWhenOpened = calls.includes('intro_seen'); return true; };
+  ran = null; calls = [];
+  ok(await s.introMaybe('crewing') === true && seenWhenOpened === true, '977: it is marked shown when it opens — a visit left without Skip does not bring it back');
+  ran = null; calls = []; actDuringWait = true;
+  ok(await s.introMaybe('crewing') === false && ran === null && calls.includes('intro_seen'), '977: the person already pressed something while the server was asked — no introduction over the wizard, and it is marked shown');
+  actDuringWait = false; s.introRun = async (role) => { ran = role; return true; };
   ran = null; calls = [];
   ok(await s.introMaybe('owner') === false && ran === null && !calls.includes('intro_seen'), '#9: a role without an introduction is left alone');
   s.setTimeout = (fn, ms) => { if ((ms || 0) <= 300) fn(); return 0; };   // the sandbox timer is a stub: run the short waits at once, never the 6 s fallback
