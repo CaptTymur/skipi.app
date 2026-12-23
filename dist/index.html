@@ -8494,6 +8494,9 @@ function hoodTabKey(view){
 }
 // The tab a screen belongs to: a module in the bar is its own tab; the rest is opened from the Home grid.
 function hoodTabOf(view){
+    // Case 973: the screen «Trust rating» has the view name 'profile' but is opened from the Home grid - it is not the
+    // Profile tab of the bar (that one is the seafarer's profile, 'seafarerProfile').
+    if(String(view||'')==='profile')return 'home';
     var k=hoodTabKey(view);
     return hoodRail().indexOf(k)>=0?k:'home';
 }
@@ -11162,7 +11165,9 @@ async function renderMobileCv(){
             h+='<div class="mobile-actions" style="margin-bottom:10px;"><button class="btn btn-accent mobile-grow" type="button" onclick="mobileExportCv(\'pdf\')">Export .pdf</button><button class="btn btn-outline mobile-grow" type="button" onclick="mobileExportCv(\'docx\')">Export .docx</button></div>';
         }
         if(missing){
-            h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Часть полей заполняется на десктопе: Settings → Seafarer profile':'Some fields are filled on desktop: Settings → Seafarer profile')+'</div>';
+            // Case 973: the empty fields are filled right here, in the seafarer's profile - the phone no longer sends him to a computer
+            if(seafarerProfileOpen()&&typeof SeafarerPilot!=='undefined')h+='<button class="btn btn-outline" type="button" data-qa="mobile-cv-fill" style="width:100%;min-height:44px;margin-bottom:10px;" onclick="SeafarerPilot.open()">'+mobileEsc(ru?'Заполнить пустые поля':'Fill in the empty fields')+'</button>';
+            else h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Часть полей заполняется на десктопе: Settings → Seafarer profile':'Some fields are filled on desktop: Settings → Seafarer profile')+'</div>';
         }
         var layout=mobileCvLayout();
         if(mobileCvLayoutsAvailable())h+=mobileCvLayoutTabsHtml(layout,ru);
