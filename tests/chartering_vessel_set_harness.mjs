@@ -190,7 +190,7 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   let personal = { preferred_vessel_types: 'bulk_carrier' };
   const feed = { console, JSON, String, Array, Number, isFinite, Promise,
     esc: (v) => String(v == null ? '' : v), escAttr: (v) => String(v == null ? '' : v), getUiLang: () => 'en', logError() {},
-    normalizeImo: (v) => (/^\d{7}$/.test(String(v)) ? String(v) : ''), vdbDate: (v) => String(v).slice(0, 10), vesselRatingSampleText: () => '',
+    normalizeImo: (v) => (/^\d{7}$/.test(String(v)) ? String(v) : ''), vdbDate: (v) => String(v).slice(0, 10), vesselRatingSampleText: () => ' · small sample',
     vdbStarLine: vm.runInNewContext('(' + fnSource(vdb, 'vdbStarLine') + ')', { Number, Math, isFinite }), // issue 6: rows draw stars
     vdbLabel: (v) => String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
     jobsVesselTypeLabel: (v) => forms[String(v).toLowerCase().replace(/[^a-z0-9]+/g, '_')] || String(v),
@@ -209,10 +209,20 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   ok(feed.asked && feed.asked.limit === 25, 'case 504: the feed asks for the 25 latest rated vessels');
   ok(rows() === 2 && host.innerHTML.includes('MAI TAI') && host.innerHTML.includes('ESPERITA') && !host.innerHTML.includes('IRENES RAINBOW'), 'case 504: by default only vessels of the seafarer\'s own type are shown, whatever spelling the base uses');
   ok(/Bulk Carrier · my type/.test(host.innerHTML) && /data-qa="vdb-recent-type-all"/.test(host.innerHTML), 'case 504: his type is marked, and «All types» is one tap away');
+  const metaOf = (name) => ((host.innerHTML.split('data-qa="vdb-recent-row"').find((r) => r.includes(name)) || '').split('class="vdb-row-meta">')[1] || '').split('</div>')[0];
+  ok(metaOf('ESPERITA') === '2 reviews', 'case 973: with one type chosen a row does not repeat that type, and «small sample» is not said in every row — got «' + metaOf('ESPERITA') + '»');
   feed.vdbRecentToggle('Container');
   ok(rows() === 3 && host.innerHTML.includes('IRENES RAINBOW') && JSON.parse(kept['skipi-vdb-recent-types-v1']).length === 2, 'case 504: another type is added by a tap and the choice is kept on the device');
   feed.vdbRecentAll();
   ok(rows() === 4, 'case 504: «All types» shows every rated vessel');
+  ok(metaOf('JOLLY EXPRESS') === 'RoRo · 1 review' && metaOf('ESPERITA') === 'Bulk Carrier · 2 reviews', 'case 973: with all types shown each row names its type — got «' + metaOf('JOLLY EXPRESS') + '»');
+  {
+    const css = read('dist', 'vessel-db.css');
+    const rule = (css.match(/#mobile-vdb-list \.vdb-list \.vdb-row\s*\{([^}]*)\}/) || [])[1] || '';
+    ok(/border-left:\s*0/.test(rule) && /background:\s*transparent/.test(rule) && /border-bottom:\s*1px solid var\(--border\)/.test(rule),
+      'case 973: on the phone the feed is a plain list — a thin line under a row, no side bar and no plate');
+    ok(/#mobile-vdb-list \.vdb-section\s*\{[^}]*border:\s*0/.test(css), 'case 973: on the phone the feed has no frame around the list');
+  }
   await feed.loadRecentVesselReviews();
   ok(rows() === 4, 'case 504: the kept choice is used when the screen opens again');
   delete kept['skipi-vdb-recent-types-v1']; personal = { preferred_vessel_types: 'Tanker (Chemical)' };
