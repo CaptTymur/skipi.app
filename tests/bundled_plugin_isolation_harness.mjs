@@ -8849,7 +8849,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,document_access,rank,release,sea,shortlisted,support,updated,vessel_added,vessel_notice,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,crv,document_access,rank,release,sea,shortlisted,support,updated,vessel_added,vessel_notice,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -10935,6 +10935,70 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     '926: «Save» of the profile form checks the rank at once');
   personal.rank = ''; await s.notifRefresh();
   ok(/concat\(own,supportBellItems\(\)\)\.concat\(rankBellItems\(\),seaBellItems\(\)\)/.test(HTML) && /if\(typeof notifRankSync==='function'\)notifRankSync\(\);/.test(HTML), '926: the notice is a row of the bell, and closing Settings checks the rank again');
+}
+
+{
+  section('case 970, slice D — one reminder in the bell three days after «Later», none when the review is sent');
+  // tasks/137.md: «Позже» сохраняет черновик; напоминание одно, через три дня. The row is worked out on the device from the
+  // draft and the vault as they are now: nothing is stored on the server and no letter is sent.
+  const { sandbox: s } = bootApp({ platform: 'linux' });
+  await efSettle();
+  let work = [{ id: 7, vessel_name: 'TRADER', imo: '9074729' }, { id: 8, vessel_name: 'OTHER', imo: '9321483' }];
+  s.invoke = async (cmd) => {
+    if (cmd === 'get_seafarer_personal') return { first_name: 'Ivan', surname: 'Petrov', rank: 'Master' };
+    if (cmd === 'get_work_history') { if (work === null) throw new Error('vault locked'); return work.slice(); }
+    if (cmd === 'notifications_list') return { items: [], seen_at: '2026-12-22T02:00:00' };
+    if (cmd === 'document_access_list') return { items: [] };
+    return {};
+  };
+  s.currentAccountType = 'seafarer';
+  const crvOf = (n) => n.items.filter((x) => x.kind === 'crv');
+  const DAY = 86400000, key = 'skipi-contract-review-draft:7';
+  const draft = (ago, more) => s.localStorage.setItem(key, JSON.stringify(Object.assign({ score: { technical_condition: 8 }, tags: [], text: '', step: 'score', _saved_at: Date.now() - ago }, more || {})));
+  draft(2 * DAY);
+  let n = await s.notifRefresh();
+  ok(crvOf(n).length === 0, '970 D: a draft two days old is not reminded of yet');
+  draft(3 * DAY + 60000);
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 1 && n.unread === 1, '970 D: three days after «Later» the bell has one row, and the bubble counts it — rows ' + crvOf(n).length + ', unread ' + n.unread);
+  const row = crvOf(n)[0], card = s.notifItemHtml(row, n.seen_at);
+  ok(card.includes('Your review of TRADER is not sent yet.') && /data-qa="notif-crv"[^>]*>Finish the review</.test(card) && /data-qa="notif-icon"[^>]*><svg[^>]*><(?:circle|path) /.test(card),
+    '970 D: the row names the vessel, carries «Finish the review» and its sign');
+  const keepLang = s.getUiLang; s.getUiLang = () => 'ru';
+  const ruCard = s.notifItemHtml(row, n.seen_at);
+  ok(ruCard.includes('Отзыв о судне TRADER ещё не отправлен.') && />Закончить отзыв</.test(ruCard), '970 D: the same in Russian');
+  s.getUiLang = keepLang;
+  const key970 = s.notifKey(row), at970 = row.at;
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 1 && s.notifKey(crvOf(n)[0]) === key970 && crvOf(n)[0].at === at970, '970 D: the next sign-in does not double the row or move it');
+  // «once»: a draft edited again keeps the day it was first put off, so the same row stands and a read row stays read
+  s.crvState = { entry: work[0], score: { technical_condition: 9 }, tags: [], text: '', step: 'later', from: 'crew', sent: false };
+  s.crvDraftSave(); s.crvState = null;
+  const kept = JSON.parse(s.localStorage.getItem(key));
+  n = await s.notifRefresh();
+  ok(kept.score.technical_condition === 9 && crvOf(n).length === 1 && s.notifKey(crvOf(n)[0]) === key970, '970 D: saving the draft again does not start the three days anew — the row is the same one');
+  const set = s.notifReadSet(); set[key970] = 1; s.notifReadKeep(set);
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 1 && n.unread === 0, '970 D: a row that was tapped is not raised a second time');
+  const opened = []; const keepOpen = s.contractReviewOpen;
+  s.contractReviewOpen = async (id) => { opened.push(id); };
+  s.notifAct(null, 'crv', '7', 'TRADER'); await efSettle();
+  ok(opened.length === 1 && opened[0] === 7, '970 D: «Finish the review» opens the review of that contract — ' + JSON.stringify(opened));
+  s.contractReviewOpen = keepOpen;
+  work = [{ id: 7, vessel_name: 'TRADER', imo: '9074729', local_review: { id: 1, overall_rating: 4 } }, work[1]];
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 0, '970 D: a contract that already has a review is not reminded of, even with a draft left on the device');
+  work = [{ id: 7, vessel_name: 'TRADER', imo: '9074729' }, work[1]];
+  s.crvDraftClear(7);
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 0, '970 D: no draft — no row');
+  draft(5 * DAY); work = null;
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 0, '970 D: a vault that could not be read is told nothing');
+  work = [{ id: 7, vessel_name: 'TRADER', imo: '9074729' }]; s.currentAccountType = 'crewing';
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 0, '970 D: another profile type gets no such row');
+  s.currentAccountType = 'seafarer'; s.localStorage.removeItem(key);
 }
 
 {
