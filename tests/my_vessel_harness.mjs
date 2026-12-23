@@ -47,14 +47,19 @@ ok(!moduleJs.includes('vessel-file-rate') && moduleJs.includes("' type=\"button\
   '0.2.4 / case 863: the «Rate» link is gone; the handshake with the trust of the file is a button that opens its rating');
 // 0.2.5 (owner 20.12.2026, for 0.4.228): Files opens a second rail right under the first — Drawings · Manuals · Documents —
 // on the same rail of Skipi; an upload goes into the chosen section, there is no free «Section» field any more
-ok(['0.2.5', '0.2.6'].includes(pinLines[0]) && moduleJs.includes('class="svm-tabs svm-subtabs sk-rail" role="tablist" data-qa="vessel-file-tabs"') && moduleJs.includes("var FILE_SECTION = { drawings: 'Drawings', manuals: 'Manuals', documents: 'Documents' };")
+ok(['0.2.5', '0.2.6', '0.2.7'].includes(pinLines[0]) && moduleJs.includes('class="svm-tabs svm-subtabs sk-rail" role="tablist" data-qa="vessel-file-tabs"') && moduleJs.includes("var FILE_SECTION = { drawings: 'Drawings', manuals: 'Manuals', documents: 'Documents' };")
   && moduleJs.includes("section: FILE_SECTION[state.fileTab]") && !moduleJs.includes('vessel-stage-section') && /\.svm-subtabs\{margin-top:-14px;\}/.test(moduleCss),
   '0.2.5: Files opens the second rail Drawings · Manuals · Documents; an upload goes into the chosen one');
 // 0.2.6 (owner 21.12.2026, cases 928 and 929): each picked file shows where it is — waiting, going up with the seconds,
 // saved, or not uploaded and why with «Try again»; Skipi reads no photo or scan, so nothing promises minutes of reading
-ok(pinLines[0] === '0.2.6' && moduleJs.includes('data-qa="vessel-stage-state-\' + i + \'" role="status"') && moduleJs.includes('data-qa="vessel-stage-retry-\' + i + \'"')
+ok(['0.2.6', '0.2.7'].includes(pinLines[0]) && moduleJs.includes('data-qa="vessel-stage-state-\' + i + \'" role="status"') && moduleJs.includes('data-qa="vessel-stage-retry-\' + i + \'"')
   && moduleJs.includes('<details class="svm-more" data-qa="vessel-rights-more">') && !moduleJs.includes('read for the assistant') && moduleJs.includes("f.text_state === 'picture'"),
   '0.2.6 / cases 928, 929: the state of each file, «Try again» for a failed one, the consent folds, no promise of reading');
+// 0.2.7 (owner 22-23.12.2026, case 970): the button that leaves the vessel reads «I signed off», and the home is told which
+// vessel was left - it opens the review of the contract on that vessel
+ok(pinLines[0] === '0.2.7' && moduleJs.includes("btn(t('I signed off', 'Я списался'), 'askLeave(true)', { qa: 'vessel-leave' })") && !moduleJs.includes('Сойти с судна')
+  && moduleJs.includes("typeof deps.afterLeave === 'function'") && /afterLeave: function\(v\)\{ if\(v&&v\.imo\)contractReviewFromImo\(v\.imo\); \}/.test(pageHtml),
+  '0.2.7 / case 970: «I signed off» - and the home opens the review of the contract on the vessel that was left');
 ok(/\.sp-tabs,\.sk-rail \{[^}]*overflow-x:auto[^}]*scrollbar-width:none/.test(pageHtml) && /\.sp-tab,\.sk-rail-tab \{[^}]*min-height:46px;padding:8px 12px;color:var\(--text2\);[^}]*font-size:14px;line-height:20px;font-weight:400/.test(pageHtml) && /\.sp-tab\[aria-selected=true\],\.sk-rail-tab\[aria-selected=true\] \{border-bottom-color:var\(--accent\);color:var\(--accent\)\}/.test(pageHtml), '733-33: the rail of the Professional profile and the rail of the modules are one set of styles in the page');
 const vesselCss = read('dist', 'skipi-vessel.css');
 ok(/\.svm-tab\{[^}]*font-size:14px;line-height:20px;font-weight:400;min-height:46px;padding:8px 12px;/.test(vesselCss) && !/\.svm-tab\{[^}]*font-weight:600/.test(vesselCss), '733-33: the module\'s own styles repeat the same look — regular weight, 46 px, 8 × 12 px');

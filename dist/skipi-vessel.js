@@ -24,7 +24,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.2.6';
+  var VERSION = '0.2.7';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
   var CASE_TEXT_MAX = 4000;
@@ -475,8 +475,8 @@
       + '<div class="svm-vessel-meta">IMO ' + esc(v.imo) + (sp.since ? ' · ' + esc(t('since ', 'с ') + whenText(sp.since)) : '') + ' · ' + esc(t('aboard: ', 'на борту: ') + (sp.crew || []).length) + '</div>'
       + '<div class="svm-actions">';
     h += state.leaving
-      ? btn(t('Yes, leave', 'Да, сойти'), 'leave()', { primary: true, qa: 'vessel-leave-yes' }) + btn(t('Stay', 'Остаться'), 'askLeave(false)', { qa: 'vessel-leave-no' })
-      : btn(t('Leave the vessel', 'Сойти с судна'), 'askLeave(true)', { qa: 'vessel-leave' });
+      ? btn(t('Yes, I signed off', 'Да, списался'), 'leave()', { primary: true, qa: 'vessel-leave-yes' }) + btn(t('Stay', 'Остаться'), 'askLeave(false)', { qa: 'vessel-leave-no' })
+      : btn(t('I signed off', 'Я списался'), 'askLeave(true)', { qa: 'vessel-leave' });
     h += '</div>';
     if (state.leaving) h += '<div class="svm-hint">' + esc(t('After leaving you no longer see the crew, the board, the cases and the files. What you left stays with the vessel.', 'Сойдя с судна, вы перестанете видеть экипаж, доску, кейсы и файлы. То, что вы оставили, остаётся судну.')) + '</div>';
     h += '</div>' + tabsHtml();
@@ -535,7 +535,15 @@
     },
     askLeave: function (on) { state.leaving = !!on; rerender(); },
     leave: function () {
-      call('leave', [], function (res) { setSpace(res); state.text = ''; state.reported = {}; toast(t('You left the vessel.', 'Вы сошли с судна.'), 'info'); });
+      // 0.2.7 (owner 22-23.12.2026, case 970): signing off is the moment to say how the contract was - the home is told
+      // which vessel was left and opens its review; a home without `afterLeave` gets the toast, as before.
+      var left = state.space && state.space.vessel ? { imo: String(state.space.vessel.imo || ''), name: String(state.space.vessel.name || '') } : null;
+      call('leave', [], function (res) {
+        setSpace(res); state.text = ''; state.reported = {};
+        var told = false;
+        if (left && typeof deps.afterLeave === 'function') { try { deps.afterLeave(left); told = true; } catch (e) { told = false; } }
+        if (!told) toast(t('You left the vessel.', 'Вы сошли с судна.'), 'info');
+      });
     },
     post: function () {
       var text = state.text.trim();
