@@ -8675,81 +8675,103 @@ async function s1Boot(map, consent, opts) {
         r = await s.reviewPost(payload, entry);
         ok(r.ok && calls.length === 1 && calls[0][0] === 'fetch', 'case 315: in the browser the review goes as before (the web already sends it through the account)');
         Object.assign(s, { invoke: saved.invoke, apiFetch: saved.apiFetch, hostPlatform: saved.host });
-        ok((HTML.match(/apiFetch\('\/api\/reviews'/g) || []).length === 1 && /reviewPost\(payload,\{id:e\.id,overall_rating:rating/.test(HTML) && /reviewPost\(payload,\{id:s\.work\.id,overall_rating:sentSummary\.overall_rating/.test(HTML),
-          'case 315: both ways to publish a review (phone and desktop) use reviewPost');
+        ok((HTML.match(/apiFetch\('\/api\/reviews'/g) || []).length === 1 && (HTML.match(/reviewPost\(/g) || []).length === 2 && /reviewPost\(payload,\{id:s\.entry\.id,overall_rating:overall/.test(HTML),
+          'case 315: the one way to publish a review (case 970: the same screen on a phone, a computer and the web) uses reviewPost');
         const libRs = fs.readFileSync(path.join(DIST, '..', 'src-tauri', 'src', 'lib.rs'), 'utf8'), notifRs = fs.readFileSync(path.join(DIST, '..', 'src-tauri', 'src', 'commands', 'notifications.rs'), 'utf8');
         ok(/notifications::vessel_review_via_account,/.test(libRs) && /"\/api\/app\/reviews"/.test(notifRs) && /json!\(\{ "review": review, "entry": entry \}\)/.test(notifRs),
           'case 315: the app command posts {review, entry} to /api/app/reviews of the accounts server');
       }
-      // case 971 (owner 22.12.2026: «отлично. принимаю. берем.»): a review says what the seafarer said and nothing else -
-      // the stars go as the overall rating (not copied into every section), an empty field stays empty (the app writes no
-      // words), nothing that names the seafarer goes with a review on any way, and the form says what really goes
+      // case 970 (owner 22.12.2026: «беремся», «отлично. принимаю. берем.»; 23.12.2026: «старые формы удалить»): the review after
+      // a contract is the one form - scores out of 10 as given (at least three), the marks in two lists, a word to the reliever.
+      // Case 971 stays true in it: the app writes no words, copies no score, sends nothing that names the seafarer.
       {
-        const saved = { invoke: s.invoke, host: s.hostPlatform, state: s.REVIEW_FORM_STATE };
-        const asked = [], sent = [], eq971 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const saved = { invoke: s.invoke, host: s.hostPlatform, schema: s.fetchReviewSchema, state: s.crvState };
+        const asked = [], sent = [], local = [], eq970 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         s.hostPlatform = 'android';
         s.invoke = async (cmd, args) => {
           asked.push(cmd);
           if (cmd === 'get_or_create_review_pubkey') return 'phone-key-0000000000000001';
           if (cmd === 'compute_local_experience_hash') return 'ab'.repeat(16);
-          if (cmd === 'vessel_review_via_account') { sent.push(JSON.parse(JSON.stringify(args))); return { ok: true, feed_mark: 'via-account' }; }
+          if (cmd === 'vessel_review_via_account') { sent.push(JSON.parse(JSON.stringify(args))); return { ok: true, feed_mark: 'via-account', vessel_review_count: 3 }; }
+          if (cmd === 'record_local_vessel_review') { local.push(JSON.parse(JSON.stringify(args))); return null; }
           return null;
         };
-        const schema = { version_id: 'v1', definition: { sections: Array.from({ length: 16 }, (_, i) => ({ id: 'sec' + i })), warning_flags: [{ id: 'delayed_wages' }], minimum_required: { rated_sections: 10 } } };
+        const schema = { version_id: 'v1', definition: { sections: [], warning_flags: [{ id: 'salary_delays' }, { id: 'bullying_harassment' }, { id: 'delayed_crew_change' }] } };
+        s.fetchReviewSchema = async () => schema;
         const entry = { id: 'w1', imo: '9811000', position: 'Master', company: 'Example Shipco', sign_on: '2025-01-10', sign_off: '2025-07-01', vessel_name: 'EVER GIVEN' };
         const NAMES = ['public_seafarer_id', 'identity_vault_user_id'];
         const APP_WORDS = /Overall experience (was|needs)|No critical issue marked|acceptable parts of the contract|Some parts of the contract were acceptable|Общее впечатление|Критичных проблем не отмечено|Были отдельные нормальные/;
-        // a phone: five stars and nothing else
-        await s.mobileTryPublishAssessment(schema, { entry, tags: [], comment: '', rating: 5 }, {});
-        let rv = sent[sent.length - 1].review;
-        ok(rv.overall_rating === 5 && eq971(rv.section_ratings, []) && eq971(rv.item_ratings, []), '971: a phone sends the stars as the overall rating, without a rating of any section (got ' + rv.section_ratings.length + ' sections)');
-        ok(rv.best_thing === null && rv.worst_thing === null && rv.advice === null, '971: no comment written - no words sent (got ' + JSON.stringify([rv.best_thing, rv.worst_thing, rv.advice]) + ')');
-        ok(NAMES.every((k) => !(k in rv)) && !asked.includes('get_matchable_profile'), '971: nothing that names the seafarer goes with the review, and his profile is not even read for it');
-        ok(rv.rank_at_time === 'Master' && rv.company_at_time === 'Example Shipco' && rv.sign_on_bucket === '2025-H1' && rv.sign_off_bucket === '2025-H2', '971: the context of the contract goes as before - and the form now says so');
-        // his own comment goes once, where the stars put it
-        await s.mobileTryPublishAssessment(schema, { entry, tags: [], comment: '  Good cook.  ', rating: 4 }, {});
-        rv = sent[sent.length - 1].review;
-        ok(rv.best_thing === 'Good cook.' && rv.worst_thing === null && rv.advice === null, '971: with four or five stars his comment is «best» - once, not copied into «advice»');
-        await s.mobileTryPublishAssessment(schema, { entry, tags: [], comment: 'Wages two months late.', rating: 2 }, {});
-        rv = sent[sent.length - 1].review;
-        ok(rv.worst_thing === 'Wages two months late.' && rv.best_thing === null && rv.advice === null && rv.overall_rating === 2, '971: with fewer stars his comment is «worst»');
-        const own = s.mobileBuildAssessmentSummary(schema, { entry, tags: [], comment: '', rating: 5 });
-        ok(own.best_thing === null && own.worst_thing === null && own.advice === null && own.overall_rating === 5, '971: his own copy of the review holds no words of the app either');
-        // a computer: the quick block is a review of its own
-        const form = (more) => Object.assign({ schema, sections: {}, warning_flags: [], best_thing: '', worst_thing: '', advice: '', quick_overall: 4, quick_tags: [], quick_comment: '',
-          work: entry, imo: '9811000', evidence_level: 'vault_experience', retro: false }, more || {});
-        s.REVIEW_FORM_STATE = form();
-        let v = s.validateReviewForm();
-        ok(v.ok && v.quick === true && v.rated === 0, '971: on a computer the overall rating alone is a review (' + JSON.stringify(v.errors) + ')');
-        rv = JSON.parse(JSON.stringify(s.reviewFormPayload(s.REVIEW_FORM_STATE, 'key', 'leh')));
-        ok(rv.overall_rating === 4 && eq971(rv.section_ratings, []) && rv.best_thing === null && rv.worst_thing === null && rv.advice === null && NAMES.every((k) => !(k in rv)),
-          '971: the form sends the stars as the overall rating - no sections, no words, no identity');
-        ok(s.computeLocalReviewOverall(s.REVIEW_FORM_STATE) === 4, '971: his own copy shows the stars he gave');
-        s.REVIEW_FORM_STATE = form({ quick_comment: 'Fair master.', best_thing: 'Good food', quick_overall: 5 });
-        rv = JSON.parse(JSON.stringify(s.reviewFormPayload(s.REVIEW_FORM_STATE, 'key', 'leh')));
-        ok(rv.best_thing === 'Good food' && rv.advice === 'Fair master.' && rv.worst_thing === null, '971: what he typed in a field stays there; the quick comment does not overwrite it');
-        s.REVIEW_FORM_STATE = form({ quick_overall: null });
-        v = s.validateReviewForm();
-        ok(!v.ok && /overall rating in stars/.test(v.errors[0]), '971: neither stars nor sections - the form asks for one of them (' + v.errors[0] + ')');
-        const rate = (n, r) => Object.fromEntries(Array.from({ length: n }, (_, i) => ['sec' + i, { mode: 'rough', rating: r, comment: '', items: {} }]));
-        s.REVIEW_FORM_STATE = form({ sections: rate(3, 4) });
-        v = s.validateReviewForm();
-        ok(!v.ok && /at least 10 rated sections/.test(v.errors[0]), '971: sections, once started, keep the rule of the schema');
-        s.REVIEW_FORM_STATE = form({ sections: rate(10, 3), quick_overall: 5 });
-        v = s.validateReviewForm();
-        rv = JSON.parse(JSON.stringify(s.reviewFormPayload(s.REVIEW_FORM_STATE, 'key', 'leh')));
-        ok(v.ok && !v.quick && rv.section_ratings.length === 10 && !('overall_rating' in rv) && rv.best_thing === null && rv.worst_thing === null,
-          '971: a review by sections goes by sections, without words nobody wrote and without a second overall rating');
-        ok(s.computeLocalReviewOverall(s.REVIEW_FORM_STATE) === 3, '971: by sections the overall is counted from them');
-        Object.assign(s, { invoke: saved.invoke, hostPlatform: saved.host, REVIEW_FORM_STATE: saved.state });
+        const state = (more) => Object.assign({ entry, entries: [entry], step: 'word', from: 'word', score: {}, tags: [], text: '', sent: false, sending: false, error: '', count: 0, ports: [], port: -1, adding: true, query: '', note: '', portsSaved: 0 }, more || {});
+        // what goes to the server
+        let st = state({ score: { condition: 7, food: 5, office: 9, shore: 8 }, tags: ['salary_on_time', 'bullying_harassment', 'bad_internet'], text: '  Bring your own router.  ' });
+        let rv = JSON.parse(JSON.stringify(s.crvPayload(st, schema, 'key', 'leh')));
+        ok(eq970(rv.section_ratings, [{ section_id: 'technical_condition', rating_mode: 'score10', score10: 7 }, { section_id: 'food_galley', rating_mode: 'score10', score10: 5 },
+          { section_id: 'company_attitude', rating_mode: 'score10', score10: 9 }, { section_id: 'shore_leave_welfare', rating_mode: 'items10' }]),
+          '970: every score goes out of 10 as he gave it, in its own section of the schema - and only the sections he scored (got ' + JSON.stringify(rv.section_ratings) + ')');
+        ok(eq970(rv.item_ratings, [{ section_id: 'shore_leave_welfare', item_id: 'shore_leave_access', score10: 8 }]), '970: shore leave is the one item of its section - the rest of that section is not filled');
+        ok(!('overall_rating' in rv) && rv.section_ratings.every((x) => !('section_rating' in x)), '970: no overall rating and no stars go with it - the server counts the average of what was scored');
+        ok(eq970(rv.good_flags, ['salary_on_time']) && eq970(rv.warning_flags, ['bullying_harassment']),
+          '970: the good marks and the problems go in two lists; a problem the schema does not know (bad internet) is not sent as a warning (got ' + JSON.stringify([rv.good_flags, rv.warning_flags]) + ')');
+        ok(rv.advice === 'Bring your own router.' && rv.best_thing === null && rv.worst_thing === null, '970: his word to the reliever goes as advice, once; the other fields stay empty');
+        ok(NAMES.every((k) => !(k in rv)) && rv.rank_at_time === 'Master' && rv.company_at_time === 'Example Shipco' && rv.sign_on_bucket === '2025-H1' && rv.sign_off_bucket === '2025-H2' && rv.vessel_imo === 9811000,
+          '970 / 971: nothing that names the seafarer goes with the review; the context of the contract goes as before');
+        rv = JSON.parse(JSON.stringify(s.crvPayload(state({ score: { load: 3, climate: 4, living: 2 } }), schema, 'key', 'leh')));
+        ok(rv.advice === null && eq970(rv.good_flags, []) && eq970(rv.warning_flags, []), '971: nothing written and nothing marked - no words and no marks are sent');
+        // the average only moves the picture
+        ok(s.crvAverage10({ condition: 7, food: 5, office: 9, shore: 8 }) === 7.25 && s.crvOverall5({ condition: 7, food: 5, office: 9, shore: 8 }) === 3.63 && s.crvMark({ condition: 7, food: 5, office: 9, shore: 8 }) === 4,
+          '970: the overall is the average of what he scored - 7.25 out of 10 is 3.63 on the scale of the stars');
+        ok(s.crvAverage10({}) === 0 && s.crvMark({}) === 0 && s.crvMark({ load: 1 }) === 1 && s.crvMark({ load: 10 }) === 5 && s.crvScoreOf({ load: 11 }, 'load') === 0 && s.crvScoreOf({ load: 2.5 }, 'load') === 0,
+          '970: nothing scored - no mark; a number that is not a whole 1..10 is not a score');
+        // the rules of the screen
+        st = state({ tags: ['good_food', 'salary_on_time'] });
+        s.crvSetScore(st, 'food', 6);
+        ok(eq970(st.tags, ['salary_on_time']) && s.crvTagsShown(st).every((x) => x.id !== 'good_food' && x.id !== 'poor_food') && s.crvTagsShown(st).length === 8,
+          '970: once food has a score, the two marks about food leave - they would only repeat it');
+        s.crvToggleTag(st, 'salary_delays');
+        ok(eq970(st.tags, ['salary_delays']), '970: a pair of opposites is never chosen together - the new one takes the place of the old');
+        s.crvToggleTag(st, 'salary_delays');
+        ok(eq970(st.tags, []), '970: a second tap takes the mark off');
+        ok(s.crvSetScore(st, 'load', 14) === true && st.score.load === 10 && s.crvSetScore(st, 'load', 10) === false, '970: a score stays within 1..10');
+        ok(s.CRV_SCORES.length === 8 && s.CRV_NEED === 3 && s.crvScored({ load: 1, food: 2 }).length === 2, '970: eight scores, at least three of them');
+        ok(s.crvSerious({ tags: ['bullying_harassment'] }) && s.crvSerious({ tags: ['unsafe_condition'] }) && !s.crvSerious({ tags: ['salary_delays'] }), '970: bullying or unsafe work marked - the closing screen offers SeafarerHelp');
+        // sending
+        s.crvState = state({ score: { condition: 7, food: 5, office: 9 }, text: 'Fair master.' });
+        await s.crvSend();
+        rv = sent[sent.length - 1];
+        ok(sent.length === 1 && rv.review.section_ratings.length === 3 && rv.review.advice === 'Fair master.' && rv.entry.id === 'w1' && rv.entry.overall_rating === 3.5 && rv.entry.summary.kind === 'contract_review',
+          '970: «Send without my name» posts the review through the account, with his own copy of it');
+        ok(s.crvState.sent === true && s.crvState.step === 'ports' && s.crvState.count === 3, '970: sent - the ports come next, and the closing screen knows how many reviews the vessel has now');
+        ok(local.length === 1 && local[0].overallRating === 3.5 && local[0].workHistoryId === 'w1' && local[0].summaryJson.scores10.length === 3, '970: the review is kept with the contract on the device');
+        ok(!asked.includes('get_matchable_profile'), '971: the profile is not even read for a review');
+        await s.crvSend();
+        ok(sent.length === 1, '970: a review that is sent is not sent again');
+        s.crvState = state({ score: { condition: 7, food: 5 } });
+        await s.crvSend();
+        ok(sent.length === 1 && s.crvState.step === 'crew' && s.crvState.sent === false, '970: fewer than three scores - nothing is sent, the screen of the scores opens');
+        s.invoke = async (cmd) => { if (cmd === 'vessel_review_via_account') throw new Error('offline'); if (cmd === 'get_or_create_review_pubkey') return 'k'; if (cmd === 'compute_local_experience_hash') return 'h'; return null; };
+        const savedFetch = s.apiFetch; s.apiFetch = async () => { throw new Error('offline'); };
+        s.crvState = state({ score: { condition: 7, food: 5, office: 9 } });
+        await s.crvSend();
+        ok(s.crvState.sent === false && s.crvState.step === 'word' && /draft|черновик/i.test(s.crvState.error) && local.length === 1, '970: no connection - the screen says it is not sent and keeps the draft; nothing is recorded as a review');
+        s.apiFetch = savedFetch;
+        ok(s.crvDoneText('EVER GIVEN', 1).includes('first') && /3 reviews/.test(s.crvDoneText('EVER GIVEN', 3)) && /2 more/.test(s.crvDoneText('EVER GIVEN', 3)) && /stories are open/.test(s.crvDoneText('EVER GIVEN', 5)),
+          '970: the closing words count the reviews of the vessel and what is left until the crews\' stories open');
+        const other = { id: 'w0', imo: '9300000', vessel_name: 'OLD ONE', sign_off: '2024-02-01' };
+        ok(s.crvNextEntry([entry, other, { id: 'w9', imo: '', vessel_name: 'NO IMO' }], 'w1').id === 'w0' && s.crvNextEntry([entry], 'w1') === null, '970: one earlier vessel without a review is offered to recall - never one without an IMO');
+        Object.assign(s, { invoke: saved.invoke, hostPlatform: saved.host, fetchReviewSchema: saved.schema, crvState: saved.state });
         // the page itself
-        ok(!APP_WORDS.test(HTML), '971: the page holds no ready-made words of a review');
-        ok(!/reviewIdentityContext|mobileSectionRatingsForSchema|applyQuickReviewPreset/.test(HTML), '971: the code that named the seafarer, copied the stars and filled the form is gone');
-        ok(!/anonymous review key|Сервер видит только анонимный ключ|anonymous vessel signal/.test(HTML)
-          && (HTML.match(/your rank, the company, the half-years the contract began and ended and its length/g) || []).length === 2
-          && (HTML.match(/должность, компания, полугодия начала и конца контракта и его длительность/g) || []).length === 2,
-          '971: the note of the form says what really goes with a review - on both forms, in both languages');
-        ok(/data-qa="review-quick-publish" onclick="publishQuickReview\(\)">'\+esc\(rvText\('Опубликовать оценку','Publish rating'\)\)/.test(HTML), '971: the button of the quick block publishes the rating - it no longer «fills the review»');
+        const CRV = HTML.slice(HTML.indexOf('// [contract-review-970:begin]'), HTML.indexOf('// [contract-review-970:end]'));
+        ok(CRV.length > 5000 && !APP_WORDS.test(HTML), '971: the page holds no ready-made words of a review');
+        ok(!/reviewIdentityContext|mobileSectionRatingsForSchema|applyQuickReviewPreset|mobileRenderAssessment|mobileSubmitAssessment|REVIEW_FORM_STATE|renderReviewForm|reviewFormPayload|publishQuickReview|review-form-overlay/.test(HTML),
+          '970: the two older forms are gone - the quick assessment of the phone and the long form of the computer');
+        ok(/function mobileStartAssessment\(entryId\)\{return contractReviewOpen\(entryId\);\}/.test(HTML) && /function openReviewFromEntryId\(entryId\)\{return contractReviewOpen\(entryId\);\}/.test(HTML) && /function openReviewFromImo\(imo\)\{return contractReviewFromImo\(imo\);\}/.test(HTML),
+          '970: every button that opened an older form opens the review after a contract');
+        ok(!/шторм|штиль|качает|рябь|storm|\bcalm\b|weather|погод/i.test(CRV.replace(/\/\/[^\n]*/g, '')), '970: the weather is a picture only - not a word about it on the screen');
+        ok(!/Не увидят|will not see|компания не видит/i.test(CRV) && /вашего имени в отзыве нет/.test(CRV) && /is not in the review/.test(CRV),
+          '970: the screen does not promise that companies cannot see a review while the server still shows it to them; it says the name is not in it');
+        ok(/role','dialog'/.test(CRV) && /aria-modal/.test(CRV) && /aria-valuetext/.test(CRV) && /prefers-reduced-motion/.test(CRV) && /prefers-reduced-motion:reduce\) \{ \.crv-move/.test(HTML),
+          '970: the window is a dialog, a score is read aloud with its word, and the sea stands still when the system asks for no motion');
+        ok(/CRV_HELP_URL='https:\/\/www\.seafarerhelp\.org\/'/.test(CRV), '970: the help link is SeafarerHelp');
       }
     }
     ok(/expVesselContractRead\(s,'mwh-vessel'\);/.test(String(s.mobileExperienceSyncStep)) && /expVesselContractRead\(st,'wh-vessel-name'\);/.test(String(s.workVesselValue)), 'case 514: both forms read the contract name before saving');
@@ -9157,7 +9179,7 @@ async function s1Boot(map, consent, opts) {
   s.hostPlatform = 'web'; asked = []; await s.notifRefresh();
   ok(asked.length === 0, 'case 579: in the browser the page asks the main server nothing');
   // both places a review is sent from hand the answer over; the command exists natively
-  ok((HTML.match(/await notifOwnSent\(r,(e\.id|s\.work\.id)\);/g) || []).length === 2, 'case 579: both review forms keep the mark of the review they sent');
+  ok((HTML.match(/await notifOwnSent\(/g) || []).length === 1 && /await notifOwnSent\(\{json:async function\(\)\{return j;\}\},s\.entry\.id\);/.test(HTML), 'case 579: the review form (case 970: the one form) keeps the mark of the review it sent');
   const RS = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/notifications.rs'), 'utf8'), LIB = fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/lib.rs'), 'utf8');
   ok(/pub async fn notifications_own_review\(/.test(RS) && /"\/api\/app\/notifications\/own-review"/.test(RS) && /notifications::notifications_own_review,/.test(LIB), 'case 579: the mark goes to the accounts server through a native command');
 }

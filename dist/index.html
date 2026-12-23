@@ -1173,15 +1173,98 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .jobs-status-text { color:var(--text2); font-size:12px; line-height:1.35; min-width:180px; }
 
 /* Review form modal */
-#review-form-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:99996; align-items:flex-start; justify-content:center; overflow-y:auto; padding:calc(24px + env(safe-area-inset-top,0px)) 12px calc(24px + env(safe-area-inset-bottom,0px)); }
-#review-form-overlay.show { display:flex; }
-#review-form-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; max-width:760px; width:100%; box-shadow:0 12px 36px rgba(0,0,0,.5); overflow:hidden; display:flex; flex-direction:column; max-height:calc(100vh - 48px); }
-#review-form-card .rfh { padding:14px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
-#review-form-card .rfh h3 { font-size:16px; margin:0 0 4px 0; }
-#review-form-card .rfh .meta { font-size:11px; color:var(--text2); }
-#review-form-card .rfb { padding:14px 18px; overflow-y:auto; flex:1; }
-#review-form-card .rff { padding:12px 18px; border-top:1px solid var(--border); display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
-#review-form-card .rff .rstatus { font-size:11px; color:var(--text2); }
+/* [contract-review-970] Case 970: the review after a contract - a window of a phone's width on every device. The scene (sky, sea,
+   ship) stands on top, the sheet with the question below it; one accent button per screen. */
+.crv-root { position:fixed; inset:0; z-index:99996; display:flex; justify-content:center; box-sizing:border-box; padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px); background:rgba(5,20,28,.72); }
+.crv { position:relative; margin:auto; width:100%; max-width:390px; height:100%; max-height:844px; overflow:hidden; display:flex; flex-direction:column; background:#004564; color:#0B2530; font-size:15px; line-height:1.35; }
+@media (min-width:480px) and (min-height:700px) { .crv { border-radius:28px; box-shadow:0 24px 60px rgba(0,0,0,.5); } }
+.crv button, .crv input, .crv textarea { font:inherit; -webkit-tap-highlight-color:transparent; }
+.crv button { cursor:pointer; }
+.crv button:focus-visible, .crv input:focus-visible, .crv textarea:focus-visible { outline:3px solid #E08A1E; outline-offset:2px; }
+.crv button:active { opacity:.78; }
+.crv h1 { margin:0; font-size:25px; line-height:30px; font-weight:800; letter-spacing:-0.02em; }
+.crv h2 { margin:0; font-size:20px; line-height:26px; font-weight:700; }
+.crv p { margin:0; }
+.crv-scene { position:relative; flex:none; height:236px; overflow:hidden; transition:background .6s; }
+.crv-step-ports .crv-scene, .crv-step-done .crv-scene, .crv-step-later .crv-scene { position:absolute; left:0; right:0; top:0; }
+.crv-step-done .crv-scene, .crv-step-later .crv-scene { height:292px; }
+.crv-sky { position:absolute; left:0; top:36px; width:100%; height:160px; }
+.crv-sea { position:absolute; left:0; bottom:0; width:100%; height:90px; display:block; }
+.crv-ship { position:absolute; left:50%; bottom:28px; width:280px; transform:translateX(-50%); transform-origin:50% 92%; }
+.crv-ship svg { display:block; width:280px; height:108px; overflow:visible; }
+.crv-move { transition:transform .8s cubic-bezier(.3,.8,.3,1), opacity .5s; }
+.crv-hoist { animation:crv-hoist .5s cubic-bezier(.2,.9,.3,1); }
+.crv-rain { animation:crv-rain .55s linear infinite; }
+.crv-wind { animation:crv-wind 2.6s linear infinite; }
+.crv-drift { animation:crv-drift 9s ease-in-out infinite alternate; }
+@keyframes crv-rain { to { transform:translate(-14px,42px); } }
+@keyframes crv-wind { from { transform:translateX(420px); } to { transform:translateX(-420px); } }
+@keyframes crv-drift { from { transform:translateX(-8px); } to { transform:translateX(10px); } }
+@keyframes crv-hoist { from { transform:translateY(22px); } to { transform:none; } }
+@keyframes crv-rise { from { transform:translateY(40px); } to { transform:none; } }
+.crv-top { position:absolute; left:0; right:0; top:0; z-index:3; height:58px; box-sizing:border-box; padding:0 8px; display:flex; align-items:center; justify-content:space-between; gap:8px; color:#0B2530; }
+.crv-top.night { color:#FFFFFF; }
+.crv-icon { width:44px; height:44px; padding:0; border:0; border-radius:22px; background:none; color:inherit; display:grid; place-items:center; }
+.crv-ship-name { flex:1; min-width:0; text-align:center; font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.crv-later { height:44px; padding:0 12px; border:0; border-radius:22px; background:none; color:inherit; font-size:15px; font-weight:500; }
+.crv-sheet { position:relative; z-index:2; flex:1; min-height:0; margin-top:-24px; box-sizing:border-box; padding:22px 20px 20px; border-radius:24px 24px 0 0; background:#FFFFFF; display:flex; flex-direction:column; animation:crv-rise .32s cubic-bezier(.2,.9,.3,1); }
+.crv-sub { margin:4px 0 14px !important; color:#3B5663; }
+.crv-list { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:14px; padding:3px; }
+.crv-score { flex:none; }
+.crv-score-head { display:flex; align-items:baseline; gap:8px; min-height:24px; }
+.crv-score-name { font-size:16px; font-weight:600; }
+.crv-score-word { flex:1; text-align:right; white-space:nowrap; font-size:14px; color:#3B5663; }
+.crv-score-head strong { width:26px; text-align:right; font-size:20px; line-height:24px; font-weight:800; }
+.crv-range { -webkit-appearance:none; appearance:none; display:block; width:100%; height:44px; margin:0; background:none; touch-action:pan-y; cursor:grab; }
+.crv-range::-webkit-slider-runnable-track { height:8px; border-radius:4px; background:#C5D5DB; }
+.crv-range::-moz-range-track { height:8px; border-radius:4px; background:#C5D5DB; }
+.crv-range::-webkit-slider-thumb { -webkit-appearance:none; box-sizing:border-box; width:32px; height:32px; margin-top:-12px; border:3px solid #004564; border-radius:16px; background:#FFB454; }
+.crv-range::-moz-range-thumb { box-sizing:border-box; width:32px; height:32px; border:3px solid #004564; border-radius:16px; background:#FFB454; }
+.crv-range.off::-webkit-slider-thumb { border-color:#6B8794; background:#FFFFFF; }
+.crv-range.off::-moz-range-thumb { border-color:#6B8794; background:#FFFFFF; }
+.crv-main { flex:none; width:100%; min-height:54px; margin-top:10px; border:0; border-radius:27px; background:#FFB454; color:#0B2530; font-size:16px; font-weight:600; }
+.crv-main:disabled { background:#EDF3F5; color:#3B5663; cursor:default; }
+.crv-main.dark { background:#004564; color:#FFFFFF; }
+.crv-main.ghost { background:none; border:1.5px solid #EAF3F5; color:#FFFFFF; }
+.crv-tags { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.crv-tag { min-height:56px; box-sizing:border-box; padding:6px 12px; border:0; border-radius:14px; background:#EDF3F5; color:#0B2530; display:flex; align-items:center; gap:10px; text-align:left; line-height:18px; font-weight:500; }
+.crv-tag svg { flex:none; }
+.crv-tag.on { background:#004564; color:#FFFFFF; }
+.crv-text { flex:none; width:100%; height:120px; box-sizing:border-box; padding:14px 16px; border:1.5px solid #6B8794; border-radius:16px; background:#FFFFFF; color:#0B2530; font-size:16px; line-height:23px; resize:none; }
+.crv-facts { margin:14px 0 0; display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-size:14px; line-height:20px; }
+.crv-facts dt { font-weight:600; }
+.crv-facts dd { margin:0; }
+.crv-hint { margin-top:10px !important; min-height:20px; font-size:14px; line-height:20px; color:#8A3A0C; }
+.crv-error { margin-top:6px !important; font-size:14px; line-height:20px; color:#A32D0C; font-weight:600; }
+.crv-grow { flex:1; min-height:8px; }
+.crv-night-title { position:relative; z-index:2; margin:62px 24px 0 !important; font-size:30px !important; line-height:36px !important; letter-spacing:-0.03em !important; color:#FFFFFF; }
+.crv-lights { position:relative; z-index:2; flex:none; min-height:118px; margin:10px 12px 0; display:flex; justify-content:center; gap:6px; }
+.crv-light { flex:1 1 0; min-width:0; max-width:118px; padding:0 0 4px; border:0; border-radius:16px; background:transparent; color:#FFFFFF; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; }
+.crv-light.on { background:#1D4152; }
+.crv-light svg { height:84px; width:60px; }
+.crv-light span { max-width:100%; max-height:32px; font-size:13px; line-height:16px; font-weight:600; overflow:hidden; }
+.crv-sheet.port { margin-top:12px; }
+.crv-port-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.crv-port-head span { font-size:16px; font-weight:600; color:#004564; }
+.crv-ends { display:flex; justify-content:space-between; font-size:14px; color:#3B5663; }
+.crv-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.crv-chip { min-height:44px; padding:0 14px; border:0; border-radius:22px; background:#EDF3F5; color:#0B2530; font-size:14px; font-weight:500; }
+.crv-chip.on { background:#004564; color:#FFFFFF; }
+.crv-field { width:100%; height:50px; margin-top:12px; box-sizing:border-box; padding:0 16px; border:1.5px solid #6B8794; border-radius:14px; background:#FFFFFF; color:#0B2530; font-size:16px; }
+.crv-say { margin-top:10px !important; font-size:14px; min-height:20px; }
+.crv-link { flex:none; min-height:46px; border:0; background:none; color:#004564; font-size:15px; font-weight:500; }
+.crv-link.amber { color:#FFC67D; font-weight:600; padding:0; }
+.crv-done { position:relative; z-index:2; flex:1; min-height:0; box-sizing:border-box; margin-top:300px; padding:0 24px 26px; display:flex; flex-direction:column; color:#FFFFFF; overflow:auto; animation:crv-rise .32s cubic-bezier(.2,.9,.3,1); }
+.crv-done h1 { font-size:30px; line-height:35px; letter-spacing:-0.03em; }
+.crv-berths { display:flex; gap:10px; margin:18px 0 12px; }
+.crv-berths span { width:34px; height:34px; box-sizing:border-box; border-radius:17px; border:2px dashed #8FB3C0; }
+.crv-berths span.was { border-style:solid; background:#8FB3C0; }
+.crv-berths span.mine { border-style:solid; border-color:#FFB454; background:#FFB454; }
+.crv-done-text { font-size:17px; line-height:25px; }
+.crv-done-ports { margin-top:10px !important; font-size:15px; line-height:22px; color:#CFE1E8; }
+.crv-help { margin-top:16px; padding:14px 16px 6px; border-radius:16px; background:#0B2530; font-size:15px; line-height:21px; }
+@media (max-height:700px) { .crv-scene { height:170px; } .crv-ship { bottom:20px; transform:translateX(-50%) scale(.8); } .crv-done { margin-top:200px; } .crv-step-done .crv-scene, .crv-step-later .crv-scene { height:200px; } }
+@media (prefers-reduced-motion:reduce) { .crv-move { transition:none; } .crv-sheet, .crv-done, .crv-hoist, .crv-rain, .crv-drift, .crv-wind { animation:none; } }
 .rev-section { border:1px solid var(--border); border-radius:6px; margin-bottom:10px; padding:10px 12px; }
 .rev-section-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
 .rev-section-title { font-weight:600; font-size:13px; flex:1; min-width:0; }
@@ -2156,9 +2239,6 @@ body.mobile-mode .apps-safety, body.mobile-mode .apps-perm { margin-left:0; marg
 .mobile-actions .btn { min-height:40px; }
 .mobile-actions .btn.mobile-grow { flex:1; min-width:118px; }
 .mobile-form-grid { display:grid; grid-template-columns:1fr; gap:10px; }
-.mobile-assessment-stars { display:flex; gap:6px; margin:10px 0 12px; }
-.mobile-assessment-stars button { flex:1; min-height:48px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text2); font-size:24px; line-height:1; }
-.mobile-assessment-stars button.on { color:var(--yellow); border-color:rgba(226,185,61,.55); background:rgba(226,185,61,.10); }
 .mobile-tag-grid { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0 12px; }
 .mobile-tag-grid button { border:1px solid var(--border); border-radius:999px; background:var(--bg); color:var(--text2); padding:7px 10px; font-size:12px; font-weight:800; }
 .mobile-tag-grid button.on { border-color:var(--accent); background:var(--accent); color:#fff; }
@@ -11969,114 +12049,9 @@ async function renderMobileExperience(){
         logError('mobile_experience_render',e);
     }
 }
-var mobileAssessmentState=null;
-function mobileAssessmentTagLabel(tag){return quickTagLabel(tag);}
-function mobileAssessmentSetRating(n){
-    if(!mobileAssessmentState)return;
-    mobileAssessmentState.rating=n;
-    mobileRenderAssessment();
-}
-function mobileAssessmentToggleTag(id){
-    if(!mobileAssessmentState)return;
-    var arr=mobileAssessmentState.tags||[];
-    var i=arr.indexOf(id);
-    if(i>=0)arr.splice(i,1);else arr.push(id);
-    mobileAssessmentState.tags=arr;
-    mobileRenderAssessment();
-}
-function mobileAssessmentCommentChanged(value){
-    if(mobileAssessmentState)mobileAssessmentState.comment=String(value||'').slice(0,600);
-}
-async function mobileStartAssessment(entryId){
-    try{
-        var entries=await invoke('get_work_history')||[];
-        var entry=mobileWorkEntryById(entries,entryId);
-        if(!entry){showToast(mobileSetupText('Sea Service entry not found','Запись о стаже не найдена'),'warn');return;}
-        var imo=normalizeImo(entry.imo);
-        if(!imo){showToast(mobileSetupText('Assessment needs a valid IMO number','Для оценки нужен правильный IMO'),'warn');return;}
-        if(localReviewLocked(entry.local_review)){
-            showToast(mobileSetupText('This assessment is locked until ','Эта оценка заблокирована до ')+formatLocalReviewDate(entry.local_review.lock_until),'warn');
-        }
-        mobileView='experience';
-        mobileAssessmentState={
-            entry:entry,
-            rating:entry.local_review&&entry.local_review.overall_rating?Math.round(Number(entry.local_review.overall_rating)):0,
-            tags:[],
-            comment:''
-        };
-        mobileRenderAssessment();
-    }catch(e){
-        showToast(mobileSetupText('Could not open assessment: ','Не удалось открыть оценку: ')+e,'error');
-        logError('mobile_start_assessment',e);
-    }
-}
-function mobileRenderAssessment(){
-    var s=mobileAssessmentState;
-    if(!s||!s.entry)return renderMobileExperience();
-    var e=s.entry;
-    var existing=e.local_review&&e.local_review.overall_rating!==undefined&&e.local_review.overall_rating!==null;
-    var h='<div class="mobile-card"><div class="mobile-dispatch-step">Vessel assessment</div><div class="mobile-card-title">'+mobileEsc(e.vessel_name||'Vessel')+'</div><div class="mobile-card-sub">IMO '+mobileEsc(normalizeImo(e.imo)||'')+(e.position?' · '+mobileEsc(e.position):'')+'</div>';
-    if(existing)h+='<div class="mobile-card-sub" style="color:var(--green);font-weight:800;">Existing assessment: '+mobileEsc(localReviewRatingText(e.local_review.overall_rating))+'</div>';
-    h+='</div>';
-    h+='<div class="mobile-card"><div class="mobile-card-title">Overall experience</div><div class="mobile-card-sub">One clear score is enough for the first assessment. You can add tags below.</div>';
-    h+='<div class="mobile-assessment-stars">';
-    for(var i=1;i<=5;i++){
-        h+='<button type="button" class="'+(s.rating>=i?'on':'')+'" onclick="mobileAssessmentSetRating('+i+')" aria-label="'+i+' stars">&#9733;</button>';
-    }
-    h+='</div>';
-    h+='<div class="mobile-card-title" style="font-size:13px;">What should the next crew know?</div>';
-    h+='<div class="mobile-tag-grid">';
-    QUICK_REVIEW_TAGS.forEach(function(tag){
-        var on=(s.tags||[]).indexOf(tag.id)>=0;
-        h+='<button type="button" class="'+(on?'on':'')+'" onclick="mobileAssessmentToggleTag(\''+jsString(tag.id)+'\')">'+mobileEsc(mobileAssessmentTagLabel(tag))+'</button>';
-    });
-    h+='</div>';
-    h+='<div class="mobile-field"><label>Short comment</label><textarea placeholder="Optional. Your own words - nothing is written for you." oninput="mobileAssessmentCommentChanged(this.value)">'+mobileEsc(s.comment||'')+'</textarea></div>';
-    h+='<div class="mobile-actions" style="margin-top:12px;">';
-    h+='<button class="btn btn-accent mobile-grow" type="button" onclick="mobileSubmitAssessment()">Save assessment</button>';
-    h+='<button class="btn btn-outline mobile-grow" type="button" onclick="renderMobileExperience()">Cancel</button>';
-    h+='</div></div>';
-    mobileMainHtml(h);
-}
-function mobileAssessmentWarningFlags(schema,tags){
-    var allowed={};
-    ((((schema||{}).definition||{}).warning_flags)||[]).forEach(function(fl){
-        var id=(typeof fl==='string')?fl:fl.id;
-        if(id)allowed[id]=true;
-    });
-    return (tags||[]).filter(function(id){
-        var tag=quickTagsByIds([id])[0];
-        return tag&&tag.kind==='warning'&&(!Object.keys(allowed).length||allowed[id]);
-    });
-}
-function mobileBuildAssessmentSummary(schema,state){
-    var tags=quickTagsByIds(state.tags||[]).map(function(tag){return {id:tag.id,title:mobileAssessmentTagLabel(tag),kind:tag.kind||'note'};});
-    var warnings=mobileAssessmentWarningFlags(schema,state.tags||[]).map(function(id){return {id:id,title:String(id).replace(/_/g,' ')};});
-    var words=reviewOwnWords(state.rating,state.comment,{best_thing:null,worst_thing:null,advice:null});
-    return {
-        schema_version:schema&&schema.version_id||null,
-        overall_rating:Number(state.rating),
-        sections:[{id:'mobile_quick_assessment',title:'Mobile quick assessment',mode:'rough',rating:Number(state.rating),comment:(state.comment||'').trim()||null,items:[]}],
-        warning_flags:warnings,
-        quick_tags:tags,
-        quick_comment:(state.comment||'').trim()||null,
-        best_thing:words.best_thing,      // case 971: the seafarer's own copy of the review holds his words only
-        worst_thing:words.worst_thing,
-        advice:words.advice
-    };
-}
-// Case 971 (owner 22.12.2026: «отлично. принимаю. берем.»): a review says what the seafarer said and nothing else. The stars
-// he gave go as the overall rating - they are not copied into every section of the schema; a field he left empty stays
-// empty - the app writes no words for him; nothing that names him goes with a review on any way to the server.
-// His one comment goes where the stars put it: to «best» with four or five stars, to «worst» with fewer.
-function reviewOwnWords(rating,comment,into){
-    var words=String(comment||'').trim();
-    if(!words)return into;
-    var field=Number(rating)>=4?'best_thing':'worst_thing';
-    if(!into[field])into[field]=words;
-    else into.advice=into.advice?into.advice+'\n'+words:words;
-    return into;
-}
+// Case 970: the phone's quick assessment is replaced by the review after a contract; the buttons of Experience and
+// Vessel DB keep calling this name.
+function mobileStartAssessment(entryId){return contractReviewOpen(entryId);}
 // Case 315 (owner 09.12.2026: «один аккаунт может иметь только один активный отзыв о судне»), case 505: on a device the
 // review goes through the account, as from the web - the accounts server gives it the account's key (one author on every
 // phone and on the web) and keeps its receipt (the rating counts in the trust level). Not signed in, the record not synced
@@ -12094,75 +12069,509 @@ async function reviewPost(payload,entry){
     }
     return apiFetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},15000);
 }
-async function mobileTryPublishAssessment(schema,state,summary){
-    if(!schema||!schema.version_id)return {ok:false,reason:'schema unavailable'};
-    var e=state.entry;
-    var tags=state.tags||[];
-    var warnings=mobileAssessmentWarningFlags(schema,tags);
-    var comment=(state.comment||'').trim();
-    var rating=Number(state.rating);
-    var pubkey=await invoke('get_or_create_review_pubkey');
-    var leh=await invoke('compute_local_experience_hash',{workHistoryId:e.id});
-    var payload={
-        review_pubkey:pubkey,
-        local_experience_hash:leh,
-        vessel_imo:parseInt(normalizeImo(e.imo),10),
-        schema_version:schema.version_id||null,
-        evidence_level:'vault_experience',
-        rank_at_time:e.position||null,
-        company_at_time:e.company||null,
-        sign_on_bucket:bucketForDate(e.sign_on),
-        sign_off_bucket:bucketForDate(e.sign_off),
-        contract_months:monthsBetween(e.sign_on,e.sign_off)||1,
-        retro:false,
-        best_thing:null,
-        worst_thing:null,
-        advice:null,
-        warning_flags:warnings,
-        overall_rating:rating,        // case 971: the overall rating as given; no sections, no words of the app
-        section_ratings:[],
-        item_ratings:[]
+// [contract-review-970:begin] Case 970 (owner 22.12.2026: «беремся», «отлично. принимаю. берем.»): the review after a contract.
+// One way for a phone, a computer and the browser - a window of a phone's width: eight scores out of 10 on two screens
+// (higher is better, the word beside the number says what the number means), at least three of them; the ten marks
+// (a pair of opposites is never chosen together, the two about food leave once food has a score); a word to the reliever,
+// optional; «Send without my name»; then the ports, each on its own; then how many reviews the vessel has now.
+// The overall rating is not asked: it is the average of what was scored, and it only moves the sea and the sky of the
+// picture - the weather is never a question and never a word. «Later» keeps the draft on this device.
+var CRV_SCORES=[
+    {id:'condition',section:'technical_condition',en:'Condition of the ship',ru:'Состояние судна',w_en:['neglected','bearable','in good order'],w_ru:['запущено','терпимо','в порядке']},
+    {id:'supply',section:'spares_stores_tools',en:'Stores and spares',ru:'Снабжение',w_en:['nothing there','with gaps','all there'],w_ru:['ничего нет','с перебоями','всё есть']},
+    {id:'food',section:'food_galley',en:'Food',ru:'Питание',w_en:['poor','fine','tasty'],w_ru:['плохо','нормально','вкусно']},
+    {id:'living',section:'general_living_conditions',en:'Living conditions',ru:'Бытовые условия',w_en:['hard','bearable','comfortable'],w_ru:['тяжело','терпимо','удобно']},
+    {id:'climate',section:'leadership_crew_atmosphere',en:'Atmosphere in the crew',ru:'Микроклимат в экипаже',w_en:['conflicts','mixed','friendly'],w_ru:['конфликты','по-разному','дружно']},
+    {id:'office',section:'company_attitude',en:'Management\'s attitude',ru:'Отношение менеджмента',full_en:'Management\'s attitude to seafarers',full_ru:'Отношение менеджмента к морякам',w_en:['indifference','mixed','respect'],w_ru:['равнодушие','по-разному','уважение']},
+    {id:'load',section:'workload',en:'Workload',ru:'Загруженность',w_en:['no rest','rush jobs at times','managed it all'],w_ru:['без отдыха','бывали авралы','всё успевали']},
+    {id:'shore',section:'shore_leave_welfare',item:'shore_leave_access',en:'Shore leave',ru:'Сход на берег',w_en:['not allowed','sometimes','any time'],w_ru:['не пускали','иногда','свободно']}
+];
+var CRV_NEED=3, CRV_TEXT_MAX=600, CRV_PORTS_MAX=4;
+var CRV_OPPOSITE={salary_on_time:'salary_delays',good_food:'poor_food',safe_operation:'unsafe_condition',good_internet:'bad_internet',
+    salary_delays:'salary_on_time',poor_food:'good_food',unsafe_condition:'safe_operation',bad_internet:'good_internet'};
+var CRV_PORT_WORDS={en:['Bad','So-so','Fine','Good','Excellent'],ru:['Плохо','Так себе','Нормально','Хорошо','Отлично']};
+var CRV_PORT_GOOD=[['shore_leave','Shore leave','Сход на берег'],['easy_clearance','Easy clearance','Лёгкое оформление'],['seamans_club','Seamen\'s club','Клуб моряков'],['shopping','Shopping','Магазины'],['shuttle_bus','Shuttle bus','Шаттл-автобус']];
+var CRV_PORT_BAD=[['no_shore_leave','No shore leave','Нет схода на берег'],['bureaucracy','Heavy bureaucracy','Сложная бюрократия'],['commercial_pressure','Commercial pressure','Коммерческое давление'],['not_seafarer_friendly','Not good for seafarers','Моряку здесь плохо'],['bribes','Bribes','Взятки']];
+var CRV_HELP_URL='https://www.seafarerhelp.org/';
+var CRV_SKY=['#DDE9E9','#8496A1','#A3B4BC','#C6D5D9','#D9EAEF','#CBE8F4'], CRV_AMP=[5,18,12,7.5,4,1.4], CRV_CLOUD=['#FFFFFF','#52656F','#74868F','#F2F6F7','#FFFFFF','#FFFFFF'];
+var CRV_HULL='M0,-9L170,-11L160,3H7ZM8,-30H28V-9H8ZM5,-34H31V-30H5ZM17,-42H19V-34H17ZM1,-24H6V-9H1Z';
+var CRV_RUST=['M60,-6l9,-1l4,4l-7,3l-7,-2Z','M104,-8l8,1l1,4l-9,1Z','M132,-5l7,-2l5,3l-6,3Z','M30,-4l6,-2l5,3l-6,2Z','M84,-3l6,-2l4,3l-6,2Z'];
+var crvState=null, crvAnim={raf:0,t:0,a:5,energy:0,last:0};
+function crvT(en,ru){return getUiLang()==='ru'?ru:en;}
+function crvScored(score){return CRV_SCORES.filter(function(s){return crvScoreOf(score,s.id)>0;});}
+function crvScoreOf(score,id){var n=Number(score&&score[id]);return isFinite(n)&&n>=1&&n<=10&&n===Math.floor(n)?n:0;}
+// The average of what was scored, out of 10 (0 - nothing scored yet), and the same on the scale of the stars.
+function crvAverage10(score){
+    var v=crvScored(score).map(function(s){return crvScoreOf(score,s.id);});
+    return v.length?v.reduce(function(a,b){return a+b;},0)/v.length:0;
+}
+function crvOverall5(score){var a=crvAverage10(score);return a?Math.max(1,Math.min(5,Math.round(a/2*100)/100)):0;}
+function crvMark(score){var a=crvAverage10(score);return a?Math.max(1,Math.min(5,Math.round(a/2))):0;}   // the picture's step, 0 - no score yet
+function crvWord(s,n){
+    if(!n)return crvT('slide','сдвиньте');
+    return (getUiLang()==='ru'?s.w_ru:s.w_en)[n<4?0:n<8?1:2];
+}
+function crvSetScore(state,id,value){
+    var n=Math.max(1,Math.min(10,Math.round(Number(value))||5));
+    if(!state.score)state.score={};
+    if(state.score[id]===n)return false;
+    state.score[id]=n;
+    // once food has a number, the two marks about food would only repeat it
+    if(id==='food')state.tags=(state.tags||[]).filter(function(x){return x!=='good_food'&&x!=='poor_food';});
+    return true;
+}
+function crvToggleTag(state,id){
+    var tags=state.tags||[], on=tags.indexOf(id)>=0;
+    state.tags=on?tags.filter(function(x){return x!==id;}):tags.filter(function(x){return x!==CRV_OPPOSITE[id];}).concat([id]);
+}
+function crvTagsShown(state){
+    var food=crvScoreOf(state.score,'food')>0, mark=crvMark(state.score);
+    var list=QUICK_REVIEW_TAGS.filter(function(t){return !food||(t.id!=='good_food'&&t.id!=='poor_food');});
+    var good=function(t){return t.kind==='positive'?1:0;};
+    if(mark>=4)list=list.slice().sort(function(a,b){return good(b)-good(a);});
+    else if(mark&&mark<=2)list=list.slice().sort(function(a,b){return good(a)-good(b);});
+    return list;
+}
+function crvSerious(state){return (state.tags||[]).some(function(k){return k==='bullying_harassment'||k==='unsafe_condition';});}
+// What goes to the server: the scores as given, the marks in two lists, his words as advice to the next crew - and the
+// context of the contract. No overall rating (the server counts the average), nothing that names the seafarer.
+function crvPayload(state,schema,pubkey,leh){
+    var e=state.entry, sections=[], items=[], allowed={};
+    ((((schema||{}).definition||{}).warning_flags)||[]).forEach(function(fl){var id=(typeof fl==='string')?fl:fl&&fl.id;if(id)allowed[id]=true;});
+    var known=Object.keys(allowed).length>0;
+    crvScored(state.score).forEach(function(s){
+        var n=crvScoreOf(state.score,s.id);
+        if(s.item){sections.push({section_id:s.section,rating_mode:'items10'});items.push({section_id:s.section,item_id:s.item,score10:n});}
+        else sections.push({section_id:s.section,rating_mode:'score10',score10:n});
+    });
+    var tags=quickTagsByIds(state.tags||[]), text=String(state.text||'').trim().slice(0,CRV_TEXT_MAX);
+    return {
+        review_pubkey:pubkey, local_experience_hash:leh, vessel_imo:parseInt(normalizeImo(e.imo),10),
+        schema_version:(schema&&schema.version_id)||null, evidence_level:'vault_experience',
+        rank_at_time:e.position||null, company_at_time:e.company||null,
+        sign_on_bucket:bucketForDate(e.sign_on), sign_off_bucket:bucketForDate(e.sign_off),
+        contract_months:monthsBetween(e.sign_on,e.sign_off)||1, retro:false,
+        best_thing:null, worst_thing:null, advice:text||null,
+        warning_flags:tags.filter(function(t){return t.kind==='warning'&&(!known||allowed[t.id]);}).map(function(t){return t.id;}),
+        good_flags:tags.filter(function(t){return t.kind==='positive';}).map(function(t){return t.id;}),
+        section_ratings:sections, item_ratings:items
     };
-    reviewOwnWords(rating,comment,payload);
-    var r=await reviewPost(payload,{id:e.id,overall_rating:rating,vessel_name:e.vessel_name||null,summary:summary||{}});
-    if(!r.ok)throw new Error('HTTP '+r.status+': '+(await r.text()).slice(0,180));
-    expVesselForget(e.imo);   // issue 6: the ship's stars are read again after this review
-    await notifOwnSent(r,e.id);   // case 579: the mark of this review - the bell leaves it out
-    return {ok:true};
 }
-async function mobileSubmitAssessment(){
-    var s=mobileAssessmentState;
-    if(!s||!s.entry)return;
-    var rating=Number(s.rating);
-    if(!isFinite(rating)||rating<1||rating>5){showToast('Choose stars first','warn');return;}
-    var schema=null,published=false,publishError='';
-    try{schema=await fetchReviewSchema();}catch(e){publishError=String(e);logError('mobile_assessment_schema',e);}
-    var summary=mobileBuildAssessmentSummary(schema,s);
+function crvSummary(state,schema){
+    return {
+        schema_version:(schema&&schema.version_id)||null, kind:'contract_review', overall_rating:crvOverall5(state.score),
+        scores10:crvScored(state.score).map(function(s){return {id:s.section,item:s.item||null,title:s.en,score10:crvScoreOf(state.score,s.id)};}),
+        quick_tags:quickTagsByIds(state.tags||[]).map(function(t){return {id:t.id,title:quickTagLabel(t),kind:t.kind||'note'};}),
+        advice:String(state.text||'').trim()||null
+    };
+}
+function crvDraftKey(workId){return 'skipi-contract-review-draft:'+workId;}
+function crvDraftLoad(workId){
     try{
-        if(schema){
-            await mobileTryPublishAssessment(schema,s,summary);
-            published=true;
+        var d=JSON.parse(localStorage.getItem(crvDraftKey(workId))||'null');
+        if(!d||typeof d!=='object')return null;
+        var score={};CRV_SCORES.forEach(function(s){var n=crvScoreOf(d.score,s.id);if(n)score[s.id]=n;});
+        var ids={};QUICK_REVIEW_TAGS.forEach(function(t){ids[t.id]=true;});
+        return {score:score,tags:(Array.isArray(d.tags)?d.tags:[]).filter(function(x){return ids[x];}),text:String(d.text||'').slice(0,CRV_TEXT_MAX),
+            step:['score','crew','tags','word'].indexOf(d.step)>=0?d.step:'score'};
+    }catch(e){return null;}
+}
+function crvDraftSave(){
+    var s=crvState;if(!s||!s.entry||s.sent)return;
+    try{localStorage.setItem(crvDraftKey(s.entry.id),JSON.stringify({score:s.score,tags:s.tags,text:s.text,step:s.step==='later'?s.from:s.step,_saved_at:Date.now()}));}catch(e){}
+}
+function crvDraftClear(workId){try{localStorage.removeItem(crvDraftKey(workId));}catch(e){}}
+function crvHasDraft(workId){try{return !!localStorage.getItem(crvDraftKey(workId));}catch(e){return false;}}
+// A contract of the past the seafarer has said nothing about yet - offered once on the closing screen.
+function crvNextEntry(entries,doneId){
+    var list=(entries||[]).filter(function(e){return e&&e.id!==doneId&&normalizeImo(e.imo)&&!vesselReviewHasLocal(e);});
+    list.sort(function(a,b){return String(b.sign_off||b.sign_on||'').localeCompare(String(a.sign_off||a.sign_on||''));});
+    return list[0]||null;
+}
+function crvPlural(n,one,few,many){var m=n%100,k=n%10;return m>10&&m<20?many:k===1?one:k>1&&k<5?few:many;}
+function crvDoneText(name,total){
+    var left=Math.max(0,5-total), ru=getUiLang()==='ru', h;
+    if(ru)h=(total<=1?'Вы первый, кто рассказал о судне «'+name+'».':'Теперь о судне «'+name+'» '+total+' '+crvPlural(total,'отзыв','отзыва','отзывов')+'.')
+        +(left?' Ещё '+left+', и откроются рассказы экипажей.':' Рассказы экипажей открыты.');
+    else h=(total<=1?'You are the first to tell about «'+name+'».':'«'+name+'» now has '+total+' reviews.')
+        +(left?' '+left+' more, and the crews\' stories open.':' The crews\' stories are open.');
+    return h;
+}
+async function contractReviewOpen(entryId){
+    try{
+        var entries=await invoke('get_work_history')||[];
+        var entry=entries.filter(function(e){return e&&e.id===entryId;})[0];
+        if(!entry){showToast(crvT('Sea Service entry not found','Запись о стаже не найдена'),'warn');return;}
+        if(!normalizeImo(entry.imo)){showToast(crvT('A review needs a valid IMO number','Для отзыва нужен правильный номер ИМО'),'warn');return;}
+        if(vesselReviewHasLocal(entry)&&localReviewLocked(entry.local_review)){
+            showToast(crvT('Your review of this vessel can be changed after ','Отзыв об этом судне можно изменить после ')+formatLocalReviewDate(entry.local_review.lock_until),'warn');
+            return;
         }
+        var d=crvDraftLoad(entry.id)||{score:{},tags:[],text:'',step:'score'};
+        crvState={entry:entry,entries:entries,step:d.step,from:d.step,score:d.score,tags:d.tags,text:d.text,sent:false,sending:false,error:'',
+            count:0,ports:[],port:-1,adding:true,query:'',note:'',portsSaved:0};
+        crvMount();
     }catch(e){
-        publishError=String(e);
-        logError('mobile_assessment_publish',e);
-    }
-    try{
-        await invoke('record_local_vessel_review',{
-            workHistoryId:s.entry.id,
-            vesselImo:normalizeImo(s.entry.imo),
-            vesselName:s.entry.vessel_name||null,
-            overallRating:rating,
-            summaryJson:summary
-        });
-        mobileAssessmentState=null;
-        showToast(published?'Assessment saved and published':'Assessment saved locally'+(publishError?': server unavailable':''),published?'success':'warn');
-        await renderMobileExperience();
-    }catch(e){
-        showToast('Could not save local assessment: '+e,'error');
-        logError('mobile_assessment_local',e);
+        showToast(crvT('Could not open the review: ','Не удалось открыть отзыв: ')+e,'error');
+        logError('contract_review_open',e);
     }
 }
+async function contractReviewFromImo(imo){
+    var target=normalizeImo(imo);
+    if(!target){showToast(crvT('Vessel needs a valid IMO to write a review','Для отзыва у судна нужен правильный номер ИМО'),'warn');return;}
+    var entries=[];
+    try{entries=await invoke('get_work_history')||[];}catch(e){entries=[];}
+    var matches=entries.filter(function(e){return normalizeImo(e.imo)===target;});
+    if(!matches.length){showToast(crvT('Add this vessel to your Sea Service first to write a review','Сначала добавьте это судно в свой стаж - тогда можно написать отзыв'),'warn');return;}
+    matches.sort(function(a,b){return String(b.sign_off||b.sign_on||'').localeCompare(String(a.sign_off||a.sign_on||''));});
+    return contractReviewOpen(matches[0].id);
+}
+function crvMount(){
+    var root=document.getElementById('crv-root');
+    if(!root){
+        root=document.createElement('div');root.id='crv-root';root.className='crv-root';
+        root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');
+        root.addEventListener('keydown',function(ev){ if(ev.key==='Escape'){ev.preventDefault();crvLater();} });
+        document.body.appendChild(root);
+    }
+    root.setAttribute('aria-label',crvT('Review after the contract','Отзыв после контракта'));
+    crvRender();crvAnimStart();
+}
+function crvClose(){
+    crvAnimStop();
+    var root=document.getElementById('crv-root');if(root&&root.parentNode)root.parentNode.removeChild(root);
+    var sent=crvState&&crvState.sent;crvState=null;
+    if(sent){ try{ if(typeof isMobileMode==='function'&&isMobileMode()){ if(mobileView==='experience')renderMobileExperience(); } else if(typeof loadExperience==='function')loadExperience(); }catch(e){} }
+}
+function crvGo(step){var s=crvState;if(!s)return;s.step=step;s.error='';crvDraftSave();crvRender();}
+function crvBack(){
+    var s=crvState;if(!s)return;
+    var to={score:'',crew:'score',tags:'crew',word:'tags',ports:'done'}[s.step];
+    if(to)crvGo(to);else crvLater();
+}
+function crvLater(){
+    var s=crvState;if(!s)return;
+    if(s.sent){ if(s.step==='ports')return crvPortsFinish(); return crvClose(); }
+    if(!crvScored(s.score).length&&!(s.tags||[]).length&&!String(s.text||'').trim()){crvDraftClear(s.entry.id);return crvClose();}   // nothing to keep
+    if(s.step==='later')return crvClose();
+    s.from=s.step;s.step='later';crvDraftSave();crvRender();
+}
+function crvResume(){var s=crvState;if(!s)return;crvGo(s.from||'score');}
+function crvScoreNext(){
+    var s=crvState;if(!s)return;
+    if(s.step==='score')return crvGo('crew');
+    if(crvScored(s.score).length>=CRV_NEED)crvGo('tags');
+}
+function crvScoreInput(id,value,ev){
+    var s=crvState;if(!s)return;
+    if(ev&&ev.type==='keyup'&&(ev.key==='Tab'||ev.key==='Shift'))return;
+    if(!crvSetScore(s,id,value))return;
+    crvAnim.energy=1.5;crvDraftSave();
+    var def=CRV_SCORES.filter(function(x){return x.id===id;})[0], n=crvScoreOf(s.score,id), el=function(p){return document.getElementById('crv-'+p+'-'+id);};
+    if(el('num'))el('num').textContent=String(n);
+    if(el('word'))el('word').textContent=crvWord(def,n);
+    if(el('in')){el('in').classList.remove('off');el('in').setAttribute('aria-valuetext',n+crvT(' out of 10, ',' из 10, ')+crvWord(def,n));}
+    crvScoreButton();crvPaintScene();
+}
+function crvScoreButton(){
+    var s=crvState,b=document.getElementById('crv-score-next');if(!s||!b)return;
+    var short=s.step==='crew'?Math.max(0,CRV_NEED-crvScored(s.score).length):0;
+    b.disabled=short>0;b.textContent=short?crvT('Rate '+short+' more','Оцените ещё '+short):crvT('Next','Дальше');
+}
+function crvTagTap(id){var s=crvState;if(!s)return;crvToggleTag(s,id);crvAnim.energy=2;crvDraftSave();crvRender();var b=document.querySelector('#crv-root [data-tag="'+id+'"]');if(b)b.focus();}
+function crvTextInput(value){
+    var s=crvState;if(!s)return;s.text=String(value||'').slice(0,CRV_TEXT_MAX);crvDraftSave();
+    var h=document.getElementById('crv-hint');if(h)h.textContent=s.text.trim()?crvT('Do not write names and dates: they can give you away.','Не пишите имён и дат: по ним вас могут узнать.'):'';
+}
+async function crvSend(){
+    var s=crvState;if(!s||s.sending||s.sent)return;
+    if(crvScored(s.score).length<CRV_NEED){crvGo('crew');return;}
+    s.sending=true;s.error='';crvRender();
+    try{
+        var schema=await fetchReviewSchema();
+        if(!schema||!schema.version_id)throw new Error('schema unavailable');
+        var pubkey=await invoke('get_or_create_review_pubkey');
+        var leh=await invoke('compute_local_experience_hash',{workHistoryId:s.entry.id});
+        var payload=crvPayload(s,schema,pubkey,leh), summary=crvSummary(s,schema), overall=crvOverall5(s.score);
+        var r=await reviewPost(payload,{id:s.entry.id,overall_rating:overall,vessel_name:s.entry.vessel_name||null,summary:summary});
+        if(!r.ok)throw new Error('HTTP '+r.status+': '+(await r.text()).slice(0,180));
+        var j=null;try{j=await r.json();}catch(e){j=null;}
+        if(crvState!==s)return;
+        s.count=Math.max(1,parseInt(j&&j.vessel_review_count,10)||0);
+        s.sent=true;crvDraftClear(s.entry.id);
+        expVesselForget(s.entry.imo);
+        try{await notifOwnSent({json:async function(){return j;}},s.entry.id);}catch(e){}
+        try{await invoke('record_local_vessel_review',{workHistoryId:s.entry.id,vesselImo:normalizeImo(s.entry.imo),vesselName:s.entry.vessel_name||null,overallRating:overall,summaryJson:summary});}
+        catch(e){logError('contract_review_local',e);}
+        s.sending=false;s.step='ports';crvAnim.energy=5;
+        crvPortsData();crvRender();
+    }catch(e){
+        logError('contract_review_send',e);
+        if(crvState!==s)return;
+        s.sending=false;
+        s.error=crvT('Not sent - no connection to Skipi. Your review is kept as a draft on this device; try again later.','Не отправлено - нет связи со Skipi. Отзыв сохранён черновиком на этом устройстве, попробуйте позже.');
+        crvDraftSave();crvRender();
+    }
+}
+// ---- ports of the contract: each is a review of its own (Port DB), sent when the seafarer goes on
+function crvPortsData(){
+    if(window.SKIPI_PORTS_DATA)return;
+    try{var sc=document.createElement('script');sc.src='skipi-ports.data.js';sc.onload=function(){if(crvState&&crvState.step==='ports')crvPortsFound();};document.head.appendChild(sc);}catch(e){}
+}
+function crvPortSearch(query){
+    var s=crvState,q=String(query||'').trim();
+    if(!s||!q||!window.SkipiPorts||!window.SKIPI_PORTS_DATA)return [];
+    var list=[];try{list=window.SkipiPorts.search(q,{limit:12})||[];}catch(e){list=[];}
+    return list.filter(function(p){return p&&p.code&&!s.ports.some(function(x){return x.code===p.code;});}).slice(0,6);
+}
+function crvPortsFound(){
+    var s=crvState,box=document.getElementById('crv-found'),say=document.getElementById('crv-found-say');if(!s||!box)return;
+    var found=crvPortSearch(s.query), h='';
+    found.forEach(function(p){h+='<button type="button" class="crv-chip" data-qa="crv-port-found" onclick="crvPortAdd(\''+escAttr(p.code)+'\')">'+esc(p.name)+'</button>';});
+    box.innerHTML=h;
+    if(say)say.textContent=String(s.query||'').trim()&&!found.length?(window.SKIPI_PORTS_DATA?crvT('No such port in the list','Такого порта в списке нет'):crvT('Loading ports…','Загружаю порты…')):'';
+}
+function crvPortQuery(value){var s=crvState;if(!s)return;s.query=String(value||'').slice(0,40);crvPortsFound();}
+function crvPortAdd(code){
+    var s=crvState,p=null;if(!s||s.ports.length>=CRV_PORTS_MAX)return;
+    try{p=window.SkipiPorts.lookup(code);}catch(e){p=null;}
+    if(!p)return;
+    s.ports.push({code:p.code,name:p.name,rate:0,tags:[],saved:false});s.port=s.ports.length-1;s.adding=false;s.query='';crvRender();
+}
+function crvPortPick(i){var s=crvState;if(!s||!s.ports[i])return;s.port=i;s.adding=false;crvRender();}
+function crvPortAdding(){var s=crvState;if(!s)return;s.adding=true;s.query='';crvRender();var q=document.getElementById('crv-port-q');if(q)q.focus();}
+function crvPortRate(value,ev){
+    var s=crvState,c=s&&s.ports[s.port];if(!c)return;
+    if(ev&&ev.type==='keyup'&&(ev.key==='Tab'||ev.key==='Shift'))return;
+    var n=Math.max(1,Math.min(5,Math.round(Number(value))||3));
+    if(n===c.rate)return;
+    if(!(c.rate&&(c.rate>=4)===(n>=4)))c.tags=[];   // the marks of a good port do not fit a bad one
+    var first=!c.rate;c.rate=n;c.saved=false;
+    if(first)return crvRenderKeep('crv-port-in');
+    var w=document.getElementById('crv-port-word');if(w)w.textContent=CRV_PORT_WORDS[getUiLang()==='ru'?'ru':'en'][n-1];
+    var chips=document.getElementById('crv-port-tags');if(chips)chips.innerHTML=crvPortTagsHtml(c);
+    crvPortsButton();
+}
+function crvRenderKeep(id){crvRender();var el=document.getElementById(id);if(el)el.focus();}
+function crvPortTag(key){
+    var s=crvState,c=s&&s.ports[s.port];if(!c)return;
+    var i=c.tags.indexOf(key);if(i>=0)c.tags.splice(i,1);else c.tags.push(key);
+    c.saved=false;
+    var chips=document.getElementById('crv-port-tags');if(chips)chips.innerHTML=crvPortTagsHtml(c);
+}
+function crvPortTagsHtml(c){
+    var h='';
+    (c.rate>=4?CRV_PORT_GOOD:CRV_PORT_BAD).forEach(function(t){
+        var on=c.tags.indexOf(t[0])>=0;
+        h+='<button type="button" class="crv-chip'+(on?' on':'')+'" aria-pressed="'+(on?'true':'false')+'" onclick="crvPortTag(\''+t[0]+'\')">'+esc(crvT(t[1],t[2]))+'</button>';
+    });
+    return h;
+}
+function crvPortNextIndex(){var s=crvState;if(!s)return -1;for(var i=s.port+1;i<s.ports.length;i++)if(!s.ports[i].rate)return i;return -1;}
+function crvPortsButtonText(){
+    var s=crvState,c=s.ports[s.port],lit=s.ports.filter(function(p){return p.rate;}).length;
+    if(!lit)return crvT('No ports','Без портов');
+    return c&&c.rate&&!s.adding&&crvPortNextIndex()>=0?crvT('Next port','Следующий порт'):crvT('Done','Готово');
+}
+function crvPortsButton(){var b=document.getElementById('crv-ports-done');if(b&&crvState)b.textContent=crvPortsButtonText();}
+async function crvPortsSave(){
+    var s=crvState;if(!s)return;
+    var unsaved=s.ports.filter(function(p){return p.rate&&!p.saved;});
+    for(var i=0;i<unsaved.length;i++){
+        var p=unsaved[i];
+        try{await invoke('port_review_save',{code:p.code,stars:p.rate,tags:p.tags.slice(),text:'',lang:getUiLang()==='ru'?'ru':'en'});p.saved=true;s.portsSaved+=1;}
+        catch(e){p.failed=true;logError('contract_review_port',e);}
+    }
+}
+function crvPortsDone(){
+    var s=crvState;if(!s)return;
+    var c=s.ports[s.port],n=crvPortNextIndex();
+    if(c&&c.rate&&!s.adding&&n>=0){s.port=n;return crvRender();}
+    crvPortsFinish();
+}
+async function crvPortsFinish(){
+    var s=crvState;if(!s)return;
+    s.step='done';crvRender();
+    await crvPortsSave();
+    if(crvState===s&&s.step==='done')crvRender();
+}
+function crvHelp(){ try{ openExternalUrlSafe(CRV_HELP_URL); }catch(e){} }
+function crvNextShip(){
+    var s=crvState;if(!s)return;
+    var n=crvNextEntry(s.entries,s.entry.id);
+    crvClose();
+    if(n)contractReviewOpen(n.id);
+}
+// ---- the picture: a ship on the sea; the sea and the sky answer to the average of the scores
+function crvSwell(x,t){return 0.55*Math.sin(x/95-t*1.2)+0.25*Math.sin(x/43+t*1.7)+0.4*Math.sin(x/190-t*0.7);}
+function crvSeaPath(base,a,off,t){var d='M0,90';for(var x=0;x<=403;x+=13)d+='L'+x+','+(base+a*crvSwell(x+off,t)).toFixed(1);return d+'V90Z';}
+function crvRow(n,x,step,f){var d='';for(var i=0;i<n;i++)d+=f(x+i*step);return d;}
+function crvAmp(){var s=crvState;return !s?5:s.step==='ports'?3:CRV_AMP[crvMark(s.score)];}
+function crvShipExtras(s){
+    var sc=s.score||{}, n=function(id){return crvScoreOf(sc,id);}, tags=s.tags||[];
+    var flags='';
+    tags.forEach(function(id,i){
+        var k=(i+1)/Math.max(6,tags.length+1), x=18+148*k, y=-42+30*k, t=quickTagsByIds([id])[0];
+        flags+='<path class="crv-hoist" d="M'+x.toFixed(1)+','+y.toFixed(1)+'h10l-2.5,4l2.5,4h-10Z" fill="'+(t&&t.kind==='positive'?'#FFB454':'#FFFFFF')+'" stroke="#0B2530" stroke-width="1" stroke-linejoin="round"/>';
+    });
+    return {
+        draft:n('load')?Math.round((7-n('load'))*1.3):0,
+        rust:n('condition')?CRV_RUST.slice(0,Math.max(0,Math.ceil((8-n('condition'))*0.72))).join(''):'',
+        crates:n('supply')?crvRow(Math.round(n('supply')/2),40,24,function(a){return 'M'+a+',-23h14v8h-14Z';}):'',
+        windows:n('living')?crvRow(Math.ceil(n('living')/2),6.5,5,function(a){return 'M'+a+',-33.2h3v2.4h-3Z';}):'',
+        steam:n('food')?crvRow(Math.ceil(n('food')/3.4),1,5,function(a){return 'M'+a+',-37q-3,-3 0,-6t0,-6';}):'',
+        line:tags.length?'<path d="M18,-42L166,-12" fill="none" stroke="#0B2530" stroke-width=".7"/>':'', flags:flags
+    };
+}
+function crvSceneHtml(s){
+    var night=s.step==='ports', mark=crvMark(s.score), x=crvShipExtras(s);
+    var rain='';for(var y=8;y<160;y+=42)for(var i=0;i<20;i++)rain+='M'+(i*23-(y-8)/3).toFixed(1)+','+(y+(i*17)%42)+'l-4,12';
+    var h='<div class="crv-scene" id="crv-scene" aria-hidden="true" style="background:'+(night?'#0B2530':CRV_SKY[mark])+'">';
+    if(!night&&s.step!=='later'){
+        h+='<svg class="crv-sky" viewBox="0 0 390 160" preserveAspectRatio="xMidYMid slice">'
+            +'<g class="crv-move" style="opacity:'+(mark>=4?1:0)+';transform:translateY('+(mark===5?0:mark===4?10:80)+'px)"><circle cx="312" cy="46" r="42" fill="#FFB454" opacity=".28"/><circle cx="312" cy="46" r="27" fill="#FFB454"/></g>'
+            +'<g class="crv-move" style="opacity:'+(mark===1?0.9:mark===2?0.45:0)+'"><path class="crv-rain" d="'+rain+'" fill="none" stroke="#E6EFF2" stroke-width="1.6" stroke-linecap="round"/></g>'
+            +'<g class="crv-move" style="opacity:'+(mark===1?0.7:0)+'"><path class="crv-wind" d="M40,66h96M170,84h70M250,58h110M90,104h60" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></g>'
+            +'<g class="crv-move" style="opacity:'+(mark&&mark<5?1:0)+'"><g class="crv-drift"><path d="M236,58a15,15 0 0 1 4,-29a24,24 0 0 1 45,-7a18,18 0 0 1 27,14a11,11 0 0 1 0,22Z" fill="'+CRV_CLOUD[mark]+'"/></g></g>'
+            +'<g class="crv-move" style="opacity:'+(mark&&mark<=2?1:0)+'"><g class="crv-drift"><path d="M30,54a15,15 0 0 1 4,-29a26,26 0 0 1 48,-6a20,20 0 0 1 32,12a12,12 0 0 1 2,23ZM136,46a12,12 0 0 1 3,-23a20,20 0 0 1 37,-5a15,15 0 0 1 24,9a10,10 0 0 1 2,19ZM318,52a13,13 0 0 1 3,-25a22,22 0 0 1 40,-5a17,17 0 0 1 32,10h30v20Z" fill="'+CRV_CLOUD[mark]+'"/></g></g>'
+            +'</svg>';
+    }
+    h+='<svg class="crv-sea" viewBox="0 0 390 90" preserveAspectRatio="none"><path data-far="1" d="'+crvSeaPath(40,4,320,0)+'" fill="'+(night?'#123B4C':'#8FB3C0')+'"/><path data-mid="1" d="'+crvSeaPath(48,4.5,140,0)+'" fill="'+(night?'#0A3950':'#3F7C93')+'"/></svg>';
+    if(!night)h+='<span class="crv-ship" data-float="1"><svg class="crv-move" viewBox="-2 -64 176 68" style="transform:translateY('+x.draft+'px)"><path d="'+CRV_HULL+crvRow(5,37,24,function(a){return 'M'+a+',-15h20v6h-20Z';})+'" fill="#0B2530"/>'
+        +'<path d="'+x.crates+'" fill="#3F7C93" stroke="#0B2530" stroke-width="1"/><path d="'+x.rust+'" fill="#C4622D"/><path d="'+x.windows+'" fill="#FFB454"/>'
+        +'<path d="'+x.steam+'" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>'+x.line+x.flags+'</svg></span>';
+    h+='<svg class="crv-sea" viewBox="0 0 390 90" preserveAspectRatio="none"><path data-front="1" d="'+crvSeaPath(56,5,0,0)+'" fill="#004564"/></svg>';
+    return h+'</div>';
+}
+// A score moved: the picture is drawn again in place, the sliders are not touched (a drag goes on).
+function crvPaintScene(){
+    var s=crvState,old=document.getElementById('crv-scene');if(!s||!old)return;
+    var box=document.createElement('div');box.innerHTML=crvSceneHtml(s);
+    old.parentNode.replaceChild(box.firstChild,old);crvAnimPaint();
+}
+function crvAnimPaint(){
+    var el=document.getElementById('crv-scene');if(!el)return;
+    var t=crvAnim.t,a=crvAnim.a+crvAnim.energy,set=function(k,d){var p=el.querySelector(k);if(p)p.setAttribute('d',d);};
+    set('[data-far]',crvSeaPath(40,a*0.8,320,t*0.7));set('[data-mid]',crvSeaPath(48,a*0.9,140,t*0.85));set('[data-front]',crvSeaPath(56,a,0,t));
+    var ship=el.querySelector('[data-float]');
+    if(ship){var h1=a*crvSwell(195-91,t),h2=a*crvSwell(195+91,t);ship.style.transform='translateX(-50%) translateY('+((h1+h2)/2).toFixed(1)+'px) rotate('+(Math.atan2(h2-h1,182)*50).toFixed(2)+'deg)';}
+}
+function crvStill(){try{return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch(e){return false;}}
+function crvAnimStart(){
+    crvAnimStop();crvAnim.last=0;crvAnim.a=crvAmp();crvAnim.energy=0;
+    if(crvStill()||typeof requestAnimationFrame!=='function'){crvAnimPaint();return;}
+    var tick=function(now){
+        if(!crvState||!document.getElementById('crv-root')){crvAnim.raf=0;return;}
+        var dt=crvAnim.last?Math.min(0.05,(now-crvAnim.last)/1000):0.016;crvAnim.last=now;
+        crvAnim.energy*=0.965;crvAnim.t+=dt*(0.8+crvAnim.a*0.05);crvAnim.a+=(crvAmp()-crvAnim.a)*0.05;
+        if(!document.hidden)crvAnimPaint();
+        crvAnim.raf=requestAnimationFrame(tick);
+    };
+    crvAnim.raf=requestAnimationFrame(tick);
+}
+function crvAnimStop(){ if(crvAnim.raf&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(crvAnim.raf); crvAnim.raf=0; }
+// ---- the screens
+function crvTopHtml(s){
+    var night=s.step==='ports';
+    return '<div class="crv-top'+(night?' night':'')+'"><button type="button" class="crv-icon" data-qa="crv-back" onclick="crvBack()" aria-label="'+esc(crvT('Back','Назад'))+'"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+        +'<span class="crv-ship-name">'+esc(s.entry.vessel_name||'')+'</span>'
+        +'<button type="button" class="crv-later" data-qa="crv-later" onclick="crvLater()">'+esc(night?crvT('Skip','Пропустить'):crvT('Later','Позже'))+'</button></div>';
+}
+function crvScoresHtml(s){
+    var crew=s.step==='crew', part=crew?CRV_SCORES.slice(4):CRV_SCORES.slice(0,4), ru=getUiLang()==='ru';
+    var h='<div class="crv-sheet" data-qa="crv-step-'+s.step+'"><h1>'+esc(crew?crvT('And the people?','А с людьми?'):crvT('How was the ship?','Как было на судне?'))+'</h1>'
+        +'<p class="crv-sub">'+esc(crvT('Scores out of 10, higher is better','Оценки из 10, больше — лучше'))+'</p><div class="crv-list">';
+    part.forEach(function(d){
+        var n=crvScoreOf(s.score,d.id), word=crvWord(d,n), full=ru?(d.full_ru||d.ru):(d.full_en||d.en);
+        h+='<div class="crv-score"><div class="crv-score-head"><span class="crv-score-name">'+esc(ru?d.ru:d.en)+'</span><span class="crv-score-word" id="crv-word-'+d.id+'">'+esc(word)+'</span><strong id="crv-num-'+d.id+'">'+(n?n:'–')+'</strong></div>'
+            +'<input id="crv-in-'+d.id+'" class="crv-range'+(n?'':' off')+'" data-qa="crv-score-'+d.id+'" type="range" min="1" max="10" step="1" value="'+(n||5)+'" oninput="crvScoreInput(\''+d.id+'\',this.value,event)" onclick="crvScoreInput(\''+d.id+'\',this.value,event)" onkeyup="crvScoreInput(\''+d.id+'\',this.value,event)" aria-label="'+esc(full+crvT(', from 1 to 10',', от 1 до 10'))+'" aria-valuetext="'+esc(n?n+crvT(' out of 10, ',' из 10, ')+word:crvT('not scored','не оценено'))+'"></div>';
+    });
+    return h+'</div><button type="button" class="crv-main" id="crv-score-next" data-qa="crv-next" onclick="crvScoreNext()"></button></div>';
+}
+function crvTagsHtml(s){
+    var n=(s.tags||[]).length;
+    var h='<div class="crv-sheet" data-qa="crv-step-tags"><h1>'+esc(crvT('What do you remember?','Что запомнилось?'))+'</h1>'
+        +'<p class="crv-sub" role="status">'+esc(n?crvT('Flags hoisted: ','Поднято флагов: ')+n:crvT('Pick one, and a flag goes up the mast','Выберите, и на мачте поднимется флаг'))+'</p><div class="crv-list"><div class="crv-tags">';
+    crvTagsShown(s).forEach(function(t){
+        var on=s.tags.indexOf(t.id)>=0;
+        h+='<button type="button" class="crv-tag'+(on?' on':'')+'" data-tag="'+t.id+'" data-qa="crv-tag-'+t.id+'" aria-pressed="'+(on?'true':'false')+'" onclick="crvTagTap(\''+t.id+'\')"><svg viewBox="0 0 14 18" width="14" height="18" aria-hidden="true"><path d="M1.5,1V17M1.5,2H12L9.5,5.5L12,9H1.5" fill="'+(t.kind==='positive'?'#FFB454':'#FFFFFF')+'" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>'+esc(quickTagLabel(t))+'</button>';
+    });
+    return h+'</div></div><button type="button" class="crv-main" data-qa="crv-next" onclick="crvGo(\'word\')">'+esc(n?crvT('Next','Дальше'):crvT('None of these','Ничего из этого'))+'</button></div>';
+}
+function crvAsk(s){
+    var first=(s.tags||[])[0], ru=getUiLang()==='ru';
+    var q={salary_delays:['How late were the wages?','На сколько задерживали зарплату?'],poor_food:['What was missing in the galley?','Чего не хватало на камбузе?'],bad_internet:['How often was there a connection?','Как часто была связь?'],
+        delayed_crew_change:['How late was the crew change?','На сколько задержали смену?'],good_food:['What is good about the galley?','Чем хорош камбуз?'],good_internet:['How much internet do they give?','Сколько интернета дают?']}[first]
+        ||['What should one be ready for from the first day?','К чему готовиться с первого дня?'];
+    return q[ru?1:0];
+}
+function crvWordHtml(s){
+    var h='<div class="crv-sheet" data-qa="crv-step-word"><h1 id="crv-wq">'+esc(crvT('What would you tell your reliever?','Что сказать сменщику?'))+'</h1>'
+        +'<p class="crv-sub">'+esc(crvT('You may write nothing: the scores are enough','Можно не писать, оценки достаточно'))+'</p>'
+        +'<textarea class="crv-text" data-qa="crv-text" aria-labelledby="crv-wq" maxlength="'+CRV_TEXT_MAX+'" placeholder="'+esc(crvAsk(s))+'" oninput="crvTextInput(this.value)">'+esc(s.text||'')+'</textarea>'
+        +'<dl class="crv-facts"><dt>'+esc(crvT('Your name','Имя'))+'</dt><dd>'+esc(crvT('is not in the review','вашего имени в отзыве нет'))+'</dd>'
+        +'<dt>'+esc(crvT('The text','Текст'))+'</dt><dd>'+esc(crvT('opens when the vessel has 5 reviews','откроется, когда о судне будет 5 отзывов'))+'</dd>'
+        +'<dt>'+esc(crvT('To change','Изменить'))+'</dt><dd>'+esc(crvT('possible in 30 days','можно через 30 дней'))+'</dd></dl>'
+        +'<p class="crv-hint" id="crv-hint" role="status">'+esc(String(s.text||'').trim()?crvT('Do not write names and dates: they can give you away.','Не пишите имён и дат: по ним вас могут узнать.'):'')+'</p>'
+        +(s.error?'<p class="crv-error" role="alert" data-qa="crv-error">'+esc(s.error)+'</p>':'')
+        +'<div class="crv-grow"></div><button type="button" class="crv-main dark" data-qa="crv-send" onclick="crvSend()"'+(s.sending?' disabled':'')+'>'+esc(s.sending?crvT('Sending…','Отправляю…'):crvT('Send without my name','Отправить без имени'))+'</button></div>';
+    return h;
+}
+function crvPortsHtml(s){
+    var ru=getUiLang()==='ru', c=s.ports[s.port], adding=s.adding||!c;
+    var h='<h1 class="crv-night-title">'+esc(crvT('How is it there for a seafarer?','Каково там моряку?'))+'</h1>';
+    h+='<div class="crv-lights" role="group" aria-label="'+esc(crvT('Ports of the contract','Порты контракта'))+'">';
+    s.ports.forEach(function(p,i){
+        var on=i===s.port&&!adding;
+        h+='<button type="button" class="crv-light'+(on?' on':'')+'" aria-pressed="'+(on?'true':'false')+'" aria-label="'+esc(p.name+': '+(p.rate?CRV_PORT_WORDS[ru?'ru':'en'][p.rate-1]:crvT('not rated','без оценки')))+'" onclick="crvPortPick('+i+')">'
+            +'<svg viewBox="0 0 80 112" width="80" height="112" aria-hidden="true"><circle cx="40" cy="30" r="'+(p.rate?8+p.rate*4:0)+'" fill="#FFB454" opacity="'+(0.12+p.rate*0.06).toFixed(2)+'"/><path d="M32,38H48L52,100H28ZM29,34H51V39H29ZM34,22H46V34H34ZM32,22L40,14L48,22ZM18,100H62L68,110H12Z" fill="#8FB3C0"/><path d="M31.2,54H48.8L49.7,68H30.3Z" fill="#0B2530"/><path d="M36,24H44V33H36Z" fill="'+(p.rate?'#FFB454':'#0B2530')+'"/></svg>'
+            +'<span>'+esc(p.name)+'</span></button>';
+    });
+    h+='</div><div class="crv-sheet port" data-qa="crv-step-ports">';
+    if(!adding){
+        h+='<div class="crv-port-head"><h2>'+esc(c.name)+'</h2><span role="status" id="crv-port-word">'+esc(c.rate?CRV_PORT_WORDS[ru?'ru':'en'][c.rate-1]:crvT('slide','сдвиньте'))+'</span></div>'
+            +'<input id="crv-port-in" class="crv-range'+(c.rate?'':' off')+'" data-qa="crv-port-rate" type="range" min="1" max="5" step="1" value="'+(c.rate||3)+'" oninput="crvPortRate(this.value,event)" onclick="crvPortRate(this.value,event)" onkeyup="crvPortRate(this.value,event)" aria-label="'+esc(c.name+crvT(': how is it there for a seafarer',': каково там моряку'))+'">'
+            +'<div class="crv-ends" aria-hidden="true"><span>'+esc(crvT('Bad','Плохо'))+'</span><span>'+esc(crvT('Excellent','Отлично'))+'</span></div>'
+            +'<div class="crv-chips" id="crv-port-tags">'+(c.rate?crvPortTagsHtml(c):'')+'</div>';
+    }else{
+        h+='<h2>'+esc(s.ports.length?crvT('Where else did you call?','Куда ещё заходили?'):crvT('Which ports did you call at?','В какие порты заходили?'))+'</h2>'
+            +'<input type="text" id="crv-port-q" class="crv-field" data-qa="crv-port-q" autocomplete="off" aria-label="'+esc(crvT('Find a port','Найти порт'))+'" placeholder="'+esc(crvT('Find a port','Найти порт'))+'" value="'+esc(s.query||'')+'" oninput="crvPortQuery(this.value)">'
+            +'<div class="crv-chips" id="crv-found"></div><p class="crv-say" id="crv-found-say" role="status"></p>';
+    }
+    h+='<div class="crv-grow"></div>';
+    if(!adding&&s.ports.length<CRV_PORTS_MAX)h+='<button type="button" class="crv-link" data-qa="crv-port-add" onclick="crvPortAdding()">'+esc(crvT('Add a port','Добавить порт'))+'</button>';
+    return h+'<button type="button" class="crv-main" id="crv-ports-done" data-qa="crv-ports-done" onclick="crvPortsDone()">'+esc(crvPortsButtonText())+'</button></div>';
+}
+function crvDoneHtml(s){
+    var total=Math.max(1,s.count), name=s.entry.vessel_name||crvT('the vessel','судне'), next=crvSerious(s)?null:crvNextEntry(s.entries,s.entry.id);
+    var lit=s.ports.filter(function(p){return p.saved;}), failed=s.ports.filter(function(p){return p.rate&&p.failed&&!p.saved;});
+    var h='<div class="crv-done" data-qa="crv-step-done"><h1>'+esc(crvT('Your word is on board','Ваше слово на борту'))+'</h1>'
+        +'<div class="crv-berths" role="img" aria-label="'+esc(crvT('Reviews of the vessel: ','Отзывов о судне: ')+Math.min(total,5)+crvT(' of 5',' из 5'))+'">';
+    for(var i=0;i<5;i++)h+='<span class="'+(i<total-1?'was':i===total-1?'mine':'')+'"></span>';
+    h+='</div><p class="crv-done-text">'+esc(crvDoneText(name,total))+'</p>';
+    if(lit.length)h+='<p class="crv-done-ports">'+esc(crvT('Ports: ','Порты: ')+lit.map(function(p){return p.name;}).join(', ')+'.')+'</p>';
+    if(failed.length)h+='<p class="crv-done-ports" role="status">'+esc(crvT('Not saved for the ports (sign in to Skipi and rate them in Port DB): ','Оценки портов не сохранены (войдите в Skipi и оцените их в «Портах»): ')+failed.map(function(p){return p.name;}).join(', ')+'.')+'</p>';
+    if(crvSerious(s))h+='<div class="crv-help"><p>'+esc(crvT('If you need help, SeafarerHelp answers seafarers around the clock. They do not see this review in Skipi.','Если нужна помощь, SeafarerHelp отвечает морякам круглосуточно. В Skipi они этот отзыв не видят.'))+'</p><button type="button" class="crv-link amber" data-qa="crv-help" onclick="crvHelp()">'+esc(crvT('Contact','Связаться'))+'</button></div>';
+    h+='<div class="crv-grow"></div>';
+    if(next)h+='<button type="button" class="crv-main ghost" data-qa="crv-next-ship" onclick="crvNextShip()">'+esc(crvT('Recall «','Вспомнить «')+(next.vessel_name||'')+'»'+(String(next.sign_off||next.sign_on||'').slice(0,4)?', '+String(next.sign_off||next.sign_on).slice(0,4):''))+'</button>';
+    return h+'<button type="button" class="crv-main" data-qa="crv-home" onclick="crvClose()">'+esc(crvT('Done','Готово'))+'</button></div>';
+}
+function crvLaterHtml(s){
+    return '<div class="crv-done" data-qa="crv-step-later"><h1>'+esc(crvT('Draft saved','Черновик сохранён'))+'</h1>'
+        +'<p class="crv-done-text">'+esc(crvT('You can come back from «Experience»: the vessel waits for your review there.','Вернуться можно из «Опыта»: там судно ждёт вашего отзыва.'))+'</p><div class="crv-grow"></div>'
+        +'<button type="button" class="crv-main ghost" data-qa="crv-resume" onclick="crvResume()">'+esc(crvT('Continue','Продолжить'))+'</button>'
+        +'<button type="button" class="crv-main" data-qa="crv-close" onclick="crvClose()">'+esc(crvT('Close','Закрыть'))+'</button></div>';
+}
+function crvRender(){
+    var s=crvState,root=document.getElementById('crv-root');if(!s||!root)return;
+    var step=s.step, body=step==='score'||step==='crew'?crvScoresHtml(s):step==='tags'?crvTagsHtml(s):step==='word'?crvWordHtml(s):step==='ports'?crvPortsHtml(s):step==='done'?crvDoneHtml(s):crvLaterHtml(s);
+    var top=step==='done'||step==='later'?'':crvTopHtml(s);
+    root.innerHTML='<div class="crv crv-step-'+step+'" data-qa="contract-review">'+crvSceneHtml(s)+top+body+'</div>';
+    crvScoreButton();
+    if(step==='ports'){crvPortsFound();}
+    crvAnimPaint();
+}
+// [contract-review-970:end]
 var pilotJobsTab='all', pilotJobsQuery='', pilotJobsId='', pilotJobsFilters={};
 // Ranks and vessel types the feed is narrowed to: null - the seafarer's own (the default), [] - all, else his choice.
 var pilotJobsPick={rank:null,type:null};
@@ -28825,7 +29234,7 @@ function expVesselStatusHtml(lk,state,inputId,retryCall,ru,contract){
 // Schema is fetched from /api/review-schema/active and cached for 1h in memory + 24h localStorage.
 // review_pubkey is generated lazily on first submit attempt and stored in vault/_identity/review_sk.bin —
 // kept separate from the crewing-facing identity so reviews cannot be cross-linked with applications.
-var REVIEW_SCHEMA_CACHE=null;var REVIEW_SCHEMA_AT=0;var REVIEW_FORM_STATE=null;
+var REVIEW_SCHEMA_CACHE=null;var REVIEW_SCHEMA_AT=0;
 async function fetchReviewSchema(){
     var now=Date.now();
     if(REVIEW_SCHEMA_CACHE&&(now-REVIEW_SCHEMA_AT)<3600000)return REVIEW_SCHEMA_CACHE;
@@ -28876,16 +29285,6 @@ function monthsBetween(a,b){
     if(n<1)n=1;if(n>36)n=36;
     return n;
 }
-function reviewDraftKey(workId){return 'skipi-review-draft:'+workId;}
-function loadReviewDraft(workId){try{var raw=localStorage.getItem(reviewDraftKey(workId));return raw?JSON.parse(raw):null;}catch(_){return null;}}
-function saveReviewDraft(){
-    var s=REVIEW_FORM_STATE;if(!s||!s.work)return;
-    try{
-        var copy={sections:s.sections,warning_flags:s.warning_flags,best_thing:s.best_thing,worst_thing:s.worst_thing,advice:s.advice,evidence_level:s.evidence_level,quick_overall:s.quick_overall,quick_tags:s.quick_tags,quick_comment:s.quick_comment,_saved_at:Date.now()};
-        localStorage.setItem(reviewDraftKey(s.work.id),JSON.stringify(copy));
-    }catch(_){}
-}
-function clearReviewDraft(workId){try{localStorage.removeItem(reviewDraftKey(workId));}catch(_){}}
 var QUICK_REVIEW_TAGS=[
     {id:'salary_on_time',label_en:'Salary on time',label_ru:'Зарплата вовремя',kind:'positive'},
     {id:'good_food',label_en:'Food was ok',label_ru:'Питание нормальное',kind:'positive'},
@@ -28903,66 +29302,8 @@ function quickTagsByIds(ids){
     var map={};QUICK_REVIEW_TAGS.forEach(function(t){map[t.id]=t;});
     return (ids||[]).map(function(id){return map[id]||{id:id,label_en:String(id).replace(/_/g,' '),kind:'note'};});
 }
-function setQuickReviewOverall(rating){
-    var s=REVIEW_FORM_STATE;if(!s)return;
-    s.quick_overall=rating;saveReviewDraft();renderReviewForm();
-}
-function toggleQuickReviewTag(id){
-    var s=REVIEW_FORM_STATE;if(!s)return;
-    s.quick_tags=s.quick_tags||[];
-    var i=s.quick_tags.indexOf(id);
-    if(i>=0)s.quick_tags.splice(i,1);else s.quick_tags.push(id);
-    saveReviewDraft();renderReviewForm();
-}
-function setQuickReviewComment(val){
-    var s=REVIEW_FORM_STATE;if(!s)return;
-    s.quick_comment=String(val||'').slice(0,600);saveReviewDraft();
-}
-function quickReviewWarningFlags(state){
-    var def=(state.schema&&state.schema.definition)||{};
-    var allowed={};
-    (def.warning_flags||[]).forEach(function(fl){
-        var id=(typeof fl==='string')?fl:fl.id;
-        if(id)allowed[id]=true;
-    });
-    return (state.quick_tags||[]).filter(function(id){
-        var tag=quickTagsByIds([id])[0];
-        return tag.kind==='warning'&&allowed[id];
-    });
-}
-// Case 971: the quick block is a review of its own - stars, the warnings marked and a comment. It no longer fills the
-// sections with copies of the stars or the text fields with phrases; «Publish rating» sends what is there.
-function reviewQuickStars(state){
-    var n=Number(state&&state.quick_overall);
-    return isFinite(n)&&n>=1&&n<=5&&n===Math.floor(n)?n:null;
-}
-function publishQuickReview(){
-    var s=REVIEW_FORM_STATE;if(!s)return;
-    if(reviewQuickStars(s)===null){showToast(rvText('Сначала выберите звёзды','Choose stars first'),'warn');return;}
-    submitReviewForm();
-}
-async function openReviewFromEntryId(entryId){
-    try{
-        var entries=await invoke('get_work_history')||[];
-        var w=entries.find(function(e){return e.id===entryId;});
-        if(!w){showToast('Entry not found','error');return;}
-        await openReviewForm(w);
-    }catch(e){showToast('Error: '+e,'error');logError('open_review',e);}
-}
-async function openReviewFromImo(imo){
-    try{
-        var target=normalizeImo(imo);
-        if(!target){showToast('Vessel needs a valid IMO to write a review','warn');return;}
-        var entries=await invoke('get_work_history')||[];
-        var matches=entries.filter(function(e){return normalizeImo(e.imo)===target;});
-        if(!matches.length){showToast('Add this vessel to your Sea Service first to write a review','warn');return;}
-        // pick the most recent contract on this vessel
-        matches.sort(function(a,b){
-            return String(b.sign_on||b.sign_off||'').localeCompare(String(a.sign_on||a.sign_off||''));
-        });
-        await openReviewForm(matches[0]);
-    }catch(e){showToast('Error: '+e,'error');logError('open_review_imo',e);}
-}
+function openReviewFromEntryId(entryId){return contractReviewOpen(entryId);}
+function openReviewFromImo(imo){return contractReviewFromImo(imo);}
 function closeLocalReviewDetails(){
     var el=document.getElementById('local-review-details-overlay');
     if(el)el.remove();
@@ -29030,112 +29371,6 @@ function showLocalReviewDetailsForEntry(entry){
     h+='</div></div></div>';
     document.body.insertAdjacentHTML('beforeend',h);
 }
-async function openReviewForm(workEntry){
-    if(!workEntry||!workEntry.id)return;
-    var imo=normalizeImo(workEntry.imo);
-    if(!imo){showToast('Vessel needs an IMO to write a review','warn');return;}
-    if(localReviewLocked(workEntry.local_review)){
-        showToast('This review can be changed after '+formatLocalReviewDate(workEntry.local_review.lock_until),'warn');
-        showLocalReviewDetailsForEntry(workEntry);
-        return;
-    }
-    var schema;
-    try{schema=await fetchReviewSchema();}catch(e){showToast('Could not load review form: '+e,'error');return;}
-    var draft=loadReviewDraft(workEntry.id)||{};
-    REVIEW_FORM_STATE={
-        schema:schema,work:workEntry,imo:imo,
-        sections:draft.sections||{},warning_flags:draft.warning_flags||[],
-        best_thing:draft.best_thing||'',worst_thing:draft.worst_thing||'',advice:draft.advice||'',
-        evidence_level:draft.evidence_level||'vault_experience',retro:false,submitting:false,
-        quick_overall:draft.quick_overall||null,quick_tags:draft.quick_tags||[],quick_comment:draft.quick_comment||''
-    };
-    var el=document.getElementById('review-form-overlay');
-    if(!el){
-        el=document.createElement('div');el.id='review-form-overlay';
-        el.innerHTML='<div id="review-form-card"></div>';
-        el.addEventListener('click',function(ev){if(ev.target===el)closeReviewForm();});
-        document.body.appendChild(el);
-    }
-    el.classList.add('show');
-    renderReviewForm();
-}
-function closeReviewForm(){
-    REVIEW_FORM_STATE=null;
-    var el=document.getElementById('review-form-overlay');
-    if(el)el.classList.remove('show');
-}
-function reviewSectionState(sid){
-    var s=REVIEW_FORM_STATE.sections[sid];
-    if(!s){s={mode:'rough',rating:null,comment:'',items:{}};REVIEW_FORM_STATE.sections[sid]=s;}
-    else if(!s.mode)s.mode='rough';
-    return s;
-}
-function setSectionMode(sid,mode){
-    var s=reviewSectionState(sid);if(s.mode===mode)return;
-    s.mode=mode;if(mode!=='rough')s.rating=null;
-    saveReviewDraft();renderReviewForm();
-}
-function setSectionRating(sid,rating){
-    var s=reviewSectionState(sid);if(s.mode!=='rough')s.mode='rough';
-    s.rating=rating;saveReviewDraft();renderReviewForm();
-}
-function setItemRating(sid,iid,rating){
-    var s=reviewSectionState(sid);if(s.mode!=='detailed')s.mode='detailed';
-    s.items[iid]=s.items[iid]||{rating:null,comment:''};
-    s.items[iid].rating=rating;s.rating=null;
-    saveReviewDraft();renderReviewForm();
-}
-function setSectionComment(sid,val){var s=reviewSectionState(sid);s.comment=val;saveReviewDraft();}
-function toggleWarningFlag(flag){
-    var arr=REVIEW_FORM_STATE.warning_flags;var i=arr.indexOf(flag);
-    if(i>=0)arr.splice(i,1);else arr.push(flag);
-    saveReviewDraft();renderReviewForm();
-}
-function setReviewText(field,val){
-    REVIEW_FORM_STATE[field]=val;saveReviewDraft();
-    var v=validateReviewForm();
-    var el=document.getElementById('rev-validation');
-    if(el){el.textContent=v.ok?'Ready to submit':v.errors[0];el.className=v.ok?'rev-validation ok':'rev-validation';}
-    var btn=document.getElementById('rev-submit');if(btn)btn.disabled=!v.ok;
-}
-function validateReviewForm(){
-    var s=REVIEW_FORM_STATE;if(!s)return{ok:false,errors:['No state'],rated:0,min:10};
-    var def=(s.schema&&s.schema.definition)||{};
-    var minRated=(def.minimum_required&&def.minimum_required.rated_sections)||10;
-    var rated=0;
-    Object.keys(s.sections).forEach(function(sid){
-        var sec=s.sections[sid];if(!sec||!sec.mode||sec.mode==='na')return;
-        if(sec.mode==='rough'&&sec.rating!=null)rated++;
-        else if(sec.mode==='detailed'){
-            var any=Object.keys(sec.items||{}).some(function(iid){return sec.items[iid]&&sec.items[iid].rating!=null;});
-            if(any)rated++;
-        }
-    });
-    var errors=[];
-    // Case 971: the overall rating alone is a review. Sections, once started, keep the rule of the schema; words are never asked for.
-    var quick=rated===0&&reviewQuickStars(s)!==null;
-    if(rated===0&&!quick)errors.push('Give the overall rating in stars, or rate the sections');
-    else if(rated>0&&rated<minRated)errors.push('Need at least '+minRated+' rated sections (currently '+rated+')');
-    return{ok:errors.length===0,errors:errors,rated:rated,min:minRated,quick:quick};
-}
-function computeLocalReviewOverall(state){
-    var vals=[];
-    Object.keys((state&&state.sections)||{}).forEach(function(sid){
-        var sec=state.sections[sid];if(!sec||!sec.mode||sec.mode==='na')return;
-        if(sec.mode==='rough'&&sec.rating!=null){
-            vals.push(Number(sec.rating));
-        }else if(sec.mode==='detailed'){
-            Object.keys(sec.items||{}).forEach(function(iid){
-                var it=sec.items[iid];
-                if(it&&it.rating!=null)vals.push(Number(it.rating));
-            });
-        }
-    });
-    vals=vals.filter(function(v){return isFinite(v)&&v>=1&&v<=5;});
-    if(!vals.length)return reviewQuickStars(state);   // case 971: no section rated - the overall rating is the stars given
-    var sum=vals.reduce(function(a,b){return a+b;},0);
-    return Math.round((sum/vals.length)*10)/10;
-}
 function warningFlagLabelsFromSchema(schema){
     var out={};
     var flags=(((schema||{}).definition||{}).warning_flags)||[];
@@ -29146,252 +29381,6 @@ function warningFlagLabelsFromSchema(schema){
     });
     return out;
 }
-function buildLocalReviewSummary(state){
-    var def=(state.schema&&state.schema.definition)||{};
-    var sections=def.sections||[];
-    var outSections=[];
-    sections.forEach(function(sec){
-        var st=state.sections[sec.id];
-        if(!st||!st.mode||st.mode==='na')return;
-        var row={id:sec.id,title:sec.title||sec.id,mode:st.mode,rating:null,comment:(st.comment||'').trim()||null,items:[]};
-        if(st.mode==='rough'){
-            if(st.rating==null)return;
-            row.rating=Number(st.rating);
-        }else if(st.mode==='detailed'){
-            var vals=[];
-            (sec.items||[]).forEach(function(it){
-                var ist=(st.items&&st.items[it.id])||null;
-                if(!ist||ist.rating==null)return;
-                var rating=Number(ist.rating);
-                if(isFinite(rating)){
-                    vals.push(rating);
-                    row.items.push({id:it.id,title:it.title||it.id,rating:rating,comment:(ist.comment||'').trim()||null});
-                }
-            });
-            if(!row.items.length)return;
-            row.rating=Math.round((vals.reduce(function(a,b){return a+b;},0)/vals.length)*10)/10;
-        }
-        outSections.push(row);
-    });
-    var labels=warningFlagLabelsFromSchema(state.schema);
-    var warnings=(state.warning_flags||[]).map(function(id){return {id:id,title:labels[id]||String(id).replace(/_/g,' ')};});
-    var quickTags=quickTagsByIds(state.quick_tags||[]).map(function(tag){
-        return {id:tag.id,title:quickTagLabel(tag),kind:tag.kind||'note'};
-    });
-    return {
-        schema_version:state.schema.version_id||null,
-        overall_rating:computeLocalReviewOverall(state),
-        sections:outSections,
-        warning_flags:warnings,
-        quick_tags:quickTags,
-        quick_comment:(state.quick_comment||'').trim()||null,
-        best_thing:(state.best_thing||'').trim()||null,
-        worst_thing:(state.worst_thing||'').trim()||null,
-        advice:(state.advice||'').trim()||null
-    };
-}
-function renderReviewForm(){
-    var s=REVIEW_FORM_STATE;if(!s)return;
-    var card=document.querySelector('#review-form-overlay #review-form-card');if(!card)return;
-    var prevBody=card.querySelector('.rfb');
-    var prevScroll=prevBody?prevBody.scrollTop:null;
-    var sch=(s.schema&&s.schema.definition)||{};
-    var sections=sch.sections||[];var flags=sch.warning_flags||[];var w=s.work;
-    var h='';
-    h+='<div class="rfh"><div>';
-    h+='<h3>Review your contract on '+esc(w.vessel_name)+'</h3>';
-    h+='<div class="meta">IMO '+esc(s.imo)+(w.position?' &middot; '+esc(w.position):'')+' &middot; '+esc((w.sign_on||'?')+' → '+(w.sign_off||'present'))+'</div>';
-    h+='<div class="review-privacy-note"><span class="review-trust-chip">'+esc(rvText('без имени','no name'))+'</span><span>'+esc(rvText('С отзывом уходят: ключ отзыва без имени, номер ИМО, ваши оценки и слова, а также должность, компания, полугодия начала и конца контракта и его длительность. Имя, CV, документы и отклики не отправляются.','A review carries: a review key without your name, the IMO number, your ratings and words, and also your rank, the company, the half-years the contract began and ended and its length. Your name, CV, documents and applications are not sent.'))+'</span></div>';
-    h+='</div><button class="btn btn-sm btn-outline" onclick="closeReviewForm()">&times;</button></div>';
-    h+='<div class="rfb">';
-    h+='<div class="quick-review-box">';
-    h+='<div class="quick-review-head"><div><div class="quick-review-title">'+esc(rvText('Быстрый отзыв','Quick review'))+'</div>';
-    h+='<div class="quick-review-desc">'+esc(rvText('Выберите общую оценку и 2-3 тега. Skipi заполнит минимальную структуру, а вы сможете сразу опубликовать или уточнить детали ниже.','Choose an overall rating and 2-3 tags. Skipi fills the minimum structure so you can publish immediately or fine-tune details below.'))+'</div></div>';
-    h+='<div class="quick-review-stars">';
-    for(var qs=1;qs<=5;qs++){
-        h+='<button class="'+(Number(s.quick_overall)>=qs?'on':'')+'" onclick="setQuickReviewOverall('+qs+')" title="'+qs+'/5">&#9733;</button>';
-    }
-    h+='</div></div>';
-    h+='<div class="quick-tag-grid">';
-    QUICK_REVIEW_TAGS.forEach(function(tag){
-        var on=(s.quick_tags||[]).indexOf(tag.id)>=0;
-        h+='<button class="'+(on?'on':'')+'" onclick="toggleQuickReviewTag(\''+tag.id+'\')" type="button">'+esc(quickTagLabel(tag))+'</button>';
-    });
-    h+='</div>';
-    h+='<textarea class="quick-review-note" rows="2" maxlength="600" placeholder="'+escAttr(rvText('Короткий комментарий: что важно знать следующему экипажу?','Short comment: what should the next crew know?'))+'" oninput="setQuickReviewComment(this.value)">'+esc(s.quick_comment||'')+'</textarea>';
-    h+='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">';
-    h+='<div class="quick-review-desc">'+esc(rvText('Можно опубликовать одну общую оценку — или оценить разделы ниже. Комментарий не обязателен: за вас ничего не дописывается.','You can publish the overall rating alone - or rate the sections below. A comment is optional: nothing is written for you.'))+'</div>';
-    h+='<button class="btn btn-accent btn-sm" data-qa="review-quick-publish" onclick="publishQuickReview()">'+esc(rvText('Опубликовать оценку','Publish rating'))+'</button>';
-    h+='</div></div>';
-    sections.forEach(function(sec){
-        var st=reviewSectionState(sec.id);
-        h+='<div class="rev-section">';
-        h+='<div class="rev-section-head"><div class="rev-section-title">'+esc(sec.title)+'</div>';
-        h+='<div class="rev-mode">';
-        ['rough','detailed','na'].forEach(function(m){
-            var lbl=m==='rough'?'Quick':m==='detailed'?'Detailed':'N/A';
-            var on=st.mode===m?'active':'';
-            h+='<button class="'+on+'" onclick="setSectionMode(\''+sec.id+'\',\''+m+'\')">'+lbl+'</button>';
-        });
-        h+='</div></div>';
-        if(st.mode==='rough'){
-            h+='<div class="rev-section-body"><span class="rev-stars">';
-            for(var i=1;i<=5;i++){
-                var on=(st.rating&&i<=st.rating)?'on':'';
-                h+='<button class="'+on+'" onclick="setSectionRating(\''+sec.id+'\','+i+')">&#9733;</button>';
-            }
-            h+='</span>';
-            h+='<textarea class="rev-comment" placeholder="Optional comment" oninput="setSectionComment(\''+sec.id+'\',this.value)" rows="1">'+esc(st.comment||'')+'</textarea>';
-            h+='</div>';
-        }else if(st.mode==='detailed'){
-            h+='<div class="rev-section-body">';
-            (sec.items||[]).forEach(function(it){
-                var ist=(st.items&&st.items[it.id])||{rating:null,comment:''};
-                h+='<div class="rev-item"><span class="il">'+esc(it.title)+'</span><span class="rev-stars">';
-                for(var j=1;j<=5;j++){
-                    var on=(ist.rating&&j<=ist.rating)?'on':'';
-                    h+='<button class="'+on+'" onclick="setItemRating(\''+sec.id+'\',\''+it.id+'\','+j+')">&#9733;</button>';
-                }
-                var naOn=(ist.rating==null)?'on':'';
-                h+='<button class="na '+naOn+'" onclick="setItemRating(\''+sec.id+'\',\''+it.id+'\',null)">N/A</button>';
-                h+='</span></div>';
-            });
-            h+='<textarea class="rev-comment" placeholder="Optional section comment" oninput="setSectionComment(\''+sec.id+'\',this.value)" rows="1">'+esc(st.comment||'')+'</textarea>';
-            h+='</div>';
-        }
-        h+='</div>';
-    });
-    h+='<div class="rev-section"><div class="rev-section-title">Warning flags from your contract</div>';
-    h+='<div class="rev-section-body"><div class="rev-flag-grid">';
-    flags.forEach(function(fl){
-        var fid=(typeof fl==='string')?fl:fl.id;
-        if(!fid)return;
-        var label=(typeof fl==='string')?String(fl).replace(/_/g,' '):(fl.title||fid.replace(/_/g,' '));
-        var on=s.warning_flags.indexOf(fid)>=0?'on':'';
-        h+='<label class="'+on+'"><input type="checkbox" onchange="toggleWarningFlag(\''+fid+'\')"'+(on?' checked':'')+'/>'+esc(label)+'</label>';
-    });
-    h+='</div></div></div>';
-    h+='<div class="rev-section"><div class="rev-section-title">Free text (optional)</div><div class="rev-section-body">';
-    h+='<textarea class="rev-comment" placeholder="Best thing onboard" oninput="setReviewText(\'best_thing\',this.value)" rows="2">'+esc(s.best_thing||'')+'</textarea>';
-    h+='<textarea class="rev-comment" placeholder="Worst thing onboard" oninput="setReviewText(\'worst_thing\',this.value)" rows="2">'+esc(s.worst_thing||'')+'</textarea>';
-    h+='<textarea class="rev-comment" placeholder="Advice to next crew" oninput="setReviewText(\'advice\',this.value)" rows="2">'+esc(s.advice||'')+'</textarea>';
-    h+='</div></div>';
-    h+='</div>';
-    var v=validateReviewForm();
-    h+='<div class="rff"><div><div id="rev-validation" class="rev-validation'+(v.ok?' ok':'')+'">'+esc(v.ok?'Ready to submit':(v.errors[0]||''))+'</div>';
-    h+='<div class="rstatus">Draft autosaved · '+(v.rated||0)+'/'+v.min+' sections rated</div></div>';
-    h+='<div style="display:flex;gap:6px;"><button class="btn btn-outline" onclick="closeReviewForm()">Close</button>';
-    h+='<button id="rev-submit" class="btn btn-accent" onclick="submitReviewForm()"'+(v.ok?'':' disabled')+'>Publish review</button></div></div>';
-    card.innerHTML=h;
-    if(prevScroll!==null){
-        requestAnimationFrame(function(){
-            var body=card.querySelector('.rfb');
-            if(body)body.scrollTop=prevScroll;
-        });
-    }
-}
-// Case 971: what the form sends - exactly what it holds. No section rated: the stars of the quick block go as the overall
-// rating and there are no sections at all. The warnings marked in the quick block are warnings; his comment is his words.
-function reviewFormPayload(s,pubkey,leh){
-    var sectionRatings=[];var itemRatings=[];
-    Object.keys(s.sections).forEach(function(sid){
-        var sec=s.sections[sid];if(!sec||!sec.mode)return;
-        var hasDetailedRating=false;
-        if(sec.mode==='detailed'){
-            hasDetailedRating=Object.keys(sec.items||{}).some(function(iid){
-                return sec.items[iid]&&sec.items[iid].rating!=null;
-            });
-            if(!hasDetailedRating)return;
-        }
-        if(sec.mode==='rough'&&sec.rating==null)return;
-        sectionRatings.push({
-            section_id:sid,
-            rating_mode:sec.mode,
-            section_rating:sec.mode==='rough'?sec.rating:null,
-            comment:(sec.comment||'').trim()||null
-        });
-        if(sec.mode==='detailed'){
-            Object.keys(sec.items||{}).forEach(function(iid){
-                var it=sec.items[iid];
-                if(it&&(it.rating!=null||(it.comment||'').trim())){
-                    itemRatings.push({section_id:sid,item_id:iid,rating:it.rating,comment:(it.comment||'').trim()||null});
-                }
-            });
-        }
-    });
-    var payload={
-        review_pubkey:pubkey,
-        local_experience_hash:leh,
-        vessel_imo:parseInt(s.imo,10),
-        schema_version:s.schema.version_id||null,
-        evidence_level:s.evidence_level,
-        rank_at_time:s.work.position||null,
-        company_at_time:s.work.company||null,
-        sign_on_bucket:bucketForDate(s.work.sign_on),
-        sign_off_bucket:bucketForDate(s.work.sign_off),
-        contract_months:monthsBetween(s.work.sign_on,s.work.sign_off)||1,
-        retro:!!s.retro,
-        best_thing:(s.best_thing||'').trim()||null,
-        worst_thing:(s.worst_thing||'').trim()||null,
-        advice:(s.advice||'').trim()||null,
-        warning_flags:s.warning_flags,
-        section_ratings:sectionRatings,
-        item_ratings:itemRatings
-    };
-    if(!sectionRatings.length&&!itemRatings.length)payload.overall_rating=reviewQuickStars(s);
-    quickReviewWarningFlags(s).forEach(function(id){ if(payload.warning_flags.indexOf(id)<0)payload.warning_flags=payload.warning_flags.concat([id]); });
-    reviewOwnWords(payload.overall_rating!=null?payload.overall_rating:computeLocalReviewOverall(s),s.quick_comment,payload);
-    return payload;
-}
-async function submitReviewForm(){
-    var s=REVIEW_FORM_STATE;if(!s||s.submitting)return;
-    var v=validateReviewForm();if(!v.ok){showToast(v.errors[0],'warn');return;}
-    s.submitting=true;
-    try{
-        var pubkey=await invoke('get_or_create_review_pubkey');
-        var leh=await invoke('compute_local_experience_hash',{workHistoryId:s.work.id});
-        var payload=reviewFormPayload(s,pubkey,leh);
-        var sentSummary=buildLocalReviewSummary(s);
-        var r=await reviewPost(payload,{id:s.work.id,overall_rating:sentSummary.overall_rating,vessel_name:s.work.vessel_name||null,summary:sentSummary});
-        if(!r.ok){
-            var body=await r.text();
-            throw new Error('HTTP '+r.status+': '+body.slice(0,300));
-        }
-        expVesselForget(s.imo);   // issue 6: the ship's stars are read again after this review
-        await notifOwnSent(r,s.work.id);   // case 579: the mark of this review - the bell leaves it out
-        var localSummary=buildLocalReviewSummary(s);
-        if(localSummary.overall_rating==null){
-            throw new Error('Could not calculate local overall rating');
-        }
-        try{
-            await invoke('record_local_vessel_review',{
-                workHistoryId:s.work.id,
-                vesselImo:s.imo,
-                vesselName:s.work.vessel_name||null,
-                overallRating:localSummary.overall_rating,
-                summaryJson:localSummary
-            });
-        }catch(localErr){
-            showToast('Review published, but local rating was not saved: '+localErr,'warn');
-            logError('review_local_receipt',localErr);
-        }
-        clearReviewDraft(s.work.id);
-        var imo=normalizeImo(s.work.imo);
-        var refreshExperience=(typeof currentView!=='undefined'&&currentView==='experience');
-        closeReviewForm();
-        showToast('Review published','success');
-        try{window._vesselReviewStats=await loadVesselReviewContributionStats();}catch(_){}
-        if(refreshExperience){
-            try{await showWorkHistory();}catch(refreshErr){logError('review_refresh_experience',refreshErr);}
-        }
-        if(imo){
-            try{await fetchVesselReviewProjection(imo,true);}catch(_){}
-        }
-    }catch(e){
-        showToast('Submit failed: '+e,'error');logError('review_submit',e);
-    }finally{s.submitting=false;}
-}
-
 async function showWorkHistory(){
     var entries=[];
     try{entries=await invoke('get_work_history')||[];}catch(e){showToast('Error: '+e,'error');logError('op',e);return;}
