@@ -11462,6 +11462,32 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(!s.skipiProjectsShown() && s.localStorage.getItem('skipi-projects-section') === null, 'Skipi Projects: signing out forgets the section');
 }
 
+// ---- case 980 (owner 23.12.2026): on Experience every vessel carries its own silhouette from the Vessel DB ----
+{
+  section('Experience — the silhouette of each vessel');
+  const { sandbox: s } = bootApp({ platform: 'ios' });
+  await efSettle();
+  const DRAW = { 9855551: { v: 1, loa: 229.8, big: [[0, -7, 229.8, -8, 216, 2, 9, 2], [5, -19, 25, 11]] } };
+  const asked = [];
+  s.vdbxDrawing = (imo) => DRAW[imo] || null; s.vdbxProfile = (d) => (d && d.v === 1 ? { loa: d.loa, big: d.big } : null);
+  s.vdbxShipSvg = (d) => '<svg class="vdbx-svg" data-own="1" data-loa="' + d.loa + '"></svg>'; s.vdbxAskDrawings = (imos) => { asked.push(imos.slice().sort().join()); };
+  const o = { open: 'x', add: 'y' };
+  const seaduty = s.expShipTile({ key: '9855551', imo: '9855551', name: 'SEADUTY', entries: [{}, {}] }, o);
+  const alentejo = s.expShipTile({ key: '9626118', imo: '9626118', name: 'ALENTEJO', entries: [{}] }, o);
+  const noImo = s.expShipTile({ key: 'n:x', imo: '', name: 'OLD SHIP', entries: [{}] }, o);
+  ok(/<span class="exp-ship-own" data-qa="exp-ship-own" data-own="1" data-vdbx-imo="9855551"><svg class="vdbx-svg" data-own="1" data-loa="229.8">/.test(seaduty) && !/exp-ship-art/.test(seaduty),
+    'case 980: a vessel that has its drawing in the Vessel DB shows it on its tile — SEADUTY by its own number');
+  ok(/<span class="exp-ship-own" data-qa="exp-ship-own" data-own="0" data-vdbx-imo="9626118"><svg class="exp-ship-art"/.test(alentejo) && !alentejo.includes('data-loa="229.8"'),
+    'case 980: a vessel without a drawing keeps the neutral icon, and its place is marked with its own number — the drawing of another vessel is never shown for it');
+  ok(/<svg class="exp-ship-art"/.test(noImo) && !noImo.includes('data-vdbx-imo'), 'case 980: a record with no IMO has nothing to be linked by and keeps the neutral icon');
+  ok(/×2/.test(seaduty) && />SEADUTY</.test(seaduty) && /data-exp-ship-stars/.test(seaduty) && /class="exp-ship-years"/.test(seaduty) && seaduty.indexOf('exp-ship-own') < seaduty.indexOf('exp-ship-name'),
+    'case 980: the name, the stars, the years and the mark of repeated contracts stay where they were');
+  ok(HTML.includes("<div class=\"exp-card-hero\">'+expShipArt('ship','','',g.imo);") && /data-vdbx-imo="9855551"/.test(s.expShipArt('ship', '', '', '9855551')),
+    'case 980: the card of the vessel carries the same silhouette');
+  ok(HTML.includes("if(typeof vdbxAskDrawings==='function')vdbxAskDrawings(Object.keys(seen));") && /\.exp-ship-own \{[^}]*height:78px/.test(HTML) && /\.exp-ship-own \.vdbx-svg \{/.test(HTML),
+    'case 980: the drawings of the vessels on the screen are asked from the Vessel DB once the row is drawn — records added earlier included; the silhouette stands in the box the icon had');
+}
+
 // ---- case 989 (owner 23.12.2026): the first tap on the ChatGPT or Claude tile of a seafarer's home shows a short presentation ----
 {
   section('Claude / ChatGPT on the home of a seafarer — the presentation of the connector');
@@ -11661,6 +11687,23 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   run('homeNoticeOpen()');
   scene = run('homeSceneHtml()');
   ok(box.shown.at(-1) === 'myvessel' && store['skipi-home-notice-seen-v1'] === 'n7' && !scene.includes('home-notice') && !scene.includes('M14.7,-56.5L28,-52L14.7,-47.5Z'), 'case 969: a notice that was opened is not shown again; the flag comes down');
+  {
+    // case 980 (owner 23.12.2026): the vessel on the home is drawn with cargo cranes only when its own drawing in the Vessel DB has them
+    const CRANE = 'M46.4,-23.9h2.4v15.5h-2.4Z';
+    scene = run('homeSceneHtml()');
+    ok(/data-qa="home-own-ship" data-ship="neutral"/.test(scene) && !scene.includes(CRANE) && !/-25\.4Z/.test(scene) && scene.includes('M0,-6.6 L170,-7.4') && !run('HOME_HULL.own.d').includes('h2.4v15.5'),
+      'case 980: a vessel with no drawing of its own is a neutral hull — no cargo cranes are drawn for it');
+    box.fetchVesselReviewProjection = (imo) => { box.asked980 = imo; return Promise.resolve({}); };
+    run("vdbxDrawing=function(imo){return imo==='9000001'?{v:1,loa:229.8,big:[[0,-7,229.8,-8,216,2,9,2],[5,-19,25,11],[212,-9,212,-18,1.2]]}:null}; vdbxProfile=function(d){return d&&d.v===1?{loa:d.loa,big:d.big}:null}; vdbxPath=function(s){var d='';for(var i=0;i<s.length;i+=2)d+=(i?' L':'M')+s[i]+','+s[i+1];return d+' Z'}");
+    scene = run('homeSceneHtml()');
+    ok(/data-qa="home-own-ship" data-ship="own" data-imo="9000001"/.test(scene) && scene.includes('M0,-7 L229.8,-8 L216,2 L9,2 Z') && /<rect x="5" y="-19" width="25" height="11"/.test(scene) && /<line x1="212" y1="-9" x2="212" y2="-18"/.test(scene) && !scene.includes('M0,-6.6 L170,-7.4') && !scene.includes(CRANE),
+      'case 980: a vessel that has its drawing in the Vessel DB is drawn with it — its own hull, house and gear, nothing added');
+    run("homeUi.space.notice={id:'n9',text:'Drill'}");
+    ok(/data-ship="own"[\s\S]*?fill="#FFB454"/.test(run('homeSceneHtml()')), 'case 980: the flag of a new notice flies over the own drawing too');
+    run("homeUi.space.notice=null; homeUi.view=''; localStorage.removeItem('skipi-home-where-view-v1')");
+    ok(src.includes("fetchVesselReviewProjection(String(v.imo),false)") && src.includes('!vdbxDrawing(String(v.imo))'), 'case 980: the drawing of the vessel is asked from the Vessel DB when the home learns where the seafarer is; kept on the device, it is there at the next opening');
+    run('vdbxDrawing=undefined');
+  }
   box.netOffline = true;
   scene = run('homeSceneHtml()');
   ok(/style="background:#C3CFD3"/.test(scene) && /data-qa="home-offline">Нет сети\. Данные на \d\d:\d\d</.test(scene) && /Нет сети\. Данные на \d\d:\d\d/.test(run('homeStatusText()')), 'case 969: without a connection the home still stands and says how fresh its data is (cases 795, 809)');

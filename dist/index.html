@@ -1021,6 +1021,11 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-ship-art { display:block; width:78px; height:78px; margin:0 auto; color:#3a9cc4; }
 [data-theme="light"] .exp-ship-art { color:var(--accent); }
 .exp-ship-art.ghost { color:var(--text2); }
+.exp-ship-own { display:flex; align-items:flex-end; justify-content:center; height:78px; color:#3a9cc4; }
+[data-theme="light"] .exp-ship-own { color:var(--accent); }
+.exp-ship-own .vdbx-svg { display:block; width:100%; max-width:170px; height:auto; margin-bottom:10px; }
+.exp-card-hero .exp-ship-own { width:110px; height:74px; flex:none; }
+.sp-ship-list .exp-ship-own { width:70px; height:45px; flex:none; }
 .exp-ship.pending .exp-ship-art, .exp-card-box.pending .exp-ship-art { color:var(--yellow); }
 .exp-ship.filler { cursor:default; pointer-events:none; }
 .exp-ship-name { display:block; margin-top:3px; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -12175,8 +12180,14 @@ var EXP_SHIP_DEFS='<svg width="0" height="0" style="position:absolute" aria-hidd
     +'<symbol id="exp-ship-ghost" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" stroke-linejoin="round">'
     +'<line x1="60" y1="5" x2="60" y2="22"/><line x1="52" y1="10" x2="68" y2="10"/><path d="M44 29V22H76V29H110V37L86 47V56H112L111 98Q111 114 93 114H27Q9 114 9 98L8 56H34V47L10 37V29Z"/><line x1="9" y1="86" x2="111" y2="86"/></g></symbol>'
     +'</defs></svg>';
-function expShipArt(kind,cls,style){
-    return '<svg class="exp-ship-art'+(cls?' '+cls:'')+'" viewBox="0 0 120 120"'+(style?' style="'+style+'"':'')+' aria-hidden="true"><use href="#'+(kind==='ghost'?'exp-ship-ghost':'exp-ship')+'"/></svg>';
+// Case 980 (owner 23.12.2026): with the IMO of the record, the place of the icon is the silhouette of THAT vessel from the
+// Vessel DB - shown at once when its card is kept on the device, put in when the card arrives (vdbxAskDrawings in
+// expFleetHydrate). A vessel with no drawing of its own keeps the neutral icon: the drawing of another vessel is never used.
+function expShipArt(kind,cls,style,imo){
+    var icon='<svg class="exp-ship-art'+(cls?' '+cls:'')+'" viewBox="0 0 120 120"'+(style?' style="'+style+'"':'')+' aria-hidden="true"><use href="#'+(kind==='ghost'?'exp-ship-ghost':'exp-ship')+'"/></svg>';
+    if(!imo)return icon;
+    var d=typeof vdbxDrawing==='function'?vdbxDrawing(imo):null,own=d&&typeof vdbxProfile==='function'&&typeof vdbxShipSvg==='function'&&vdbxProfile(d)?d:null;
+    return '<span class="exp-ship-own" data-qa="exp-ship-own" data-own="'+(own?1:0)+'" data-vdbx-imo="'+escAttr(imo)+'">'+(own?vdbxShipSvg(own):icon)+'</span>';
 }
 function expT(en,ru){return getUiLang()==='ru'?ru:en;}
 // One group per vessel. The key is the IMO; a record without a valid IMO is a vessel of its own.
@@ -12227,7 +12238,7 @@ function expShipTile(g,o){
     var n=g.entries.length;
     var h='<button type="button" class="exp-ship" data-qa="exp-ship" data-exp-ship-key="'+escAttr(g.key)+'"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+' onclick="'+o.open+'(\''+jsString(g.key)+'\')">';
     if(n>1)h+='<span class="exp-ship-badge">×'+n+'</span>';
-    h+=expShipArt('ship');
+    h+=expShipArt('ship','','',g.imo);
     h+='<span class="exp-ship-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>';
     if(g.imo)h+='<span class="exp-ship-stars" data-exp-ship-stars data-qa="exp-ship-stars"></span>';
     h+='<span class="exp-ship-years">'+esc(expShipYears(g))+'</span>';
@@ -12283,6 +12294,7 @@ function expFleetHydrate(){
             Array.prototype.forEach.call(document.querySelectorAll('[data-exp-contract-imo="'+imo+'"]'),function(el){expContractApplyLookup(el,lk);});
         }).catch(function(){});
     });
+    if(typeof vdbxAskDrawings==='function')vdbxAskDrawings(Object.keys(seen));   // case 980: each vessel's own silhouette
 }
 function expShipApplyLookup(host,lk){
     if(!host||!lk)return;
@@ -12325,7 +12337,7 @@ function expShipCardHtml(g,o){
     var ru=getUiLang()==='ru';
     var h=EXP_SHIP_DEFS+'<div class="exp-card" data-qa="exp-ship-card">';
     h+='<button type="button" class="exp-card-back" onclick="'+o.back+'">‹ '+expT('Experience','Опыт')+'</button>';
-    h+='<div class="exp-card-box"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+'><div class="exp-card-hero">'+expShipArt('ship');
+    h+='<div class="exp-card-box"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+'><div class="exp-card-hero">'+expShipArt('ship','','',g.imo);
     h+='<div style="min-width:0;flex:1;"><div class="exp-card-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</div>';
     if(g.imo)h+='<div class="exp-card-sub" data-exp-ship-current data-qa="exp-ship-current" style="display:none;"></div>';
     h+='<div class="exp-card-sub"><span data-exp-ship-type>'+esc(latest.vessel_type||'')+'</span>'+(latest.flag?' · '+esc(latest.flag):'')+'</div>';
@@ -13951,7 +13963,9 @@ function mobileMenuIconTile(qa,onclick,label,hint,svg,sub,meter){
 // with no data behind it is not drawn. Crewing and chartering homes are not touched.
 var HOME_ORDER_KEY='skipi-home-order-v2', HOME_THEME_KEY='skipi-home-theme-v1', HOME_SPACE_KEY='skipi-home-space-v1', HOME_NOTICE_KEY='skipi-home-notice-seen-v1';
 var HOME_THEMES_READY=['deck','watch','cargo','voyage'];
-var HOME_HULL={own:{L:170,d:'M0,-6.6 L170,-7.4 L159.8,1.98 L6.8,1.98ZM154.7,-6.6 L154.7,-9.1 L170.6,-9.9 L170,-7.4ZM3.4,-18h22.1v11.4h-22.1ZM5.6,-23.4h18.1v5.7h-18.1ZM3.8,-24.1h21.7v0.7h-21.7ZM5.2,-27h3.2v3.6h-3.2ZM28.5,-8.4h23.6v1.8h-23.6ZM53.7,-8.4h23.6v1.8h-23.6ZM78.8,-8.4h23.6v1.8h-23.6ZM104,-8.4h23.6v1.8h-23.6ZM129.1,-8.4h23.6v1.8h-23.6ZM159.2,-9.1 L159.2,-18.6 L160.4,-18.6 L160.4,-9.1ZM46.4,-23.9h2.4v15.5h-2.4ZM45.6,-25.7h4v2.2h-4ZM47.6,-24.4 L27.7,-22.9 L27.6,-23.9 L47.6,-25.4ZM68.5,-23.9h2.4v15.5h-2.4ZM67.7,-25.7h4v2.2h-4ZM69.7,-24.4 L49.8,-22.9 L49.7,-23.9 L69.7,-25.4ZM92.3,-23.9h2.4v15.5h-2.4ZM91.5,-25.7h4v2.2h-4ZM93.5,-24.4 L73.6,-22.9 L73.5,-23.9 L93.5,-25.4ZM119.5,-23.9h2.4v15.5h-2.4ZM118.7,-25.7h4v2.2h-4ZM120.7,-24.4 L100.8,-22.9 L100.7,-23.9 L120.7,-25.4Z'},
+// Case 980 (owner 23.12.2026): the hull drawn for a vessel that has no drawing of its own carries no cargo cranes - gear is
+// drawn only from the vessel's own drawing in the Vessel DB (homeOwnShipHtml).
+var HOME_HULL={own:{L:170,d:'M0,-6.6 L170,-7.4 L159.8,1.98 L6.8,1.98ZM154.7,-6.6 L154.7,-9.1 L170.6,-9.9 L170,-7.4ZM3.4,-18h22.1v11.4h-22.1ZM5.6,-23.4h18.1v5.7h-18.1ZM3.8,-24.1h21.7v0.7h-21.7ZM5.2,-27h3.2v3.6h-3.2ZM28.5,-8.4h23.6v1.8h-23.6ZM53.7,-8.4h23.6v1.8h-23.6ZM78.8,-8.4h23.6v1.8h-23.6ZM104,-8.4h23.6v1.8h-23.6ZM129.1,-8.4h23.6v1.8h-23.6ZM159.2,-9.1 L159.2,-18.6 L160.4,-18.6 L160.4,-9.1Z'},
     far:[{L:88,d:'M0,-4.14 L88,-4.94 L82.72,1.24 L3.52,1.24ZM79.2,-4.14 L79.2,-6.64 L88.6,-7.44 L88,-4.94ZM1.8,-11.8h14.1v7.6h-14.1ZM3.2,-15.3h11.6v3.8h-11.6ZM2,-16h13.8v0.7h-13.8ZM2.9,-18.9h3.2v3.6h-3.2ZM18.8,-7.1h58.4v3h-58.4Z'},
         {L:82,d:'M0,-3.96 L82,-4.76 L77.08,1.19 L3.28,1.19ZM72.98,-3.96 L72.98,-6.46 L82.6,-7.26 L82,-4.76ZM1.6,-9.7h12.3v5.7h-12.3ZM2.9,-12.4h10.1v2.9h-10.1ZM1.9,-13.1h12.1v0.7h-12.1ZM2.6,-16h3.2v3.6h-3.2ZM16.9,-6.4h54v2.4h-54ZM75.7,-6.5 L75.7,-16 L76.8,-16 L76.8,-6.5Z'}]};
 var homeUi={edit:false,sel:'',entry:null,order:[],present:[],drag:null,hold:null,dropAt:0,bound:false,keepEdit:false,
@@ -14224,6 +14238,10 @@ function homeDataRefresh(force){
     Promise.resolve().then(function(){ return invoke('vessel_space_me'); }).then(function(res){
         var v=res&&res.vessel&&res.vessel.imo?res.vessel:null;
         var next={vessel:v?{imo:String(v.imo),name:String(v.name||'')}:null,crew:v&&Array.isArray(res.crew)?res.crew.length:0,since:v?String(res.since||''):'',at:Date.now(),notice:null};
+        // case 980: the drawing of this vessel, from its card in the Vessel DB; the card is kept on the device
+        if(v&&typeof fetchVesselReviewProjection==='function'&&typeof vdbxDrawing==='function'&&!vdbxDrawing(String(v.imo))){
+            Promise.resolve().then(function(){ return fetchVesselReviewProjection(String(v.imo),false); }).then(function(){ homeScenePaint(); },function(){});
+        }
         if(!v)return next;
         return Promise.resolve().then(function(){ return invoke('vessel_notices_list',{offset:0}); }).then(function(n){
             var first=n&&Array.isArray(n.notices)?n.notices[0]:null;
@@ -14277,6 +14295,21 @@ function homeBuoys(){
     if(d.far)list.push({kind:'far',l1:docs(d.far),l2:ru?'до 90 дней':'within 90 days',aria:ru?'Истекают в ближайшие 90 дней: '+d.far:'Expire within 90 days: '+d.far});
     return list.slice(0,2);
 }
+// Case 980: the vessel the seafarer is aboard is drawn with ITS drawing from the Vessel DB (the card kept on the device) - hull,
+// house, hatches and gear as that drawing has them, nothing added. '' when the vessel has no drawing: the neutral hull stands.
+function homeOwnShipHtml(imo,notice,INK,AMBER){
+    var d=typeof vdbxDrawing==='function'?vdbxDrawing(imo):null,own=d&&typeof vdbxProfile==='function'&&typeof vdbxPath==='function'?vdbxProfile(d):null;
+    if(!own)return '';
+    var L=own.loa,W=Math.round(Math.max(120,Math.min(220,220*(L+2)/152))),H=Math.round(W*62/(L+2)),body='',x=Math.round(L*8)/100;
+    own.big.forEach(function(sh){
+        body+=sh.length===4?'<rect x="'+sh[0]+'" y="'+sh[1]+'" width="'+sh[2]+'" height="'+sh[3]+'" fill="'+INK+'"></rect>'
+            :sh.length===5?'<line x1="'+sh[0]+'" y1="'+sh[1]+'" x2="'+sh[2]+'" y2="'+sh[3]+'" stroke="'+INK+'" stroke-width="'+sh[4]+'" stroke-linecap="round"></line>'
+            :'<path d="'+vdbxPath(sh)+'" fill="'+INK+'"></path>';
+    });
+    body+='<path d="M'+x+',-20V-55" fill="none" stroke="'+INK+'" stroke-width="1.4"></path>'
+        +(notice?'<path d="M'+(x+0.7)+',-54.5L'+(x+14)+',-50L'+(x+0.7)+',-45.5Z" fill="'+AMBER+'" stroke="'+INK+'" stroke-width="1.2" stroke-linejoin="round"></path>':'');
+    return '<span class="hm-float" data-qa="home-own-ship" data-ship="own" data-imo="'+mobileEsc(imo)+'" data-x="10" data-w="'+(W-8)+'" aria-hidden="true" style="left:8px;top:'+Math.round(165-H*58/62)+'px;transform-origin:50% 92%"><svg viewBox="-1 -58 '+(Math.round((L+2)*100)/100)+' 62" style="display:block;width:'+W+'px;height:'+H+'px">'+body+'</svg></span>';
+}
 function homeDeckHtml(){
     var ru=homeRu(),s=homeSpaceCached(),real=homeAboard(),aboard=homeView()==='aboard',off=false; try{off=!!netOffline;}catch(e){}
     var INK='#0B2530',AMBER='#FFB454',h='';
@@ -14291,7 +14324,8 @@ function homeDeckHtml(){
     }
     h+='<svg class="hm-sea" viewBox="0 0 390 90" aria-hidden="true"><path data-far="1" d="'+homeSea(40,5.6,320,0)+'" fill="#8FB3C0"></path><path data-mid="1" d="'+homeSea(48,6.3,140,0)+'" fill="#3F7C93"></path></svg>';
     if(aboard){
-        h+='<span class="hm-float" data-x="10" data-w="212" aria-hidden="true" style="left:8px;top:85px;transform-origin:50% 92%"><svg viewBox="-2 -64 176 68" style="display:block;width:220px;height:85px"><path d="'+HOME_HULL.own.d+'" fill="'+INK+'"></path><path d="M14,-24V-57" fill="none" stroke="'+INK+'" stroke-width="1.4"></path>'
+        var own=real?homeOwnShipHtml(String(s.vessel.imo),notice,INK,AMBER):'';
+        h+=own||'<span class="hm-float" data-qa="home-own-ship" data-ship="neutral" data-x="10" data-w="212" aria-hidden="true" style="left:8px;top:85px;transform-origin:50% 92%"><svg viewBox="-2 -64 176 68" style="display:block;width:220px;height:85px"><path d="'+HOME_HULL.own.d+'" fill="'+INK+'"></path><path d="M14,-24V-57" fill="none" stroke="'+INK+'" stroke-width="1.4"></path>'
             +(notice?'<path d="M14.7,-56.5L28,-52L14.7,-47.5Z" fill="'+AMBER+'" stroke="'+INK+'" stroke-width="1.2" stroke-linejoin="round"></path>':'')+'</svg></span>';
     }else{
         h+='<span aria-hidden="true" style="position:absolute;left:0;top:80px"><svg viewBox="0 0 130 130" style="display:block;width:130px;height:130px"><path d="M0,64H122V70H0ZM22,70h5v56h-5ZM62,70h5v56h-5ZM108,70h5v56h-5ZM14,40H50V64H14ZM9,41L32,24L55,41ZM41,26h5v9h-5ZM105,64v-6h-2v-4h10v4h-2v6Z" fill="'+INK+'"></path><path d="M27,47h9v8h-9Z" fill="'+AMBER+'"></path><path d="M76,64V11" fill="none" stroke="'+INK+'" stroke-width="1.8"></path></svg></span>';
