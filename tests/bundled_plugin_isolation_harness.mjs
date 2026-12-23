@@ -9443,6 +9443,12 @@ async function s1Boot(map, consent, opts) {
   s.getUiLang = lang;
   const INTEL = fs.readFileSync(path.join(DIST, 'intelligence.js'), 'utf8');
   ok((INTEL.match(/h\+=salarySurveyCardHtml\(\);/g) || []).length === 2 && INTEL.indexOf('h+=salarySurveyCardHtml();') < INTEL.indexOf('h+=mobileInfoSalaryCard(band,sp,profile,payload);'), 'the card stands in Information on the phone (above the vacancy index) and on the desktop');
+  { // case 973 (owner 23.12.2026, answer guard-2): the phone screen «Information» starts with its content - no intro card, no repeated title
+    const body = INTEL.slice(INTEL.indexOf('async function renderMobileInformation(){'), INTEL.indexOf('\n}\n', INTEL.indexOf('async function renderMobileInformation(){')));
+    ok(!/info\.(title|sub|icon)/.test(body) && !/mobileModuleInfo\('information'\)/.test(body) && /var h='';\n\s*h\+=salarySurveyCardHtml\(\);/.test(body),
+      'case 973: «Information» on the phone has no card that introduces the section or repeats its title');
+    ok(/data-qa="mobile-info-wait"><div class="mobile-card-sub">/.test(body) && /data-qa="mobile-info-failed"><div class="mobile-card-sub">/.test(body), 'case 973: loading and failure say one line, without the title');
+  }
   // owner 09.12.2026 (review of build 4226): the vacancy index is not updated — hidden for now, to be returned later
   s._salarySurvey.state = EMPTY;
   ok(/var SALARY_INDEX_SHOWN=false;/.test(HTML) && s.mobileInfoSalaryCard({ p50: 9591, p25: 7500, p75: 10000, sample_size: 50 }, {}, null, {}) === '' && (await s.loadSkipiInfoIndex()) === null,
