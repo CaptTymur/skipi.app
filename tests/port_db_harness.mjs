@@ -75,7 +75,10 @@ function boot(lang, server, storage, more) {
     invoke: (cmd, args) => { calls.push([cmd, args]); return server(cmd, args || {}); },
     rail: sandbox.skipiRailHtml, copy: (text) => copied.push(text),
   }, more || {}));
-  return { api: sandbox.SkipiPortDb, rootEl, results, calls, toasts, copied, mine, typeSlot, own, rail: sandbox.skipiRailHtml };
+  // Case 967: the screen opens on the map; the checks of the list and of the card start from the «Ports» view.
+  const firstHtml = rootEl.innerHTML;
+  if (!(more && more.stayOnMap)) sandbox.SkipiPortDb.view('port');
+  return { firstHtml, sandbox, api: sandbox.SkipiPortDb, rootEl, results, calls, toasts, copied, mine, typeSlot, own, rail: sandbox.skipiRailHtml };
 }
 
 function fakeServer(signedIn) {
@@ -105,7 +108,7 @@ function fakeServer(signedIn) {
   const s = boot('ru', fakeServer(true));
   await tick();
   ok(s.rootEl.innerHTML.includes('data-qa="port-search"') && s.rootEl.innerHTML.includes('UN/LOCODE 2025-1'), 'the list opens with a search field and names the data release');
-  ok(s.results.innerHTML.includes('Порты с отзывами') && s.results.innerHTML.includes('port-row-UAODS') && s.results.innerHTML.includes('★ 2.0'), 'before a search it lists the ports people have rated, with the rating');
+  ok(s.results.innerHTML.includes('Порты с отзывами') && s.results.innerHTML.includes('port-row-UAODS') && /port-row-UAODS[\s\S]*?class="pdb-rating" title="1 отзыв">2,0<i class="pdbm-lamp pdbm-l2"/.test(s.results.innerHTML) && !s.results.innerHTML.includes('★'), 'before a search it lists the ports people have rated, with the mark as a number and a beacon (case 967: no stars)');
 
   s.api.search('goteborg');
   ok(s.results.innerHTML.includes('port-row-SEGOT') && s.results.innerHTML.includes('Göteborg') && s.results.innerHTML.includes('Швеция'), 'search by name ignores diacritics and names the country in the UI language');
@@ -124,27 +127,32 @@ function fakeServer(signedIn) {
   const card = s.rootEl.innerHTML;
   const tabsOf = (h) => (h.match(/data-rail-tab="[a-z_]+" aria-selected="(true|false)"/g) || []).map((x) => x.replace(/data-rail-tab="([a-z_]+)" aria-selected="(true|false)"/, (m, k, on) => k + (on === 'true' ? '*' : '')));
   // ---- case 733-30 «Сводка сверху» (owner 16.12.2026): head, tiles, buttons, the rail, panes ----
-  ok(/data-qa="port-head"[\s\S]*?Odesa[\s\S]*?class="pdb-badge">UA ODS<[\s\S]*?★ 2\.0[\s\S]*?оценок: 1/.test(card) && /class="pdb-alt">Украина · [а-яё/, ]*морской порт/.test(card), 'case 733: the head of the card is the name, the code, the rating and one line «country · what the place is»');
-  ok(/data-qa="port-tiles"[\s\S]*?Сход на берег<[\s\S]*?да — 1<[\s\S]*?нет — 0<[\s\S]*?Оформление<[\s\S]*?легко — 0<[\s\S]*?сложно — 1<[\s\S]*?Клуб моряков<[\s\S]*?>0<[\s\S]*?отметок нет</.test(card) && (card.match(/class="pdb-tile"/g) || []).length === 3, 'case 733: a seafarer sees three tiles — shore leave, clearance, seamen\'s club — counted from the chips of the reviews');
+  ok(/data-qa="port-head"[\s\S]*?Odesa[\s\S]*?class="pdb-badge">UA ODS<[\s\S]*?class="pdb-alt">Украина · [а-яё/, ]*морской порт[\s\S]*?data-qa="port-mark-word">Так себе<[\s\S]*?data-qa="port-score-line">2,0 из 5, 1 отзыв, пока мало для вывода</.test(card), 'case 967: the head of the card is the name, the code, «country · what the place is», the word of the mark and the line «2,0 из 5, 1 отзыв, пока мало для вывода»');
+  ok(/class="pdbm-face"><canvas id="pdbm-face" role="img" aria-label="Берег у порта Odesa"/.test(card) && /class="pdbm-face-spot"><i class="pdbm-lamp pdbm-l2"/.test(card), 'case 967: the port has a face — the coast around it, with its beacon in the middle');
+  ok(!card.includes('data-qa="port-tiles"'), 'case 967: a seafarer has no tiles over the tabs — the same counts stand in «Как на берегу»');
   ok(/data-qa="port-actions"[\s\S]*?data-qa="port-rate"[^>]*>Оценить порт<[\s\S]*?data-qa="port-copy"[^>]*>Скопировать код</.test(card), 'case 733: two buttons under the tiles — «Оценить порт» and «Скопировать код»');
-  ok(JSON.stringify(tabsOf(card)) === '["shore*","reviews","overview"]' && card.includes('class="sk-rail"') && card.includes('>Берег и оформление<') && card.indexOf('data-qa="port-actions"') < card.indexOf('class="sk-rail"'), 'case 733: a seafarer\'s tabs are Shore and clearance · Reviews · Overview on the rail of Skipi, the first one open');
+  ok(JSON.stringify(tabsOf(card)) === '["shore*","reviews","overview"]' && card.includes('class="sk-rail"') && card.includes('>Как на берегу<') && card.indexOf('data-qa="port-actions"') < card.indexOf('class="sk-rail"'), 'case 733: a seafarer\'s tabs are «Как на берегу» · Reviews · Overview on the rail of Skipi, the first one open');
+  ok(/data-qa="port-pane-shore"><div class="pdbm-said" data-qa="port-said"><p>&lt;b&gt;queue&lt;\/b&gt; at the gate<\/p><span>Skipi · SK-7F3A9C/.test(card), 'case 967: «Как на берегу» opens with the latest words of a crew, as text and without a name');
   ok(/data-qa="port-pane-shore"[\s\S]*?>Берег<[\s\S]*?data-qa="port-bar-shore_leave"[\s\S]*?pdb-bar-good" style="width:100%"[\s\S]*?>1<[\s\S]*?>Оформление<[\s\S]*?data-qa="port-bar-bureaucracy"[\s\S]*?pdb-bar-bad" style="width:100%"[\s\S]*?data-qa="port-bar-commercial_pressure"[\s\S]*?style="width:0%"[\s\S]*?Сколько из 1 отзывов отметили пункт/.test(card) && !card.includes('data-qa="port-reviews"'), 'case 733: the first tab draws how many reviews named each point — what is wrong in red — and holds no review form');
   s.api.copy();
   ok(JSON.stringify(s.copied) === '["UA ODS"]', 'case 733: «Скопировать код» hands the code to the home as it is written');
   s.api.tab('overview');
-  ok(JSON.stringify(tabsOf(s.rootEl.innerHTML)) === '["shore","reviews","overview*"]' && /data-qa="port-pane-overview"[\s\S]*?UN\/LOCODE<[\s\S]*?UA ODS[\s\S]*?Страна<[\s\S]*?Украина[\s\S]*?46°\d\d′N 030°\d\d′E[\s\S]*?UN\/LOCODE 2025-1/.test(s.rootEl.innerHTML) && s.rootEl.innerHTML.includes('data-qa="port-tiles"'), 'the port page shows name, code, country and position (case 733: on the Overview tab, the head and the tiles stay)');
+  ok(JSON.stringify(tabsOf(s.rootEl.innerHTML)) === '["shore","reviews","overview*"]' && /data-qa="port-pane-overview"[\s\S]*?UN\/LOCODE<[\s\S]*?UA ODS[\s\S]*?Страна<[\s\S]*?Украина[\s\S]*?46°\d\d′N 030°\d\d′E[\s\S]*?UN\/LOCODE 2025-1/.test(s.rootEl.innerHTML) && s.rootEl.innerHTML.includes('data-qa="port-head"'), 'the port page shows name, code, country and position (case 733: on the Overview tab, the head stays)');
   s.api.rate();
-  ok(JSON.stringify(tabsOf(s.rootEl.innerHTML)) === '["shore","reviews*","overview"]' && s.mine.scrolled === 1, 'case 733: «Оценить порт» opens the Reviews tab at the stars');
+  ok(JSON.stringify(tabsOf(s.rootEl.innerHTML)) === '["shore","reviews","overview*"]' && s.mine.scrolled === 1 && /data-qa="port-pane-overview"[\s\S]*?<section class="pdbm-mine" id="pdb-mine"/.test(s.rootEl.innerHTML), 'case 967: the question stands at the foot of the card on every tab; «Оценить порт» scrolls to it without leaving the tab');
+  s.api.tab('reviews');
   const page = s.rootEl.innerHTML;
+  ok((page.match(/id="pdb-mine"/g) || []).length === 1 && page.indexOf('data-qa="port-review-list"') < page.indexOf('id="pdb-mine"'), 'case 967: on the Reviews tab the question is there once, after the reviews');
   ok(!page.includes('data-qa="port-survey"') && !page.includes('Бюрократия и ограничения') && page.indexOf('data-qa="port-reviews"') > 0, 'the port page has no separate survey block: the review comes right after the port card');
   ok(page.includes('&lt;b&gt;queue&lt;/b&gt; at the gate') && !page.includes('<b>queue</b>'), 'another person\'s review is shown as text, never as markup');
   // Owner 27.11.2026: «сделал отзыв — кнопка "опубликовать" не активна»; «нужно сделать как в Bolt taxi»:
   // first the stars, then chips that fit the rating, then an optional comment. No inactive button.
-  ok(page.includes('data-qa="port-review-start"') && page.includes('Как вам этот порт?') && !page.includes('data-qa="port-review-save"') && !page.includes('data-qa="port-review-text"'), 'the review starts with one question and the stars; nothing else, no inactive Publish');
+  ok(page.includes('data-qa="port-review-start"') && page.includes('>Каково там моряку?<') && /id="pdbm-mark-word" class="pdbm-mark-word">Сдвиньте</.test(page) && /<input type="range" id="pdbm-mark" data-qa="port-mark-slider" class="pdbm-range idle" min="1" max="5" step="1" value="3" aria-label="Каково там моряку" aria-valuetext="не выбрано"/.test(page) && />Плохо<\/span><span>Отлично</.test(page) && !page.includes('pdb-star') && !page.includes('data-qa="port-review-save"') && !page.includes('data-qa="port-review-text"'), 'case 967: the review starts with one question and a slider from «Плохо» to «Отлично»; nothing else, no inactive button');
   s.api.stars(5); await tick();
   let form = s.rootEl.innerHTML;
   ok(form.includes('Что понравилось?') && form.includes('>Сход на берег<') && form.includes('>Лёгкое оформление<') && ['shore_leave', 'easy_clearance', 'seamans_club', 'shopping', 'shuttle_bus'].every((k) => form.includes('data-qa="port-tag-' + k + '"')) && !form.includes('data-qa="port-tag-bribes"'), 'a good rating offers the good chips: shore leave, easy clearance, seamen\'s club, shopping, shuttle bus');
-  ok(form.includes('data-qa="port-review-text"') && form.includes('data-qa="port-review-save"') && !/port-review-save" disabled/.test(form), 'after the stars the comment field and an active Publish appear');
+  ok(form.includes('data-qa="port-review-text"') && form.includes('data-qa="port-review-save"') && !/port-review-save" disabled/.test(form) && form.includes('>Отправить без имени<') && form.includes('>Что посоветуете тем, кто придёт следом?<'), 'after the slider the advice field and an active «Отправить без имени» appear');
+  ok(/id="pdbm-mark-word" class="pdbm-mark-word">Отлично</.test(form) && /class="pdbm-range" min="1" max="5" step="1" value="5" aria-label="Каково там моряку" aria-valuetext="Отлично"/.test(form), 'case 967: the slider names the chosen word, also for a screen reader');
   s.api.tag('shore_leave'); s.api.tag('shuttle_bus'); s.api.tag('shuttle_bus'); await tick();
   ok(/port-tag-shore_leave"[^>]*aria-pressed="true"/.test(s.rootEl.innerHTML) && /port-tag-shuttle_bus"[^>]*aria-pressed="false"/.test(s.rootEl.innerHTML), 'a chip is switched on and off by a tap');
   s.api.text('typed first'); s.api.stars(2); await tick();
@@ -152,7 +160,7 @@ function fakeServer(signedIn) {
   ok(form.includes('Что не так?') && form.includes('>Нет схода на берег<') && form.includes('>Сложная бюрократия<') && ['no_shore_leave', 'bureaucracy', 'commercial_pressure', 'not_seafarer_friendly', 'bribes'].every((k) => form.includes('data-qa="port-tag-' + k + '"')) && !form.includes('data-qa="port-tag-shopping"'), 'a low rating offers the problem chips: bureaucracy, commercial pressure, not good for seafarers, bribes');
   ok(!/aria-pressed="true"[^>]*data-qa="port-tag-|port-tag-[a-z_]+"[^>]*aria-pressed="true"/.test(form) && form.includes('typed first'), 'changing the rating to the other side drops the chips of the first side and keeps the typed text');
   // what other people wrote: chips, and a signature without a name
-  ok(/port-review-7[\s\S]*?Skipi · SK-7F3A9C · Chief &lt;i&gt;Officer&lt;\/i&gt; · Bulk Carrier/.test(page) && /port-review-7[\s\S]*?Сложная бюрократия[\s\S]*?Взятки/.test(page), 'a review is signed «Skipi · code · rank · vessel type» and shows its chips; the profile text is never markup');
+  ok(/port-review-7[\s\S]*?<i class="pdbm-lamp pdbm-l2" aria-hidden="true"><\/i>Так себе<[\s\S]*?Skipi · SK-7F3A9C · Chief &lt;i&gt;Officer&lt;\/i&gt; · Bulk Carrier/.test(page) && /port-review-7[\s\S]*?Сложная бюрократия[\s\S]*?Взятки/.test(page), 'a review is signed «Skipi · code · rank · vessel type» and shows its chips; the profile text is never markup');
   ok(/port-review-8[\s\S]*?Skipi · SK-0B11D2</.test(page) && page.includes('data-qa="port-review-8"'), 'a review with chips and no text is listed; without a sea profile the signature is the Skipi code alone');
   ok(/data-qa="port-tags-summary"[\s\S]*?Сход на берег · 1[\s\S]*?Сложная бюрократия · 1[\s\S]*?Взятки · 1/.test(page), 'the port page sums up what people named');
 
@@ -217,7 +225,7 @@ function fakeServer(signedIn) {
   let h = s.rootEl.innerHTML;
   const tabsOf = (x) => (x.match(/data-rail-tab="[a-z_]+" aria-selected="(?:true|false)"/g) || []).map((m) => m.replace(/data-rail-tab="([a-z_]+)" aria-selected="(true|false)"/, (a, k, on) => k + (on === 'true' ? '*' : '')));
   ok(JSON.stringify(tabsOf(h)) === '["crew*","overview","reviews"]' && h.includes('>Смена экипажа<'), 'case 733: crewing opens a port on «Смена экипажа», then Overview and Reviews');
-  ok(/data-qa="port-tiles"[\s\S]*?Аэропорт<[\s\S]*?по UN\/LOCODE<[\s\S]*?Оформление<[\s\S]*?легко — 0<[\s\S]*?сложно — 1<[\s\S]*?Взятки<[\s\S]*?>1<[\s\S]*?отметок в отзывах</.test(h) && !h.includes('data-qa="port-rate"') && h.includes('data-qa="port-copy"'), 'case 733: crewing tiles are the airport, the clearance and the bribes; one button — copy the code');
+  ok(!h.includes('data-qa="port-tiles"') && /data-qa="port-pane-crew"[\s\S]*?Аэропорт</.test(h) && !h.includes('data-qa="port-rate"') && h.includes('data-qa="port-copy"'), 'case 967: crewing has no tiles either — the airport and the clearance stand in «Смена экипажа»; one button — copy the code');
   ok(/data-qa="port-pane-crew"[\s\S]*?Аэропорт<[\s\S]*?коде UN\/LOCODE[\s\S]*?Ж\/д и автотерминал<[\s\S]*?Координаты<[\s\S]*?46°[\s\S]*?Оформление по отзывам<[\s\S]*?data-qa="port-bar-bribes"[\s\S]*?data-qa="port-crew-reviews"[^>]*>Отзывы об оформлении · 1<[\s\S]*?data-qa="port-review-7"/.test(h) && !h.includes('data-qa="port-review-8"'), 'case 733: the crew change tab — what the code says, the clearance by reviews and only the reviews about clearance');
   s.api.tab('nonsense');
   ok(JSON.stringify(tabsOf(s.rootEl.innerHTML)) === '["crew*","overview","reviews"]', 'case 733: an unknown tab falls back to the first one');
@@ -281,7 +289,7 @@ function fakeServer(signedIn) {
   ok(asked && asked.limit === 30 && s.results.innerHTML.includes('Latest reviews'), 'case 505: the list opens on the feed of the latest reviews');
   ok(rows(s) === 2 && s.results.innerHTML.includes('Odesa') && s.results.innerHTML.includes('Poti') && !s.results.innerHTML.includes('Rotterdam'), 'case 505: by default only reviews from the reader\'s own vessel type, whatever the spelling');
   // case 733-30 (owner 16.12.2026): a row of the feed is a short card — «port [code] ★★ / date · rank · type · level», no account code
-  ok(s.results.innerHTML.includes('&lt;i&gt;long&lt;/i&gt; wait') && !s.results.innerHTML.includes('<i>long</i>') && /class="pdb-row-name">Odesa<\/span> <span class="pdb-badge">UA ODS<[\s\S]*?★★☆☆☆[\s\S]*?>03\.12 · Master · Bulk Carrier · Active participant</.test(s.results.innerHTML) && s.results.innerHTML.includes('>Bribes<') && !s.results.innerHTML.includes('SK-111111'), 'case 505: a row carries the port, the stars, the chips, the text as text and a nameless line (case 733: short — date, rank, vessel type, level)');
+  ok(s.results.innerHTML.includes('&lt;i&gt;long&lt;/i&gt; wait') && !s.results.innerHTML.includes('<i>long</i>') && /class="pdb-row-name">Odesa<\/span> <span class="pdb-badge">UA ODS<[\s\S]*?<i class="pdbm-lamp pdbm-l2" aria-hidden="true"><\/i>So-so<[\s\S]*?>03\.12 · Master · Bulk Carrier · Active participant</.test(s.results.innerHTML) && s.results.innerHTML.includes('>Bribes<') && !s.results.innerHTML.includes('SK-111111'), 'case 505: a row carries the port, the stars, the chips, the text as text and a nameless line (case 733: short — date, rank, vessel type, level)');
   ok(/<select class="pdb-pill" data-qa="port-feed-types"[^>]*><option value="">Vessel type: all<\/option><option value="bulk_carrier" selected>Bulk Carrier · my type<\/option><option value="container">Container<\/option><\/select>/.test(s.typeSlot.innerHTML), 'case 505: his type is marked and «all types» is one tap away (case 733: a pill of the filter row)');
   ok(/>01\.12 · bulk carrier · yours</.test(s.results.innerHTML) && !/made_up|\d+\s*(points|pts|%)/.test(s.results.innerHTML), 'case 505: the line ends with the word of the author\'s trust level — no points; an unknown level is not shown');
   s.api.feedPick('container');
@@ -329,6 +337,88 @@ function fakeServer(signedIn) {
   ok(!/id="pdb-own"/.test(s.rootEl.innerHTML) || /<div id="pdb-own" hidden>/.test(s.rootEl.innerHTML), 'case 873: a list drawn anew with the search still typed keeps «Мои порты» aside');
   s = boot('ru', fakeServer(true), null, { listExtra: () => '<div id="x-extra"></div>' }); await tick();
   ok(s.rootEl.innerHTML.indexOf('id="x-extra"') > s.rootEl.innerHTML.indexOf('id="pdb-results"'), 'case 733: for the other profiles the order of the list is as before');
+}
+
+// ---- case 967 (owner 22.12.2026): the screen opens with the map of ports; a port is a beacon ----
+{
+  const feedServer = (cmd, a) => {
+    if (cmd === 'port_ratings') return Promise.resolve({ ratings: { UAODS: { average: 2, count: 1 }, ROCND: { average: 4.76, count: 11 }, GRPIR: { average: 3.4, count: 5 }, XXXXX: { average: 5, count: 3 }, UAIZM: { average: 0, count: 0 }, GEBUS: { average: 4.2, count: 4 } } });
+    if (cmd === 'port_reviews_recent') return Promise.resolve({ reviews: [
+      { id: 1, code: 'ROCND', stars: 5, text: 'The ship lies <b>right</b> at the promenade', tags: [], updated_at: '2026-12-20T10:00:00', mine: false, author: 'SK-111111', rank: 'ETO', vessel_type: 'tanker' },
+      { id: 2, code: 'GRPIR', stars: 4, text: '', tags: ['shore_leave'], updated_at: '2026-12-19T10:00:00', mine: false },
+      { id: 3, code: 'UAODS', stars: 2, text: 'x'.repeat(300), tags: [], updated_at: '2026-12-18T10:00:00', mine: false, rank: 'Master' }] });
+    if (cmd === 'get_seafarer_personal') return Promise.resolve({});
+    if (cmd === 'port_reviews_list') return Promise.resolve({ code: a.code, signed_in: true, mine: null, more: false, rating: a.code === 'ROCND' ? { average: 4.76, count: 11 } : { average: null, count: 0 }, reviews: [], tags: {} });
+    return fakeServer(true)(cmd, a);
+  };
+  const s = boot('ru', feedServer, null, { stayOnMap: true });
+  await tick(); await tick(); await tick();
+  const map = s.api._html();
+  ok(s.firstHtml.includes('data-qa="port-map-screen"') && !s.firstHtml.includes('data-qa="port-db"') && s.api.current() === null, 'case 967: the Port DB opens with the map, not with the list');
+  ok(/data-qa="port-view-map" aria-pressed="true"[^>]*>Карта<[\s\S]*?data-qa="port-view-port" aria-pressed="false"[^>]*>Порты</.test(map) && /data-qa="port-map-search"[^>]*placeholder="Порт или страна"/.test(map), 'case 967: over the map — one search field «Порт или страна» and the switch «Карта / Порты»');
+  ok(map.includes('id="pdbm-chart"') && map.includes('<canvas class="pdbm-land" id="pdbm-land"') && map.includes('data-qa="port-map-in"') && map.includes('aria-label="Приблизить"') && map.includes('aria-label="Отдалить"'), 'case 967: the chart is a canvas of the coast with zoom buttons that have names');
+  const marks = (map.match(/data-mark="[A-Z0-9]+"/g) || []).map((x) => x.slice(11, -1));
+  ok(JSON.stringify(marks) === '["ROCND","GRPIR","UAODS"]', 'case 967: every port with a review and a position is a beacon, the most reviewed first; a code that is not in the list and a port with no reviews are not drawn');
+  // UN/LOCODE 2025-1 gives no position for Batumi: it cannot stand on the chart, so it is named under it
+  ok(/data-qa="port-map-off"[\s\S]*?С отзывами, но без координат в списке портов:[\s\S]*?SkipiPortDb\.fly\('GEBUS',1\)">Batumi 4,2</.test(map), 'case 967: a reviewed port with no position in the port list is not lost — it is named under the map and opens from there');
+  ok(/data-mark="ROCND"[^>]*aria-label="Constanta, 4,8 из 5"[\s\S]*?class="pdbm-beam"[\s\S]*?pdbm-glow pdbm-g5[\s\S]*?pdbm-lamp pdbm-l5[\s\S]*?<strong>Constanta<\/strong> 4,8</.test(map)
+    && /data-mark="GRPIR"[^>]*>(?:(?!pdbm-beam)[\s\S])*?pdbm-g3[\s\S]*?pdbm-l3[\s\S]*?<strong>Piraeus<\/strong> 3,4</.test(map) && /data-mark="UAODS"[\s\S]*?pdbm-l2/.test(map), 'case 967: the brightness is the mark 1–5 — the number stands next to the name, the beam turns from «Хорошо» up');
+  ok(/data-qa="port-map-strip"[\s\S]*?Каково там моряку\?[\s\S]*?Чем ярче маяк, тем выше оценка экипажей/.test(map) && (map.match(/data-qa="port-map-quote"/g) || []).length === 2
+    && map.includes('«The ship lies &lt;b&gt;right&lt;/b&gt; at the promenade»') && /SkipiPortDb\.fly\('ROCND',1\)">Constanta<\/button><span>, ETO, Tanker</.test(map) && !map.includes('SK-111111') && !map.includes('x'.repeat(141)), 'case 967: under the map — what crews wrote lately, as text, nameless, long words cut; a line opens its port');
+  // the search of the map
+  s.api.mapSearch('constant');
+  let found = s.api._html();
+  ok(/id="pdbm-found" data-qa="port-map-found">[\s\S]*?data-qa="port-map-row-ROCND"[\s\S]*?<strong>Constanta<\/strong><span>Румыния<\/span>[\s\S]*?4,8<i class="pdbm-lamp pdbm-l5"/.test(found), 'case 967: the search of the map finds a port by its name and shows its mark');
+  s.api.mapSearch('Груз');
+  found = s.api._html();
+  ok((found.match(/data-qa="port-map-row-GE[A-Z0-9]{3}"/g) || []).length === 6, 'case 967: …and a country by its name in the language of the screen');
+  s.api.mapSearch('zzzzqq');
+  ok(s.api._html().includes('data-qa="port-map-none"') && s.api._html().includes('Порт не найден'), 'case 967: nothing found is said in words (case 719)');
+  // a tap on a beacon; without a drawn chart (as with the motion switched off) the port opens at once
+  s.api.fly('ROCND'); await tick();
+  ok(s.api.current() === 'ROCND' && s.rootEl.innerHTML.includes('data-qa="port-ports-screen"') && /data-qa="port-mark-word">Отлично</.test(s.rootEl.innerHTML) && /data-qa="port-view-port" aria-pressed="true"/.test(s.rootEl.innerHTML), 'case 967: a tap on a beacon opens the card of the port');
+  ok(/class="pdbm-cols"><aside class="pdbm-list"><div class="pdb-wrap" data-qa="port-db">[\s\S]*?<\/aside><main class="pdbm-card"><div class="pdb-wrap pdbm-port" data-qa="port-page">/.test(s.rootEl.innerHTML), 'case 967: the port view is the list on the left and the card on the right');
+  s.api.view('map');
+  ok(s.rootEl.innerHTML.includes('data-qa="port-map-screen"') && s.api.current() === 'ROCND' && !/id="pdbm-q"[^>]*value="[^"]/.test(s.rootEl.innerHTML), 'case 967: «Карта» returns to the map; the port stays chosen and the search field is empty');
+  s.api.view('port'); s.api.back();
+  ok(s.api.current() === null && s.rootEl.innerHTML.includes('data-qa="port-pick"') && s.rootEl.innerHTML.includes('Выберите порт в списке или на карте.'), 'case 967: with no port chosen the right side says how to choose one');
+  // a port with no reviews
+  s.api.open('UAIZM'); await tick();
+  ok(/data-qa="port-mark-word">Пока без оценки<[\s\S]*?data-qa="port-score-line">Здесь ещё никто не оставил отзыв</.test(s.rootEl.innerHTML) && /class="pdbm-face-spot"><i class="pdbm-lamp pdbm-l0"/.test(s.rootEl.innerHTML), 'case 967: a port without reviews is named «Пока без оценки»');
+  // the slider: while it moves only the word changes, the chips come when it is let go
+  const before = s.rootEl.innerHTML;
+  s.api.mark('4', 0);
+  ok(s.rootEl.innerHTML === before && s.api._state.slots.UAIZM.stars === 4, 'case 967: while the slider moves the card is not redrawn (the thumb is not torn from the finger)');
+  s.api.mark('4', 1);
+  ok(/class="pdbm-mark-word">Хорошо</.test(s.rootEl.innerHTML) && s.rootEl.innerHTML.includes('Что понравилось?') && s.rootEl.innerHTML.includes('data-qa="port-review-save"'), 'case 967: let go at «Хорошо» — the good chips and «Отправить без имени» appear');
+  s.api.mark('9', 1);
+  ok(s.api._state.slots.UAIZM.stars === 5, 'case 967: the mark never leaves 1–5');
+
+  // the chart itself
+  const pr = s.api._project;
+  ok(Math.abs(pr.lon(pr.x(30.73)) - 30.73) < 1e-6 && Math.abs(pr.lat(pr.y(46.48)) - 46.48) < 1e-6 && pr.y(60) < pr.y(0) && pr.x(-10) < pr.x(10) && pr.y(78) === 0 && Math.abs(pr.y(-58) - pr.h) < 1e-9, 'case 967: the chart is a Mercator sheet from 78°N to 58°S; a position goes there and back');
+  const ring = []; for (let i = 0; i <= 720; i++) ring.push([10 + 20 * Math.cos(i * Math.PI / 360), 40 + 10 * Math.sin(i * Math.PI / 360)]);
+  const land = pr.build({ features: [{ geometry: { type: 'Polygon', coordinates: [ring, ring.slice(0, 5)] } }, { geometry: { type: 'MultiPolygon', coordinates: [[[[0, 0], [0.01, 0], [0.01, 0.01], [0, 0]]], [[[0, -89], [1, -89], [1, -88], [0, -89]]]] } }, { geometry: null }] });
+  ok(land.length === 2 && land[0].l[3].length === 721 * 2 && land[0].l[0].length < land[0].l[3].length && land[0].l[1].length <= land[0].l[2].length && land[0].l[2].length <= land[0].l[3].length
+    && land[1].l[0] === null && land[1].l[1] === null && land[1].l[3].length === 8, 'case 967: the outline is kept at four levels of detail; an islet is drawn only close up; what lies below the sheet is left out');
+  const css = read('dist', 'port-db.css');
+  ok(/@media \(prefers-reduced-motion:reduce\)\{\.pdbm-beam,\.pdbm-glow,\.pdbm-sea,\.pdbm-edge\{animation:none\}\}/.test(css) && screen.includes("matchMedia('(prefers-reduced-motion: reduce)')"), 'case 967: with the motion switched off in the system nothing on the map moves and the flight is a jump');
+  ok(html.includes("world: function(){ return fetch('leaflet/world.geojson')") && fs.existsSync(path.join(DIST, 'leaflet', 'world.geojson')), 'case 967: the home hands over the outline the app already carries — no new data file');
+  const words = (screen.match(/[А-Яа-яЁё]+/g) || []).join(' ').toLowerCase();
+  ok(!/зажечь|зажг|горит|темно|светит/.test(words), 'case 967 (owner 22.12): no text says «зажечь», «горит», «темно» or «светит»');
+}
+// the thanks after a review: the first one of a port, and one more
+{
+  const s = boot('ru', fakeServer(true));
+  await tick(); s.api.open('UAODS'); await tick();
+  s.api.mark('5', 1); s.api.save(); await tick(); await tick();
+  ok(s.toasts.at(-1)[1] === 'Спасибо, ваш отзыв добавлен' && /data-qa="port-review-thanks"><strong>Спасибо, ваш отзыв добавлен<\/strong><button type="button" class="pdbm-amber" onclick="SkipiPortDb\.view\('map'\)">Посмотреть на карте</.test(s.rootEl.innerHTML), 'case 967: a review is thanked in the card, with the way to the map');
+  s.api.mark('4', 1); s.api.save(); await tick(); await tick();
+  ok(s.toasts.at(-1)[1] === 'Спасибо, ваш отзыв обновлён', 'case 967: a changed review is said to be updated');
+  const first = boot('ru', (cmd, a) => (cmd === 'port_ratings' ? Promise.resolve({ ratings: {} }) : cmd === 'port_reviews_list' ? Promise.resolve({ code: 'GEPTI', signed_in: true, mine: null, more: false, rating: { average: null, count: 0 }, reviews: [], tags: {} }) : fakeServer(true)(cmd, a)));
+  await tick(); first.api.open('GEPTI'); await tick();
+  first.api.mark('5', 1); first.api.save(); await tick(); await tick();
+  ok(first.toasts.at(-1)[1] === 'Спасибо, вы первый рассказали об этом порте', 'case 967: the first review of a port is thanked as the first');
 }
 
 console.log('\nport_db_harness: ' + pass + ' passed, ' + fail + ' failed');

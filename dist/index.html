@@ -26677,7 +26677,8 @@ function charteringPortBlock(p,countryName,tab){
 // …and for this under the list of ports: «My ports», and the place where a record with no code opens.
 function charteringPortList(){
     if(!charteringVesselRole())return '';
-    if(chPortCtx&&chPortCtx.code)chPortCtx=null; // back from the card of a port
+    // back from the card of a port (case 967: the list also stands beside an open card — then the card keeps its set)
+    if(chPortCtx&&chPortCtx.code&&!(window.SkipiPortDb&&window.SkipiPortDb.current&&window.SkipiPortDb.current()))chPortCtx=null;
     setTimeout(function(){
         if(chPorts===null)chPortsLoad(false).then(chMyPortsRender,chMyPortsRender); else chMyPortsRender();
         if(chPortCtx&&chPortCtx.id!=null)chPortOwnRender();
@@ -27787,7 +27788,9 @@ function portDbCopy(text){
 // tasks/040: the chartering set of a port; case 733: the card of a port is tiles, buttons and tabs (733-30) on the one rail (733-33)
 function portDbDeps(){ return { invoke: invoke, lang: getUiLang, toast: showToast, portExtra: charteringPortBlock, listExtra: charteringPortList,
     profile: portDbProfile, rail: skipiRailHtml, railReveal: skipiRailReveal, copy: portDbCopy,
-    portTabs: charteringPortTabs, portTiles: charteringPortTiles, portAction: charteringPortAction, portActionRun: charteringPortActionRun }; }
+    portTabs: charteringPortTabs, portTiles: charteringPortTiles, portAction: charteringPortAction, portActionRun: charteringPortActionRun,
+    // case 967: the outline of the world for the map of ports — the one the chartering map already uses
+    world: function(){ return fetch('leaflet/world.geojson').then(function(r){ if(!r.ok)throw new Error('world'); return r.json(); }); } }; }
 function showPortDb(){
     var content=document.getElementById('scr-content');
     if(!content)return;
