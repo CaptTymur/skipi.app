@@ -9002,11 +9002,17 @@ async function s1Boot(map, consent, opts) {
   ok(await s.introMaybe('owner') === false && ran === null && !calls.includes('intro_seen'), '#9: a role without an introduction is left alone');
   s.setTimeout = (fn, ms) => { if ((ms || 0) <= 300) fn(); return 0; };   // the sandbox timer is a stub: run the short waits at once, never the 6 s fallback
   s.introRun = async () => false; let then = 0; calls = [];
-  await s.introThenStart(true, () => { then++; });
-  ok(then === 1 && calls.includes('intro_seen'), '#9: skipped or put off — the incomplete profile\'s form comes next as before');
+  const wasType = s.currentAccountType; s.currentAccountType = 'crewing';
+  await s.introThenStart(false, () => { then++; });
+  ok(then === 1 && calls.includes('intro_seen'), '#9: skipped or put off — what comes next comes as before (crewing, chartering)');
   s.introRun = async () => true; then = 0;
+  await s.introThenStart(false, () => { then++; });
+  ok(then === 0, '#9: after the first action nothing covers it (crewing, chartering)');
+  s.currentAccountType = wasType;
+  // Case 968 (owner 22.12.2026, decision 2): a seafarer's introduction opens by wish, not before the questions.
+  let introRuns = 0; s.introRun = async () => { introRuns++; return true; }; then = 0; calls = [];
   await s.introThenStart(true, () => { then++; });
-  ok(then === 0, '#9: after the first action the profile form does not cover it');
+  ok(then === 1 && introRuns === 0 && !calls.includes('intro_seen'), 'case 968: a new seafarer gets the questions at once — the introduction does not open by itself and is not marked as shown');
   ok(/introThenStart\(isSeafarer,function\(\)\{\s*if\(isSeafarer&&!isMobileMode\(\)\)\{ setTimeout\(function\(\)\{ openForcedProfile\(false\); \},400\); \}/.test(HTML), '#9: the profile opens with the introduction first, the profile form after it');
   calls = []; s.introRun = async (role) => { ran = role; return false; }; s.currentAccountType = 'crewing';
   ok(s.introShowAgain() === true, '#9: Settings can show the introduction again');
@@ -11587,6 +11593,93 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   run("homeThemePick('nonsense')");
   ok(store['skipi-home-theme-v1'] === 'deck', 'case 969: an unknown theme is not taken');
   ok(!/\.ht-overlay \{[^}]*inset:0/.test(HTML) && /\.ht-overlay \{ position:fixed; left:0; right:0; bottom:0;/.test(HTML) && HTML.includes('env(safe-area-inset-bottom,0px)'), 'case 969: the choice is a sheet at the foot of the screen, clear of the home bar — not one more full-screen layer');
+}
+
+// ---- case 968 (owner 22.12.2026): the first entry of a seafarer — the rank first, one question at a time, each answer saved at once ----
+{
+  const src = (HTML.match(/\/\/ \[first-entry-968:begin\][\s\S]*?\/\/ \[first-entry-968:end\]/) || [''])[0];
+  ok(src.length > 4000 && /var softOverlay=document\.getElementById\('forced-profile-overlay'\); if\(softOverlay\)fpSoftStart\(softOverlay\);[\s\S]{0,400}if\(typeof feOpen==='function'&&typeof feOn==='function'&&feOn\(\)\)return feOpen\(forceOpen\);/.test(HTML), 'case 968: the start questions of a seafarer open in the new flow');
+  const nodes = {};
+  const mk = (id) => ({ id, style: {}, children: [], attrs: {}, innerHTML: '', setAttribute(k, v) { this.attrs[k] = v; }, appendChild(c) { this.children.push(c); c.parentNode = this; nodes[c.id] = c; }, removeChild(c) { this.children = this.children.filter((x) => x !== c); delete nodes[c.id]; }, querySelector() { return null; } });
+  const overlay = mk('forced-profile-overlay'); const oldPanel = mk('old'); overlay.children.push(oldPanel); nodes['forced-profile-overlay'] = overlay;
+  const box = {
+    console, JSON, Math, Date, Promise, Array, Object, String, Number, setTimeout, clearTimeout,
+    document: { getElementById: (id) => nodes[id] || null, createElement: () => mk('') },
+    lang: 'ru', role: 'seafarer', netOffline: false, profile: {}, saved: [], shown: [], refreshed: 0, jobsN: 7, _forcedProfileActive: false, mobileProfileEmpty: true, mobileView: 'home',
+    profileTax: { vessel_tree: [{ id: 'bulk', label: 'Bulk Carrier' }, { id: 'tanker', label: 'Tanker' }, { id: 'tanker_oil', label: 'Oil <b>Tanker</b>', parent: 'tanker' }, { id: 'tanker_chem', label: 'Chemical Tanker', parent: 'tanker' }] },
+    NATIONALITIES: ['Georgian', 'Ukrainian', 'Other'], homeUi: { jobsRaw: null },
+  };
+  vm.createContext(box);
+  vm.runInContext(`function getUiLang(){return lang} function isSeafarerVault(){return role==='seafarer'} function roleModules(){return role==='crewing'} function canonicalRank(r){return r} function logError(){}
+    function oneAccountCapture(){} function isMobileMode(){return true} function renderMobileHome(){shown.push('home')} function mobileShow(v){shown.push(v)} function showView(v){shown.push('desk:'+v)} function introShowAgain(){shown.push('intro')}
+    function homePlural(n,one,few,many){ var m=n%100,k=n%10; return m>10&&m<20?many:k===1?one:k>1&&k<5?few:many; }
+    function refreshDocsAfterFrameworkChange(){refreshed++;return Promise.resolve()} function jobsBadgeRefresh(){homeUi.jobsRaw=jobsN;return Promise.resolve()}
+    function invoke(c,a){ if(c==='get_seafarer_personal')return Promise.resolve(JSON.parse(JSON.stringify(profile))); if(c==='set_seafarer_personal'){ if(profile.__fail)return Promise.reject('disk'); saved.push(JSON.stringify(a.fields)); Object.assign(profile,a.fields); return Promise.resolve({}); } return Promise.resolve(null); }` + src, box);
+  const run = (code) => vm.runInContext(code, box);
+  const html = () => (nodes['fe-root'] ? nodes['fe-root'].innerHTML : '');
+  ok(JSON.stringify(run('FE_KEYS')) === '["rank","preferred_vessel_types","nationality"]', 'case 968: the questions are still three (case 403) — the rank first, then the vessel type, then the citizenship');
+  const ranks = run('[].concat(FE_DEPT.bridge,FE_DEPT.deck,FE_DEPT.engine,FE_DEPT.galley)');
+  const appRanks = vm.runInNewContext((HTML.match(/var RANKS = \[[\s\S]*?\];/) || ['var RANKS=[]'])[0] + ';RANKS');
+  ok(ranks.length === 37 && new Set(ranks).size === 37 && appRanks.filter((r) => r !== 'Other').every((r) => ranks.includes(r)) && ranks.every((r) => appRanks.includes(r) && run('FE_RANK_RU')[r]), 'case 968: every rank of the app\'s list is offered, each in one department and with a Russian name; «Other» is the field for one\'s own');
+  await run('feOpen(false)');
+  ok(overlay.style.display === 'flex' && oldPanel.style.display === 'none' && nodes['fe-root'].attrs['data-step'] === 'rank' && /data-qa="first-entry-step">Вопрос 1 из 3</.test(html()) && />Кем вы работаете\?</.test(html()), 'case 968: a new account sees the question about the rank at once; the old short form steps aside');
+  ok(/data-ship="outline" data-lamp="" data-pier="0"/.test(html()) && html().includes('stroke-dasharray="4 3"') && !html().includes('fe-lamp') && />Палуба<[\s\S]*?>Машина<[\s\S]*?>Камбуз</.test(html()) && html().includes('>Старший помощник<') && html().includes('data-qa="first-entry-later"'), 'case 968: a dashed outline on the sea; the ranks by department in the language of the screen; «Позже» stands on the question');
+  await run("feAnswer('rank','Chief Engineer')");
+  ok(JSON.stringify(box.saved) === '["{\\"rank\\":\\"Chief Engineer\\"}"]' && nodes['fe-root'].attrs['data-step'] === 'preferred_vessel_types' && html().includes('В машинном отделении загорелся свет') && /data-lamp="engine"/.test(html()) && html().includes('class="fe-lamp"'), 'case 968: the answer is saved at once — one field, the rest of the profile untouched; a light comes on in the engine room');
+  ok(run("feDept('Master')") === 'bridge' && run("feDept('Bosun')") === 'deck' && run("feDept('Cook')") === 'galley' && run("feDept('Crane Operator')") === 'deck' && run("feDept('')") === '', 'case 968: the lamp is on the bridge, in the engine room, on deck or in the galley — by the rank');
+  ok((html().match(/data-qa="first-entry-type"/g) || []).length === 2 && !html().includes('first-entry-type-kid'), 'case 968: the vessel types come from the app\'s own list');
+  run("fe.sub='tanker';fePaint()");
+  ok((html().match(/data-qa="first-entry-type-kid"/g) || []).length === 2 && html().includes('Oil &lt;b&gt;Tanker&lt;/b&gt;') && !html().includes('<b>Tanker</b>'), 'case 968: a type with kinds asks which one exactly; names are text, never markup');
+  await run("feAnswer('preferred_vessel_types','tanker_oil')");
+  ok(box.saved.at(-1) === '{"preferred_vessel_types":"tanker_oil"}' && /data-ship="ship"/.test(html()) && html().includes('Контур стал вашим судном') && />Ваше гражданство</.test(html()) && html().includes('data-qa="first-entry-nation-search"'), 'case 968: the vessel type turns the outline into a ship; the citizenship is found by typing');
+  await run("feAnswer('nationality','Ukrainian')");
+  for (let i = 0; i < 30; i++) await Promise.resolve();   // microtasks only: a real wait would let stray timers of earlier sandboxes fire
+  ok(nodes['fe-root'].attrs['data-step'] === 'done' && /data-pier="1"/.test(html()) && /data-qa="first-entry-head">7 вакансий на горизонте</.test(html()) && html().includes('Они подходят вашей должности и типу судна.') && /data-qa="first-entry-jobs"[^>]*>Посмотреть вакансии</.test(html()), 'case 968: the citizenship brings the pier; the end names the jobs that fit — the number of the Jobs tab');
+  ok(/first-entry-answer-rank"><span>Должность<\/span><strong>Старший механик<\/strong><button[^>]*onclick="feGo\('rank'\)">Изменить</.test(html()) && html().includes('>Oil &lt;b&gt;Tanker&lt;/b&gt;<') && /data-qa="first-entry-tour" onclick="feClose\(\);introShowAgain\(\)">Что где лежит</.test(html()), 'case 968: the answers can be changed; the introduction is offered, not forced');
+  box.jobsN = 0; await run('feJobs()');
+  ok(/first-entry-head">Вакансий пока нет</.test(html()) && html().includes('Подходящих вакансий сейчас нет.') && /data-qa="first-entry-add-doc"[^>]*>Добавить первый документ</.test(html()) && !html().includes('first-entry-jobs'), 'case 968: no job fits — the screen says so and offers to add the first document');
+  box.jobsN = null; await run('feJobs()');
+  ok(/first-entry-head">Ответы сохранены</.test(html()) && !/>0 /.test(html()) && /data-qa="first-entry-jobs"[^>]*>Открыть «Работу»</.test(html()), 'case 968: the number could not be read — no zero is shown, «Работа» is offered');
+  run("feLeave('jobs')");
+  for (let i = 0; i < 30; i++) await Promise.resolve();   // microtasks only: a real wait would let stray timers of earlier sandboxes fire
+  ok(box.shown.includes('jobs') && overlay.style.display === 'none' && !nodes['fe-root'] && oldPanel.style.display === '' && box._forcedProfileActive === false && box.refreshed === 1 && box.mobileProfileEmpty === false, 'case 968: leaving closes the flow, brings the short form back to its place and renews the required documents once');
+  box.shown.length = 0; await run('feOpen(false)');
+  ok(overlay.style.display === 'none' && !nodes['fe-root'], 'case 968: what is known is not asked again — with three answers the questions do not open');
+  await run('feOpen(true)');
+  ok(nodes['fe-root'].attrs['data-step'] === 'done', 'case 968: asked for on purpose (the home banner), the flow opens on the answers');
+  run('feClose()');
+  // «Later» three times in a row
+  box.profile = {}; box.saved.length = 0; box.refreshed = 0; await run('feOpen(false)');
+  run('feLater()');
+  ok(nodes['fe-root'].attrs['data-step'] === 'preferred_vessel_types', 'case 968: «Позже» leads to the next question');
+  run('feLater()'); run('feLater()');
+  ok(overlay.style.display === 'none' && box.saved.length === 0 && box.refreshed === 0 && box.shown.at(-1) === 'home', 'case 968: «Позже» three times in a row leads to the home; nothing is saved');
+  // only the rank, then away
+  await run('feOpen(false)'); await run("feAnswer('rank','Master')"); run('feLater()'); run('feLater()');
+  ok(nodes['fe-root'].attrs['data-step'] === 'done' && /first-entry-head">Можно продолжить позже</.test(html()) && html().includes('Оставшиеся вопросы ждут на главной.') && /first-entry-answer-nationality"><span>Гражданство<\/span><strong>не указано<\/strong><button[^>]*>Ответить</.test(html()) && !html().includes('first-entry-jobs') && box.saved.length === 1, 'case 968: the rank alone is kept in the profile; the questions left are named, and no job count is claimed');
+  run('feClose()'); await run('feOpen(false)');
+  ok(nodes['fe-root'].attrs['data-step'] === 'preferred_vessel_types' && /data-lamp="bridge"/.test(html()), 'case 968: next time the next question is asked — the rank is not asked again');
+  // one's own rank, a failed save, offline
+  run("feGo('rank');fe.other=true;fePaint()");
+  ok(/id="fe-other" data-qa="first-entry-other" maxlength="80"/.test(html()), 'case 968: «Другая должность» opens a field for one\'s own (case 412)');
+  box.profile.__fail = true; await run("feAnswer('rank','Crane <i>Operator</i>')");
+  ok(html().includes('Не удалось сохранить ответ. Повторите.') && nodes['fe-root'].attrs['data-step'] === 'rank' && box.saved.length === 1, 'case 968: a failed save says so and stays on the question');
+  delete box.profile.__fail; box.netOffline = true; await run("feAnswer('rank','Crane <i>Operator</i>')");
+  ok(box.saved.at(-1) === '{"rank":"Crane <i>Operator</i>"}' && html().includes('Сохранено на устройстве; в аккаунт уйдёт, когда появится сеть.'), 'case 968: without a connection the answer is kept on the device and the screen says so');
+  run("feGo('done')");
+  ok(html().includes('Crane &lt;i&gt;Operator&lt;/i&gt;') && !html().includes('<i>Operator</i>'), 'case 968: one\'s own rank is shown as text');
+  box.netOffline = false; box.lang = 'en'; run("feGo('rank')");
+  ok(/>Question 1 of 3</.test(html()) && html().includes('>Chief Officer<') && />Later</.test(html()), 'case 968: the flow speaks English too');
+  {
+    const home = (HTML.match(/\/\/ Case 968: the first question that is still not answered waits on the home[\s\S]*?\nfunction homeJobsSet/) || [''])[0].replace(/\nfunction homeJobsSet$/, '');
+    const hb = { homeUi: { ask: 'preferred_vessel_types' }, lang: 'ru' }; vm.createContext(hb);
+    vm.runInContext('function homeRu(){return lang==="ru"} function mobileEsc(v){return String(v)}' + home, hb);
+    const ask = vm.runInContext('homeAskHtml()', hb);
+    ok(/data-qa="home-ask" data-ask="preferred_vessel_types" onclick="openForcedProfile\(false\)">[\s\S]*?stroke-dasharray="7 5"[\s\S]*?<strong>На каких судах вы работаете\?<\/strong> Ответьте — и Skipi подберёт вакансии\./.test(ask) && vm.runInContext('homeUi.ask="";homeAskHtml()', hb) === '', 'case 968: the first question not yet answered waits on the home with the dashed ship; with all three answered nothing is shown');
+  }
+  box.role = 'crewing';
+  ok(run('feOn()') === false, 'case 968: crewing and chartering keep their own start — their first questions are not decided yet');
+  ok(/@media \(prefers-reduced-motion:reduce\) \{ \.fe-lamp \{ animation:none; \} \.fe-ship \{ transition:none; \} \}/.test(HTML) && /r\.setAttribute\('role','dialog'\); r\.setAttribute\('aria-modal','true'\)/.test(src) && src.includes('role="status" aria-live="polite"'), 'case 968: with the motion switched off the scene stands still; the flow is a dialog and what happened is read aloud');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');

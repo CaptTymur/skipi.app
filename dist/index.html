@@ -2306,6 +2306,46 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .home-cargo .hm-status { color:#37525E; } .home-cargo .hm-status.hm-toast { color:#A34A00; }
 .home-cargo .hm-scene button:focus-visible, .home-cargo .hm-foot button:focus-visible, .home-cargo .hm-grid .fam-app-tile:focus-visible { outline-color:#004564; }
 .hc-hull button:focus-visible { outline:3px solid #FFB454; outline-offset:2px; }
+/* Case 968: the first entry of a seafarer — three questions one at a time over a small sea. */
+.hm-ask:empty { display:none; }
+.hm-ask { padding:10px 12px 0; }
+.hm-ask-btn { width:100%; min-height:52px; display:flex; align-items:center; gap:12px; padding:8px 14px; border:1.5px dashed currentColor; border-radius:14px; background:none; color:inherit; font:inherit; font-size:14px; line-height:18px; text-align:left; cursor:pointer; }
+.hm-ask-btn svg { flex:none; } .hm-ask-btn strong { font-weight:600; }
+.hm-ask-btn:focus-visible { outline:3px solid #FFB454; outline-offset:2px; }
+.fe { width:100%; max-width:440px; margin:0 auto; border-radius:18px; overflow:hidden; background:#DDE9E9; color:#0B2530; box-shadow:0 10px 40px rgba(0,0,0,.4); font-size:15px; line-height:1.35; }
+.fe-scene { position:relative; height:150px; overflow:hidden; background:#F8DDBF; }
+.fe-sea { position:absolute; left:0; right:0; bottom:0; width:100%; height:60px; }
+.fe-ship { position:absolute; left:50%; bottom:34px; width:220px; height:85px; margin-left:-110px; transition:margin-left .6s ease, opacity .4s; }
+.fe-ship.fe-ship-off { margin-left:-40px; }
+.fe-pier { position:absolute; left:0; bottom:-18px; width:130px; height:130px; }
+.fe-lamp { animation:fe-lamp 1.6s ease-in-out infinite alternate; }
+@keyframes fe-lamp { from { opacity:.55; } to { opacity:1; } }
+.fe-body { padding:14px 18px 20px; }
+.fe-note { min-height:20px; margin:0 0 6px; font-size:13px; font-weight:600; color:#A34A00; }
+.fe-step { margin:0; font-size:12px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:#37525E; }
+.fe h2 { margin:4px 0 4px; font-size:26px; line-height:30px; font-weight:800; letter-spacing:-.01em; color:#0B2530; outline:none; }
+.fe-hint, .fe-body > p { margin:0 0 12px; font-size:14px; color:#37525E; }
+.fe-group { margin-top:12px; }
+.fe-group h3, .fe-group label { display:block; margin:0 0 8px; font-size:13px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:#37525E; }
+.fe-chips { display:flex; flex-wrap:wrap; gap:8px; }
+.fe-list { max-height:260px; overflow-y:auto; margin-top:10px; padding:2px; }
+.fe-chip { min-height:44px; padding:0 16px; border:1.5px solid #7A919D; border-radius:22px; background:#fff; color:#0B2530; font:inherit; font-size:15px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.fe-chip.on { background:#004564; border-color:#004564; color:#fff; }
+.fe-chip:disabled, .fe-main:disabled, .fe-second:disabled { opacity:.5; cursor:default; }
+.fe-search, .fe-other input { width:100%; box-sizing:border-box; height:48px; padding:0 16px; border:1.5px solid #7A919D; border-radius:24px; background:#fff; color:#0B2530; font:inherit; font-size:16px; }
+.fe-other { display:flex; gap:8px; } .fe-other input { flex:1; min-width:0; }
+.fe-none { margin:8px 0 0; font-size:14px; color:#37525E; }
+.fe-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.fe-main { flex:1 1 180px; min-height:50px; padding:0 22px; border:0; border-radius:25px; background:#FFB454; color:#0B2530; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+.fe-other .fe-main { flex:none; }
+.fe-second { flex:1 1 120px; min-height:50px; padding:0 22px; border:1.5px solid #0B2530; border-radius:25px; background:transparent; color:#0B2530; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+.fe-link { min-height:44px; padding:0 2px; border:0; background:none; color:#004564; font:inherit; font-size:14px; font-weight:600; text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
+.fe-tour { margin-top:6px; }
+.fe-rows { margin-top:6px; border-top:1px solid #B9C7CE; }
+.fe-row { display:flex; align-items:center; gap:10px; min-height:48px; border-bottom:1px solid #B9C7CE; }
+.fe-row span { flex:0 0 96px; font-size:13px; color:#37525E; } .fe-row strong { flex:1; min-width:0; font-weight:600; overflow-wrap:anywhere; }
+.fe button:focus-visible, .fe input:focus-visible { outline:3px solid #E08A1E; outline-offset:2px; }
+@media (prefers-reduced-motion:reduce) { .fe-lamp { animation:none; } .fe-ship { transition:none; } }
 /* Case 362: how complete Documents and Experience are, right on the tile. */
 .fam-app-tile .fam-app-icon-box { position:relative; }
 .fam-tile-meter { display:none; position:absolute; left:9px; right:9px; bottom:4px; height:3px; border-radius:999px; background:rgba(127,127,127,.35); overflow:hidden; }
@@ -13398,6 +13438,9 @@ function introShowAgain(){
 // form — unless the introduction already led to a first action.
 async function introThenStart(isSeafarer,then){
     await new Promise(function(ok){ setTimeout(ok,300); });
+    // Case 968 (owner 22.12.2026): a seafarer sees the questions at once; the introduction opens by wish — from the
+    // end of the questions («What is where») and from Settings.
+    if(isSeafarer){ if(typeof then==='function')then(); return; }
     var acted=false;
     try{ acted=await introMaybe(isSeafarer?'seafarer':currentAccountType); }catch(e){ logError('intro',e); }
     if(!acted&&typeof then==='function')then();
@@ -13981,7 +14024,22 @@ function homeDataRefresh(force){
         homeScenePaint();
     },function(){});
 }
-function homeJobsSet(n){ homeUi.jobs=typeof n==='number'&&n>0?n:null; homeScenePaint(); }
+// Case 968: the first question that is still not answered waits on the home — over the tiles, in every theme.
+function homeAskHtml(){
+    var k=homeUi.ask,ru=homeRu(); if(!k)return '';
+    var q={rank:ru?'Кем вы работаете?':'What is your rank?',preferred_vessel_types:ru?'На каких судах вы работаете?':'On which vessels do you work?',nationality:ru?'Какое у вас гражданство?':'What is your citizenship?'}[k];
+    return '<button type="button" class="hm-ask-btn" data-qa="home-ask" data-ask="'+k+'" onclick="openForcedProfile(false)"><svg viewBox="-2 -46 176 52" width="54" height="16" aria-hidden="true"><path d="M0,-9L170,-11L160,3H7ZM8,-30H28V-9H8Z" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="7 5" stroke-linejoin="round"></path></svg><span><strong>'+mobileEsc(q)+'</strong> '
+        +mobileEsc(ru?'Ответьте — и Skipi подберёт вакансии.':'Answer, and Skipi will match jobs.')+'</span></button>';
+}
+function homeAskPaint(){ var el=document.getElementById('hm-ask'); if(el)el.innerHTML=homeAskHtml(); }
+function homeAskRefresh(){
+    if(typeof invoke!=='function'||typeof FE_KEYS==='undefined')return;
+    Promise.resolve().then(function(){ return invoke('get_seafarer_personal'); }).then(function(d){
+        var miss=FE_KEYS.filter(function(k){ return !String((d||{})[k]||'').trim(); });
+        homeUi.ask=miss[0]||''; homeAskPaint();
+    },function(){});
+}
+function homeJobsSet(n){ homeUi.jobsRaw=typeof n==='number'?n:null; homeUi.jobs=typeof n==='number'&&n>0?n:null; homeScenePaint(); }
 function homeClock(ms){ var d=new Date(ms),h=d.getHours(),m=d.getMinutes(); return (h<10?'0':'')+h+':'+(m<10?'0':'')+m; }
 function homeStatusText(){
     var s=homeSpaceCached(),off=false; try{off=!!netOffline;}catch(e){}
@@ -14124,12 +14182,14 @@ function homeThemeMount(){
     var scene=document.createElement('section');
     scene.className='hm-scene'; scene.id='hm-scene'; scene.setAttribute('data-qa','home-scene'); scene.setAttribute('aria-label',homeT('Where you are and what needs attention','Где вы и что требует внимания'));
     scene.innerHTML=homeSceneHtml(); menu.insertBefore(scene,menu.firstChild);
+    var ask=document.createElement('div'); ask.id='hm-ask'; ask.className='hm-ask'; ask.innerHTML=homeAskHtml();
+    if(scene.nextSibling)menu.insertBefore(ask,scene.nextSibling); else menu.appendChild(ask);
     var foot=document.createElement('div'); foot.className='hm-foot'; foot.id='hm-foot';
     homeUi.edit=!!homeUi.keepEdit; homeUi.keepEdit=false; homeUi.sel=''; homeUi.entry=homeUi.edit?homeUi.order.slice():null;
     if(homeTheme()==='cargo'){ var hull=document.createElement('div'); hull.className='hc-hull'; hull.id='hc-hull'; hull.setAttribute('data-qa','home-hull'); menu.appendChild(hull); }
     foot.innerHTML=homeFootHtml(); menu.appendChild(foot);
     homeCargoDress();
-    homeBind(); homeTilesPaint(); homeSceneFit(); homeSceneRun(); homeDataRefresh();
+    homeBind(); homeTilesPaint(); homeSceneFit(); homeSceneRun(); homeDataRefresh(); homeAskRefresh();
 }
 // ---- case 969, part 2: the other themes draw around the same base, and the person picks one ----
 // What asks for attention, one list for every theme: built from what the app knows, never invented.
@@ -17233,8 +17293,200 @@ async function populateVesselTypeSelect(el,current,placeholder){
     });
     el.innerHTML=html;
 }
+// [first-entry-968:begin]
+// Case 968 (owner 22.12.2026): «давай поработаем над первым входом»; «отлично, да, согласен». The three start questions
+// of a seafarer (case 403) come one at a time and the rank comes first — then the vessel type, then the citizenship.
+// Every answer is saved the moment it is given; «Later» stands on every question; what is known is not asked again.
+// On the sea stands the dashed outline of a ship: the rank lights a lamp on it (bridge, engine, deck or galley), the
+// vessel type turns the outline into a ship, the citizenship brings the pier. The end tells how many jobs fit — the
+// real number, or says plainly that there are none; when the number could not be read it shows no zero.
+// The introduction no longer opens by itself before the questions: it is offered at the end («What is where»).
+var FE_KEYS=['rank','preferred_vessel_types','nationality'];
+var FE_DEPT={
+    bridge:['Master','Chief Officer','2nd Officer','3rd Officer','Junior Officer','Deck Cadet','Cadet','Trainee','Apprentice','Radio Officer'],
+    deck:['Bosun','Able Seaman','Ordinary Seaman','Deck Boy','Pumpman'],
+    engine:['Chief Engineer','2nd Engineer','3rd Engineer','4th Engineer','Junior Engineer','Electro-Technical Officer (ETO)','Electro-Technical Rating','Electrician','Engine Cadet','Fitter','Welder','Motorman','Oiler','Wiper','Gas Engineer','Cargo Engineer','Reefer Engineer'],
+    galley:['Chief Cook','Cook','Messman / Steward','Steward','Messman']};
+var FE_RANK_RU={'Master':'Капитан','Chief Officer':'Старший помощник','2nd Officer':'Второй помощник','3rd Officer':'Третий помощник','Junior Officer':'Младший помощник','Deck Cadet':'Палубный кадет','Cadet':'Кадет','Trainee':'Стажёр','Apprentice':'Практикант','Radio Officer':'Радиоофицер',
+    'Bosun':'Боцман','Able Seaman':'Матрос 1 класса (AB)','Ordinary Seaman':'Матрос 2 класса (OS)','Deck Boy':'Палубный юнга','Pumpman':'Помповый',
+    'Chief Engineer':'Старший механик','2nd Engineer':'Второй механик','3rd Engineer':'Третий механик','4th Engineer':'Четвёртый механик','Junior Engineer':'Младший механик','Electro-Technical Officer (ETO)':'Электромеханик (ETO)','Electro-Technical Rating':'Электрик-рядовой (ETR)','Electrician':'Электрик','Engine Cadet':'Машинный кадет','Fitter':'Фиттер','Welder':'Сварщик','Motorman':'Моторист','Oiler':'Смазчик','Wiper':'Вайпер','Gas Engineer':'Газовый инженер','Cargo Engineer':'Грузовой инженер','Reefer Engineer':'Реф. механик',
+    'Chief Cook':'Шеф-повар','Cook':'Повар','Messman / Steward':'Мессмен / стюард','Steward':'Стюард','Messman':'Мессмен'};
+var FE_LAMP={bridge:[9,-33.4,18,3],galley:[12,-23,12,5],engine:[10,-6,16,4.5],deck:[154,-17,5,6]};
+var fe={on:false,step:'',data:{},skipped:{},note:'',sub:'',q:'',busy:false,err:'',saved:false,jobs:undefined,other:false};
+function feOn(){ try{return isSeafarerVault()&&!roleModules();}catch(e){return false;} }
+function feRu(){ return getUiLang()==='ru'; }
+function feT(en,ru){ return feRu()?ru:en; }
+function feEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function feHas(k){ return !!String(fe.data[k]||'').trim(); }
+function feMissing(){ return FE_KEYS.filter(function(k){ return !feHas(k); }); }
+function feDept(rank){
+    var r=String(rank||''),c=typeof canonicalRank==='function'?canonicalRank(r):r,hit='';
+    Object.keys(FE_DEPT).forEach(function(d){ if(FE_DEPT[d].indexOf(r)>=0||FE_DEPT[d].indexOf(c)>=0)hit=d; });
+    return hit||(r?'deck':'');
+}
+function feRankName(r){ return feRu()&&FE_RANK_RU[r]?FE_RANK_RU[r]:r; }
+function feTypeTree(){ try{return (profileTax&&profileTax.vessel_tree)||[];}catch(e){return [];} }
+function feTypeName(id){
+    var first=String(id||'').split(',')[0].trim(),hit=feTypeTree().filter(function(v){return v.id===first;})[0];
+    return hit?String(hit.label):first;
+}
+function feOverlay(){ return document.getElementById('forced-profile-overlay'); }
+// The flow lives in the window of the start questions (already a full-screen layer of the page, clear of the notch):
+// the old short form steps aside while the flow is on the screen.
+function feRoot(make){
+    var o=feOverlay(); if(!o)return null;
+    var r=document.getElementById('fe-root');
+    if(!r&&make&&typeof document.createElement==='function'){ r=document.createElement('div'); r.id='fe-root'; r.className='fe'; r.setAttribute('data-qa','first-entry'); o.appendChild(r); }
+    [].forEach.call(o.children||[],function(c){ if(c!==r)c.style.display=r?'none':''; });
+    return r;
+}
+async function feOpen(force){
+    var o=feOverlay(); if(!o)return;
+    try{ fe.data=(await invoke('get_seafarer_personal'))||{}; if(typeof oneAccountCapture==='function')oneAccountCapture('profile',fe.data,true); }
+    catch(e){ logError('first_entry_open',e); return; }
+    var miss=feMissing();
+    if(!miss.length&&!force)return;
+    try{ if(!profileTax)profileTax=await invoke('get_profile_taxonomy'); }catch(e){}
+    fe.on=true; fe.skipped={}; fe.note=''; fe.sub=''; fe.q=''; fe.err=''; fe.busy=false; fe.other=false; fe.jobs=undefined;
+    fe.step=miss[0]||'done';
+    _forcedProfileActive=true;
+    o.style.display='flex';
+    fePaint();
+    if(fe.step==='done')feJobs();
+}
+function feClose(){
+    var o=feOverlay(),r=document.getElementById('fe-root'),saved=fe.saved;
+    fe.on=false; fe.saved=false; _forcedProfileActive=false;
+    if(r&&r.parentNode)r.parentNode.removeChild(r);
+    if(o){ feRoot(false); o.style.display='none'; }
+    if(saved){
+        try{ if(typeof mobileProfileEmpty!=='undefined')mobileProfileEmpty=feMissing().length===FE_KEYS.length; }catch(e){}
+        Promise.resolve().then(function(){ return refreshDocsAfterFrameworkChange(); }).then(function(){},function(e){ logError('first_entry_docs',e); });
+        try{ if(typeof jobsBadgeRefresh==='function')jobsBadgeRefresh(true); }catch(e){}
+    }
+    try{ if(isMobileMode()&&mobileView==='home')renderMobileHome(); }catch(e){}
+}
+function feGo(step){ fe.step=step; fe.sub=''; fe.q=''; fe.err=''; fe.other=false; fePaint(); if(step==='done')feJobs(); }
+function feNext(){ var left=feMissing().filter(function(k){ return !fe.skipped[k]; }); feGo(left[0]||'done'); }
+// «Later» on a question: the next one that is not answered; three in a row, with nothing answered, lead to the home.
+function feLater(){
+    if(fe.step==='done'){ feClose(); return; }
+    fe.skipped[fe.step]=1; fe.note='';
+    var left=feMissing().filter(function(k){ return !fe.skipped[k]; });
+    if(!left.length&&feMissing().length===FE_KEYS.length){ feClose(); return; }
+    feNext();
+}
+async function feAnswer(key,value){
+    value=String(value||'').trim();
+    if(fe.busy||!value||FE_KEYS.indexOf(key)<0)return;
+    fe.busy=true; fe.err=''; fePaint();
+    try{
+        var f={}; f[key]=value;
+        await invoke('set_seafarer_personal',{fields:f});
+        fe.data[key]=value; fe.saved=true;
+        fe.note=key==='rank'?{bridge:feT('A light came on on the bridge','На мостике загорелся свет'),engine:feT('A light came on in the engine room','В машинном отделении загорелся свет'),galley:feT('A light came on in the galley','На камбузе загорелся свет'),deck:feT('A light came on on deck','На палубе загорелся свет')}[feDept(value)]
+            :key==='preferred_vessel_types'?feT('The outline became your ship','Контур стал вашим судном'):feT('Your shore is ready','Ваш берег готов');
+    }catch(e){
+        fe.busy=false; fe.err=feT('Could not save the answer. Try again.','Не удалось сохранить ответ. Повторите.'); logError('first_entry_save',e); fePaint(); return;
+    }
+    fe.busy=false; feNext();
+}
+// How many jobs fit: the number the Jobs tab shows. Unknown stays unknown — never «0».
+async function feJobs(){
+    fe.jobs=undefined;
+    try{ if(typeof jobsBadgeRefresh==='function'&&feHas('rank')&&feHas('preferred_vessel_types')){ await jobsBadgeRefresh(true); fe.jobs=typeof homeUi!=='undefined'&&typeof homeUi.jobsRaw==='number'?homeUi.jobsRaw:null; } else fe.jobs=null; }
+    catch(e){ fe.jobs=null; }
+    if(fe.on&&fe.step==='done')fePaint();
+}
+function feSceneHtml(){
+    var INK='#0B2530',AMBER='#FFB454',dept=feHas('rank')?feDept(fe.data.rank):'',solid=feHas('preferred_vessel_types'),pier=feHas('nationality'),lamp=dept?FE_LAMP[dept]:null;
+    return '<div class="fe-scene" data-qa="first-entry-scene" data-ship="'+(solid?'ship':'outline')+'" data-lamp="'+dept+'" data-pier="'+(pier?'1':'0')+'" aria-hidden="true">'
+        +(pier?'<svg class="fe-pier" viewBox="0 0 130 130"><path d="M0,64H122V70H0ZM22,70h5v56h-5ZM62,70h5v56h-5ZM108,70h5v56h-5ZM14,40H50V64H14ZM9,41L32,24L55,41ZM41,26h5v9h-5ZM105,64v-6h-2v-4h10v4h-2v6Z" fill="'+INK+'"></path><path d="M27,47h9v8h-9Z" fill="'+AMBER+'"></path></svg>':'')
+        +'<svg class="fe-ship'+(pier?' fe-ship-off':'')+'" viewBox="-2 -64 176 68"><path d="M0,-9L170,-11L160,3H7ZM8,-30H28V-9H8ZM5,-34H31V-30H5ZM17,-42H19V-34H17Z" fill="'+(solid?INK:'none')+'" stroke="'+INK+'" stroke-width="'+(solid?0.6:1.4)+'" stroke-dasharray="'+(solid?'none':'4 3')+'" stroke-linejoin="round"></path>'
+        +(lamp?'<rect class="fe-lamp" x="'+lamp[0]+'" y="'+lamp[1]+'" width="'+lamp[2]+'" height="'+lamp[3]+'" rx="1" fill="'+AMBER+'"></rect>':'')+'</svg>'
+        +'<svg class="fe-sea" viewBox="0 0 390 60" preserveAspectRatio="none"><path d="M0,14q24,-8 49,0t49,0t49,0t49,0t49,0t49,0t49,0t49,0V60H0Z" fill="#3F7C93"></path><path d="M0,24q24,-8 49,0t49,0t49,0t49,0t49,0t49,0t49,0t49,0V60H0Z" fill="#004564"></path></svg></div>';
+}
+function feChip(label,call,on,qa){ return '<button type="button" class="fe-chip'+(on?' on':'')+'"'+(qa?' data-qa="'+qa+'"':'')+' aria-pressed="'+(on?'true':'false')+'"'+(fe.busy?' disabled':'')+' onclick="'+call+'">'+feEsc(label)+'</button>'; }
+function feBodyHtml(){
+    var ru=feRu(),h='',cur;
+    if(fe.step==='rank'){
+        cur=String(fe.data.rank||'');
+        [['bridge',ru?'Палуба':'Deck',FE_DEPT.bridge.concat(FE_DEPT.deck)],['engine',ru?'Машина':'Engine',FE_DEPT.engine],['galley',ru?'Камбуз':'Galley',FE_DEPT.galley]].forEach(function(g){
+            h+='<div class="fe-group"><h3>'+feEsc(g[1])+'</h3><div class="fe-chips">'+g[2].map(function(r){ return feChip(feRankName(r),"feAnswer('rank','"+r.replace(/'/g,"\\'")+"')",cur===r,'first-entry-rank'); }).join('')+'</div></div>';
+        });
+        h+='<div class="fe-group">'+(fe.other?'<label for="fe-other">'+feEsc(ru?'Другая должность':'Another rank')+'</label><div class="fe-other"><input id="fe-other" data-qa="first-entry-other" maxlength="80" autocomplete="off" value="'+feEsc(cur&&!FE_RANK_RU[cur]?cur:'')+'" onkeydown="if(event.key===\'Enter\')feAnswer(\'rank\',this.value)">'
+            +'<button type="button" class="fe-main" data-qa="first-entry-other-save"'+(fe.busy?' disabled':'')+' onclick="feAnswer(\'rank\',document.getElementById(\'fe-other\').value)">'+feEsc(ru?'Дальше':'Next')+'</button></div>'
+            :'<button type="button" class="fe-link" data-qa="first-entry-other-open" onclick="fe.other=true;fePaint();var i=document.getElementById(\'fe-other\');if(i)i.focus()">'+feEsc(ru?'Другая должность':'Another rank')+'</button>')+'</div>';
+    }else if(fe.step==='preferred_vessel_types'){
+        cur=String(fe.data.preferred_vessel_types||'').split(',')[0].trim();
+        var tree=feTypeTree(),roots=tree.filter(function(v){return !v.parent;}),kids=fe.sub?tree.filter(function(v){return v.parent===fe.sub;}):[];
+        if(!roots.length)h+='<p class="fe-none" data-qa="first-entry-types-off">'+feEsc(ru?'Список типов судов не загрузился. Нажмите «Позже» — вопрос останется на главной.':'The list of vessel types did not load. Tap «Later» — the question stays on the home.')+'</p>';
+        h+='<div class="fe-chips">'+roots.map(function(r){
+            var has=tree.some(function(v){return v.parent===r.id;});
+            return feChip(String(r.label),has?"fe.sub='"+String(r.id).replace(/'/g,"\\'")+"';fePaint()":"feAnswer('preferred_vessel_types','"+String(r.id).replace(/'/g,"\\'")+"')",fe.sub===r.id||cur===r.id,'first-entry-type');
+        }).join('')+'</div>';
+        if(kids.length)h+='<div class="fe-group"><h3>'+feEsc(ru?'Уточните тип':'Which one exactly')+'</h3><div class="fe-chips">'+kids.map(function(k){ return feChip(String(k.label),"feAnswer('preferred_vessel_types','"+String(k.id).replace(/'/g,"\\'")+"')",cur===k.id,'first-entry-type-kid'); }).join('')+'</div></div>';
+    }else if(fe.step==='nationality'){
+        cur=String(fe.data.nationality||'');
+        var q=fe.q.trim().toLowerCase(),list=(typeof NATIONALITIES!=='undefined'?NATIONALITIES:[]).filter(function(n){ return !q||n.toLowerCase().indexOf(q)>=0; });
+        h+='<input class="fe-search" id="fe-q" type="search" data-qa="first-entry-nation-search" autocomplete="off" aria-label="'+feEsc(ru?'Найти гражданство':'Find the citizenship')+'" placeholder="'+feEsc(ru?'Начните вводить по-английски: Ukrainian…':'Start typing: Ukrainian…')+'" value="'+feEsc(fe.q)+'" oninput="feSearch(this.value)">'
+            +'<div class="fe-chips fe-list" id="fe-list" data-qa="first-entry-nations">'+feNationsHtml(list,cur)+'</div>';
+    }
+    return h;
+}
+function feNationsHtml(list,cur){
+    if(!list.length)return '<p class="fe-none" data-qa="first-entry-nation-none">'+feEsc(feT('Nothing found. Check the spelling.','Ничего не найдено. Проверьте написание.'))+'</p>';
+    return list.slice(0,60).map(function(n){ return feChip(n,"feAnswer('nationality','"+n.replace(/'/g,"\\'")+"')",cur===n,'first-entry-nation'); }).join('');
+}
+// the search does not redraw the screen: the field keeps the focus and the keyboard stays
+function feSearch(v){
+    fe.q=String(v||'');
+    var box=document.getElementById('fe-list'); if(!box)return;
+    var q=fe.q.trim().toLowerCase();
+    box.innerHTML=feNationsHtml((typeof NATIONALITIES!=='undefined'?NATIONALITIES:[]).filter(function(n){ return !q||n.toLowerCase().indexOf(q)>=0; }),String(fe.data.nationality||''));
+}
+function feDoneHtml(){
+    var ru=feRu(),miss=feMissing(),h='',n=fe.jobs;
+    function row(key,label,value){ return '<div class="fe-row" data-qa="first-entry-answer-'+key+'"><span>'+feEsc(label)+'</span><strong>'+feEsc(value||(ru?'не указано':'not given'))+'</strong><button type="button" class="fe-link" onclick="feGo(\''+key+'\')">'+feEsc(value?(ru?'Изменить':'Change'):(ru?'Ответить':'Answer'))+'</button></div>'; }
+    if(miss.length)h+='<h2 data-qa="first-entry-head">'+feEsc(ru?'Можно продолжить позже':'You can go on later')+'</h2><p>'+feEsc(ru?'Оставшиеся вопросы ждут на главной.':'The questions left wait on the home.')+'</p>';
+    else if(n===undefined)h+='<h2 data-qa="first-entry-head">'+feEsc(ru?'Смотрю вакансии…':'Looking at the jobs…')+'</h2><p></p>';
+    else if(typeof n==='number'&&n>0)h+='<h2 data-qa="first-entry-head">'+feEsc(ru?n+' '+homePlural(n,'вакансия','вакансии','вакансий')+' на горизонте':n+(n===1?' job':' jobs')+' on the horizon')+'</h2><p>'+feEsc(ru?'Они подходят вашей должности и типу судна.':'They fit your rank and vessel type.')+'</p>';
+    else if(n===0)h+='<h2 data-qa="first-entry-head">'+feEsc(ru?'Вакансий пока нет':'No jobs yet')+'</h2><p>'+feEsc(ru?'Подходящих вакансий сейчас нет. Когда появятся, вы увидите их на горизонте.':'Nothing fits right now. When a job appears you will see it on the horizon.')+'</p>';
+    else h+='<h2 data-qa="first-entry-head">'+feEsc(ru?'Ответы сохранены':'The answers are saved')+'</h2><p>'+feEsc(ru?'Число вакансий сейчас не удалось узнать. Откройте «Работу».':'The number of jobs could not be read right now. Open «Jobs».')+'</p>';
+    h+='<div class="fe-rows">'+row('rank',ru?'Должность':'Rank',feHas('rank')?feRankName(String(fe.data.rank)):'')+row('preferred_vessel_types',ru?'Тип судна':'Vessel type',feHas('preferred_vessel_types')?feTypeName(fe.data.preferred_vessel_types):'')+row('nationality',ru?'Гражданство':'Citizenship',String(fe.data.nationality||''))+'</div><div class="fe-actions">';
+    if(!miss.length&&n===0)h+='<button type="button" class="fe-main" data-qa="first-entry-add-doc" onclick="feLeave(\'docs\')">'+feEsc(ru?'Добавить первый документ':'Add the first document')+'</button>';
+    else if(!miss.length&&n!==undefined)h+='<button type="button" class="fe-main" data-qa="first-entry-jobs" onclick="feLeave(\'jobs\')">'+feEsc(typeof n==='number'?(ru?'Посмотреть вакансии':'See the jobs'):(ru?'Открыть «Работу»':'Open «Jobs»'))+'</button>';
+    h+='<button type="button" class="fe-second" data-qa="first-entry-home" onclick="feClose()">'+feEsc(ru?'На главную':'To the home')+'</button></div>'
+        +'<button type="button" class="fe-link fe-tour" data-qa="first-entry-tour" onclick="feClose();introShowAgain()">'+feEsc(ru?'Что где лежит':'What is where')+'</button>';
+    return h;
+}
+function feLeave(view){
+    feClose();
+    try{ if(isMobileMode())mobileShow(view); else showView(view==='docs'?'files':view); }catch(e){ logError('first_entry_leave',e); }
+}
+function feHtml(){
+    var ru=feRu(),step=fe.step,at=FE_KEYS.indexOf(step)+1,off=false; try{off=!!netOffline;}catch(e){}
+    var ask={rank:[ru?'Кем вы работаете?':'What is your rank?',ru?'Можно выбрать одну должность':'One rank can be chosen'],preferred_vessel_types:[ru?'На каких судах?':'On which vessels?',ru?'Выберите основной тип':'Pick the main type'],nationality:[ru?'Ваше гражданство':'Your citizenship',ru?'По нему подбираются вакансии':'Jobs are matched by it']}[step];
+    var h=feSceneHtml()+'<div class="fe-body">'
+        +'<p class="fe-note" role="status" aria-live="polite" data-qa="first-entry-note">'+feEsc(fe.err||fe.note)+(off&&fe.saved?' '+feEsc(ru?'Сохранено на устройстве; в аккаунт уйдёт, когда появится сеть.':'Saved on the device; it goes to the account when the connection is back.'):'')+'</p>';
+    if(step==='done')return h+feDoneHtml()+'</div>';
+    return h+'<p class="fe-step" data-qa="first-entry-step">'+feEsc(ru?'Вопрос '+at+' из 3':'Question '+at+' of 3')+'</p><h2 id="fe-ask" data-qa="first-entry-head">'+feEsc(ask[0])+'</h2><p class="fe-hint">'+feEsc(ask[1])+'</p>'
+        +feBodyHtml()+'<div class="fe-actions"><button type="button" class="fe-second" data-qa="first-entry-later"'+(fe.busy?' disabled':'')+' onclick="feLater()">'+feEsc(ru?'Позже':'Later')+'</button></div></div>';
+}
+function fePaint(){
+    var r=feRoot(true); if(!r)return;
+    r.setAttribute('role','dialog'); r.setAttribute('aria-modal','true'); r.setAttribute('aria-label',feT('The first questions','Первые вопросы'));
+    r.setAttribute('data-step',fe.step);
+    r.innerHTML=feHtml();
+    var head=r.querySelector?r.querySelector('h2'):null; if(head&&head.focus){ head.setAttribute('tabindex','-1'); try{head.focus({preventScroll:true});}catch(e){} }
+    try{ var o=feOverlay(); if(o)o.scrollTop=0; }catch(e){}
+}
+// [first-entry-968:end]
 async function openForcedProfile(forceOpen){
     var softOverlay=document.getElementById('forced-profile-overlay'); if(softOverlay)fpSoftStart(softOverlay);
+    // case 968: a seafarer answers the start questions one at a time in the new flow (the short form above stays as the
+    // fallback of the other profiles and steps aside while the flow is on the screen)
+    if(typeof feOpen==='function'&&typeof feOn==='function'&&feOn())return feOpen(forceOpen);
     // If already complete, don't force (unless forceOpen=true).
     try{
         var data=await invoke('get_seafarer_personal');
@@ -17275,6 +17527,7 @@ async function openForcedProfile(forceOpen){
 // not destructive — Jobs/Mailings stay gated until the profile is complete, and
 // the prompt returns on the next vault open.
 function closeForcedProfile(){
+    if(typeof fe!=='undefined'&&fe.on&&typeof feClose==='function'){ feClose(); return; }
     _forcedProfileActive=false;
     var overlay=document.getElementById('forced-profile-overlay');
     if(overlay)overlay.style.display='none';
