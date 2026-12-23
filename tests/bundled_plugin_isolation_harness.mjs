@@ -11221,9 +11221,10 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer'; s.mobileShow('home'); await efSettle();
   s.mobileShow('home'); await efSettle();   // the answer is kept; the next drawing of Home starts from it (cache first)
   const home = () => doc.getElementById('mobile-main').innerHTML;
-  ok(asked.length >= 1 && /data-qa="skipi-projects"/.test(home()) && /data-qa="skipi-project-7"/.test(home()) && home().includes('Bulk &lt;Master&gt; Course') && !home().includes('<Master>'),
-    '916: the seafarer home asks projects_for_me and shows the cards; a name stays text');
-  ok(home().indexOf('data-qa="skipi-projects"') < home().indexOf('id="mhb-docs"'), '916: the cards stand above the tiles');
+  const cards916 = () => s.projectsHtml(s.projectsCached());
+  ok(asked.length >= 1 && /data-qa="skipi-projects"/.test(cards916()) && /data-qa="skipi-project-7"/.test(cards916()) && cards916().includes('Bulk &lt;Master&gt; Course') && !cards916().includes('<Master>'),
+    '916: the seafarer home asks projects_for_me and keeps the cards; a name stays text');
+  ok(!/data-qa="skipi-projects"/.test(home()), 'case 981: the cards are not drawn on the home of a phone');
   s.projectOpen(7); s.projectOpen(9); await efSettle();
   ok(opened.join() === 'https://example.com/bulk', '916: «Open» goes to the project site; an address that is not http(s) is not opened — ' + opened.join());
   answer = { projects: [] }; s.mobileShow('home'); await efSettle(); s.mobileShow('home'); await efSettle();
@@ -11231,7 +11232,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   answer = new Error('offline');
   s.localStorage.setItem('skipi-projects-cache', JSON.stringify([{ id: 5, name: 'Kept', website: 'https://kept.example', category: 'other', summary: 'x' }]));
   s.mobileShow('home'); await efSettle();
-  ok(/data-qa="skipi-project-5"/.test(home()), '916: cache first — without the server the last list stays');
+  ok(/data-qa="skipi-project-5"/.test(cards916()), '916: cache first — without the server the last list stays');
   const before = asked.length; s.currentAccountType = 'crewing'; s.mobileShow('home'); await efSettle();
   ok(asked.length === before && !/data-qa="skipi-projects"/.test(home()), '916: a crewing account neither asks nor shows projects');
   ok(/if\(isSeafarerVault\(\)\)h\+='<div id="projects-slot-dashboard" data-qa="projects-slot-dashboard">'\+\(typeof projectsHtml==='function'\?projectsHtml\(projectsCached\(\)\):''\)\+'<\/div>';/.test(HTML) && /if\(isSeafarerVault\(\)&&typeof projectsPaint==='function'\)projectsPaint\(\);/.test(HTML),
@@ -11352,6 +11353,17 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(!/data-qa="menu-tile-skipi-projects"/.test(home()), 'Skipi Projects: before the server says so there is no entry');
   await s.skipiProjectsRefresh(); await efSettle(); s.mobileShow('home'); await efSettle();
   ok(/data-qa="menu-tile-skipi-projects"/.test(home()), 'Skipi Projects: the account the server names sees the tile on the phone home');
+  {
+    // case 981 (owner 23.12.2026): no big card of a project over the tiles; the tile reads «Projects» and opens the section
+    s.localStorage.setItem('skipi-projects-cache', JSON.stringify([{ id: 5, name: 'Marine Surveyor Freelancer', category: 'freelance', summary: 'Surveys in port.' }]));
+    s.mobileShow('home'); await efSettle();
+    const h981 = home();
+    ok(!/data-qa="skipi-projects"/.test(h981) && !/data-qa="skipi-project-open"/.test(h981) && !h981.includes('Marine Surveyor Freelancer') && !h981.includes('projects-slot-home'),
+      'case 981: the home of a seafarer carries no card of a project over the tiles — no heading, no text, no «Open»');
+    const tile981 = (h981.match(/<button[^>]*data-qa="menu-tile-skipi-projects"[\s\S]*?<\/button>/) || [''])[0];
+    ok(/onclick="skipiProjectsOpen\(\)"/.test(tile981) && />Projects</.test(tile981) && !tile981.includes('>Skipi Projects<'), 'case 981: the tile reads «Projects» and opens the section of the projects');
+    s.localStorage.removeItem('skipi-projects-cache');
+  }
   const tool = doc._make('div', { id: 'skipi-projects-tool' });
   s.skipiProjectsPaint();
   ok(/data-qa="skipi-projects-section"/.test(tool.innerHTML) && /data-qa="skipi-project-card-3"/.test(tool.innerHTML) && tool.innerHTML.includes('Skipi &lt;Academy&gt;')

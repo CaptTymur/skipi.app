@@ -2146,7 +2146,7 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .ai-howto p { margin:8px 0; line-height:1.45; }
 /* Case 969: the themed home of a seafarer's phone — the scene, one grid of tiles, the «Rearrange» row. Theme «Deck». */
 .mobile-menu.home-themed { margin:-14px -14px -16px; padding:0 0 18px; min-height:calc(100% + 30px); box-sizing:border-box; display:flex; flex-direction:column; }
-.mobile-menu.home-themed > .mobile-menu-pilots, .mobile-menu.home-themed > #projects-slot-home { margin-left:12px; margin-right:12px; }
+.mobile-menu.home-themed > .mobile-menu-pilots { margin-left:12px; margin-right:12px; }
 .mobile-menu.home-themed > .mobile-menu-pilots { margin-top:10px; }
 .mobile-menu.home-deck { background:#004564; color:#EAF3F5; }
 .hm-scene { position:relative; flex:none; overflow:hidden; height:242px; color:#0B2530; }
@@ -2173,7 +2173,7 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .hm-grid { padding:14px 12px 6px; gap:14px 6px; }
 .home-deck .hm-grid .fam-app-tile { color:#EAF3F5; }
 .home-deck .hm-grid .fam-app-tile .fam-app-label { color:#EAF3F5; }
-.mobile-menu.home-themed > .mobile-menu-pilots, .mobile-menu.home-themed > #projects-slot-home { color:var(--text); }
+.mobile-menu.home-themed > .mobile-menu-pilots { color:var(--text); }
 .home-deck .hm-grid .fam-app-tile .fam-app-icon-box { background:#0E5878; color:#EAF3F5; border-radius:16px; transition:box-shadow .15s, background .15s; }
 .home-deck .hm-grid .fam-app-tile:active .fam-app-icon-box { filter:brightness(1.3); }
 .home-deck .hm-grid .fam-app-sublabel { color:#B9D3DC; }
@@ -7083,7 +7083,7 @@ function projectOpen(id){
     if(p&&/^https?:\/\/[^\s]+$/.test(String(p.website||'')))return openExternalUrlSafe(String(p.website));
 }
 function projectsPaint(){
-    var paint=function(list){ ['projects-slot-home','projects-slot-dashboard'].forEach(function(id){ var el=document.getElementById(id); if(el)el.innerHTML=projectsHtml(list); }); };
+    var paint=function(list){ ['projects-slot-dashboard'].forEach(function(id){ var el=document.getElementById(id); if(el)el.innerHTML=projectsHtml(list); }); };
     if(!isSeafarerVault()){ paint([]); return; }
     paint(projectsCached());
     try{
@@ -14517,8 +14517,8 @@ function renderMobileMenu(){
     // Claude. Каждый ярлык открывает соответствующего помощника напрямую». They leave the rows and follow the academy tiles.
     var aiTiles={};
     grid=grid.replace(/<button\b[^>]*\bdata-mview="(claude|chatgpt)"[\s\S]*?<\/button>\s*/g,function(b,k){ aiTiles[k]=b; return ''; });
-    // Case 916 (answer 131-card): the cards of Skipi Projects addressed to this seafarer, above the tiles
-    var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+'<div id="projects-slot-home" data-qa="projects-slot-home">'+(typeof projectsHtml==='function'&&isSeafarerVault()?projectsHtml(projectsCached()):'')+'</div>'+grid;
+    // Case 981 (owner 23.12.2026): no card of a project over the tiles — the projects are behind the tile «Projects»
+    var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+grid;
     var pct=0; try{pct=mobileCompletenessPercent();}catch(e){}
     // Same icon language as the module grid (owner 06.09) — the completeness
     // number moved from a chip into the Profile hint, no status chips left.
@@ -14528,7 +14528,7 @@ function renderMobileMenu(){
           TRUST_SCORE_ICON,'','trust')
       +(typeof academyKinds==='function'?academyKinds().map(function(kind){ var m=ACADEMY_MODULES[kind];
           return mobileMenuIconTile('menu-tile-'+m.k,"academyOpen('"+kind+"')",ru?m.ru:m.en,ru?m.hintRu:m.hintEn,m.icon,''); }).join(''):'')
-      +(typeof skipiProjectsShown==='function'&&skipiProjectsShown()?mobileMenuIconTile('menu-tile-skipi-projects',"skipiProjectsOpen()",'Skipi Projects',ru?'Проекты в Skipi: курсы, услуги, предложения':'Projects in Skipi: courses, services, offers',SKIPI_PROJECTS_ICON,''):'')
+      +(typeof skipiProjectsShown==='function'&&skipiProjectsShown()?mobileMenuIconTile('menu-tile-skipi-projects',"skipiProjectsOpen()",ru?'Skipi Projects':'Projects',ru?'Проекты в Skipi: курсы, услуги, предложения':'Projects in Skipi: courses, services, offers',SKIPI_PROJECTS_ICON,''):'')
       +(aiTiles.chatgpt||'')+(aiTiles.claude||'')
       +'</div>';
     mobileMainHtml(h);
