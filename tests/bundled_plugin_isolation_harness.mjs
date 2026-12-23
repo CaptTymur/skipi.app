@@ -11493,7 +11493,29 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   box.allDocs = [{ file_name: 'a', state: 'warning' }, { file_name: 'b', state: 'warning' }, { file_name: '', state: 'critical' }, { file_name: 'c', state: 'critical', na: true }];
   box.summary = { loaded: true, missing: 1 };
   let scene = run('homeSceneHtml()');
-  ok(/id="hm-stage" data-where="ashore" style="background:#F8DDBF"/.test(scene) && /data-qa="home-where-ashore" onclick="">На берегу</.test(scene) && /aria-pressed="false" data-qa="home-where-aboard" onclick="mobileShow\('myvessel'\)">На борту</.test(scene), 'case 969: with no check-in in My Vessel the scene is the shore; «На борту» leads to My Vessel, where one checks in');
+  ok(/id="hm-stage" data-where="ashore" style="background:#F8DDBF"/.test(scene) && /aria-pressed="true" data-qa="home-where-ashore" onclick="homeViewPick\('ashore'\)">На берегу</.test(scene) && /aria-pressed="false" data-qa="home-where-aboard" onclick="homeViewPick\('aboard'\)">На борту</.test(scene), 'case 969: with no check-in in My Vessel the scene is the shore; case 984: both sides of the switch turn the scene of the home');
+  {
+    // case 984 (owner 23.12.2026): the switch turns the home, it does not open My Vessel
+    const before = box.shown.length;
+    run("homeViewPick('ashore')");
+    ok(box.shown.length === before && !('skipi-home-where-view-v1' in store), 'case 984: a tap on the side that is on leaves the person where they are');
+    run("homeViewPick('aboard')");
+    let turned = run('homeSceneHtml()');
+    ok(box.shown.length === before && /data-where="aboard"/.test(turned) && /aria-pressed="true" data-qa="home-where-aboard"/.test(turned) && /aria-pressed="false" data-qa="home-where-ashore"/.test(turned)
+      && /data-qa="home-ship" onclick="mobileShow\('myvessel'\)"[^>]*><strong>Судно не отмечено<\/strong><span>Отметиться<\/span>/.test(turned) && !turned.includes('home-ashore') && !turned.includes('home-notice'),
+      'case 984: «На борту» turns the home to the sea without leaving it; with no check-in the vessel says so and offers My Vessel');
+    run("homeViewPick('aboard')");
+    ok(box.shown.length === before && /data-where="aboard"/.test(run('homeSceneHtml()')), 'case 984: a second tap on «На борту» stays on the home');
+    run("homeViewPick('ashore')");
+    turned = run('homeSceneHtml()');
+    ok(box.shown.length === before && /data-where="ashore"/.test(turned) && turned.includes('home-ashore'), 'case 984: «На берегу» turns the home back');
+    run("homeViewPick('aboard'); homeUi.space={vessel:{imo:'9000001',name:'MV Heron'},crew:3,at:1,notice:null}; homeViewPick('ashore')");
+    turned = run('homeSceneHtml()');
+    ok(box.shown.length === before && /data-where="ashore"/.test(turned) && !turned.includes('home-ship') && turned.includes('home-ashore'), 'case 984: checked in on a vessel, «На берегу» shows the shore side of the home; the check-in is not touched');
+    run("homeUi.space={vessel:null,crew:0,at:2,notice:null}");
+    ok(/data-where="ashore"/.test(run('homeSceneHtml()')), 'case 984: when the check-in changes, the home follows it again');
+    run("homeUi.space={vessel:null,crew:0,at:Date.UTC(2026,11,23,9,40),notice:null}"); delete store['skipi-home-where-view-v1'];
+  }
   ok(/data-qa="home-ashore"[^>]*aria-label="Дома 38 дней"><strong>Дома<\/strong><span>38 дней</.test(scene) && /data-qa="home-jobs" onclick="mobileShow\('jobs'\)">7 вакансий по профилю</.test(scene), 'case 969: ashore — the days since the last contract and the jobs that fit the profile, each opens its screen');
   ok(/data-qa="home-buoy-gap"[^>]*aria-label="Не хватает обязательных документов: 1"><strong>1 документ<\/strong><span>не хватает</.test(scene) && /data-qa="home-buoy-far"[^>]*><strong>2 документа<\/strong><span>до 90 дней</.test(scene) && !scene.includes('home-buoy-near') && (scene.match(/class="hm-spot hm-buoy"/g) || []).length === 2,
     'case 969: the buoys are the documents — missing and running out; a document with no file or marked «not applicable» is not counted');

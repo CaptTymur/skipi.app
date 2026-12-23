@@ -14005,6 +14005,19 @@ function homeSpaceCached(){
     return null;
 }
 function homeAboard(){ var s=homeSpaceCached(); return !!(s&&s.vessel&&s.vessel.imo); }
+// Case 984: the switch at the top of the home turns the scene and never leaves the home; the check-in itself lives in My Vessel.
+// The picked side holds while the check-in is the one it was picked under.
+var HOME_VIEW_KEY='skipi-home-where-view-v1';
+function homeView(){
+    var real=homeAboard()?'aboard':'ashore';
+    try{ var o=JSON.parse(localStorage.getItem(HOME_VIEW_KEY)||'null'); if(o&&o.real===real&&(o.view==='aboard'||o.view==='ashore'))return o.view; }catch(e){}
+    return real;
+}
+function homeViewPick(side){
+    if((side!=='aboard'&&side!=='ashore')||side===homeView())return;
+    try{localStorage.setItem(HOME_VIEW_KEY,JSON.stringify({view:side,real:homeAboard()?'aboard':'ashore'}));}catch(e){}
+    homeScenePaint();
+}
 function homeNoticeSeen(){ try{return String(localStorage.getItem(HOME_NOTICE_KEY)||'');}catch(e){return '';} }
 // Where the account is checked in, who is aboard, the newest notice of the board, and how long ashore. Asked when the
 // home opens, at most once a minute; the last answer is kept on the device, so the scene stands without a connection.
@@ -14069,9 +14082,9 @@ function homeBuoys(){
     return list.slice(0,2);
 }
 function homeDeckHtml(){
-    var ru=homeRu(),s=homeSpaceCached(),aboard=homeAboard(),off=false; try{off=!!netOffline;}catch(e){}
+    var ru=homeRu(),s=homeSpaceCached(),real=homeAboard(),aboard=homeView()==='aboard',off=false; try{off=!!netOffline;}catch(e){}
     var INK='#0B2530',AMBER='#FFB454',h='';
-    var notice=aboard&&s.notice&&s.notice.id!==homeNoticeSeen()?s.notice:null;
+    var notice=aboard&&real&&s.notice&&s.notice.id!==homeNoticeSeen()?s.notice:null;
     homeUi.amp=aboard?7:2.6;
     h+='<div class="hm-stage" id="hm-stage" data-where="'+(aboard?'aboard':'ashore')+'" style="background:'+(off?'#C3CFD3':aboard?'#DDE9E9':'#F8DDBF')+'">';
     if(!aboard){
@@ -14095,11 +14108,13 @@ function homeDeckHtml(){
     h+='<svg class="hm-sea hm-sea-front" viewBox="0 0 390 90" aria-hidden="true"><path data-front="1" d="'+homeSea(56,7,0,0)+'" fill="#004564"></path></svg><div class="hm-deep" aria-hidden="true"></div>';
     // what can be tapped: the place itself, the notice, the jobs, the buoys
     var where='<div class="hm-where" role="group" aria-label="'+mobileEsc(ru?'Где вы сейчас':'Where you are now')+'" data-qa="home-where">'
-        +'<button type="button" aria-pressed="'+(aboard?'true':'false')+'" data-qa="home-where-aboard" onclick="'+(aboard?'':"mobileShow('myvessel')")+'">'+mobileEsc(ru?'На борту':'Aboard')+'</button>'
-        +'<button type="button" aria-pressed="'+(aboard?'false':'true')+'" data-qa="home-where-ashore" onclick="'+(aboard?"mobileShow('myvessel')":'')+'">'+mobileEsc(ru?'На берегу':'Ashore')+'</button></div>';
+        +'<button type="button" aria-pressed="'+(aboard?'true':'false')+'" data-qa="home-where-aboard" onclick="homeViewPick(\'aboard\')">'+mobileEsc(ru?'На борту':'Aboard')+'</button>'
+        +'<button type="button" aria-pressed="'+(aboard?'false':'true')+'" data-qa="home-where-ashore" onclick="homeViewPick(\'ashore\')">'+mobileEsc(ru?'На берегу':'Ashore')+'</button></div>';
     h+=where;
     if(off)h+='<p class="hm-off" role="status" data-qa="home-offline">'+mobileEsc(homeStatusText())+'</p>';
-    if(aboard){
+    if(aboard&&!real){
+        h+='<button type="button" class="hm-spot hm-ship" data-qa="home-ship" onclick="mobileShow(\'myvessel\')" aria-label="'+mobileEsc(ru?'Судно не отмечено. Отметиться на судне':'No vessel checked in. Check in on a vessel')+'"><strong>'+mobileEsc(ru?'Судно не отмечено':'No vessel checked in')+'</strong><span>'+mobileEsc(ru?'Отметиться':'Check in')+'</span></button>';
+    }else if(aboard){
         var crew=s.crew?(ru?s.crew+' на борту':s.crew+' aboard'):'';
         h+='<button type="button" class="hm-spot hm-ship" data-qa="home-ship" onclick="mobileShow(\'myvessel\')" aria-label="'+mobileEsc((ru?'Моё судно: ':'My vessel: ')+s.vessel.name+(crew?', '+crew:''))+'"><strong>'+mobileEsc(s.vessel.name)+'</strong><span>'+mobileEsc(crew)+'</span></button>';
         if(notice){
