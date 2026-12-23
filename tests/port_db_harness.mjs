@@ -356,6 +356,16 @@ function fakeServer(signedIn) {
   const map = s.api._html();
   ok(s.firstHtml.includes('data-qa="port-map-screen"') && !s.firstHtml.includes('data-qa="port-db"') && s.api.current() === null, 'case 967: the Port DB opens with the map, not with the list');
   ok(/data-qa="port-view-map" aria-pressed="true"[^>]*>Карта<[\s\S]*?data-qa="port-view-port" aria-pressed="false"[^>]*>Порты</.test(map) && /data-qa="port-map-search"[^>]*placeholder="Порт или страна"/.test(map), 'case 967: over the map — one search field «Порт или страна» and the switch «Карта / Порты»');
+  {
+    const en = boot('en', feedServer, null, { stayOnMap: true });
+    await tick(); await tick(); await tick();
+    const onChart = en.api._html();
+    en.api.view('port'); await tick();
+    const onPorts = en.api._html();
+    ok(/data-qa="port-view-map" aria-pressed="true"[^>]*>Chart<[\s\S]*?data-qa="port-view-port" aria-pressed="false"[^>]*>Ports</.test(onChart)
+      && /data-qa="port-view-map" aria-pressed="false"[^>]*>Chart<[\s\S]*?data-qa="port-view-port" aria-pressed="true"[^>]*>Ports</.test(onPorts)
+      && !/data-qa="port-view-map"[^>]*>Map</.test(onChart + onPorts), 'case 987: in English the switch reads «Chart / Ports» on both screens');
+  }
   ok(map.includes('id="pdbm-chart"') && map.includes('<canvas class="pdbm-land" id="pdbm-land"') && map.includes('data-qa="port-map-in"') && map.includes('aria-label="Приблизить"') && map.includes('aria-label="Отдалить"'), 'case 967: the chart is a canvas of the coast with zoom buttons that have names');
   const marks = (map.match(/data-mark="[A-Z0-9]+"/g) || []).map((x) => x.slice(11, -1));
   ok(JSON.stringify(marks) === '["ROCND","GRPIR","UAODS"]', 'case 967: every port with a review and a position is a beacon, the most reviewed first; a code that is not in the list and a port with no reviews are not drawn');
