@@ -2184,6 +2184,10 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .home-deck .hm-grid .fam-app-tile:active .fam-app-icon-box { filter:brightness(1.3); }
 .home-deck .hm-grid .fam-app-sublabel { color:#B9D3DC; }
 .hm-grid .fam-app-tile { transition:transform .24s cubic-bezier(.2,.8,.3,1); }
+.hm-gap { min-height:84px; border-radius:16px; box-sizing:border-box; }
+.hm-grid.hm-editing .hm-gap { border:1.5px dashed currentColor; opacity:.4; }
+.home-deck .hm-gap { color:#EAF3F5; } .home-watch .hm-gap, .home-voyage .hm-gap { color:#0B2530; }
+.home-cargo .hm-gap { display:none; }
 .hm-grid.hm-editing .fam-app-tile { touch-action:none; }
 .hm-grid.hm-editing .fam-app-tile:nth-child(odd) .fam-app-icon-box { animation:hm-wig .9s ease-in-out infinite; }
 .hm-grid.hm-editing .fam-app-tile:nth-child(even) .fam-app-icon-box { animation:hm-wig .9s ease-in-out -.45s infinite; }
@@ -13864,14 +13868,40 @@ function homeTileKey(n){
     return qa.indexOf('menu-tile-')===0?qa.slice(10):'';
 }
 function homeOrderLoad(){
-    try{var a=JSON.parse(localStorage.getItem(HOME_ORDER_KEY)||'null'); if(Array.isArray(a))return a.filter(function(k){return typeof k==='string'&&k;});}catch(e){}
+    try{var a=JSON.parse(localStorage.getItem(HOME_ORDER_KEY)||'null'); if(Array.isArray(a))return homeOrderTrim(a.filter(function(k){return typeof k==='string';}));}catch(e){}
     return null;
+}
+// Case 982 (owner 23.12.2026): «перенести значок в свободную ячейку и оставить прежнее место пустым». The order is a row of
+// cells: a key, or '' for a cell left empty. Empty cells after the last tile are nothing and are not kept.
+var HOME_COLS=4;
+function homeOrderTrim(list){ var o=list.slice(); while(o.length&&o[o.length-1]==='')o.pop(); return o; }
+// The tile goes into an empty cell and leaves a gap where it stood; a cell that is taken is not empty.
+function homeOrderPut(list,key,at){
+    var o=list.slice(),i=o.indexOf(key); if(i<0||at<0||at===i)return homeOrderTrim(o);
+    while(o.length<=at)o.push('');
+    if(o[at]!=='')return homeOrderTrim(list);
+    o[at]=key; o[i]=''; return homeOrderTrim(o);
+}
+// Where a tile lands when it is brought to a cell: an empty cell is taken as it is; a tile's place is taken and the row moves up.
+function homeSlotMove(base,key,slot){
+    var i=base.indexOf(key); if(i<0||slot===i)return homeOrderTrim(base);
+    return homeOrderTrim(slot>=base.length||base[slot]===''?homeOrderPut(base,key,slot):homeOrderPlace(base,key,slot));
+}
+// The cells on the screen: while rearranging the last row is shown to its end, and one more when it is full.
+function homeSlots(){
+    var n=homeUi.order.length,tiles=homeUi.order.filter(function(k){return k;}).length;
+    if(!homeUi.edit||homeTheme()==='cargo')return n;
+    return Math.max(Math.ceil(n/HOME_COLS)*HOME_COLS,Math.ceil((tiles+1)/HOME_COLS)*HOME_COLS);
+}
+function homeGapNode(i){
+    var d=document.createElement('div'); d.className='hm-gap'; d.setAttribute('data-home-gap',String(i)); d.setAttribute('aria-hidden','true'); return d;
 }
 function homeOrderSave(list){ try{ if(list)localStorage.setItem(HOME_ORDER_KEY,JSON.stringify(list)); else localStorage.removeItem(HOME_ORDER_KEY); }catch(e){} }
 // The saved order first; a tile new to it follows in the place the screen gave it.
 function homeOrderMerge(saved,present){
     var out=[],seen={};
-    (saved||[]).forEach(function(k){ if(present.indexOf(k)>=0&&!seen[k]){seen[k]=1;out.push(k);} });
+    (saved||[]).forEach(function(k){ if(k===''){out.push('');return;} if(present.indexOf(k)>=0&&!seen[k]){seen[k]=1;out.push(k);} });
+    out=homeOrderTrim(out);
     present.forEach(function(k){ if(!seen[k]){seen[k]=1;out.push(k);} });
     return out;
 }
@@ -13884,7 +13914,7 @@ function homeOrderPlace(list,key,at){
 // back — Skipi Projects, a course — returns to the end, not to a hole).
 function homeOrderKeep(){
     var saved=homeOrderLoad()||[],out=homeUi.order.slice();
-    saved.forEach(function(k){ if(out.indexOf(k)<0)out.push(k); });
+    saved.forEach(function(k){ if(k&&out.indexOf(k)<0)out.push(k); });
     homeOrderSave(out);
 }
 function homeGrid(){ return document.getElementById('hm-grid'); }
@@ -13894,14 +13924,18 @@ function homeTileName(key){ var n=homeTileNode(key); return n?String(n.getAttrib
 function homeApplyOrder(){
     var g=homeGrid(); if(!g)return;
     var by={}; homeTileNodes().forEach(function(n){ by[n.getAttribute('data-home-tile')]=n; });
-    homeUi.order.forEach(function(k){ if(by[k])g.appendChild(by[k]); });
+    // every cell has its node, in order: a tile, or an empty cell that holds the place (case 982)
+    if(typeof document.createElement==='function'&&g.querySelectorAll){
+        [].slice.call(g.querySelectorAll('[data-home-gap]')).forEach(function(n){ if(n.parentNode)n.parentNode.removeChild(n); });
+        for(var i=0,n=homeSlots();i<n;i++){ var k=homeUi.order[i]; if(k){ if(by[k])g.appendChild(by[k]); } else g.appendChild(homeGapNode(i)); }
+    }else homeUi.order.forEach(function(k){ if(by[k])g.appendChild(by[k]); });
     homeTilesPaint();
 }
 function homeTilesPaint(){
     var g=homeGrid(); if(!g||!g.classList)return;
     g.classList.toggle('hm-editing',homeUi.edit);
-    homeTileNodes().forEach(function(n,i){
-        var k=n.getAttribute('data-home-tile'),sel=homeUi.edit&&homeUi.sel===k;
+    homeTileNodes().forEach(function(n){
+        var k=n.getAttribute('data-home-tile'),sel=homeUi.edit&&homeUi.sel===k,i=homeUi.order.indexOf(k);
         n.classList.toggle('hm-sel',sel);
         if(homeUi.edit)n.setAttribute('aria-description',homeT('place '+(i+1)+' of '+homeUi.order.length+(sel?', selected':''),'место '+(i+1)+' из '+homeUi.order.length+(sel?', выбрана':'')));
         else n.removeAttribute('aria-description');
@@ -13933,13 +13967,13 @@ function homeEditStart(){
     if(homeUi.edit)return;
     homeUi.edit=true; homeUi.sel=''; homeUi.entry=homeUi.order.slice();
     try{mobileHintRelease();}catch(e){}
-    homeTilesPaint(); homeFootPaint();
+    homeApplyOrder(); homeFootPaint();
 }
 function homeEditDone(){
     var moved=!!homeUi.entry&&homeUi.entry.join()!==homeUi.order.join();
     homeDragEnd(false);
     homeUi.edit=false; homeUi.sel=''; homeUi.entry=null;
-    homeTilesPaint(); homeToast(moved?homeT('Order saved','Порядок сохранён'):'');
+    homeApplyOrder(); homeToast(moved?homeT('Order saved','Порядок сохранён'):'');
 }
 // «Default order»: what the person arranged is dropped — here and in the rows of the earlier home.
 function homeEditReset(){
@@ -13947,8 +13981,10 @@ function homeEditReset(){
     homeUi.keepEdit=true; homeUi.energy=6;
     renderMobileHome();
 }
-function homeMoveTo(key,at){
-    var next=homeOrderPlace(homeUi.order,key,at);
+function homeMoveTo(key,at,base){
+    return homeOrderSet(homeSlotMove(base||homeUi.order,key,Math.max(0,Math.min(homeSlots()-1,at))));
+}
+function homeOrderSet(next){
     if(next.join()===homeUi.order.join())return false;
     homeUi.order=next; homeUi.energy=Math.min(6,homeUi.energy+1.5);
     homeApplyOrder(); homeOrderKeep();
@@ -13967,7 +14003,10 @@ function homeGridClick(ev){
     var justDropped=Date.now()-homeUi.dropAt<400;
     if(!homeUi.edit&&!justDropped)return;
     if(ev.stopPropagation)ev.stopPropagation(); if(ev.preventDefault)ev.preventDefault();
-    if(justDropped||!tile)return;
+    if(justDropped)return;
+    var gap=ev.target.closest('[data-home-gap]');
+    if(gap&&homeUi.sel){ var cells=homeGrid(); if(cells&&homeMoveTo(homeUi.sel,[].indexOf.call(cells.children,gap)))homeFootPaint(); return; }
+    if(!tile)return;
     var k=tile.getAttribute('data-home-tile');
     homeUi.sel=homeUi.sel===k?'':k;
     homeTilesPaint(); homeFootPaint();
@@ -13999,7 +14038,8 @@ function homeDragStart(){
     d.active=true;
     if(!homeUi.edit){ homeUi.edit=true; homeUi.entry=homeUi.order.slice(); try{mobileHintRelease();}catch(e){} }
     homeUi.sel=d.key;
-    homeTilesPaint(); homeFootPaint();
+    d.base=homeUi.order.slice();   // case 982: the drag is counted from the places the tiles had when it began
+    homeApplyOrder(); homeFootPaint();
     d.node.classList.add('hm-drag'); d.node.style.pointerEvents='none';
 }
 function homeDragMove(ev){
@@ -14011,8 +14051,9 @@ function homeDragMove(ev){
     }
     if(ev.cancelable)ev.preventDefault();
     var over=document.elementFromPoint?document.elementFromPoint(p.x,p.y):null;
-    var t=over&&over.closest?over.closest('#hm-grid [data-home-tile]'):null;
-    if(t&&t!==d.node&&homeMoveTo(d.key,homeUi.order.indexOf(t.getAttribute('data-home-tile'))))homeFootPaint();
+    var cell=over&&over.closest?over.closest('#hm-grid [data-home-tile], #hm-grid [data-home-gap]'):null;
+    var cells=homeGrid(),slot=cell&&cell!==d.node&&cells?[].indexOf.call(cells.children,cell):-1;
+    if(slot>=0&&homeOrderSet(homeSlotMove(d.base,d.key,slot)))homeFootPaint();
     // the tile stays under the finger wherever its place in the grid now is
     d.node.style.transform='';
     var r=d.node.getBoundingClientRect();
@@ -14249,7 +14290,7 @@ function homeThemeMount(){
     var grid=document.createElement('div');
     grid.className='fam-app-grid hm-grid'; grid.id='hm-grid';
     grid.setAttribute('role','group'); grid.setAttribute('aria-label',homeT('Sections','Разделы')); grid.setAttribute('data-qa','home-grid');
-    homeUi.order.forEach(function(k){ var n=nodes[present.indexOf(k)]; n.setAttribute('data-home-tile',k); grid.appendChild(n); });
+    homeUi.order.forEach(function(k){ if(!k)return; var n=nodes[present.indexOf(k)]; n.setAttribute('data-home-tile',k); grid.appendChild(n); });
     var rail=document.getElementById('mobile-module-rail'),extra=menu.querySelector('.mobile-menu-extra');
     if(rail&&rail.parentNode===menu){ menu.insertBefore(grid,rail); rail.style.display='none'; } else menu.appendChild(grid);
     if(extra&&extra.parentNode)extra.parentNode.removeChild(extra);
@@ -14264,7 +14305,7 @@ function homeThemeMount(){
     if(homeTheme()==='cargo'){ var hull=document.createElement('div'); hull.className='hc-hull'; hull.id='hc-hull'; hull.setAttribute('data-qa','home-hull'); menu.appendChild(hull); }
     foot.innerHTML=homeFootHtml(); menu.appendChild(foot);
     homeCargoDress();
-    homeBind(); homeTilesPaint(); homeSceneFit(); homeSceneRun(); homeDataRefresh(); homeAskRefresh();
+    homeBind(); homeApplyOrder(); homeSceneFit(); homeSceneRun(); homeDataRefresh(); homeAskRefresh();
 }
 // ---- case 969, part 2: the other themes draw around the same base, and the person picks one ----
 // What asks for attention, one list for every theme: built from what the app knows, never invented.
