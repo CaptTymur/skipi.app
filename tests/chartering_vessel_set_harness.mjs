@@ -361,9 +361,8 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   ok(!('9133757' in JSON.parse(kept['skipi-vessel-reviews-cache-v2'])), 'issue 6: a published review drops the kept answer for that vessel');
   box.expFleetHydrate();
   ok(answers.length === 2, 'issue 6: after the review the tile asks the base again');
-  ok(/if\(!r\.ok\)throw new Error\([^\n]*\n\s*expVesselForget\(e\.imo\);/.test(fnSource(html, 'mobileTryPublishAssessment'))
-    && /throw new Error\('HTTP '\+r\.status\+': '\+body\.slice\(0,300\)\);\s*\}\s*expVesselForget\(s\.imo\);/.test(fnSource(html, 'submitReviewForm')),
-    'issue 6: both ways to publish a review (phone and desktop/web) forget the vessel\'s remembered rating once the server accepted it');
+  ok(/if\(!r\.ok\)throw new Error\([^\n]*\n(?:[^\n]*\n){1,6}\s*expVesselForget\(s\.entry\.imo\);/.test(fnSource(html, 'crvSend')),
+    'issue 6: the review form (case 970: one form for the phone, the computer and the web) forgets the vessel\'s remembered rating once the server accepted the review');
 }
 
 // ---- Vessel DB on the phone: smoke 11.12.2026 (Pixel 7), cases 728 and 731 ----------------------------------------
