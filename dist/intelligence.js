@@ -18,8 +18,9 @@ async function renderInformationCompassOverview(profile,sp,payload){
 // --- extracted from seafarer dist/index.html:4783-4810 (renderMobileInformation) ---
 async function renderMobileInformation(){
     var ru=getUiLang()==='ru';
-    var info=mobileModuleInfo('information');
-    mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(info.title)+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Загружаю salary index...':'Loading salary index...')+'</div></div>');
+    // Case 973 (owner 23.12.2026): the header of the phone screen already says «Information» - no card repeats the title
+    // or introduces the section; the screen starts with its content.
+    mobileMainHtml('<div class="mobile-card" data-qa="mobile-info-wait"><div class="mobile-card-sub">'+mobileEsc(ru?'Загружаю индекс зарплат…':'Loading the salary index…')+'</div></div>');
     try{
         var sp={}, profile=null, payload=null, band=null;
         try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
@@ -31,7 +32,7 @@ async function renderMobileInformation(){
             logError('mobile_information_salary_index',e);
         }
         if(mobileView!=='information')return;
-        var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">'+mobileEsc(info.title)+'</div><div class="mobile-card-sub">'+mobileEsc(info.sub)+'</div></div><span class="mobile-action-icon" style="width:38px;height:38px;font-size:18px;">'+info.icon+'</span></div></div>';
+        var h='';
         h+=salarySurveyCardHtml();   // agents-cases #7: the survey of salaries on board, above the vacancy index
         h+=mobileInfoSalaryCard(band,sp,profile,payload);
         if(!band&&payload){
@@ -40,7 +41,7 @@ async function renderMobileInformation(){
         mobileMainHtml(h);
     }catch(e){
         if(mobileView==='information'){
-            mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(info.title)+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Не удалось загрузить salary index.':'Could not load salary index.')+'</div></div>');
+            mobileMainHtml('<div class="mobile-card" data-qa="mobile-info-failed"><div class="mobile-card-sub">'+mobileEsc(ru?'Не удалось загрузить индекс зарплат.':'Could not load the salary index.')+'</div></div>');
         }
         logError('mobile_information_render',e);
     }
