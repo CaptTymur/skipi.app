@@ -1602,7 +1602,10 @@ body.mobile-mode .skipi-assistant-panel { width:100vw; height:100dvh; max-width:
 .mobile-assistant-chip:active { background:var(--accent); color:#fff; border-color:var(--accent); }
 .mobile-assistant-composer { flex:0 0 auto; margin-top:6px; }
 /* mobile-home-assistant (owner 05.09) — DIRECTIVE 01.09: native mobile home = assistant chat, modules behind ☰ (menu) */
-body.mobile-native .mobile-brand-wrap, body.mobile-native #mobile-feedback-btn, body.mobile-native [data-qa="app-header-assistant"] { display:none; }
+/* Case 973 (23.12.2026, found on the emulator with build 4264): the header of the phone app names the section again. The name was
+   hidden on native since 05.09 (the home was the assistant chat then), and case 973 took away the intro cards that had stood
+   in for it - five screens were left with no name at all. The «!» and the chat button stay hidden. */
+body.mobile-native #mobile-feedback-btn, body.mobile-native [data-qa="app-header-assistant"] { display:none; }
 .mobile-menu-btn-row { flex:0 0 auto; display:flex; justify-content:center; padding:8px 0 2px; margin-top:auto; }
 .mobile-menu-btn { width:48px; height:48px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:22px; line-height:1; cursor:pointer; }
 .mobile-menu-btn:active { transform:translateY(1px); }

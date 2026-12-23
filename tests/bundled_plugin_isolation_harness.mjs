@@ -982,8 +982,10 @@ function bootMobile(opts) {
   sandbox.applyMobileMode();
   ok(doc.body.classList.contains('mobile-mode') && doc.body.classList.contains('mobile-native'), 'native android boot marks body.mobile-mode + body.mobile-native');
   ok(typeof sandbox.isNativeMobile === 'function' && sandbox.isNativeMobile() === true, 'isNativeMobile() is true on android');
-  const hideRule = /body\.mobile-native \.mobile-brand-wrap,\s*body\.mobile-native #mobile-feedback-btn,\s*body\.mobile-native \[data-qa="app-header-assistant"\]\s*\{[^}]*display:\s*none/;
-  ok(hideRule.test(HTML), 'CSS hides brand-wrap / «!» / chat button under body.mobile-native');
+  const hideRule = /body\.mobile-native #mobile-feedback-btn,\s*body\.mobile-native \[data-qa="app-header-assistant"\]\s*\{[^}]*display:\s*none/;
+  ok(hideRule.test(HTML), 'CSS hides «!» / chat button under body.mobile-native');
+  // case 973 (23.12.2026): the phone app shows the name of the section in the header - the intro cards that named a screen are gone
+  ok(!/body\.mobile-native[^{}]*\.mobile-brand-wrap[^{}]*\{[^}]*display:\s*none/.test(HTML), 'case 973: the native phone header does not hide the name of the section');
   ok(doc.querySelectorAll('[data-qa="app-header-home"]').length === 1 && /mobileShow\('home'\)/.test(doc.querySelector('[data-qa="app-header-home"]').getAttribute('onclick') || ''), 'header ⌂ present once and routes home');
 }
 
