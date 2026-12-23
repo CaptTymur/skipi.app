@@ -6592,7 +6592,15 @@ for (const lang of ['en','ru']) {
     app.sandbox.allDocs=[];
     app.sandbox.renderMobileDocs();
     const h=app.doc.getElementById('mobile-main').innerHTML;
-    const labels=lang==='ru'?['Поиск документов','Документы','Нет документов в этом сейфе.','Все','Недостающие','Без файла','Истекающие','Загруженные']:['Search documents','Documents','No documents in this vault.','All','Missing','No file','Expiring','Uploaded'];
+    const labels=lang==='ru'?['Поиск документов','Нет документов в этом сейфе.','Все']:['Search documents','No documents in this vault.','All'];
+    // case 973 (owner 23.12.2026): a filter that would show nothing is not offered, and the screen does not repeat its title
+    ok(!/mobileSetDocsFilter\('(nofile|expiring|uploaded)'\)/.test(h)&&!/class="mobile-section-title">(Documents|Документы)</.test(h),'973 Docs '+lang+': an empty vault shows no filters of nothing and no second «Documents» heading');
+    app.sandbox.allDocs=[{id:'d1',title:'Passport',category:'Identity',file_name:'p.pdf',is_permanent:true},{id:'d2',title:'Visa',category:'Identity',file_name:''}];
+    app.sandbox.renderMobileDocs();
+    const h9=app.doc.getElementById('mobile-main').innerHTML;
+    ok(/mobileSetDocsFilter\('uploaded'\)/.test(h9)&&/mobileSetDocsFilter\('nofile'\)/.test(h9)&&!/mobileSetDocsFilter\('expiring'\)/.test(h9),'973 Docs '+lang+': filters appear with what they count');
+    ok(/class="mobile-doc-list"/.test(h9)&&(h9.match(/class="mobile-doc-row"/g)||[]).length===2&&!/no need to look for the right slot|искать нужный слот/.test(h9),'973 Docs '+lang+': the documents are rows of one list; the add button explains nothing about slots');
+    app.sandbox.allDocs=[];app.sandbox.renderMobileDocs();
     for(const label of labels)ok(h.includes(label),'280 Docs exact '+lang+' '+label);
     app.sandbox.mobileDocsSearch='xyz';app.sandbox.allDocs=A5_DOCS;
     app.sandbox.renderMobileDocs();

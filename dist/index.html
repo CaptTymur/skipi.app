@@ -2002,6 +2002,10 @@ body.hood-menu .mobile-brand-title { font-size:20px; font-weight:700; letter-spa
 .mobile-doc-icon.image { color:var(--green); background:rgba(39,174,96,.08); border-color:rgba(39,174,96,.18); }
 .mobile-doc-thumb { width:42px; height:52px; border-radius:7px; margin-top:1px; font-size:10px; box-shadow:0 1px 2px rgba(0,0,0,.12); }
 .mobile-doc-thumb.empty { height:42px; }
+/* Case 973: inside a list the rows are plain - a hairline between them, no box and no shadow around each one */
+.mobile-doc-list { border-top:1px solid var(--border); margin-bottom:6px; }
+.mobile-doc-list .mobile-doc-row { border:0; border-bottom:1px solid var(--border); border-radius:0; background:transparent; margin:0; padding:12px 2px; min-height:56px; }
+.mobile-doc-list .mobile-doc-thumb.empty { box-shadow:none; background:transparent; border:0; }
 .mobile-doc-content { min-width:0; flex:1; }
 .mobile-section-title { font-size:12px; color:var(--text2); font-weight:800; text-transform:uppercase; margin:14px 0 8px; }
 /* ---- Apps / plugin host (theme-aware via CSS variables; light/dark, mobile-safe) ---- */
@@ -2222,7 +2226,7 @@ body.mobile-mode .apps-safety, body.mobile-mode .apps-perm { margin-left:0; marg
 .mobile-action-title .apps-badge { margin:0 0 0 6px; vertical-align:middle; padding:1px 6px; }
 .mobile-search { width:100%; height:42px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); padding:0 12px; font-size:15px; margin-bottom:8px; }
 .mobile-filter-row { display:flex; gap:7px; overflow-x:auto; padding-bottom:8px; margin-bottom:2px; }
-.mobile-filter-chip { flex:0 0 auto; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text2); min-height:34px; padding:0 12px; font-size:12px; font-weight:800; }
+.mobile-filter-chip { flex:0 0 auto; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text2); min-height:44px; padding:0 12px; font-size:12px; font-weight:800; }
 .mobile-filter-chip.active { color:var(--accent); border-color:var(--accent-bg2); background:var(--accent-bg); }
 .mobile-field { margin-bottom:10px; }
 .mobile-field label { display:block; color:var(--text2); font-size:10px; font-weight:800; text-transform:uppercase; margin-bottom:5px; }
@@ -10328,11 +10332,11 @@ function hydrateDocumentThumbnails(root){
         documentThumbInFlight[key].then(function(data){applyDocumentThumbNode(node,data);});
     });
 }
-function mobileDocRow(d, extraAction){
+function mobileDocRow(d, extraAction, noStatus){
     var action=extraAction||'mobileOpenDoc(\''+jsString(d.id)+'\')';
     return '<button class="mobile-doc-row" type="button" onclick="'+action+'">'
         + '<div class="mobile-doc-main">'+documentThumbHtml(d,'mobile-doc-thumb')+'<div class="mobile-doc-content">'
-        + '<div class="mobile-doc-top"><div class="mobile-doc-title">'+mobileEsc(d.title)+'</div>'+mobileStatusPill(d)+'</div>'
+        + '<div class="mobile-doc-top"><div class="mobile-doc-title">'+mobileEsc(d.title)+'</div>'+(noStatus?'':mobileStatusPill(d))+'</div>'
         + '<div class="mobile-doc-meta">'+mobileEsc(d.category)+(d.file_name?' · '+mobileEsc(d.file_name):'')+'</div>'
         + '</div></div>'
         + '</button>';
@@ -14186,24 +14190,37 @@ function mobileDocsBodyHtml(){
     var expiring=mobileFilteredDocs('expiring').length;
     var h='<div class="mobile-filter-row">'
         +mobileFilterChip('all',mobileSetupText('All','Все'),allDocs.length)
-        +mobileFilterChip('missing',mobileSetupText('Missing','Недостающие'),missing)
-        +mobileFilterChip('nofile',mobileSetupText('No file','Без файла'),nofile)
-        +mobileFilterChip('expiring',mobileSetupText('Expiring','Истекающие'),expiring)
-        +mobileFilterChip('uploaded',mobileSetupText('Uploaded','Загруженные'),uploaded)
+        +(missing===0&&mobileDocsFilter!=='missing'?'':mobileFilterChip('missing',mobileSetupText('Missing','Недостающие'),missing))
+        +(nofile===0&&mobileDocsFilter!=='nofile'?'':mobileFilterChip('nofile',mobileSetupText('No file','Без файла'),nofile))
+        +(expiring===0&&mobileDocsFilter!=='expiring'?'':mobileFilterChip('expiring',mobileSetupText('Expiring','Истекающие'),expiring))
+        +(uploaded===0&&mobileDocsFilter!=='uploaded'?'':mobileFilterChip('uploaded',mobileSetupText('Uploaded','Загруженные'),uploaded))
         +'</div>';
     var docs=mobileFilteredDocs(mobileDocsFilter);
-    h+='<div class="mobile-section-title">'+mobileSetupText('Documents','Документы')+'</div>';
     if(mobileDocsFilter==='missing'){
         var absent=requiredSummary.missingIds.some(function(id){return !allDocs.some(function(d){return d.template_id===id;});});
         if(!requiredSummary.loaded||absent)h+='<div class="mobile-card">'+(!requiredSummary.loaded?mobileSetupText('The requirements list is not available yet.','Список требований пока недоступен.'):mobileSetupText('Some required documents have not been added yet.','Некоторые обязательные документы ещё не добавлены.'))+'</div>';
     }
     if(!docs.length)h+='<div class="mobile-card">'+(allDocs.length?mobileSetupText('No documents match this filter or search.','Нет документов по этому фильтру или запросу.'):mobileSetupText('No documents in this vault.','Нет документов в этом сейфе.'))+'</div>';
-    docs.forEach(function(d){h+=mobileDocRow(d);});
+    // Case 973 (owner 23.12.2026, the review of the phone screens): a list is a list. The missing documents stand first
+    // under one heading - the word is not repeated in every row; the rest follow under their own.
+    var isMissing=function(d){return !docNotApplicable(d)&&!d.file_name&&!isCoveredRequiredDoc(d)&&isActiveRequiredDoc(d);};
+    var miss=docs.filter(isMissing), rest=docs.filter(function(d){return !isMissing(d);});
+    if(miss.length){
+        h+='<div class="mobile-section-title" data-qa="mobile-docs-missing-title">'+mobileSetupText('Missing','Недостающие')+'</div><div class="mobile-doc-list">';   // no number here: the filter above counts requirements, the rows may repeat one
+        miss.forEach(function(d){h+=mobileDocRow(d,null,true);});
+        h+='</div>';
+    }
+    if(rest.length){
+        if(miss.length)h+='<div class="mobile-section-title" data-qa="mobile-docs-rest-title">'+mobileSetupText('In the vault','В сейфе')+'</div>';
+        h+='<div class="mobile-doc-list">';
+        rest.forEach(function(d){h+=mobileDocRow(d);});
+        h+='</div>';
+    }
     return h;
 }
 function renderMobileDocs(){
     // tasks/016: the one green «+» of the whole structure lives on the list itself.
-    var h='<button class="mobile-primary-action doc-intake-plus" data-qa="doc-intake-plus" type="button" onclick="mobileShow(\'add\')"><span class="mobile-action-icon">+</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileSetupText('Add document','Добавить документ')+'</span><span class="mobile-action-sub">'+mobileSetupText('Photo or file — no need to look for the right slot.','Фото или файл — искать нужный слот не нужно.')+'</span></span></button>';
+    var h='<button class="mobile-primary-action doc-intake-plus" data-qa="doc-intake-plus" type="button" onclick="mobileShow(\'add\')"><span class="mobile-action-icon">+</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileSetupText('Add document','Добавить документ')+'</span><span class="mobile-action-sub">'+mobileSetupText('Photo or file','Фото или файл')+'</span></span></button>';
     h+='<input class="mobile-search" type="search" placeholder="'+mobileSetupText('Search documents','Поиск документов')+'" value="'+mobileEsc(mobileDocsSearch)+'" oninput="mobileSetDocsSearch(this.value)">';
     h+='<div id="mobile-docs-body">'+mobileDocsBodyHtml()+'</div>';
     mobileMainHtml(h);
