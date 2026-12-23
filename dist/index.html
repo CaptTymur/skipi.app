@@ -2144,6 +2144,56 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .ai-howto { margin:10px 0 14px; font-size:13px; color:var(--text2); }
 .ai-howto summary { cursor:pointer; color:var(--text); font-weight:600; }
 .ai-howto p { margin:8px 0; line-height:1.45; }
+/* Case 969: the themed home of a seafarer's phone — the scene, one grid of tiles, the «Rearrange» row. Theme «Deck». */
+.mobile-menu.home-themed { margin:-14px -14px -16px; padding:0 0 18px; min-height:calc(100% + 30px); box-sizing:border-box; display:flex; flex-direction:column; }
+.mobile-menu.home-themed > .mobile-menu-pilots, .mobile-menu.home-themed > #projects-slot-home { margin-left:12px; margin-right:12px; }
+.mobile-menu.home-themed > .mobile-menu-pilots { margin-top:10px; }
+.mobile-menu.home-deck { background:#004564; color:#EAF3F5; }
+.hm-scene { position:relative; flex:none; overflow:hidden; height:242px; color:#0B2530; }
+.hm-stage { position:absolute; left:0; top:0; width:390px; height:242px; transform-origin:0 0; transition:background .8s; font-size:13px; line-height:1.35; }
+.hm-sea { position:absolute; left:0; top:106px; width:390px; height:90px; pointer-events:none; }
+.hm-deep { position:absolute; left:0; right:0; top:195px; height:47px; background:#004564; pointer-events:none; }
+.hm-float { position:absolute; display:block; pointer-events:none; }
+.hm-spot { position:absolute; border:0; border-radius:12px; background:none; font:inherit; color:#0B2530; cursor:pointer; -webkit-tap-highlight-color:transparent; white-space:nowrap; }
+.hm-spot:active { opacity:.7; }
+.hm-spot strong { font-weight:600; }
+.hm-ship, .hm-home { left:8px; top:124px; height:114px; padding:0 0 4px 4px; display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-start; text-align:left; color:#EAF3F5; }
+.hm-ship { width:208px; } .hm-home { width:120px; }
+.hm-ship strong, .hm-home strong { font-size:16px; line-height:20px; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.hm-ship span, .hm-home span { font-size:12px; line-height:15px; min-height:15px; }
+.hm-notice { left:6px; top:78px; height:44px; max-width:376px; padding:0 8px 0 46px; font-weight:600; text-align:left; overflow:hidden; text-overflow:ellipsis; }
+.hm-jobs { right:8px; top:114px; max-width:250px; height:44px; padding:0; display:flex; align-items:flex-start; justify-content:flex-end; font-weight:600; line-height:18px; }
+.hm-buoy { top:158px; width:82px; height:80px; padding:0 0 4px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; color:#EAF3F5; font-size:12px; line-height:15px; letter-spacing:-.01em; }
+.hm-where { position:absolute; left:12px; top:10px; display:flex; border:1.5px solid #0B2530; border-radius:24px; }
+.hm-where button { height:40px; padding:0 12px; border:0; border-radius:20px; background:transparent; color:#0B2530; font:inherit; font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer; }
+.hm-where button[aria-pressed=true] { background:#0B2530; color:#fff; cursor:default; }
+.hm-off { position:absolute; right:12px; top:20px; margin:0; font-size:13px; font-weight:600; }
+.hm-scene button:focus-visible, .hm-foot button:focus-visible, .hm-grid .fam-app-tile:focus-visible { outline:3px solid #FFB454; outline-offset:2px; }
+.hm-grid { padding:14px 12px 6px; gap:14px 6px; }
+.home-deck .hm-grid .fam-app-tile { color:#EAF3F5; }
+.home-deck .hm-grid .fam-app-tile .fam-app-label { color:#EAF3F5; }
+.mobile-menu.home-themed > .mobile-menu-pilots, .mobile-menu.home-themed > #projects-slot-home { color:var(--text); }
+.home-deck .hm-grid .fam-app-tile .fam-app-icon-box { background:#0E5878; color:#EAF3F5; border-radius:16px; transition:box-shadow .15s, background .15s; }
+.home-deck .hm-grid .fam-app-tile:active .fam-app-icon-box { filter:brightness(1.3); }
+.home-deck .hm-grid .fam-app-sublabel { color:#B9D3DC; }
+.hm-grid .fam-app-tile { transition:transform .24s cubic-bezier(.2,.8,.3,1); }
+.hm-grid.hm-editing .fam-app-tile { touch-action:none; }
+.hm-grid.hm-editing .fam-app-tile:nth-child(odd) .fam-app-icon-box { animation:hm-wig .9s ease-in-out infinite; }
+.hm-grid.hm-editing .fam-app-tile:nth-child(even) .fam-app-icon-box { animation:hm-wig .9s ease-in-out -.45s infinite; }
+.hm-grid.hm-editing .fam-app-tile.hm-sel .fam-app-icon-box, .hm-grid .fam-app-tile.hm-drag .fam-app-icon-box { animation:none; background:#1A6F93; box-shadow:0 0 0 3px #FFB454; }
+.hm-grid .fam-app-tile.hm-drag { transition:none; z-index:5; position:relative; }
+.hm-grid .fam-app-tile.hm-drag .fam-app-icon-box { box-shadow:0 0 0 3px #FFB454, 0 14px 24px #0B253099; }
+@keyframes hm-wig { 0%,100% { transform:rotate(-1.8deg); } 50% { transform:rotate(1.8deg); } }
+.hm-foot { margin-top:auto; padding:14px 12px 0; display:flex; flex-direction:column; gap:8px; }
+.hm-foot-row { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; }
+.hm-foot-end { justify-content:flex-end; }
+.hm-pill { flex:none; height:44px; padding:0 16px 0 12px; border:1.5px solid currentColor; border-radius:22px; background:none; color:inherit; font:inherit; font-size:14px; font-weight:500; display:flex; align-items:center; gap:8px; cursor:pointer; }
+.hm-pill.hm-amber { padding:0 24px; border-color:#FFB454; background:#FFB454; color:#0B2530; font-weight:600; }
+.hm-arrow { flex:none; width:52px; height:44px; padding:0; border:1.5px solid currentColor; border-radius:22px; background:none; color:inherit; display:grid; place-items:center; cursor:pointer; }
+.hm-status { margin:0; font-size:12px; line-height:16px; text-align:right; color:#B9D3DC; }
+.hm-status.hm-toast { color:#FFB454; }
+.hm-edit-text { flex:1; margin:0; font-size:13px; line-height:17px; }
+@media (prefers-reduced-motion:reduce) { .hm-grid.hm-editing .fam-app-tile .fam-app-icon-box { animation:none !important; } .hm-grid .fam-app-tile, .hm-stage { transition:none; } }
 /* Case 362: how complete Documents and Experience are, right on the tile. */
 .fam-app-tile .fam-app-icon-box { position:relative; }
 .fam-tile-meter { display:none; position:absolute; left:9px; right:9px; bottom:4px; height:3px; border-radius:999px; background:rgba(127,127,127,.35); overflow:hidden; }
@@ -4482,6 +4532,7 @@ function netStateSet(off){
     if(off===netOffline)return;
     netOffline=off;
     netSignPaint();
+    if(typeof homeScenePaint==='function'){ homeScenePaint(); homeFootPaint(); }   // case 969
     if(off){ if(!_netRetry&&typeof setInterval==='function')_netRetry=setInterval(function(){ notifRefresh(); },20000); }
     else{
         if(_netRetry){ clearInterval(_netRetry); _netRetry=null; }
@@ -13565,6 +13616,395 @@ function mobileMenuIconTile(qa,onclick,label,hint,svg,sub,meter){
       +(sub?'<span class="fam-app-sublabel">'+mobileEsc(sub)+'</span>':'')
       +'</button>';
 }
+// [home-themes-969:begin]
+// Case 969 (owner 22.12.2026): «давай добавим их все в функционал как темы. начальная тема будет А. На берегу и все
+// остальные будут доступны… пускай каждый выберет себе сам»; «нужно добавить возможность передвигать плитки внутри
+// главного экрана на свое усмотрение». The home of a seafarer on a phone gets ONE base — the tiles the screen already
+// builds, in one flat order the person arranges (every tile moves: a drag, or «Rearrange» and the arrows) — and themes
+// that only draw around it. The first theme is «Deck»: the sea over the tiles tells where the person is (aboard the
+// vessel they are checked in on in My Vessel, or ashore) and what asks for attention — documents running out or
+// missing, a notice from the vessel's board, the jobs that fit the profile. Nothing in the scene is invented: a thing
+// with no data behind it is not drawn. Crewing and chartering homes are not touched.
+var HOME_ORDER_KEY='skipi-home-order-v2', HOME_THEME_KEY='skipi-home-theme-v1', HOME_SPACE_KEY='skipi-home-space-v1', HOME_NOTICE_KEY='skipi-home-notice-seen-v1';
+var HOME_THEMES_READY=['deck'];
+var HOME_HULL={own:{L:170,d:'M0,-6.6 L170,-7.4 L159.8,1.98 L6.8,1.98ZM154.7,-6.6 L154.7,-9.1 L170.6,-9.9 L170,-7.4ZM3.4,-18h22.1v11.4h-22.1ZM5.6,-23.4h18.1v5.7h-18.1ZM3.8,-24.1h21.7v0.7h-21.7ZM5.2,-27h3.2v3.6h-3.2ZM28.5,-8.4h23.6v1.8h-23.6ZM53.7,-8.4h23.6v1.8h-23.6ZM78.8,-8.4h23.6v1.8h-23.6ZM104,-8.4h23.6v1.8h-23.6ZM129.1,-8.4h23.6v1.8h-23.6ZM159.2,-9.1 L159.2,-18.6 L160.4,-18.6 L160.4,-9.1ZM46.4,-23.9h2.4v15.5h-2.4ZM45.6,-25.7h4v2.2h-4ZM47.6,-24.4 L27.7,-22.9 L27.6,-23.9 L47.6,-25.4ZM68.5,-23.9h2.4v15.5h-2.4ZM67.7,-25.7h4v2.2h-4ZM69.7,-24.4 L49.8,-22.9 L49.7,-23.9 L69.7,-25.4ZM92.3,-23.9h2.4v15.5h-2.4ZM91.5,-25.7h4v2.2h-4ZM93.5,-24.4 L73.6,-22.9 L73.5,-23.9 L93.5,-25.4ZM119.5,-23.9h2.4v15.5h-2.4ZM118.7,-25.7h4v2.2h-4ZM120.7,-24.4 L100.8,-22.9 L100.7,-23.9 L120.7,-25.4Z'},
+    far:[{L:88,d:'M0,-4.14 L88,-4.94 L82.72,1.24 L3.52,1.24ZM79.2,-4.14 L79.2,-6.64 L88.6,-7.44 L88,-4.94ZM1.8,-11.8h14.1v7.6h-14.1ZM3.2,-15.3h11.6v3.8h-11.6ZM2,-16h13.8v0.7h-13.8ZM2.9,-18.9h3.2v3.6h-3.2ZM18.8,-7.1h58.4v3h-58.4Z'},
+        {L:82,d:'M0,-3.96 L82,-4.76 L77.08,1.19 L3.28,1.19ZM72.98,-3.96 L72.98,-6.46 L82.6,-7.26 L82,-4.76ZM1.6,-9.7h12.3v5.7h-12.3ZM2.9,-12.4h10.1v2.9h-10.1ZM1.9,-13.1h12.1v0.7h-12.1ZM2.6,-16h3.2v3.6h-3.2ZM16.9,-6.4h54v2.4h-54ZM75.7,-6.5 L75.7,-16 L76.8,-16 L76.8,-6.5Z'}]};
+var homeUi={edit:false,sel:'',entry:null,order:[],present:[],drag:null,hold:null,dropAt:0,bound:false,keepEdit:false,
+    space:null,spaceAt:0,spaceBusy:false,notice:null,jobs:null,days:null,toast:'',toastT:null,
+    raf:0,t:0,last:0,a:7,amp:7,energy:0,still:false,mq:null};
+function homeThemesOn(){ try{return typeof hoodTabsOn==='function'&&hoodTabsOn();}catch(e){return false;} }
+function homeTheme(){
+    var t='deck'; try{var v=localStorage.getItem(HOME_THEME_KEY); if(HOME_THEMES_READY.indexOf(v)>=0)t=v;}catch(e){}
+    return t;
+}
+function homeRu(){ return getUiLang()==='ru'; }
+function homeT(en,ru){ return homeRu()?ru:en; }
+function homePlural(n,one,few,many){ var m=n%100,k=n%10; return m>10&&m<20?many:k===1?one:k>1&&k<5?few:many; }
+// ---- the base: one flat order of every tile of the home ----
+function homeTileKey(n){
+    if(!n||typeof n.getAttribute!=='function')return '';
+    var k=n.getAttribute('data-mview'); if(k)return k;
+    var qa=String(n.getAttribute('data-qa')||'');
+    return qa.indexOf('menu-tile-')===0?qa.slice(10):'';
+}
+function homeOrderLoad(){
+    try{var a=JSON.parse(localStorage.getItem(HOME_ORDER_KEY)||'null'); if(Array.isArray(a))return a.filter(function(k){return typeof k==='string'&&k;});}catch(e){}
+    return null;
+}
+function homeOrderSave(list){ try{ if(list)localStorage.setItem(HOME_ORDER_KEY,JSON.stringify(list)); else localStorage.removeItem(HOME_ORDER_KEY); }catch(e){} }
+// The saved order first; a tile new to it follows in the place the screen gave it.
+function homeOrderMerge(saved,present){
+    var out=[],seen={};
+    (saved||[]).forEach(function(k){ if(present.indexOf(k)>=0&&!seen[k]){seen[k]=1;out.push(k);} });
+    present.forEach(function(k){ if(!seen[k]){seen[k]=1;out.push(k);} });
+    return out;
+}
+function homeOrderPlace(list,key,at){
+    var o=list.slice(),i=o.indexOf(key); if(i<0)return o;
+    var j=Math.max(0,Math.min(o.length-1,at)); if(j===i)return o;
+    o.splice(i,1); o.splice(j,0,key); return o;
+}
+// What is kept: the order on the screen, then the tiles it knows that are not on the screen now (a tile that comes
+// back — Skipi Projects, a course — returns to the end, not to a hole).
+function homeOrderKeep(){
+    var saved=homeOrderLoad()||[],out=homeUi.order.slice();
+    saved.forEach(function(k){ if(out.indexOf(k)<0)out.push(k); });
+    homeOrderSave(out);
+}
+function homeGrid(){ return document.getElementById('hm-grid'); }
+function homeTileNodes(){ var g=homeGrid(); return g&&g.querySelectorAll?[].slice.call(g.querySelectorAll('[data-home-tile]')):[]; }
+function homeTileNode(key){ var hit=null; homeTileNodes().forEach(function(n){ if(n.getAttribute('data-home-tile')===key)hit=n; }); return hit; }
+function homeTileName(key){ var n=homeTileNode(key); return n?String(n.getAttribute('aria-label')||key):key; }
+function homeApplyOrder(){
+    var g=homeGrid(); if(!g)return;
+    var by={}; homeTileNodes().forEach(function(n){ by[n.getAttribute('data-home-tile')]=n; });
+    homeUi.order.forEach(function(k){ if(by[k])g.appendChild(by[k]); });
+    homeTilesPaint();
+}
+function homeTilesPaint(){
+    var g=homeGrid(); if(!g||!g.classList)return;
+    g.classList.toggle('hm-editing',homeUi.edit);
+    homeTileNodes().forEach(function(n,i){
+        var k=n.getAttribute('data-home-tile'),sel=homeUi.edit&&homeUi.sel===k;
+        n.classList.toggle('hm-sel',sel);
+        if(homeUi.edit)n.setAttribute('aria-description',homeT('place '+(i+1)+' of '+homeUi.order.length+(sel?', selected':''),'место '+(i+1)+' из '+homeUi.order.length+(sel?', выбрана':'')));
+        else n.removeAttribute('aria-description');
+    });
+}
+function homeFootHtml(){
+    var ru=homeRu();
+    if(!homeUi.edit){
+        return '<div class="hm-foot-row"><button type="button" class="hm-pill" data-qa="home-rearrange" onclick="homeEditStart()"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v14M3 10h14M7.5 5.5L10 3l2.5 2.5M7.5 14.5L10 17l2.5-2.5M5.5 7.5L3 10l2.5 2.5M14.5 7.5L17 10l-2.5 2.5"></path></svg>'
+            +mobileEsc(ru?'Переставить':'Rearrange')+'</button><p role="status" class="hm-status'+(homeUi.toast?' hm-toast':'')+'" id="hm-status" data-qa="home-status">'+mobileEsc(homeUi.toast||homeStatusText())+'</p></div>';
+    }
+    var sel=homeUi.sel,at=sel?homeUi.order.indexOf(sel)+1:0,name=sel?homeTileName(sel):'';
+    var text=sel?name+(ru?': место '+at+' из '+homeUi.order.length:': place '+at+' of '+homeUi.order.length)
+        :(ru?'Тяните плитку на новое место. Или выберите её и двигайте стрелками.':'Drag a tile to a new place. Or pick it and move it with the arrows.');
+    function arrow(dir,label,d){ return '<button type="button" class="hm-arrow" data-qa="home-move-'+dir+'" aria-label="'+mobileEsc(label)+'" onclick="homeMove('+(dir==='left'?-1:1)+')"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"></path></svg></button>'; }
+    return '<div class="hm-foot-row"><p role="status" class="hm-edit-text" data-qa="home-edit-text">'+mobileEsc(text)+'</p>'
+        +(sel?arrow('left',ru?'Сдвинуть «'+name+'» на место раньше':'Move «'+name+'» one place earlier','M16 10H4M9 5l-5 5 5 5')+arrow('right',ru?'Сдвинуть «'+name+'» на место позже':'Move «'+name+'» one place later','M4 10h12M11 5l5 5-5 5'):'')+'</div>'
+        +'<div class="hm-foot-row hm-foot-end">'+(homeOrderLoad()?'<button type="button" class="hm-pill" data-qa="home-order-reset" onclick="homeEditReset()">'+mobileEsc(ru?'По умолчанию':'Default order')+'</button>':'')
+        +'<button type="button" class="hm-pill hm-amber" data-qa="home-edit-done" onclick="homeEditDone()">'+mobileEsc(ru?'Готово':'Done')+'</button></div>';
+}
+function homeFootPaint(){ var f=document.getElementById('hm-foot'); if(f)f.innerHTML=homeFootHtml(); }
+function homeToast(msg){
+    if(homeUi.toastT){ clearTimeout(homeUi.toastT); homeUi.toastT=null; }
+    homeUi.toast=msg||''; homeFootPaint();
+    if(msg)homeUi.toastT=setTimeout(function(){ homeUi.toastT=null; homeUi.toast=''; homeFootPaint(); },2800);
+}
+function homeEditStart(){
+    if(homeUi.edit)return;
+    homeUi.edit=true; homeUi.sel=''; homeUi.entry=homeUi.order.slice();
+    try{mobileHintRelease();}catch(e){}
+    homeTilesPaint(); homeFootPaint();
+}
+function homeEditDone(){
+    var moved=!!homeUi.entry&&homeUi.entry.join()!==homeUi.order.join();
+    homeDragEnd(false);
+    homeUi.edit=false; homeUi.sel=''; homeUi.entry=null;
+    homeTilesPaint(); homeToast(moved?homeT('Order saved','Порядок сохранён'):'');
+}
+// «Default order»: what the person arranged is dropped — here and in the rows of the earlier home.
+function homeEditReset(){
+    homeOrderSave(null); try{localStorage.removeItem(MOBILE_HOME_LAYOUT_KEY);}catch(e){}
+    homeUi.keepEdit=true; homeUi.energy=6;
+    renderMobileHome();
+}
+function homeMoveTo(key,at){
+    var next=homeOrderPlace(homeUi.order,key,at);
+    if(next.join()===homeUi.order.join())return false;
+    homeUi.order=next; homeUi.energy=Math.min(6,homeUi.energy+1.5);
+    homeApplyOrder(); homeOrderKeep();
+    return true;
+}
+function homeMove(delta){
+    if(!homeUi.edit||!homeUi.sel)return;
+    homeMoveTo(homeUi.sel,homeUi.order.indexOf(homeUi.sel)+delta);
+    homeFootPaint();
+    var n=homeTileNode(homeUi.sel); if(n&&n.focus){ try{n.focus();}catch(e){} }
+}
+// A tap: in the edit mode it picks the tile instead of opening its screen; right after a drop it does nothing.
+function homeGridClick(ev){
+    if(!ev.target||!ev.target.closest||!ev.target.closest('#hm-grid'))return;
+    var tile=ev.target.closest('[data-home-tile]');
+    var justDropped=Date.now()-homeUi.dropAt<400;
+    if(!homeUi.edit&&!justDropped)return;
+    if(ev.stopPropagation)ev.stopPropagation(); if(ev.preventDefault)ev.preventDefault();
+    if(justDropped||!tile)return;
+    var k=tile.getAttribute('data-home-tile');
+    homeUi.sel=homeUi.sel===k?'':k;
+    homeTilesPaint(); homeFootPaint();
+}
+function homeGridKey(ev){
+    if(!homeUi.edit)return;
+    var tile=ev.target&&ev.target.closest?ev.target.closest('#hm-grid [data-home-tile]'):null; if(!tile)return;
+    var step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4}[ev.key]; if(!step)return;
+    if(ev.preventDefault)ev.preventDefault();
+    homeUi.sel=tile.getAttribute('data-home-tile');
+    homeMove(step);
+}
+// The drag. A finger held on a tile for a moment picks it up (and opens the edit mode); a finger that moves first is a
+// scroll. In the edit mode, and with a mouse, the tile follows at once. Touch events, as in the rows of the earlier
+// home: they let the page scroll until the tile is picked up.
+function homeDragPoint(ev){ var t=(ev.touches&&ev.touches[0])||(ev.changedTouches&&ev.changedTouches[0])||ev; return {x:t.clientX,y:t.clientY}; }
+function homeDragDown(ev){
+    if(ev.type==='mousedown'&&ev.button!==0)return;
+    var tile=ev.target&&ev.target.closest?ev.target.closest('#hm-grid [data-home-tile]'):null; if(!tile)return;
+    homeDragEnd(false);
+    var p=homeDragPoint(ev),r=tile.getBoundingClientRect();
+    homeUi.drag={key:tile.getAttribute('data-home-tile'),node:tile,x:p.x,y:p.y,gx:p.x-r.left,gy:p.y-r.top,mouse:ev.type==='mousedown',active:false};
+    homeUi.hold=setTimeout(homeDragStart,420);
+}
+function homeDragStart(){
+    var d=homeUi.drag; if(!d||d.active)return;
+    if(homeUi.hold){ clearTimeout(homeUi.hold); homeUi.hold=null; }
+    d.active=true;
+    if(!homeUi.edit){ homeUi.edit=true; homeUi.entry=homeUi.order.slice(); try{mobileHintRelease();}catch(e){} }
+    homeUi.sel=d.key;
+    homeTilesPaint(); homeFootPaint();
+    d.node.classList.add('hm-drag'); d.node.style.pointerEvents='none';
+}
+function homeDragMove(ev){
+    var d=homeUi.drag; if(!d)return;
+    var p=homeDragPoint(ev),dx=p.x-d.x,dy=p.y-d.y;
+    if(!d.active){
+        if(dx*dx+dy*dy<64)return;
+        if(homeUi.edit||d.mouse)homeDragStart(); else { homeDragEnd(false); return; }
+    }
+    if(ev.cancelable)ev.preventDefault();
+    var over=document.elementFromPoint?document.elementFromPoint(p.x,p.y):null;
+    var t=over&&over.closest?over.closest('#hm-grid [data-home-tile]'):null;
+    if(t&&t!==d.node&&homeMoveTo(d.key,homeUi.order.indexOf(t.getAttribute('data-home-tile'))))homeFootPaint();
+    // the tile stays under the finger wherever its place in the grid now is
+    d.node.style.transform='';
+    var r=d.node.getBoundingClientRect();
+    d.node.style.transform='translate('+(p.x-d.gx-r.left).toFixed(1)+'px,'+(p.y-d.gy-r.top).toFixed(1)+'px) scale(1.1)';
+}
+function homeDragEnd(done){
+    var d=homeUi.drag; homeUi.drag=null;
+    if(homeUi.hold){ clearTimeout(homeUi.hold); homeUi.hold=null; }
+    if(!d)return;
+    try{ d.node.classList.remove('hm-drag'); d.node.style.transform=''; d.node.style.pointerEvents=''; }catch(e){}
+    if(d.active&&done!==false){ homeUi.dropAt=Date.now(); homeFootPaint(); }
+}
+function homeBind(){
+    if(homeUi.bound||typeof document.addEventListener!=='function')return;
+    homeUi.bound=true;
+    document.addEventListener('touchstart',homeDragDown,{passive:true});
+    document.addEventListener('touchmove',homeDragMove,{passive:false});
+    document.addEventListener('touchend',homeDragEnd);
+    document.addEventListener('touchcancel',function(){ homeDragEnd(false); });
+    document.addEventListener('mousedown',homeDragDown);
+    document.addEventListener('mousemove',homeDragMove);
+    document.addEventListener('mouseup',homeDragEnd);
+    document.addEventListener('click',homeGridClick,true);
+    document.addEventListener('keydown',homeGridKey);
+    document.addEventListener('visibilitychange',homeSceneRun);
+    if(typeof window.addEventListener==='function')window.addEventListener('resize',homeSceneFit);
+}
+// ---- what the scene tells: read from what the app already knows ----
+function homeDocs(){
+    var out={expired:0,near:0,far:0,gap:0};
+    try{
+        (allDocs||[]).forEach(function(d){ if(!d||!d.file_name||docNotApplicable(d))return; var c=classify(d); if(c==='expired')out.expired++; else if(c==='critical')out.near++; else if(c==='warning')out.far++; });
+        var s=requiredDocumentSummary(); if(s&&s.loaded)out.gap=Number(s.missing)||0;
+    }catch(e){}
+    return out;
+}
+function homeSpaceCached(){
+    if(homeUi.space)return homeUi.space;
+    try{ var c=JSON.parse(localStorage.getItem(HOME_SPACE_KEY)||'null'); if(c&&typeof c==='object'){ homeUi.space=c; return c; } }catch(e){}
+    return null;
+}
+function homeAboard(){ var s=homeSpaceCached(); return !!(s&&s.vessel&&s.vessel.imo); }
+function homeNoticeSeen(){ try{return String(localStorage.getItem(HOME_NOTICE_KEY)||'');}catch(e){return '';} }
+// Where the account is checked in, who is aboard, the newest notice of the board, and how long ashore. Asked when the
+// home opens, at most once a minute; the last answer is kept on the device, so the scene stands without a connection.
+function homeDataRefresh(force){
+    if(homeUi.spaceBusy||typeof invoke!=='function')return;
+    if(!force&&homeUi.spaceAt&&Date.now()-homeUi.spaceAt<60000)return;
+    homeUi.spaceBusy=true;
+    Promise.resolve().then(function(){ return invoke('vessel_space_me'); }).then(function(res){
+        var v=res&&res.vessel&&res.vessel.imo?res.vessel:null;
+        var next={vessel:v?{imo:String(v.imo),name:String(v.name||'')}:null,crew:v&&Array.isArray(res.crew)?res.crew.length:0,at:Date.now(),notice:null};
+        if(!v)return next;
+        return Promise.resolve().then(function(){ return invoke('vessel_notices_list',{offset:0}); }).then(function(n){
+            var first=n&&Array.isArray(n.notices)?n.notices[0]:null;
+            if(first&&first.text)next.notice={id:String(first.id),text:String(first.text)};
+            return next;
+        },function(){ return next; });
+    }).then(function(next){
+        homeUi.spaceBusy=false; homeUi.spaceAt=Date.now(); homeUi.space=next;
+        try{localStorage.setItem(HOME_SPACE_KEY,JSON.stringify(next));}catch(e){}
+        homeScenePaint(); homeFootPaint();
+    },function(){ homeUi.spaceBusy=false; homeUi.spaceAt=Date.now(); });
+    Promise.resolve().then(function(){ return invoke('get_work_history'); }).then(function(list){
+        var last=typeof latestSeaService==='function'&&Array.isArray(list)?latestSeaService(list):null,off=last?workDateValue(last,'sign_off'):'';
+        var t=off?new Date(off).getTime():NaN,days=isFinite(t)?Math.floor((Date.now()-t)/864e5):null;
+        homeUi.days=days!==null&&days>=0?{n:days,vessel:String(last.vessel_name||'')}:null;
+        homeScenePaint();
+    },function(){});
+}
+function homeJobsSet(n){ homeUi.jobs=typeof n==='number'&&n>0?n:null; homeScenePaint(); }
+function homeClock(ms){ var d=new Date(ms),h=d.getHours(),m=d.getMinutes(); return (h<10?'0':'')+h+':'+(m<10?'0':'')+m; }
+function homeStatusText(){
+    var s=homeSpaceCached(),off=false; try{off=!!netOffline;}catch(e){}
+    if(off)return s&&s.at?homeT('No connection. Data as of '+homeClock(s.at),'Нет сети. Данные на '+homeClock(s.at)):homeT('No connection','Нет сети');
+    return s&&s.at?homeT('Updated at '+homeClock(s.at),'Обновлено в '+homeClock(s.at)):'';
+}
+// ---- the «Deck» scene ----
+function homeSwell(x,t){ return 0.55*Math.sin(x/95-t*1.2)+0.25*Math.sin(x/43+t*1.7)+0.4*Math.sin(x/190-t*0.7); }
+function homeSea(base,a,off,t){ var d='M0,90'; for(var x=0;x<=403;x+=13)d+='L'+x+','+(base+a*homeSwell(x+off,t)).toFixed(1); return d+'V90Z'; }
+function homeBuoys(){
+    var ru=homeRu(),d=homeDocs(),list=[];
+    function docs(n){ return ru?n+' '+homePlural(n,'документ','документа','документов'):n+(n===1?' document':' documents'); }
+    if(d.expired)list.push({kind:'expired',l1:docs(d.expired),l2:ru?homePlural(d.expired,'просрочен','просрочено','просрочено'):'expired',aria:ru?'Просрочено документов: '+d.expired:'Expired documents: '+d.expired});
+    if(d.gap)list.push({kind:'gap',l1:docs(d.gap),l2:ru?'не хватает':'missing',aria:ru?'Не хватает обязательных документов: '+d.gap:'Required documents missing: '+d.gap});
+    if(d.near)list.push({kind:'near',l1:docs(d.near),l2:ru?'до 30 дней':'within 30 days',aria:ru?'Истекают в ближайшие 30 дней: '+d.near:'Expire within 30 days: '+d.near});
+    if(d.far)list.push({kind:'far',l1:docs(d.far),l2:ru?'до 90 дней':'within 90 days',aria:ru?'Истекают в ближайшие 90 дней: '+d.far:'Expire within 90 days: '+d.far});
+    return list.slice(0,2);
+}
+function homeSceneHtml(){
+    var ru=homeRu(),s=homeSpaceCached(),aboard=homeAboard(),off=false; try{off=!!netOffline;}catch(e){}
+    var INK='#0B2530',AMBER='#FFB454',h='';
+    var notice=aboard&&s.notice&&s.notice.id!==homeNoticeSeen()?s.notice:null;
+    homeUi.amp=aboard?7:2.6;
+    h+='<div class="hm-stage" id="hm-stage" data-where="'+(aboard?'aboard':'ashore')+'" style="background:'+(off?'#C3CFD3':aboard?'#DDE9E9':'#F8DDBF')+'">';
+    if(!aboard){
+        var left=150; HOME_HULL.far.concat(HOME_HULL.far).concat([HOME_HULL.far[0]]).forEach(function(k,i){
+            var w=(k.L+2)*0.2; h+='<span class="hm-float" data-x="'+Math.round(left+w/2)+'" data-k="0.3" aria-hidden="true" style="left:'+Math.round(left)+'px;top:141px;opacity:'+(off?0.3:0.62)+'"><svg viewBox="-1 -40 '+(k.L+2)+' 42" style="display:block;width:'+w.toFixed(1)+'px;height:8.4px"><path d="'+k.d+'" fill="'+INK+'"></path></svg></span>';
+            left+=w+30+(i%2)*14;
+        });
+    }
+    h+='<svg class="hm-sea" viewBox="0 0 390 90" aria-hidden="true"><path data-far="1" d="'+homeSea(40,5.6,320,0)+'" fill="#8FB3C0"></path><path data-mid="1" d="'+homeSea(48,6.3,140,0)+'" fill="#3F7C93"></path></svg>';
+    if(aboard){
+        h+='<span class="hm-float" data-x="10" data-w="212" aria-hidden="true" style="left:8px;top:85px;transform-origin:50% 92%"><svg viewBox="-2 -64 176 68" style="display:block;width:220px;height:85px"><path d="'+HOME_HULL.own.d+'" fill="'+INK+'"></path><path d="M14,-24V-57" fill="none" stroke="'+INK+'" stroke-width="1.4"></path>'
+            +(notice?'<path d="M14.7,-56.5L28,-52L14.7,-47.5Z" fill="'+AMBER+'" stroke="'+INK+'" stroke-width="1.2" stroke-linejoin="round"></path>':'')+'</svg></span>';
+    }else{
+        h+='<span aria-hidden="true" style="position:absolute;left:0;top:80px"><svg viewBox="0 0 130 130" style="display:block;width:130px;height:130px"><path d="M0,64H122V70H0ZM22,70h5v56h-5ZM62,70h5v56h-5ZM108,70h5v56h-5ZM14,40H50V64H14ZM9,41L32,24L55,41ZM41,26h5v9h-5ZM105,64v-6h-2v-4h10v4h-2v6Z" fill="'+INK+'"></path><path d="M27,47h9v8h-9Z" fill="'+AMBER+'"></path><path d="M76,64V11" fill="none" stroke="'+INK+'" stroke-width="1.8"></path></svg></span>';
+    }
+    var buoys=homeBuoys(),bx=[262,344];
+    buoys.forEach(function(b,i){
+        var fill=b.kind==='near'||b.kind==='expired'?AMBER:b.kind==='far'?INK:'none',band=b.kind==='near'||b.kind==='expired'?INK:b.kind==='far'?AMBER:'none',dash=b.kind==='gap'?'3 3':'none';
+        h+='<span class="hm-float" data-x="'+bx[i]+'" data-k="1" aria-hidden="true" style="left:'+(bx[i]-15)+'px;top:124px;transform-origin:50% 75%"><svg viewBox="0 0 30 56" style="display:block;width:30px;height:56px;transform:scale('+(b.kind==='far'?0.86:1)+');transform-origin:50% 72%"><path d="M4.5,50L9,24H21L25.5,50Z" fill="'+fill+'" stroke="'+INK+'" stroke-width="2" stroke-linejoin="round" stroke-dasharray="'+dash+'"></path><path d="M8.6,30h12.8l.9,5.4H7.7Z" fill="'+band+'"></path><path d="M15,24V11" fill="none" stroke="'+INK+'" stroke-width="2" stroke-dasharray="'+dash+'"></path><path d="M10.5,7a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0Z" fill="'+fill+'" stroke="'+INK+'" stroke-width="2" stroke-dasharray="'+dash+'"></path></svg></span>';
+    });
+    h+='<svg class="hm-sea hm-sea-front" viewBox="0 0 390 90" aria-hidden="true"><path data-front="1" d="'+homeSea(56,7,0,0)+'" fill="#004564"></path></svg><div class="hm-deep" aria-hidden="true"></div>';
+    // what can be tapped: the place itself, the notice, the jobs, the buoys
+    var where='<div class="hm-where" role="group" aria-label="'+mobileEsc(ru?'Где вы сейчас':'Where you are now')+'" data-qa="home-where">'
+        +'<button type="button" aria-pressed="'+(aboard?'true':'false')+'" data-qa="home-where-aboard" onclick="'+(aboard?'':"mobileShow('myvessel')")+'">'+mobileEsc(ru?'На борту':'Aboard')+'</button>'
+        +'<button type="button" aria-pressed="'+(aboard?'false':'true')+'" data-qa="home-where-ashore" onclick="'+(aboard?"mobileShow('myvessel')":'')+'">'+mobileEsc(ru?'На берегу':'Ashore')+'</button></div>';
+    h+=where;
+    if(off)h+='<p class="hm-off" role="status" data-qa="home-offline">'+mobileEsc(homeStatusText())+'</p>';
+    if(aboard){
+        var crew=s.crew?(ru?s.crew+' на борту':s.crew+' aboard'):'';
+        h+='<button type="button" class="hm-spot hm-ship" data-qa="home-ship" onclick="mobileShow(\'myvessel\')" aria-label="'+mobileEsc((ru?'Моё судно: ':'My vessel: ')+s.vessel.name+(crew?', '+crew:''))+'"><strong>'+mobileEsc(s.vessel.name)+'</strong><span>'+mobileEsc(crew)+'</span></button>';
+        if(notice){
+            var text=notice.text.length>44?notice.text.slice(0,42).replace(/\s+\S*$/,'')+'…':notice.text;
+            h+='<button type="button" class="hm-spot hm-notice" data-qa="home-notice" onclick="homeNoticeOpen()" aria-label="'+mobileEsc((ru?'Объявление с судна: ':'Notice from the vessel: ')+notice.text)+'">'+mobileEsc(text)+'</button>';
+        }
+    }else{
+        var d=homeUi.days;
+        h+='<button type="button" class="hm-spot hm-home" data-qa="home-ashore" onclick="mobileShow(\'experience\')" aria-label="'+mobileEsc(ru?'Дома'+(d?' '+d.n+' '+homePlural(d.n,'день','дня','дней'):''):'Ashore'+(d?' '+d.n+(d.n===1?' day':' days'):''))+'"><strong>'+mobileEsc(ru?'Дома':'Ashore')+'</strong><span>'
+            +mobileEsc(d?(ru?d.n+' '+homePlural(d.n,'день','дня','дней'):d.n+(d.n===1?' day':' days')):'')+'</span></button>';
+        if(homeUi.jobs){
+            var jt=ru?homeUi.jobs+' '+homePlural(homeUi.jobs,'вакансия','вакансии','вакансий')+' по профилю':homeUi.jobs+(homeUi.jobs===1?' job fits':' jobs fit')+' your profile';
+            h+='<button type="button" class="hm-spot hm-jobs" data-qa="home-jobs" onclick="mobileShow(\'jobs\')">'+mobileEsc(jt)+'</button>';
+        }
+    }
+    buoys.forEach(function(b,i){
+        h+='<button type="button" class="hm-spot hm-buoy" data-qa="home-buoy-'+b.kind+'" style="left:'+(bx[i]-41)+'px" onclick="mobileShow(\'docs\')" aria-label="'+mobileEsc(b.aria)+'"><strong>'+mobileEsc(b.l1)+'</strong><span>'+mobileEsc(b.l2)+'</span></button>';
+    });
+    return h+'</div>';
+}
+function homeNoticeOpen(){
+    var s=homeSpaceCached();
+    try{ if(s&&s.notice)localStorage.setItem(HOME_NOTICE_KEY,s.notice.id); }catch(e){}
+    mobileShow('myvessel');
+}
+function homeScenePaint(){
+    var el=document.getElementById('hm-scene'); if(!el)return;
+    el.innerHTML=homeSceneHtml(); homeSceneFit(); homeSceneDraw();
+}
+// The scene is drawn 390 wide and scaled to the screen.
+function homeSceneFit(){
+    var el=document.getElementById('hm-scene'),st=document.getElementById('hm-stage'); if(!el||!st||!el.clientWidth)return;
+    var k=el.clientWidth/390; st.style.transform='scale('+k.toFixed(4)+')'; el.style.height=Math.round(242*k)+'px';
+}
+function homeSceneDraw(){
+    var el=document.getElementById('hm-stage'); if(!el||!el.querySelector)return;
+    var t=homeUi.t,a=Math.min(12,homeUi.a+homeUi.energy);
+    function set(k,d){ var p=el.querySelector(k); if(p)p.setAttribute('d',d); }
+    set('[data-far]',homeSea(40,a*0.8,320,t*0.7)); set('[data-mid]',homeSea(48,a*0.9,140,t*0.85)); set('[data-front]',homeSea(56,a,0,t));
+    [].forEach.call(el.querySelectorAll('.hm-float'),function(s){
+        var x=Number(s.getAttribute('data-x'))||0,w=Number(s.getAttribute('data-w'))||0,k=Number(s.getAttribute('data-k'))||1,y,r;
+        if(w){ var h1=a*homeSwell(x+w*0.15,t),h2=a*homeSwell(x+w*0.85,t); y=(h1+h2)/2; r=Math.atan2(h2-h1,w*0.7)*50+(homeUi.still?0:Math.sin(t*1.25)*0.5); }
+        else{ y=a*k*homeSwell(x,t); r=k<1||homeUi.still?0:(homeSwell(x+16,t)-homeSwell(x-16,t))*a*1.6; }
+        s.style.transform='translateY('+y.toFixed(1)+'px) rotate('+r.toFixed(2)+'deg)';
+    });
+}
+function homeSceneTick(now){
+    homeUi.raf=0;
+    if(!document.getElementById('hm-stage')||document.hidden||homeUi.still)return;
+    var dt=homeUi.last?Math.min(0.05,(now-homeUi.last)/1000):0.016; homeUi.last=now;
+    homeUi.energy*=0.965; homeUi.t+=dt*(0.9+homeUi.energy*0.08); homeUi.a+=(homeUi.amp-homeUi.a)*0.045;
+    homeSceneDraw();
+    homeUi.raf=requestAnimationFrame(homeSceneTick);
+}
+// The sea moves while the home is on the screen; it stands still with the motion switched off in the system.
+function homeSceneRun(){
+    if(homeUi.raf&&typeof cancelAnimationFrame==='function'){ cancelAnimationFrame(homeUi.raf); homeUi.raf=0; }
+    homeUi.last=0;
+    if(!document.getElementById('hm-stage'))return;
+    try{ if(!homeUi.mq&&typeof window.matchMedia==='function'){ homeUi.mq=window.matchMedia('(prefers-reduced-motion: reduce)'); if(homeUi.mq.addEventListener)homeUi.mq.addEventListener('change',homeSceneRun); } homeUi.still=!!(homeUi.mq&&homeUi.mq.matches); }catch(e){ homeUi.still=false; }
+    if(homeUi.still){ homeUi.a=homeUi.amp; homeUi.energy=0; homeSceneDraw(); return; }
+    if(!document.hidden&&typeof requestAnimationFrame==='function')homeUi.raf=requestAnimationFrame(homeSceneTick);
+}
+// ---- the mount: called when the home of a seafarer's phone has been built ----
+function homeThemeMount(){
+    if(!homeThemesOn()||typeof document.createElement!=='function')return;
+    var main=document.getElementById('mobile-main'),menu=main&&main.querySelector?main.querySelector('.mobile-menu'):null;
+    if(!menu||!menu.classList||typeof menu.insertBefore!=='function')return;
+    var nodes=[].slice.call(menu.querySelectorAll('.fam-app-tile')).filter(function(n){ return homeTileKey(n)&&!(n.style&&n.style.display==='none'); });
+    var present=nodes.map(homeTileKey);
+    homeUi.present=present; homeUi.order=homeOrderMerge(homeOrderLoad(),present);
+    var grid=document.createElement('div');
+    grid.className='fam-app-grid hm-grid'; grid.id='hm-grid';
+    grid.setAttribute('role','group'); grid.setAttribute('aria-label',homeT('Sections','Разделы')); grid.setAttribute('data-qa','home-grid');
+    homeUi.order.forEach(function(k){ var n=nodes[present.indexOf(k)]; n.setAttribute('data-home-tile',k); grid.appendChild(n); });
+    var rail=document.getElementById('mobile-module-rail'),extra=menu.querySelector('.mobile-menu-extra');
+    if(rail&&rail.parentNode===menu){ menu.insertBefore(grid,rail); rail.style.display='none'; } else menu.appendChild(grid);
+    if(extra&&extra.parentNode)extra.parentNode.removeChild(extra);
+    menu.classList.add('home-themed'); menu.classList.add('home-'+homeTheme());
+    var scene=document.createElement('section');
+    scene.className='hm-scene'; scene.id='hm-scene'; scene.setAttribute('data-qa','home-scene'); scene.setAttribute('aria-label',homeT('Where you are and what needs attention','Где вы и что требует внимания'));
+    scene.innerHTML=homeSceneHtml(); menu.insertBefore(scene,menu.firstChild);
+    var foot=document.createElement('div'); foot.className='hm-foot'; foot.id='hm-foot';
+    homeUi.edit=!!homeUi.keepEdit; homeUi.keepEdit=false; homeUi.sel=''; homeUi.entry=homeUi.edit?homeUi.order.slice():null;
+    foot.innerHTML=homeFootHtml(); menu.appendChild(foot);
+    homeBind(); homeTilesPaint(); homeSceneFit(); homeSceneRun(); homeDataRefresh();
+}
+// [home-themes-969:end]
 function renderMobileHome(){
     // Owner 07.10 (DECISIONS 1015): on the NATIVE mobile build the home screen IS the module grid —
     // the menu screen. renderMobileMenu is the single source of that markup, so home delegates to it;
@@ -13576,6 +14016,7 @@ function renderMobileHome(){
         renderMobileMenu();
         var main=document.getElementById('mobile-main');
         if(mobileProfileEmpty){if(main)main.innerHTML=mobileEmptyProfileBannerHtml()+main.innerHTML;}
+        if(typeof homeThemeMount==='function')homeThemeMount();   // case 969: one order of the tiles and the theme around them
         return;
     }
     // Family mobile home (card 12): hero + the 11-module grid. The grid markup
@@ -13837,6 +14278,8 @@ function mobileHintClearTimer(){
 function mobileHintPress(btn){
     mobileHintClearTimer();
     if(!btn||typeof btn.getAttribute!=='function')return;
+    // case 969: on the themed home a held finger picks the tile up to move it — no hint bubble over it
+    if(typeof btn.closest==='function'&&btn.closest('#hm-grid'))return;
     var text=btn.getAttribute('data-hint')||'';
     if(!text)return;
     _mobileHintTimer=setTimeout(function(){ _mobileHintTimer=null; mobileHintShow(btn,text); },MOBILE_HINT_DELAY_MS);
@@ -30937,6 +31380,7 @@ function jobsBadgeCount(items, sp){
 }
 // A number when something fits; nothing when nothing does or when the feed could not be read - never «0».
 function jobsBadgePaint(n){
+    if(typeof homeJobsSet==='function')homeJobsSet(n);   // case 969: the scene of the home names the same number
     var el=document.getElementById('hood-jobs-badge');
     if(!el)return;
     var show=typeof n==='number'&&n>0;

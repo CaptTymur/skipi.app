@@ -11434,5 +11434,76 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(!s.skipiProjectsShown() && s.localStorage.getItem('skipi-projects-section') === null, 'Skipi Projects: signing out forgets the section');
 }
 
+// ---- case 969 (owner 22.12.2026): the home of a seafarer's phone — one order of every tile, and the theme «Deck» ----
+{
+  const src = (HTML.match(/\/\/ \[home-themes-969:begin\][\s\S]*?\/\/ \[home-themes-969:end\]/) || [''])[0];
+  ok(src.length > 4000 && HTML.includes("if(typeof homeThemeMount==='function')homeThemeMount();"), 'case 969: the page carries the themed home and mounts it when the home of a phone has been built');
+  const store = {};
+  const box = {
+    console, JSON, Math, Date, Promise, Array, Object, String, Number, isFinite, setTimeout, clearTimeout,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    document: { getElementById: () => null, hidden: false },
+    window: {}, lang: 'ru', role: 'seafarer', netOffline: false, allDocs: [], summary: { loaded: true, missing: 0 }, shown: [],
+    MOBILE_HOME_LAYOUT_KEY: 'skipi-mobile-home-layout-v1',
+  };
+  vm.createContext(box);
+  vm.runInContext(`function getUiLang(){return lang} function hoodTabsOn(){return role==='seafarer'} function mobileEsc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+    function classify(d){return d.state} function docNotApplicable(d){return !!d.na} function requiredDocumentSummary(){return summary} function mobileShow(v){shown.push(v)} function mobileHintRelease(){}
+    function renderMobileHome(){shown.push('render')}` + src, box);
+  const run = (code) => vm.runInContext(code, box);
+  // the base
+  ok(JSON.stringify(run("homeOrderMerge(['cv','gone','docs'],['docs','experience','cv','claude'])")) === '["cv","docs","experience","claude"]', 'case 969: the kept order comes first, a tile new to it follows in the place the screen gave it, a tile that is not on the screen is skipped');
+  ok(JSON.stringify(run("homeOrderMerge(null,['docs','cv'])")) === '["docs","cv"]', 'case 969: with nothing kept the order is the one the screen builds — what people arranged in the rows before is not lost');
+  ok(JSON.stringify(run("homeOrderPlace(['a','b','c','d'],'d',0)")) === '["d","a","b","c"]' && JSON.stringify(run("homeOrderPlace(['a','b','c','d'],'a',9)")) === '["b","c","d","a"]' && JSON.stringify(run("homeOrderPlace(['a','b'],'x',0)")) === '["a","b"]', 'case 969: a tile is put on any place; past the end is the end; an unknown tile moves nothing');
+  run("homeUi.order=['cv','docs']; localStorage.setItem(HOME_ORDER_KEY, JSON.stringify(['docs','skipi-projects','cv'])); homeOrderKeep()");
+  ok(store['skipi-home-order-v2'] === '["cv","docs","skipi-projects"]', 'case 969: the order is kept on the device; a tile that is off the screen now keeps a place for its return');
+  ok(run("homeTileKey({getAttribute:function(k){return k==='data-mview'?'docs':null}})") === 'docs' && run("homeTileKey({getAttribute:function(k){return k==='data-qa'?'menu-tile-profile':null}})") === 'profile' && run("homeTileKey({getAttribute:function(){return null}})") === '', 'case 969: every tile of the home has a key — the module tiles and the ones that used to be pinned under them');
+  box.role = 'crewing';
+  ok(run('homeThemesOn()') === false, 'case 969: crewing and chartering homes are not themed');
+  box.role = 'seafarer';
+  ok(run('homeThemesOn()') === true && run('homeTheme()') === 'deck', 'case 969: a seafarer starts on «Deck»');
+  store['skipi-home-theme-v1'] = 'nonsense';
+  ok(run('homeTheme()') === 'deck', 'case 969: an unknown theme name falls back to «Deck»');
+  // the foot
+  let foot = run('homeUi.edit=false; homeUi.toast=""; homeFootHtml()');
+  ok(/data-qa="home-rearrange" onclick="homeEditStart\(\)">[\s\S]*?Переставить<\/button>/.test(foot), 'case 969: «Переставить» is always in sight under the tiles');
+  foot = run("homeUi.edit=true; homeUi.sel=''; homeUi.order=['docs','cv']; homeFootHtml()");
+  ok(foot.includes('Тяните плитку на новое место. Или выберите её и двигайте стрелками.') && !foot.includes('home-move-left') && foot.includes('data-qa="home-edit-done"') && foot.includes('data-qa="home-order-reset"'), 'case 969: the edit mode says how to move a tile; the arrows wait for a tile to be picked; «По умолчанию» is offered once an order is kept');
+  foot = run("homeUi.sel='cv'; homeFootHtml()");
+  ok(foot.includes('cv: место 2 из 2') && /data-qa="home-move-left" aria-label="Сдвинуть «cv» на место раньше"/.test(foot) && /data-qa="home-move-right" aria-label="Сдвинуть «cv» на место позже"/.test(foot), 'case 969: a picked tile is named with its place, and both arrows say what they do');
+  delete store['skipi-home-order-v2'];
+  ok(!run('homeFootHtml()').includes('home-order-reset'), 'case 969: with nothing rearranged there is no «По умолчанию»');
+  run('homeEditReset()');
+  ok(box.shown.at(-1) === 'render' && run('homeUi.keepEdit') === true && !('skipi-mobile-home-layout-v1' in store), 'case 969: «По умолчанию» drops the kept order (the rows of the earlier home too) and the home is built again with the edit mode still open');
+  // the scene: ashore
+  run("homeUi.edit=false; homeUi.space={vessel:null,crew:0,at:Date.UTC(2026,11,23,9,40),notice:null}; homeUi.days={n:38,vessel:'MV Demo'}; homeUi.jobs=7");
+  box.allDocs = [{ file_name: 'a', state: 'warning' }, { file_name: 'b', state: 'warning' }, { file_name: '', state: 'critical' }, { file_name: 'c', state: 'critical', na: true }];
+  box.summary = { loaded: true, missing: 1 };
+  let scene = run('homeSceneHtml()');
+  ok(/id="hm-stage" data-where="ashore" style="background:#F8DDBF"/.test(scene) && /data-qa="home-where-ashore" onclick="">На берегу</.test(scene) && /aria-pressed="false" data-qa="home-where-aboard" onclick="mobileShow\('myvessel'\)">На борту</.test(scene), 'case 969: with no check-in in My Vessel the scene is the shore; «На борту» leads to My Vessel, where one checks in');
+  ok(/data-qa="home-ashore"[^>]*aria-label="Дома 38 дней"><strong>Дома<\/strong><span>38 дней</.test(scene) && /data-qa="home-jobs" onclick="mobileShow\('jobs'\)">7 вакансий по профилю</.test(scene), 'case 969: ashore — the days since the last contract and the jobs that fit the profile, each opens its screen');
+  ok(/data-qa="home-buoy-gap"[^>]*aria-label="Не хватает обязательных документов: 1"><strong>1 документ<\/strong><span>не хватает</.test(scene) && /data-qa="home-buoy-far"[^>]*><strong>2 документа<\/strong><span>до 90 дней</.test(scene) && !scene.includes('home-buoy-near') && (scene.match(/class="hm-spot hm-buoy"/g) || []).length === 2,
+    'case 969: the buoys are the documents — missing and running out; a document with no file or marked «not applicable» is not counted');
+  ok(!scene.includes('home-ship') && !scene.includes('home-notice') && !scene.includes('Agency'), 'case 969: nothing of the vessel is drawn ashore, and nothing is invented');
+  run('homeUi.days=null; homeUi.jobs=null'); box.allDocs = []; box.summary = { loaded: false, missing: '—' };
+  scene = run('homeSceneHtml()');
+  ok(!scene.includes('home-jobs') && !scene.includes('hm-buoy') && /data-qa="home-ashore"[^>]*aria-label="Дома"><strong>Дома<\/strong><span><\/span>/.test(scene), 'case 969: what is not known is not drawn — no jobs line, no buoys, no number of days');
+  // aboard
+  run("homeUi.space={vessel:{imo:'9000001',name:'MV <b>Heron</b>'},crew:18,at:Date.UTC(2026,11,23,9,40),notice:{id:'n7',text:'Drill at 15:30 <i>muster</i> at lifeboat No. 2, bring your immersion suit'}}");
+  scene = run('homeSceneHtml()');
+  ok(/data-where="aboard" style="background:#DDE9E9"/.test(scene) && /data-qa="home-ship" onclick="mobileShow\('myvessel'\)" aria-label="Моё судно: MV &lt;b&gt;Heron&lt;\/b&gt;, 18 на борту"><strong>MV &lt;b&gt;Heron&lt;\/b&gt;<\/strong><span>18 на борту</.test(scene) && !scene.includes('<b>Heron</b>'), 'case 969: checked in on a vessel — the scene is the sea with the vessel by its name and the people aboard, as text');
+  ok(/data-qa="home-notice" onclick="homeNoticeOpen\(\)" aria-label="Объявление с судна: Drill at 15:30 &lt;i&gt;muster&lt;\/i&gt; at lifeboat No\. 2, bring your immersion suit">Drill at 15:30 &lt;i&gt;muster&lt;\/i&gt; at lifeboat…</.test(scene) && scene.includes('M14.7,-56.5L28,-52L14.7,-47.5Z'), 'case 969: the newest notice of the board flies as a flag and is read from the scene, cut to one line');
+  run('homeNoticeOpen()');
+  scene = run('homeSceneHtml()');
+  ok(box.shown.at(-1) === 'myvessel' && store['skipi-home-notice-seen-v1'] === 'n7' && !scene.includes('home-notice') && !scene.includes('M14.7,-56.5L28,-52L14.7,-47.5Z'), 'case 969: a notice that was opened is not shown again; the flag comes down');
+  box.netOffline = true;
+  scene = run('homeSceneHtml()');
+  ok(/style="background:#C3CFD3"/.test(scene) && /data-qa="home-offline">Нет сети\. Данные на \d\d:\d\d</.test(scene) && /Нет сети\. Данные на \d\d:\d\d/.test(run('homeStatusText()')), 'case 969: without a connection the home still stands and says how fresh its data is (cases 795, 809)');
+  box.netOffline = false; box.lang = 'en';
+  ok(/^Updated at \d\d:\d\d$/.test(run('homeStatusText()')) && run('homeSceneHtml()').includes('>Aboard<'), 'case 969: the scene speaks English too');
+  ok(/@media \(prefers-reduced-motion:reduce\) \{ \.hm-grid\.hm-editing \.fam-app-tile \.fam-app-icon-box \{ animation:none !important; \}/.test(HTML) && src.includes("matchMedia('(prefers-reduced-motion: reduce)')") && src.includes('document.hidden||homeUi.still'), 'case 969: with the motion switched off the sea and the tiles stand still; a hidden screen stops the sea');
+  ok(HTML.includes("if(typeof btn.closest==='function'&&btn.closest('#hm-grid'))return;") && HTML.includes("if(typeof homeJobsSet==='function')homeJobsSet(n);"), 'case 969: on the themed home a held finger moves the tile instead of showing a hint; the jobs number is the one of the bar');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
