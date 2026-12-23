@@ -488,9 +488,9 @@
   function pmY(lat) { return pmMerc(lat) - PM_Y0; }
   function pmLon(x) { return x / PM_W * 360 - 180; }
   function pmLat(y) { return (2 * Math.atan(Math.exp(Math.PI * (1 - 2 * (y + PM_Y0) / PM_W))) - Math.PI / 2) * 180 / Math.PI; }
-  var PM_NIGHT = { glow: ['#125D7C', '#196A8A', '#2A7C9B'], land: '#0B2530', wide: 44 };
+  var PM_NIGHT = { glow: ['#2A7C9B', '#3A8FAE'], land: '#0B2530', wide: 44 };
   var PM_DAY = { glow: ['#B5D2DB'], land: '#0B2530', wide: 22 };
-  var PM_LOD = [0.35, 0.04, 0.005, 0];
+  var PM_LOD = [0.5, 0.15, 0.02, 0];
   var pm = { screen: 'map', land: null, landState: 'idle', v: null, g: null, home: null, raf: 0, timer: 0, nearTimer: 0, pts: {}, start: null,
     dragged: false, touched: false, q: '', near: [], marks: [], key: '', bound: false };
 
@@ -529,8 +529,10 @@
       pm.land = pmBuild(gj); pm.landState = pm.land.length ? 'ready' : 'failed'; pm.key = ''; pmAfter();
     }, function () { pm.landState = 'failed'; pmAfter(); });
   }
-  // One drawing routine for the chart and for the «face» of a port in its card.
-  function pmDraw(cv, w, h, v, pal) {
+  // One drawing routine for the chart and for the «face» of a port in its card. `quick` is the chart in motion: the
+  // land and a thin shoreline only. The soft shallow water around the land is a blurred shadow of the land, drawn
+  // once the chart has come to rest — wide round strokes along the whole coast cost a phone seconds per frame.
+  function pmDraw(cv, w, h, v, pal, quick) {
     var ctx = cv && cv.getContext ? cv.getContext('2d') : null;
     if (!ctx || !w || !h) return false;
     var dpr = Math.min(2, global.devicePixelRatio || 1), pw = Math.round(w * dpr), ph = Math.round(h * dpr);
@@ -558,11 +560,14 @@
       }
       ctx.closePath();
     }
-    var wide = Math.max(8, Math.min(pal.wide, k * 6)), steps = [1, 0.6, 0.23];
-    ctx.lineJoin = 'round';
-    pal.glow.forEach(function (colour, at) { ctx.strokeStyle = colour; ctx.lineWidth = wide * steps[at]; ctx.stroke(); });
-    ctx.fillStyle = pal.land; ctx.fill();
-    ctx.strokeStyle = pal.land; ctx.lineWidth = 1; ctx.stroke();
+    var wide = Math.max(8, Math.min(pal.wide, k * 6));
+    ctx.fillStyle = pal.land;
+    if (!quick) {
+      pal.glow.forEach(function (colour, at) { ctx.shadowColor = colour; ctx.shadowBlur = wide * dpr * (at ? 0.3 : 0.7); ctx.fill(); });
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    }
+    ctx.fill();
+    ctx.lineJoin = 'bevel'; ctx.strokeStyle = quick ? pal.glow[pal.glow.length - 1] : pal.land; ctx.lineWidth = quick ? 2 : 1; ctx.stroke();
     return true;
   }
 
@@ -687,13 +692,13 @@
     pm.g = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.min(12, (w - 220) / Math.max(1, x1 - x0), (h - 140) / Math.max(1, y1 - y0)) };
     pmClamp();
   }
-  function pmPaint() {
+  function pmPaint(quick) {
     var el = pmChart(), v = pm.v; if (!el || !el.clientWidth || !v) return;
     var w = el.clientWidth, h = el.clientHeight, tx = w / 2 - v.x * v.k, ty = h / 2 - v.y * v.k;
-    var key = [tx.toFixed(1), ty.toFixed(1), v.k.toFixed(4), w, h, pm.landState, pm.marks.length].join(' ');
+    var key = [tx.toFixed(1), ty.toFixed(1), v.k.toFixed(4), w, h, pm.landState, pm.marks.length, quick ? 1 : 0].join(' ');
     if (key === pm.key) return;
     pm.key = key;
-    pmDraw(pmDoc().getElementById('pdbm-land'), w, h, v, PM_NIGHT);
+    pmDraw(pmDoc().getElementById('pdbm-land'), w, h, v, PM_NIGHT, quick);
     var nodes = el.querySelectorAll ? el.querySelectorAll('[data-mark]') : [], taken = [];
     for (var i = 0; i < nodes.length; i++) {
       var m = pm.marks[i], b = nodes[i]; if (!m) continue;
@@ -728,13 +733,14 @@
     var d = pmDoc(), box = d && d.getElementById('pdbm-marks'); if (!box) return;
     box.innerHTML = pmMarksHtml(); pm.key = ''; pmPaint();
   }
-  function pmSettled() { global.clearTimeout(pm.nearTimer); pm.nearTimer = global.setTimeout(pmNear, 260); }
+  // the chart has come to rest: the shore gets its soft water back, and the ports nearby are looked up
+  function pmSettled() { global.clearTimeout(pm.nearTimer); pm.nearTimer = global.setTimeout(function () { pmPaint(); pmNear(); }, 180); }
   function pmStep() {
     pm.raf = 0;
     var v = pm.v, g = pm.g; if (!pmChart() || pm.screen !== 'map' || !v || !g) return;
     v.x += (g.x - v.x) * 0.18; v.y += (g.y - v.y) * 0.18; v.k *= Math.pow(g.k / v.k, 0.16);
-    if (Math.abs(g.x - v.x) * v.k < 0.4 && Math.abs(g.y - v.y) * v.k < 0.4 && Math.abs(g.k / v.k - 1) < 0.003) { pm.v = { x: g.x, y: g.y, k: g.k }; pmPaint(); pmSettled(); return; }
-    pmPaint(); pm.raf = global.requestAnimationFrame(pmStep);
+    if (Math.abs(g.x - v.x) * v.k < 0.4 && Math.abs(g.y - v.y) * v.k < 0.4 && Math.abs(g.k / v.k - 1) < 0.003) { pm.v = { x: g.x, y: g.y, k: g.k }; pmPaint(true); pmSettled(); return; }
+    pmPaint(true); pm.raf = global.requestAnimationFrame(pmStep);
   }
   function pmGo() {
     if (!pm.g) return;
@@ -974,7 +980,7 @@
         pmZoom(now / was, (b.x + c.x) / 2, (b.y + c.y) / 2);
       } else if (pm.dragged) {
         pm.g.x -= (b.x - a.x) / pm.g.k; pm.g.y -= (b.y - a.y) / pm.g.k; pm.touched = true; pmClamp();
-        pm.v = { x: pm.g.x, y: pm.g.y, k: pm.g.k }; pmPaint(); pmSettled();
+        pm.v = { x: pm.g.x, y: pm.g.y, k: pm.g.k }; pmPaint(true); pmSettled();
       }
       pm.pts[e.pointerId] = b;
     },
@@ -992,7 +998,7 @@
       el = d.getElementById('pdbm-mark'); if (el && el.focus) { try { el.focus(); } catch (e) {} }
     },
     // for the harness
-    _pm: pm, _project: { x: pmX, y: pmY, lon: pmLon, lat: pmLat, build: pmBuild, w: PM_W, h: PM_H },
+    _pm: pm, _paint: pmPaint, _project: { x: pmX, y: pmY, lon: pmLon, lat: pmLat, build: pmBuild, w: PM_W, h: PM_H },
     _state: state,
     _html: html
   };
