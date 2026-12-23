@@ -1,7 +1,7 @@
 // Chartering set of a ship in Vessel DB — tasks/039 (cases 329, 337).
 //
-// Owner, 29.11.2026: «fleet мы заимствовали от шипнекст, а vessel DB это наш модуль по судам... нам модуль
-// fleet из шипнекста не нужен у нас есть свой. нужно только забрать полезную специфику структуры» and
+// Owner, 29.11.2026: Vessel DB is our own module about ships, the separate Fleet module is not needed -
+// only the useful structure of a ship record is kept;
 // «хорошо, тогда одна база». A chartering account has one place about ships — Vessel DB: the card of the
 // shared base (key: IMO number) and under it the account's own chartering set, kept in the records the
 // module reads (`items/ships`). No «Fleet» tile.
