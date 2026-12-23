@@ -27193,9 +27193,9 @@ function charteringAfterMount(){
     });
 }
 function charteringOpenSettings(){ closeSettings(); if(typeof window.closeUnifiedSettings==='function')window.closeUnifiedSettings(); charteringGo('settings'); }
-// [chartering-vessel-set:begin] tasks/039, case 329 / 337. Owner 29.11.2026: «fleet мы заимствовали от шипнекст, а vessel DB
-// это наш модуль по судам... нам модуль fleet из шипнекста не нужен у нас есть свой. нужно только забрать полезную
-// специфику структуры» and «хорошо, тогда одна база»: there is one base of ships, the key is the IMO number, and a module
+// [chartering-vessel-set:begin] tasks/039, case 329 / 337. Owner 29.11.2026: Vessel DB is our own module about ships and
+// the separate Fleet module is not needed - only the useful structure of a ship record is kept;
+// «хорошо, тогда одна база»: there is one base of ships, the key is the IMO number, and a module
 // asks for its own set of data about a ship. For a chartering account Vessel DB is the one place about ships: the card
 // from the shared base, and under it the chartering set — the account's own record (`items/ships`, the records the
 // module's «Fleet» section kept; the module still reads them for positions and matching). The set is seen by its
@@ -27646,8 +27646,8 @@ function charteringShowVesselDb(){
     if(typeof loadRecentVesselReviews==='function')loadRecentVesselReviews();
 }
 // [chartering-vessel-set:end]
-// [chartering-port-set:begin] tasks/040, case 328. Owner 29.11.2026: «нам нужно оставить только один модуль портов (наш)
-// но забрать из модуля портов который мы позаимствовали из шипнекста полезную структуру данных» and, after the ships
+// [chartering-port-set:begin] tasks/040, case 328. Owner 29.11.2026: only one module of ports stays (ours) and it
+// keeps the useful structure of a chartering port record; after the ships
 // were accepted, «следующее можно тоже самое сделать с портами». The same rule as for ships: one base of ports (the
 // UN/LOCODE list of @skipi/ports, the key is the code), and under the card of a port the chartering set — the
 // account's own record (`items/ports`, the records the module's «Ports» section kept; the module still reads them).
