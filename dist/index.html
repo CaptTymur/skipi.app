@@ -1810,6 +1810,7 @@ body.hood-menu .mobile-brand-title { font-size:20px; font-weight:700; letter-spa
 .mobile-summary-row span { display:block; color:var(--text2); font-size:12px; line-height:1.35; margin-top:3px; }
 .mobile-wizard-actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:12px; }
 .mobile-wizard-actions .btn { min-height:42px; }
+.mobile-wide-actions .btn { flex:1 1 100%; min-height:48px; }
 .mobile-review-list { border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface); margin-bottom:10px; }
 .mobile-review-row { display:flex; gap:9px; align-items:flex-start; padding:10px 12px; border-bottom:1px solid var(--border); }
 .mobile-review-row:last-child { border-bottom:none; }
@@ -3976,13 +3977,14 @@ function trustScoreCardHtml(st){
         +'<span data-qa="trust-score-level" style="display:block;font-size:13px;">'+esc(trustScoreLevelText(st))+'</span>'+demo
         +'<span style="display:block;font-size:12px;color:var(--accent,#004564);margin-top:6px;">'+esc(trustScoreT('What counts and what you can do ›','Что учитывается и что можно сделать ›'))+'</span>';
 }
-function trustScoreDetailsHtml(st){
+function trustScoreDetailsHtml(st,plain){
     var grey='color:var(--text2,#5b6770);', line='border-top:1px solid var(--border,#d8dee4);';
     var tick=function(ok,text,note){ return '<div data-qa="trust-score-fact" style="display:flex;gap:8px;margin:6px 0;font-size:13px;"><span style="flex:0 0 18px;font-weight:700;color:'+(ok?'#27ae60':'#8a97a3')+';">'+(ok?'&#10003;':'&#9675;')+'</span><span>'+esc(text)+(note?'<span style="display:block;font-size:11px;'+grey+'">'+esc(note)+'</span>':'')+'</span></div>'; };
     var fold=function(qa,title,body){ return '<details data-qa="'+qa+'" style="'+line+'padding:10px 0 2px;"><summary style="cursor:pointer;font-weight:700;min-height:28px;">'+esc(title)+'</summary>'+body+'</details>'; };
     var h='<div data-qa="trust-score-details" style="text-align:left;overflow-wrap:anywhere;">';
-    h+='<div data-qa="trust-score-title" style="font-size:20px;font-weight:700;margin-bottom:12px;">'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</div>';
-    h+='<div data-qa="trust-score-status"><span style="display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;'+grey+'">'+esc(trustScoreT('Current status','Текущий статус'))+'</span>';
+    // Case 973: on the phone screen (plain) the header already says «Trust rating» and the level needs no label above it
+    if(!plain)h+='<div data-qa="trust-score-title" style="font-size:20px;font-weight:700;margin-bottom:12px;">'+esc(trustScoreT('Trust rating','Рейтинг доверия'))+'</div>';
+    h+='<div data-qa="trust-score-status">'+(plain?'':'<span style="display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;'+grey+'">'+esc(trustScoreT('Current status','Текущий статус'))+'</span>');
     h+='<strong data-qa="trust-score-level" style="display:block;font-size:19px;line-height:1.25;margin-top:2px;">'+esc(trustScoreLevelText(st))+'</strong>'+trustScoreScaleHtml(st);
     h+='<span style="display:block;font-size:12px;'+grey+'">'+esc(trustScoreT('Your level is shown as one word next to your port reviews. It doesn’t limit access to Skipi.','Уровень виден одним словом рядом с вашими отзывами о портах. Он не ограничивает доступ к Skipi.'))+'</span>';
     if(st.demo)h+='<span style="display:block;font-size:11px;'+grey+'margin-top:4px;">'+esc(trustScoreT('Demo data — an example, not your rating.','Демо-данные — пример, не ваш рейтинг.'))+'</span>';
@@ -11130,7 +11132,9 @@ async function renderMobileCv(){
         // missing profile field for the hint below.
         var missing=fields.some(function(f){return f[0]!=='Experience'&&!String(f[1]==null?'':f[1]).trim();});
         var salary=sp.min_salary?(sp.min_salary+' '+(sp.currency||sp.min_salary_currency||'USD')):'--';
-        var h='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">CV</div><div class="mobile-card-sub">'+mobileEsc(ru?'Бланк Seafarer\'s Application Form — как на десктопе.':'Seafarer\'s Application Form — the same form as on the desktop.')+'</div></div>'+mobileCvShareIconHtml(ru)+'</div></div>';
+        // Case 973: no card that says «CV» a third time and compares the phone with the desktop - the share icon alone
+        var share=platformCanShareNatively()?mobileCvShareIconHtml(ru):'';
+        var h=share?'<div class="mobile-row" data-qa="mobile-cv-share-row" style="justify-content:flex-end;margin-bottom:8px;">'+share+'</div>':'';
         h+='<div class="mobile-stats">';
         h+='<div class="mobile-stat"><strong>'+certs.length+'</strong><span>Certificates</span></div>';
         h+='<div class="mobile-stat"><strong>'+work.length+'</strong><span>Sea service</span></div>';
@@ -11860,13 +11864,14 @@ function expFleetHtml(entries,o){
     var groups=expShipGroups(entries);
     var h=EXP_SHIP_DEFS;
     if(!groups.length){
-        h+='<div class="exp-fleet-head"><div class="exp-fleet-title">'+expT('Experience','Опыт')+'</div></div>';
+        if(!o.plain)h+='<div class="exp-fleet-head"><div class="exp-fleet-title">'+expT('Experience','Опыт')+'</div></div>';
         h+='<div class="exp-fleet-empty" data-qa="exp-fleet-empty">'+expShipArt('ghost','ghost');
         h+='<div class="exp-fleet-empty-title">'+expT('Your first vessel','Ваше первое судно')+'</div>';
         h+='<button type="button" class="btn btn-accent" onclick="'+o.add+'">+ '+expT('Add vessel','Добавить судно')+'</button></div>';
         return h;
     }
-    h+='<div class="exp-fleet-head"><div class="exp-fleet-title">'+expT('Experience','Опыт')+'</div><div class="exp-fleet-sum">'+esc(expFleetSummary(groups))+'</div></div>';
+    // Case 973: on a phone the header already says «Experience» (o.plain) - only the summary is left here
+    h+='<div class="exp-fleet-head"'+(o.plain?' style="justify-content:flex-end;"':'')+'>'+(o.plain?'':'<div class="exp-fleet-title">'+expT('Experience','Опыт')+'</div>')+'<div class="exp-fleet-sum">'+esc(expFleetSummary(groups))+'</div></div>';
     h+='<div class="exp-fleet" data-qa="exp-fleet">';
     h+='<button type="button" class="exp-ship" data-qa="exp-ship-add" onclick="'+o.add+'">'+expShipArt('ghost','ghost')+'<span class="exp-ship-name">+ '+expT('Add vessel','Добавить судно')+'</span><span class="exp-ship-years"></span></button>';
     groups.forEach(function(g){h+=expShipTile(g,o);});
@@ -11991,7 +11996,7 @@ function expShipCardHydrate(g){
         if(rating)host.innerHTML='<span class="stars">'+esc(localReviewStars(rating.value))+'</span> '+esc(rating.value.toFixed(1))+(rating.count?' · '+esc(rating.count):'');
     }).catch(function(e){logError('exp_ship_rating',e);});
 }
-var EXP_MOBILE_CALLS={add:'mobileShowExperienceForm(\'\')',open:'mobileExperienceOpenShip',back:'renderMobileExperience()',edit:'mobileShowExperienceForm',rate:'mobileStartAssessment',vessel:'mobileOpenVesselFromExperience',addOn:'mobileExperienceAddOnShip'};
+var EXP_MOBILE_CALLS={plain:true,add:'mobileShowExperienceForm(\'\')',open:'mobileExperienceOpenShip',back:'renderMobileExperience()',edit:'mobileShowExperienceForm',rate:'mobileStartAssessment',vessel:'mobileOpenVesselFromExperience',addOn:'mobileExperienceAddOnShip'};
 var EXP_DESKTOP_CALLS={add:'showAddWork()',open:'showWorkShip',back:'showWorkHistory()',edit:'showEditWork',rate:'expDesktopRate',vessel:'openVesselFromExperience',addOn:'showAddWorkOnShip',del:'delWork'};
 function expShipPrefill(g){
     var e=(g&&g.entries[0])||{};
@@ -14046,7 +14051,8 @@ async function renderMobilePackages(){
         if(mobileView!=='packages'||mobilePackagesStep!=='list')return;
     }
     var h='<div data-qa="seafarer-module-packages">';
-    h+='<div class="mobile-card"><div class="mobile-row"><div style="min-width:0;"><div class="mobile-card-title">'+mobileEsc(L.title)+'</div><div class="mobile-card-sub">'+mobileEsc(L.sub)+'</div></div><span class="mobile-action-icon" style="width:38px;height:38px;font-size:18px;">'+L.icon+'</span></div></div>';
+    // Case 973 (owner 23.12.2026, the review of the phone screens): the header already says «Packages» - no card that
+    // repeats it and explains the obvious; «Open documents» stands only where there is nothing to package yet.
     if(failed){
         h+='<div class="mobile-card" data-qa="mobile-pkg-error"><div class="mobile-card-title">'+mobileEsc(L.failed)+'</div></div>';
     }else if(buildFail){
@@ -14058,8 +14064,8 @@ async function renderMobilePackages(){
         pkgs.forEach(function(p){h+=mobilePackageCardHtml(p,L);});
         if(!platformCanShareNatively())h+='<div class="mobile-card" data-qa="mobile-pkg-share-unavailable"><div class="mobile-card-sub">'+mobileEsc(L.shareOnlyPhoneApp)+'</div></div>';
     }
-    h+='<div class="mobile-wizard-actions">';
-    h+='<button class="btn btn-outline" type="button" data-qa="mobile-pkg-docs" onclick="mobileShow(\'docs\')">'+mobileEsc(L.openDocs)+'</button>';
+    h+='<div class="mobile-wizard-actions mobile-wide-actions">';
+    if(!failed&&!docs.length)h+='<button class="btn btn-outline" type="button" data-qa="mobile-pkg-docs" onclick="mobileShow(\'docs\')">'+mobileEsc(L.openDocs)+'</button>';
     h+='<button class="btn btn-accent" type="button" data-qa="mobile-pkg-create" onclick="mobileStartPackage()">'+mobileEsc(L.create)+'</button>';
     h+='</div></div>';
     mobileMainHtml(h);
@@ -14354,7 +14360,7 @@ async function trustScoreRefreshScreen(){
     try{
         var st=await trustScoreState(), el=document.getElementById('trust-score-card');
         if(!el)return;
-        el.innerHTML=trustScoreDetailsHtml(st);
+        el.innerHTML=trustScoreDetailsHtml(st,true);
     }catch(e){ logError('trust_score_screen',e); }
 }
 async function mobileRefreshProfileSummary(){

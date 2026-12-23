@@ -2827,6 +2827,8 @@ const rustCode = (src) => String(src || '')
     const emptyText = h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     ok(emptyText.length >= 40, 'the empty state carries readable prose, not a bare dash (got ' + emptyText.length + ' chars of text)');
     ok(h.includes('data-qa="mobile-pkg-create"'), 'the empty state offers the create button');
+    ok(!/Prepared document sets you can attach to a mailing|Готовые наборы документов для отправки/.test(h) && !/mobile-action-icon[^>]*>&#128230;/.test(h),
+      '973: Packages opens with its content - no card that repeats the title of the header and explains the obvious');
     ok(pkgCalls(app, 'create_package').length === 0, 'opening an empty Packages screen creates NOTHING behind the user (desktop auto-creates "All Documents"; the phone must not)');
     ok(!/data-qa="mobile-pkg-share-/.test(h), 'and Share is not offered while there is nothing to share');
   } catch (e) { ok(false, 'PKG4 crashed before it could assert: ' + e.message); }
@@ -5636,7 +5638,7 @@ const CV_DL = '/sdcard/Download/';
   } catch (e) { ok(false, '881 android layout drill crashed: ' + e.message); }
   try {
     const { sandbox, invokeCalls, toasts, html } = await bootCv({ platform: 'linux' });
-    ok(!html.includes('mobile-cv-share') && !html.includes('mobileShareCv(') && html.includes('font-size:17px;">CV</span>'), '881 web/desktop shell: no Share sign where no system sheet exists — the corner keeps the «CV» badge');
+    ok(!html.includes('mobile-cv-share') && !html.includes('mobileShareCv(') && !html.includes('font-size:17px;">CV</span>') && !html.includes('the same form as on the desktop'), '881 / 973 web/desktop shell: no Share sign where no system sheet exists - and no card that repeats «CV» (the header names the screen)');
     ok(/class="btn btn-accent mobile-grow"[^>]*onclick="mobileExportCv\('pdf'\)"/.test(html), '881 web/desktop shell: «Export .pdf» stays the accent button');
     const before = invokeCalls.length;
     await sandbox.mobileShareCv();
@@ -6941,7 +6943,8 @@ for (const lang of ['en','ru']) {
   }catch(e){ok(false,'577 tiles '+e.message);}
   try {
     const app=await bootA5Experience({lang,work:A5_WORK});
-    const labels=lang==='ru'?['Опыт','Добавить судно','5 судов']:['Experience','Add vessel','5 vessels'];
+    const labels=lang==='ru'?['Добавить судно','5 судов']:['Add vessel','5 vessels'];
+    ok(!app.html.includes('exp-fleet-title'),'973 Experience '+lang+': the phone screen does not repeat the title of its header');
     for(const label of labels)ok(app.html.includes(label),'280 Experience '+lang+' '+label);
     ok((app.html.match(/data-qa="exp-ship"/g)||[]).length===5,'044 one ship per vessel '+lang);
     await app.sandbox.mobileExperienceOpenShip('imo9999981');await settleVm();
@@ -8481,7 +8484,13 @@ async function s1Boot(map, consent, opts) {
   st = await s.trustScoreState();
   ok(st.demo === true && /data-qa="trust-score-demo"/.test(s.trustScoreCardHtml(st)) && /Demo data — an example, not your rating\./.test(s.trustScoreDetailsHtml(st)), 'trust: demo data is marked as an example');
   // Where it is shown and what a tap does.
-  ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /el\.innerHTML=trustScoreDetailsHtml\(st\);/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, the action inside it');
+  ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /el\.innerHTML=trustScoreDetailsHtml\(st,true\);/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, the action inside it');
+  { // case 973 (owner 23.12.2026): the header of the phone screen already says «Trust rating» - the body does not repeat it or label the level
+    const plain = s.trustScoreDetailsHtml(st, true), full = s.trustScoreDetailsHtml(st);
+    ok(!/data-qa="trust-score-title"/.test(plain) && !/Current status/.test(plain) && /data-qa="trust-score-level"/.test(plain) && /It is not a check of your data/.test(plain),
+      '973: the phone screen of the rating opens with the level itself; the honest notes stay');
+    ok(/data-qa="trust-score-title"/.test(full) && /Current status/.test(full), '973: the window on a computer has no header of its own and keeps its title');
+  }
   ok(/isSeafarerVault\(\)\)\{try\{trustState=await trustScoreState\(\)/.test(String(s.showDashboard)), 'trust: the card is on the desktop dashboard of a seafarer only');
   ok(/onclick="trustScoreOpen\(\)"/.test(s.trustScoreCardShell()), 'trust: the card can be tapped');
   ok(/trustScoreRailTab\(isSeafarer\);/.test(HTML) && /tab\.id='mt-trust'/.test(String(s.trustScoreRailTab)) && /setAttribute\('onclick','trustScoreOpen\(\)'\)/.test(String(s.trustScoreRailTab)) && /insertBefore\(tab,after\.nextSibling\)/.test(String(s.trustScoreRailTab)) && /show\?'flex':'none'/.test(String(s.trustScoreRailTab)), 'trust 445: the desktop rail has a «Trust rating» item next to «My Vessel», for a seafarer only, opening the same window');
