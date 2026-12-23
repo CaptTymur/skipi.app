@@ -153,3 +153,103 @@ body.mobile-mode .mobile-vdb-demo-card .vdb-demo-state-grid { grid-template-colu
 
 /* Case 966: «In the news» stands above the facts in «History». */
 .vdb-pane .vdb-section + .vdb-section { margin-top:16px; }
+
+/* Case 825 (owner 22.12.2026, the mock-up «Рейд и Каюта»): the roadstead - rated ships on a moving sea in one scale - and
+   the calm view of the same, a list and the card. The colours of the sea and the sky are the picture's own in both themes. */
+.vdbx-shell { max-width:1180px; }
+.vdbx-cols { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.vdbx-left { min-width:0; }
+.vdbx-cols[data-view="raid"] #vdb-recent-reviews, #mobile-vdb-list[data-view="raid"] #vdb-recent-reviews { display:none; }
+.vdbx-cols[data-view="raid"][data-open="1"] .vdbx-left { display:none; }
+.vdbx-cols[data-open="0"] > .vdb-result:empty { display:none; }
+@media (min-width:900px) {
+  .vdbx-cols[data-view="cabin"] { display:grid; grid-template-columns:minmax(280px,360px) minmax(0,1fr); gap:28px; align-items:start; }
+}
+.vdbx-tools { display:flex; justify-content:flex-end; margin:0 0 12px; }
+.vdbx-toggle { display:inline-flex; padding:3px; border:1.5px solid var(--text); border-radius:26px; }
+.vdbx-toggle button { min-height:44px; padding:0 20px; border:0; border-radius:22px; background:transparent; color:var(--text); font:inherit; font-weight:600; cursor:pointer; }
+.vdbx-toggle button[aria-pressed="true"] { background:var(--text); color:var(--bg); }
+.vdbx-toggle button:focus-visible, .vdbx-boat:focus-visible, .vdbx-arrows button:focus-visible, .vdbx-link:focus-visible, .vdbx-back:focus-visible { outline:3px solid #E08A1E; outline-offset:3px; }
+.vdbx-scene { position:relative; display:flex; flex-direction:column; justify-content:flex-end; min-height:300px; overflow:hidden; border-radius:16px 16px 0 0; color:#0B2530; transition:background .8s; }
+.vdbx-scene-one { min-height:230px; }
+.vdbx-sea { position:absolute; left:0; bottom:0; width:100%; height:90px; }
+.vdbx-sea [data-far] { fill:#8FB3C0; } .vdbx-sea [data-mid] { fill:#3F7C93; } .vdbx-sea [data-front] { fill:#004564; }
+.vdbx-sea-front { pointer-events:none; }
+.vdbx-strip { position:relative; display:flex; align-items:flex-end; gap:72px; overflow-x:auto; padding:40px 72px 24px; scrollbar-width:none; cursor:grab; user-select:none; -webkit-user-select:none; }
+.vdbx-strip::-webkit-scrollbar { display:none; }
+.vdbx-boat { flex:none; display:flex; flex-direction:column; align-items:flex-start; gap:26px; padding:0; border:0; background:none; color:#0B2530; font:inherit; text-align:left; cursor:pointer; }
+.vdbx-boat-cap { display:flex; flex-direction:column; gap:2px; }
+.vdbx-boat-cap strong { font-weight:600; font-size:18px; white-space:nowrap; }
+.vdbx-boat:hover strong { text-decoration:underline; text-underline-offset:4px; }
+.vdbx-boat-rate { display:flex; align-items:center; gap:6px; white-space:nowrap; font-size:15px; }
+.vdbx-star { color:#A34A00; flex:none; }
+.vdbx-ship { display:block; transform-origin:50% 92%; will-change:transform; }
+.vdbx-svg { display:block; width:100%; height:auto; overflow:visible; }
+.vdbx-ship-strip { width:calc(var(--vdbx-loa,112) * 1.9px); }
+.vdbx-one { position:relative; display:flex; justify-content:center; padding:28px 40px 24px; }
+.vdbx-ship-big { max-width:94%; }
+.vdbx-ship-head { flex:0 1 auto; width:calc(var(--vdbx-loa,112) * 1.1px); max-width:42%; color:var(--text); align-self:flex-end; }
+.vdbx-none { position:relative; margin:0 0 60px; font-size:18px; }
+.vdbx-scene-wait .vdbx-none { padding:0 40px; }
+.vdbx-deep { background:#004564; color:#EAF3F5; padding:14px 40px 32px; border-radius:0 0 16px 16px; }
+.vdbx-deep-head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:14px; }
+.vdbx-deep-head h3 { margin:0; font-size:24px; font-weight:800; color:#fff; }
+.vdbx-arrows { display:flex; gap:8px; }
+.vdbx-arrows button { width:48px; height:48px; border:1.5px solid #EAF3F5; border-radius:50%; background:none; color:#EAF3F5; display:grid; place-items:center; cursor:pointer; }
+.vdbx-fresh { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:20px 40px; }
+.vdbx-fresh p { margin:0 0 6px; font-size:17px; line-height:1.35; }
+.vdbx-link { min-height:44px; padding:0; border:0; background:none; color:#FFC67D; font:inherit; font-weight:500; text-decoration:underline; text-underline-offset:4px; cursor:pointer; text-align:left; }
+.vdbx-back { flex:none; min-height:44px; padding:0 20px; border:1.5px solid var(--text); border-radius:24px; background:transparent; color:var(--text); font:inherit; font-weight:500; cursor:pointer; }
+/* the card: «Vessel condition» and «Company» first, the other six as bars; all out of 10 */
+.vdbx-marks, .vdbx-crew { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:24px 48px; align-items:start; }
+.vdbx-main { display:flex; flex-wrap:wrap; gap:16px 40px; }
+.vdbx-main strong { display:block; font-size:46px; line-height:1; font-weight:800; letter-spacing:-0.03em; color:var(--accent); }
+[data-theme="dark"] .vdbx-main strong { color:var(--text); }
+.vdbx-main-name { display:block; margin-top:6px; font-weight:600; }
+.vdbx-main-sub { font-size:14px; color:var(--text2); }
+.vdbx-score { margin:16px 0 0; color:var(--text2); }
+.vdbx-bars { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.vdbx-bars li { display:grid; grid-template-columns:minmax(0,1fr) 96px 34px; align-items:center; gap:14px; min-height:30px; }
+.vdbx-bars strong { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+.vdbx-bar { height:6px; border-radius:3px; background:var(--border); }
+.vdbx-bar i { display:block; height:6px; border-radius:3px; background:var(--accent); }
+[data-theme="dark"] .vdbx-bar i { background:var(--text); }
+.vdbx-few { margin:0; font-size:17px; }
+.vdbx-dot-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 16px; min-height:44px; }
+.vdbx-dots { display:flex; flex-wrap:wrap; gap:5px; }
+.vdbx-dots i { width:12px; height:12px; border-radius:50%; box-sizing:border-box; border:2px solid var(--text2); }
+.vdbx-dots i.on { background:currentColor; border-color:currentColor; }
+.vdbx-dots-n { font-weight:600; }
+.vdbx-note { margin:10px 0 0; font-size:14px; color:var(--text2); }
+.vdbx-quotes { display:flex; flex-direction:column; gap:14px; font-size:17px; }
+.vdbx-quote { margin:0; padding:16px 20px; border-radius:4px 20px 20px 20px; background:var(--surface); }
+.vdbx-locked { background:transparent; border:2px dashed var(--text2); }
+/* the roadstead view of the card: the sea stands over the pane, the marks read as its depth */
+.vdb-card733[data-view="raid"] .vdb-head-main h2 { font-size:34px; line-height:1.05; font-weight:800; letter-spacing:-0.02em; }
+.vdb-card733[data-view="raid"] .vdbx-scene-one { margin-bottom:-12px; }
+.vdb-card733[data-view="raid"] .vdb-pane[data-qa="vdb-pane-reviews"], .vdb-card733[data-view="raid"] .vdb-pane[data-qa="vdb-pane-crew"] { background:#004564; color:#EAF3F5; padding:18px 32px 28px; border-radius:0 0 16px 16px; }
+.vdb-card733[data-view="raid"] .vdb-pane .vdbx-main strong { color:#fff; }
+.vdb-card733[data-view="raid"] .vdb-pane .vdbx-main-sub, .vdb-card733[data-view="raid"] .vdb-pane .vdbx-score, .vdb-card733[data-view="raid"] .vdb-pane .vdbx-note { color:#CFE1E8; }
+.vdb-card733[data-view="raid"] .vdb-pane .vdbx-bar { background:#2B6580; }
+.vdb-card733[data-view="raid"] .vdb-pane .vdbx-bar i { background:#EAF3F5; }
+.vdb-card733[data-view="raid"] .vdb-pane .vdbx-dots i { border-color:#8FB4C1; }
+.vdb-card733[data-view="raid"] .vdb-pane .vdbx-dots i.on { border-color:#EAF3F5; background:#EAF3F5; }
+.vdb-card733[data-view="raid"] .vdb-pane .vdbx-quote { background:#0B5673; }
+.vdb-card733[data-view="raid"] .vdb-pane .vdbx-locked { background:transparent; border-color:#8FB4C1; }
+.vdb-card733[data-view="raid"] .vdb-pane .review-impact-strip { background:#0B5673; color:#EAF3F5; border-color:#2B6580; }
+.vdb-card733[data-view="raid"] .vdb-pane .review-impact-strip strong { color:#fff; }
+@media (max-width:700px) {
+  .vdbx-strip { padding:32px 24px 29px; gap:52px; }
+  .vdbx-ship-strip { width:calc(var(--vdbx-loa,112) * 1.2px); }
+  .vdbx-scene { min-height:250px; border-radius:12px 12px 0 0; }
+  .vdbx-scene-one { min-height:190px; }
+  .vdbx-deep { padding:12px 16px 24px; border-radius:0 0 12px 12px; }
+  .vdbx-deep-head h3 { font-size:20px; }
+  .vdbx-arrows { display:none; }
+  .vdbx-tools { justify-content:flex-start; }
+  .vdbx-one { padding:24px 12px 24px; }
+  .vdb-card733[data-view="raid"] .vdb-head-main h2 { font-size:26px; }
+  .vdb-card733[data-view="raid"] .vdb-pane[data-qa="vdb-pane-reviews"], .vdb-card733[data-view="raid"] .vdb-pane[data-qa="vdb-pane-crew"] { padding:16px 16px 24px; }
+  .vdbx-main strong { font-size:38px; }
+}
+@media (prefers-reduced-motion:reduce) { .vdbx-scene { transition:none; } }
