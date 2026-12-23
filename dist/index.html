@@ -13212,7 +13212,8 @@ function pilotJobsPaintDetail(){
         +'<div id="pj-response">'+jobsProfileRespondHtml(p,b.endpoint,b.identity,receipt)+'</div>'
         // Case 932 (owner 21.12.2026): «Apply» and a second «Apply now» stood one above the other. The one button to apply is in
         // the response block, after the lines about the recipient; the bar under the card stays only to show a sent response.
-        +(receipt?'<div class="jr-foot"><button type="button" class="sp-action sp-wide" data-pj-view onclick="document.getElementById(\'pj-response\').scrollIntoView({block:\'center\',behavior:\'smooth\'})">'+t('View application','Посмотреть отклик')+'</button></div>':'')+'</article>';
+        // Case 975: the one button that shows a delivered response is in the response block; the bar under the card is gone.
+        +'</article>';
 }
 
 async function renderMobileJobs(){
@@ -32566,17 +32567,20 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     // the card. And there is NO sentence about irreversibility here — that
     // sentence exists to be read while the choice is still open, and this choice
     // was made.
+    // Case 975 (owner 23.12.2026): a delivered response is said in words - «Application delivered» - and has ONE button,
+    // the one that shows it. Apply is not drawn at all: a grey Apply beside a green line read as a broken button
+    // (case 930). The handler still refuses a repeat on the receipt, whatever reaches it.
     if(receipt){
         var rState=jobsRespondReceiptState(receipt);
-        h+='<button type="button" class="btn btn-accent btn-sm" data-qa="jobs-respond-btn"'
-          +' id="jobs-respond-btn-'+escAttr(pid)+'" disabled aria-disabled="true"'
-          +' data-receipt-source="'+escAttr(String(receipt.source||''))+'"'
-          +' onclick="jobsRespondToProfile(\''+jsString(pid)+'\')">'
-          +esc(tr('jobs.profiles.respond'))+'</button>';
+        h+='<div data-qa="jobs-respond-delivered" data-receipt-source="'+escAttr(String(receipt.source||''))+'"'
+          +' style="font-size:16px;font-weight:700;color:var(--green);">'+esc(ru?'Отклик доставлен':'Application delivered')+'</div>';
         h+='<div data-qa="jobs-respond-status" id="jobs-respond-status-'+escAttr(pid)+'"'
           +' role="status" data-respond-state="'+escAttr(rState)+'"'
-          +' style="font-size:12px;margin-top:8px;line-height:1.45;">'
+          +' style="font-size:12px;margin-top:6px;line-height:1.45;">'
           +jobsRespondStatusHtml(rState, jobsRespondReceiptText(receipt))+'</div>';
+        h+='<button type="button" class="btn btn-accent" data-qa="jobs-application-view"'
+          +' style="display:block;width:100%;font-size:16px;font-weight:700;padding:12px;border-radius:10px;margin-top:10px;"'
+          +' onclick="jobsApplicationSheet(\''+jsString(pid)+'\')">'+esc(ru?'Посмотреть отклик':'View application')+'</button>';
         return h+'</div>';
     }
 
@@ -32642,6 +32646,42 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
     return h+'</div>';
 }
 
+// Case 975: the one button of a delivered response opens THIS response - which job, which agency, what the server
+// confirmed and what was sent. Only what this device knows: the receipt and the card it belongs to.
+function jobsApplicationSheet(profileId){
+    var pid=String(profileId||''), p=jobsProfileById(pid), receipt=jobsProfileReceiptById(pid);
+    if(!p||!receipt)return;
+    var ru=getUiLang()==='ru', old=document.getElementById('jobs-application-sheet');
+    if(old)old.remove();
+    var rows=[[ru?'Вакансия':'Job',[String(p.rank||''),(typeof jobsVesselTypeLabel==='function'?jobsVesselTypeLabel(p.vessel_type):String(p.vessel_type||''))].filter(Boolean).join(' • ')],
+        [ru?'Агентство':'Agency',jobsProfileRecipientName(p)],
+        [ru?'Статус':'Status',(ru?'Отклик доставлен. ':'Application delivered. ')+jobsRespondReceiptText(receipt)],
+        [ru?'Что передано':'What was sent',ru?'Ваше полное CV (имя и фамилия, дата рождения, должность, гражданство, контакты, сертификаты, стаж), возраст, стаж по должностям и адрес почты для связи.'
+            :'Your full CV (name and surname, date of birth, rank, nationality, contacts, certificates, sea service), your age, your sea time by rank, and your contact e-mail.'],
+        [ru?'Что не передано':'What was not sent',ru?'Сканы паспорта, паспорта моряка и других документов, остальной профиль.'
+            :'Scans of your passport, seaman\'s book or other documents, and the rest of your profile.'],
+        [ru?'Что дальше':'What happens next',ru?'Агентство оценит отклик и свяжется с вами по почте из профиля. Отправлять его ещё раз не нужно.'
+            :'The agency assesses the application and contacts you by the e-mail in your profile. There is no need to send it again.']
+    ].filter(function(x){ return x[1]; });
+    var dialog=document.createElement('dialog');
+    dialog.id='jobs-application-sheet'; dialog.className='pj-sheet'; dialog.setAttribute('data-qa','jobs-application-sheet');
+    dialog.setAttribute('data-profile-id',pid);
+    dialog.innerHTML='<h2 style="margin:0 0 10px;font-size:18px;">'+esc(ru?'Ваш отклик':'Your application')+'</h2>'
+        +rows.map(function(x){ return '<div style="margin:0 0 10px;line-height:1.45;"><small style="display:block;color:var(--text2);">'+esc(x[0])+'</small><span>'+esc(x[1])+'</span></div>'; }).join('')
+        +'<button type="button" class="sp-btn sp-wide" data-dismiss>'+esc(ru?'Закрыть':'Close')+'</button>';
+    dialog.onclick=function(ev){ if(ev.target===dialog||ev.target.closest('[data-dismiss]'))dialog.close(); };
+    dialog.onclose=function(){ dialog.remove(); };
+    document.body.appendChild(dialog);
+    if(typeof dialog.showModal==='function')dialog.showModal(); else dialog.setAttribute('open','');
+}
+// Case 975: once the response is delivered the block is drawn again from the receipt, so the pressed screen and the
+// screen after a cold start are one and the same.
+function jobsRespondRedraw(pid){
+    var p=jobsProfileById(pid), b=jobsProfilesLastRender, receipt=jobsProfileReceiptById(pid);
+    var box=document.getElementById('jobs-respond-status-'+pid), block=box&&box.closest?box.closest('[data-qa="jobs-profile-respond"]'):null;
+    if(!p||!b||!receipt||!block)return;
+    block.outerHTML=jobsProfileRespondHtml(p,b.endpoint,b.identity,receipt);
+}
 // Owner 10.12.2026 (tasks/084): the agency receives the candidate's name. A profile that has none is asked
 // for it here, once, right above Apply; the press saves it to the profile and it is never asked again.
 function jobsNameMissing(identity){
@@ -33227,6 +33267,7 @@ async function jobsRespondToProfile(profileId){
         published_version:(ack.published_version===null||ack.published_version===undefined)
             ?null:ack.published_version
     });
+    jobsRespondRedraw(pid);   // case 975
 }
 
 // Case 930 (owner 22.12.2026: «Делай счётчик»). In the week of 15-21.12.2026 sixty-three seafarers were active and one

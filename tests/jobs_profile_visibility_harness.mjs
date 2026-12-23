@@ -3748,6 +3748,11 @@ const EN_IRREVERSIBLE = 'A response cannot be withdrawn. Once it is delivered, t
 const RU_OK = 'Агентство получило ваш отклик.';
 const RU_ALREADY = 'Ваш отклик уже доставлен. Повторное нажатие ничего нового не отправит.';
 
+// Case 975 (owner 23.12.2026): a delivered response has no Apply at all - the words «Application delivered» and ONE button
+// that shows the response.
+const DELIVERED = (html) => !html.includes('data-qa="jobs-respond-btn"') && html.includes('data-qa="jobs-respond-delivered"')
+  && (html.match(/data-qa="jobs-application-view"/g) || []).length === 1;
+
 // ---- CALIBRATION FIRST. Without this pair the whole section could be green
 // over a driver that cannot see the button at all, and "the receipt hides it"
 // would be a claim about nothing.
@@ -3769,10 +3774,10 @@ ok(!rc0.sectionHtml.includes('data-receipt-source'),
 
 // ---- D10: the screen after a cold start on a CONFIRMED delivery -------------
 const rc1 = await renderJobsScreen({ profiles: [PROFILE_MATCH], receipts: mapOf(RECEIPT_ACK) });
-ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc1.sectionHtml),
-  'RC1 (D10) with a receipt the button is DEAD — drawn and disabled, at the place where he pressed');
-ok(/data-qa="jobs-respond-btn"[^>]*aria-disabled="true"/.test(rc1.sectionHtml),
-  'RC1b and it says so to a screen reader too');
+ok(DELIVERED(rc1.sectionHtml),
+  'RC1 (D10) with a receipt Apply is NOT drawn: «Application delivered» and the one button that shows it (case 975)');
+ok(DELIVERED(rc1.sectionHtml),
+  'RC1b and nothing dead is left for a screen reader either');
 ok(!rc1.sectionHtml.includes(EN_IRREVERSIBLE),
   'RC1c (D10) and the irreversibility warning is NOT printed — that sentence is for a choice still open');
 ok(rc1.sectionHtml.includes(EN_OK),
@@ -3783,6 +3788,12 @@ ok(rc1.sectionHtml.includes('data-respond-state="ok"'),
   'RC1f and the line carries the same state attribute the handler writes on a delivery');
 ok(rc1.sectionHtml.includes('data-receipt-source="acknowledgement"'),
   'RC1g and the card says which kind of receipt restored it');
+ok(rc1.sectionHtml.includes('>Application delivered<') && rc1.sectionHtml.includes('>View application<')
+  && /data-qa="jobs-application-view"[^>]*onclick="jobsApplicationSheet\(/.test(rc1.sectionHtml),
+  'RC1i (975) the block says «Application delivered» and its one button opens this response');
+ok(/function jobsApplicationSheet\(profileId\)[\s\S]{0,400}jobsProfileReceiptById\(pid\)/.test(html)
+  && !/data-pj-view/.test(html),
+  'RC1j (975) the sheet is drawn from the receipt of this very job; the second «View application» bar under the card is gone');
 // The version is the server's or it is absent — never a substitute.
 const rc1n = await renderJobsScreen({ profiles: [PROFILE_MATCH], receipts: mapOf(RECEIPT_ACK_NO_VERSION) });
 ok(rc1n.sectionHtml.includes(EN_OK) && !rc1n.sectionHtml.includes(EN_VERSION),
@@ -3790,8 +3801,9 @@ ok(rc1n.sectionHtml.includes(EN_OK) && !rc1n.sectionHtml.includes(EN_VERSION),
 
 // ---- the same screen in Russian ---------------------------------------------
 const rc2 = await renderJobsScreen({ profiles: [PROFILE_MATCH], receipts: mapOf(RECEIPT_ACK), lang: 'ru' });
-ok(rc2.sectionHtml.includes(RU_OK) && /data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc2.sectionHtml),
-  'RC2 and the restored screen is in Russian for a Russian seafarer, button equally dead');
+ok(rc2.sectionHtml.includes('>Отклик доставлен<') && rc2.sectionHtml.includes('>Посмотреть отклик<'), 'RC2b (975) and the words are Russian');
+ok(rc2.sectionHtml.includes(RU_OK) && DELIVERED(rc2.sectionHtml),
+  'RC2 and the restored screen is in Russian for a Russian seafarer, no Apply either');
 
 // ---- the 409 receipt: the sentence the product ALREADY says ------------------
 const rc3 = await renderJobsScreen({ profiles: [PROFILE_MATCH], receipts: mapOf(RECEIPT_ALREADY) });
@@ -3801,8 +3813,8 @@ ok(!rc3.sectionHtml.includes(EN_OK),
   'RC3b and NOT the confirmation sentence: a 409 is not an acknowledgement');
 ok(rc3.sectionHtml.includes('data-respond-state="gone"'),
   'RC3c and it keeps the non-retryable state of that refusal');
-ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc3.sectionHtml) && !rc3.sectionHtml.includes(EN_IRREVERSIBLE),
-  'RC3d dead button, no irreversibility warning');
+ok(DELIVERED(rc3.sectionHtml) && !rc3.sectionHtml.includes(EN_IRREVERSIBLE),
+  'RC3d no Apply, no irreversibility warning');
 const rc3ru = await renderJobsScreen({ profiles: [PROFILE_MATCH], receipts: mapOf(RECEIPT_ALREADY), lang: 'ru' });
 ok(rc3ru.sectionHtml.includes(RU_ALREADY),
   'RC3e and in Russian it is the Russian sentence that already exists');
@@ -3880,14 +3892,14 @@ const rc8 = boot({ profiles: [PROFILE_MATCH], receipts: mapOf(RECEIPT_ACK), iden
 try { await rc8.sandbox.showJobs(); } catch (e) { /* section V's claim, not this one */ }
 await settle();
 rc8.sandbox.jobsJustResponded[PROFILE_MATCH.profile_id] = true; rc8.sandbox.jobsFeedRedraw(); await settle();   // #12: the job answered in this session
-ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc8.profilesHost.innerHTML)
+ok(DELIVERED(rc8.profilesHost.innerHTML)
   && rc8.profilesHost.innerHTML.includes(EN_OK),
   'RC8 a vault with NO identity still shows the delivery it already made — the receipt is read BEFORE the identity step');
 ok(!rc8.profilesHost.innerHTML.includes('data-qa="jobs-identity-step"'),
   'RC8b and it is not asked for a Skipi ID for a response the server already holds');
 const rc8redrawn = rc8.sandbox.jobsProfilesRerenderIdentity(IDENTITY_READY);
 ok(rc8redrawn === true, 'RC8c the identity redraw really ran');
-ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc8.profilesHost.innerHTML)
+ok(DELIVERED(rc8.profilesHost.innerHTML)
   && rc8.profilesHost.innerHTML.includes(EN_OK),
   'RC8d (D12) and AFTER that redraw the receipt is still there — the state does not live only until the first claim');
 // And a receipt is read before the OTHER early return too: an answer that can no
@@ -3914,7 +3926,7 @@ await rc9.sandbox.jobsRespondToProfile(PROFILE_MATCH.profile_id);
 await settle();
 ok(rc9.state.submits.length === 1, 'RC9b the press really delivered (the driver is not inert)');
 ok(rc9.sandbox.jobsProfilesRerenderIdentity(IDENTITY_READY) === true, 'RC9c and a redraw ran afterwards');
-ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc9.profilesHost.innerHTML)
+ok(DELIVERED(rc9.profilesHost.innerHTML)
   && rc9.profilesHost.innerHTML.includes(EN_OK),
   'RC9d (D17) and the redraw shows the delivery — a receipt learned in this session is not lost by a redraw');
 // The same for the 409 that produces a receipt, and NOT for the conflict whose
@@ -3928,7 +3940,7 @@ await settle();
 await rc9c.sandbox.jobsRespondToProfile(PROFILE_MATCH.profile_id);
 await settle();
 rc9c.sandbox.jobsProfilesRerenderIdentity(IDENTITY_READY);
-ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(rc9c.profilesHost.innerHTML)
+ok(DELIVERED(rc9c.profilesHost.innerHTML)
   && rc9c.profilesHost.innerHTML.includes(EN_ALREADY),
   'RC9e (D17) an already-delivered 409 also survives a redraw in the same session');
 const rc9u = boot({
@@ -4253,9 +4265,9 @@ for (const [lang, already, earlier] of [['en', EN_ALREADY, EN_EARLIER], ['ru', R
      || !/\d/.test(line),
     `RV3d (${lang}) and no "delivered against published version N" phrasing reaches this branch`);
   // THE BUTTON STAYS DEAD. This branch decides nothing about responding again.
-  ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(r.sectionHtml)
-    && /data-qa="jobs-respond-btn"[^>]*aria-disabled="true"/.test(r.sectionHtml),
-    `RV4 (${lang}) (D10) and the button is still drawn and DEAD — no version disagreement revives it`);
+  ok(DELIVERED(r.sectionHtml)
+    && DELIVERED(r.sectionHtml),
+    `RV4 (${lang}) (D10) and Apply is still not drawn — no version disagreement revives it`);
 }
 
 // CALIBRATION of the whole section: the acknowledgement branch MUST still print
@@ -4269,8 +4281,8 @@ for (const [lang, okSentence] of [['en', EN_OK], ['ru', RU_OK]]) {
     `RV5b (${lang}) CALIBRATION — and still names the version THE SERVER gave (${RECEIPT_ACK.published_version}), which is why that branch is untouched`);
   ok(!line.includes(EN_EARLIER) && !line.includes(RU_EARLIER),
     `RV5c (${lang}) and does NOT carry the "cannot say which version" sentence — there the version is known`);
-  ok(/data-qa="jobs-respond-btn"[^>]*\sdisabled/.test(r.sectionHtml),
-    `RV5d (${lang}) (D10) the button is dead in this branch too`);
+  ok(DELIVERED(r.sectionHtml),
+    `RV5d (${lang}) (D10) no Apply in this branch too`);
 }
 
 // One sentence pair, one function: the pressed screen and the restored screen
