@@ -1,7 +1,7 @@
 // Chartering set of a port in Port DB — tasks/040 (case 328; the rule of tasks/039, cases 329 and 337).
 //
-// Owner, 29.11.2026: «нам нужно оставить только один модуль портов (наш) но забрать из модуля портов который мы
-// позаимствовали из шипнекста полезную структуру данных»; «следующее можно тоже самое сделать с портами».
+// Owner, 29.11.2026: only one module of ports stays (ours), with the useful structure of a chartering port record;
+// «следующее можно тоже самое сделать с портами».
 // A chartering account has one place about ports — Port DB: the port of the shared UN/LOCODE list and under it
 // the account's own chartering set, kept in the records the module reads (`items/ports`). No «Ports» tile of the module.
 
@@ -22,6 +22,10 @@ const moduleJs = read('dist', 'skipi-chartering.js');
 const start = html.indexOf('// [chartering-vessel-set:begin]');
 const end = html.indexOf('// [chartering-port-set:end]');
 ok(start > 0 && end > start && html.indexOf('// [chartering-port-set:begin]') > start, 'the block was located in dist/index.html');
+// Case 979 (owner 23.12.2026): no shipped file names the third-party service, in any spelling or letter case.
+const thirdParty = new RegExp(['ship', 'ne?xt|', '\u0448\u0438\u043f', '\u043d\u0435?\u043a\u0441\u0442'].join(''), 'i');
+ok(fs.readdirSync(path.join(ROOT, 'dist')).filter((f) => /\.(html|js|css|json)$/.test(f)).every((f) => !thirdParty.test(read('dist', f))),
+    '979: no file of dist names the third-party service');
 
 // ---- a fake page over the real Port DB screen and the real port list ----------
 const els = {};
