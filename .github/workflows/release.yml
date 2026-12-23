@@ -8,8 +8,9 @@
 #   * Linux release MUST succeed even when Windows Authenticode signing is
 #     broken or unconfigured. For closed testing we still build an unsigned
 #     Windows installer; only the Tauri updater artifact is minisign-signed.
-#   * Windows test builds are mandatory from v0.4.106 onward. macOS builds
-#     are paused from 2026-05-12 to save GitHub Actions minutes.
+#   * Windows test builds are mandatory from v0.4.106 onward. macOS is
+#     built about once a week (job `macos-cadence`, 2026-12-23) to save
+#     GitHub Actions minutes.
 #   * A post-publish validation job (`verify-release`) downloads the
 #     just-published latest.json and asserts version, URLs, sigs.
 
@@ -262,10 +263,44 @@ jobs:
   # Secrets: APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD,
   # APPLE_API_KEY (key id), APPLE_API_ISSUER, APPLE_API_KEY_P8 (base64 .p8).
   # ----------------------------------------------------------------------
+  # Cadence (owner 23.12.2026, GitHub Actions minutes): macOS is built about
+  # once a week, not on every release. `macos-cadence` looks for the newest
+  # earlier release that carries a macOS updater archive; the macOS job runs
+  # only when that release is 6 or more days old (or none exists). On the
+  # releases in between the job is skipped: latest.json has no darwin entry,
+  # Macs stay on their version until the next weekly build.
+  # ----------------------------------------------------------------------
+  macos-cadence:
+    name: macOS cadence (about once a week)
+    runs-on: ubuntu-22.04
+    outputs:
+      build: ${{ steps.due.outputs.build }}
+    steps:
+      - name: Is a macOS build due
+        id: due
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          LAST="$(gh api "repos/${REPO}/releases?per_page=100" --jq \
+            '[.[] | select(.tag_name != env.TAG) | select(any(.assets[]; .name | endswith(".app.tar.gz")))][0] | "\(.tag_name) \(.published_at)"')"
+          BUILD=true
+          if [ -n "$LAST" ] && [ "$LAST" != "null null" ]; then
+            AGE=$(( ( $(date -u +%s) - $(date -u -d "${LAST#* }" +%s) ) / 86400 ))
+            echo "last macOS build: ${LAST% *}, ${AGE} full days ago"
+            if [ "$AGE" -lt 6 ]; then BUILD=false; fi
+          else
+            echo "no earlier release with a macOS build"
+          fi
+          echo "build=${BUILD}" >> "$GITHUB_OUTPUT"
+          echo "macOS build on this release: ${BUILD}" >> "$GITHUB_STEP_SUMMARY"
+
   build-macos:
     name: Build (macOS universal, signed + notarized)
-    if: ${{ true }}
-    needs: [syntax-check, version-check, guarded-main-check]
+    if: ${{ needs.macos-cadence.outputs.build == 'true' }}
+    needs: [syntax-check, version-check, guarded-main-check, macos-cadence]
     runs-on: macos-15
     steps:
       - name: Checkout
