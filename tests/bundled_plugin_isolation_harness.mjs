@@ -5366,24 +5366,24 @@ const CV_DL = '/sdcard/Download/';
 }
 
 {
-  section('№260 — VM drill: empty-field hint without navigation (mutations (j)/(n)), RU/EN');
+  section('№260 / 973 — VM drill: empty fields of the CV are filled from the phone (was: a hint that sent to the desktop), RU/EN');
   try {
     const { html } = await bootCv();
-    ok(!html.includes('filled on desktop') && !html.includes('заполняется на десктопе'), '(j) full profile → no hint');
+    ok(!html.includes('filled on desktop') && !html.includes('заполняется на десктопе') && !html.includes('mobile-cv-fill'), '(j) full profile → no hint and no button');
     const { html: h2 } = await bootCv({ personal: { ...CV_PERSONAL_FULL, middle_name: '' } });
-    ok(h2.includes('Some fields are filled on desktop: Settings → Seafarer profile'), '(j) empty middle_name → EN hint «Some fields are filled on desktop: Settings → Seafarer profile»');
+    ok(/data-qa="mobile-cv-fill"[^>]*onclick="SeafarerPilot\.open\(\)">Fill in the empty fields</.test(h2) && !h2.includes('filled on desktop'), '(j) / 973 empty middle_name → the button «Fill in the empty fields» opens the seafarer\'s profile; nothing sends to a desktop');
     ok(cvFieldValue(h2, 'Middle name') === '--', "empty field renders '--'");
-    ok(!h2.includes("mobileShow('profile')") && !h2.includes('openSettings('), "(n) the hint navigates nowhere — no mobileShow('profile') / openSettings( in #mobile-main");
-    const hintAt = h2.indexOf('Some fields are filled on desktop');
-    ok(hintAt > 0 && hintAt < h2.indexOf('<div class="mobile-cv-paper">'), '(j) the hint is placed above the form');
-    ok((h2.match(/Some fields are filled on desktop/g) || []).length === 1, 'exactly one hint line');
+    ok(!h2.includes("mobileShow('profile')") && !h2.includes('openSettings('), "(n) the button does not lead to «Trust rating» or to Settings — no mobileShow('profile') / openSettings( in #mobile-main");
+    const hintAt = h2.indexOf('data-qa="mobile-cv-fill"');
+    ok(hintAt > 0 && hintAt < h2.indexOf('<div class="mobile-cv-paper">'), '(j) the button is placed above the form');
+    ok((h2.match(/data-qa="mobile-cv-fill"/g) || []).length === 1, 'exactly one such button');
     const { html: h3 } = await bootCv({ personal: { ...CV_PERSONAL_FULL, middle_name: '' }, lang: 'ru' });
-    ok(h3.includes('Часть полей заполняется на десктопе: Settings → Seafarer profile') && !h3.includes('Some fields are filled'), '(j) RU hint «Часть полей заполняется на десктопе: Settings → Seafarer profile»');
+    ok(h3.includes('>Заполнить пустые поля<') && !h3.includes('Fill in the empty fields') && !h3.includes('на десктопе'), '(j) / 973 RU: «Заполнить пустые поля»');
     ok(cvLabelAt(h3, 'Marital status') > 0 && h3.includes('Passports, Licenses &amp; Certificates'), 'RU UI keeps the English form labels (the form is a document for the employer)');
     const { html: h4 } = await bootCv({ personal: { ...CV_PERSONAL_FULL, marital_status: '' } });
-    ok(h4.includes('Some fields are filled on desktop'), '(j) empty marital_status also triggers the hint');
+    ok(h4.includes('data-qa="mobile-cv-fill"'), '(j) empty marital_status also brings the button');
     const { html: h5 } = await bootCv({ data: cvDataFixture({ personal: { rank: '' } }), personal: { ...CV_PERSONAL_FULL, rank: '' } });
-    ok(h5.includes('Some fields are filled on desktop') && cvFieldValue(h5, 'Position') === '--', '(j) empty Position → hint + «--»');
+    ok(h5.includes('data-qa="mobile-cv-fill"') && cvFieldValue(h5, 'Position') === '--', '(j) empty Position → the button + «--»');
   } catch (e) { ok(false, '№260 hint drill crashed: ' + e.message); }
 }
 
@@ -8485,6 +8485,15 @@ async function s1Boot(map, consent, opts) {
   ok(st.demo === true && /data-qa="trust-score-demo"/.test(s.trustScoreCardHtml(st)) && /Demo data — an example, not your rating\./.test(s.trustScoreDetailsHtml(st)), 'trust: demo data is marked as an example');
   // Where it is shown and what a tap does.
   ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /el\.innerHTML=trustScoreDetailsHtml\(st,true\);/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, the action inside it');
+  { // case 973: two dead ends - the CV sent a phone user to a computer, and «Trust rating» lit the Profile tab of the bar
+    ok(/data-qa="mobile-cv-fill"[^>]*onclick="SeafarerPilot\.open\(\)"/.test(String(s.renderMobileCv)) && /Fill in the empty fields/.test(String(s.renderMobileCv)),
+      '973: empty fields of the CV are filled from the phone - a button opens the seafarer\'s profile');
+    const keepRail = s.hoodRail;
+    s.hoodRail = () => ['jobs', 'vessel', 'apps', 'profile'];
+    ok(s.hoodTabOf('profile') === 'home' && s.hoodTabOf('seafarerProfile') === 'profile' && s.hoodTabOf('seafarerProfile/edit') === 'profile' && s.hoodTabOf('jobs') === 'jobs',
+      '973: «Trust rating» is a screen of the Home grid; the Profile tab is lit only for the seafarer\'s profile');
+    s.hoodRail = keepRail;
+  }
   { // case 973, Mailings: a step with one available way out of two is not a choice - it is skipped, and the counter is honest
     const keep = { result: s.lastAgencyDbResult, loading: s.agencyDbLoading, stats: s.agencyDbStats, step: s.mobileDispatchStep, tab: s.dispatchTab, skipped: s.mobileDispatchChooseSkipped, lang: s.getUiLang };
     let allowed = 0;
