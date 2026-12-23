@@ -11505,5 +11505,89 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(HTML.includes("if(typeof btn.closest==='function'&&btn.closest('#hm-grid'))return;") && HTML.includes("if(typeof homeJobsSet==='function')homeJobsSet(n);"), 'case 969: on the themed home a held finger moves the tile instead of showing a hint; the jobs number is the one of the bar');
 }
 
+// ---- case 969, part 2: «Watch», «Cargo», «Voyage» and the choice of the theme — the same base under each ----
+{
+  const src = (HTML.match(/\/\/ \[home-themes-969:begin\][\s\S]*?\/\/ \[home-themes-969:end\]/) || [''])[0];
+  const store = {};
+  const box = {
+    console, JSON, Math, Date, Promise, Array, Object, String, Number, isFinite, setTimeout, clearTimeout,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    document: { getElementById: () => null, hidden: false },
+    window: {}, lang: 'ru', netOffline: false, allDocs: [], summary: { loaded: true, missing: 0 }, shown: [], _notif: { unread: 0 },
+    MOBILE_HOME_LAYOUT_KEY: 'skipi-mobile-home-layout-v1',
+  };
+  vm.createContext(box);
+  vm.runInContext(`function getUiLang(){return lang} function hoodTabsOn(){return true} function mobileEsc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+    function classify(d){return d.state} function docNotApplicable(d){return !!d.na} function requiredDocumentSummary(){return summary} function mobileShow(v){shown.push(v)} function mobileHintRelease(){} function notifOpen(){shown.push('bell')}
+    function workDateValue(w,k){return w[k]||''} function latestSeaService(l){return l.slice().sort(function(a,b){return String(b.sign_off||b.sign_on).localeCompare(String(a.sign_off||a.sign_on))})[0]||null}
+    function renderMobileHome(){shown.push('render')}` + src, box);
+  const run = (code) => vm.runInContext(code, box);
+  const iso = (days) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+  ok(JSON.stringify(run('HOME_THEMES_READY')) === '["deck","watch","cargo","voyage"]' && !src.includes('new Function') && !/\beval\(/.test(src), 'case 969: four themes — «Палуба», «Вахта», «Груз», «Рейс»; nothing in them needs eval (the page\'s policy forbids it)');
+  // the matters: one list for every theme
+  ok(run('homeMatters().length') === 0, 'case 969: with nothing to attend to the list of matters is empty — none is invented');
+  box.allDocs = [{ file_name: 'a', state: 'critical' }, { file_name: 'b', state: 'warning' }, { file_name: 'c', state: 'expired' }];
+  box.summary = { loaded: true, missing: 2 }; box._notif = { unread: 3 };
+  run("homeUi.jobs=5; homeUi.space={vessel:{imo:'9000001',name:'MV Heron'},crew:18,since:'" + iso(-30) + "',at:Date.now(),notice:{id:'n1',text:'Drill at 15:30'}}");
+  let m = run('homeMatters().map(function(x){return x.id+"|"+x.head+"|"+x.yes})');
+  ok(JSON.stringify(m) === JSON.stringify(['notice:n1|Новое объявление на доске судна|Прочитать', 'expired:1|1 документ просрочен|Открыть', 'near:1|1 документ истекает в течение 30 дней|Открыть', 'gap:2|Нет 2 обязательных документов|Добавить', 'jobs:5|5 вакансий подходят вашему профилю|Показать', 'bell:3|3 новых уведомления|Открыть']),
+    'case 969: the matters are the notice of the board, the documents (expired, running out, missing), the jobs that fit and the bell — in that order');
+  // «Watch»
+  store['skipi-home-theme-v1'] = 'watch';
+  let scene = run('homeSceneHtml()');
+  ok(/data-qa="home-watch"/.test(scene) && />Дело 1 из 6</.test(scene) && /data-qa="home-watch-head">Новое объявление на доске судна</.test(scene) && /data-qa="home-watch-later"[^>]*>Позже</.test(scene) && /data-qa="home-watch-do"[^>]*>Прочитать</.test(scene) && /<span>На борту<\/span><strong>MV Heron</.test(scene), 'case 969 «Вахта»: one matter at a time with its number, two answers, and where the person is');
+  run('homeWatchAnswer(-1)'); scene = run('homeSceneHtml()');
+  ok(/data-qa="home-watch-head">1 документ просрочен</.test(scene) && />Дело 2 из 6</.test(scene) && />Отложено</.test(scene) && scene.includes('data-qa="home-watch-undo"'), 'case 969 «Вахта»: «Позже» puts the matter off, the next one comes, and the step can be taken back');
+  run('homeWatchUndo()');
+  ok(/data-qa="home-watch-head">Новое объявление на доске судна</.test(run('homeSceneHtml()')), 'case 969 «Вахта»: «Вернуть» brings the matter back');
+  run('homeWatchAnswer(1)');
+  ok(box.shown.at(-1) === 'myvessel' && store['skipi-home-notice-seen-v1'] === 'n1' && run('homeWatchQueue().length') === 5, 'case 969 «Вахта»: the right answer opens the place of the matter; the matter does not come back');
+  run('for(var i=0;i<5;i++)homeWatchAnswer(-1)'); scene = run('homeSceneHtml()');
+  ok(/class="hw hw-calm"/.test(scene) && /data-qa="home-watch-head">Без замечаний</.test(scene) && scene.includes('Отложено: 5 дел.') && scene.includes('Дальше по срокам: 1 документ в ближайшие 90 дней.') && scene.includes('data-qa="home-watch-back"'), 'case 969 «Вахта»: with everything answered — «Без замечаний», what was put off, what comes next by validity');
+  run('homeWatchAnswer(-1)');
+  ok(run('homeWatchQueue().length') === 5, 'case 969 «Вахта»: «Отложенные» returns them to the queue');
+  // «Cargo»
+  store['skipi-home-theme-v1'] = 'cargo';
+  scene = run('homeSceneHtml()');
+  ok(/data-qa="home-cargo-now"[\s\S]*?data-qa="home-cargo-text">1 документ просрочен<[\s\S]*?<span>ещё 4<[\s\S]*?data-qa="home-cargo-do"[^>]*>Открыть<[\s\S]*?data-qa="home-cargo-later"[^>]*>Позже</.test(scene), 'case 969 «Груз»: the card over the deck carries the same matters, one at a time');
+  ok(JSON.stringify(run('homeSizes()')) === '{"docs":"l","experience":"w","profile":"w"}' && run("homeCargoGroup('docs')") === 0 && run("homeCargoGroup('ports')") === 1 && run("homeCargoGroup('academy-learner')") === 2 && run("homeCargoGroup('claude')") === 3, 'case 969 «Груз»: Documents is the big container, Experience and Trust rating the wide ones; the colour tells the group');
+  run("homeSizeSet('cv','w'); homeSizeSet('cv','huge'); homeHoldSet('ports',true); homeHoldSet('ports',true)");
+  ok(run('homeSizes().cv') === 'w' && JSON.stringify(run('homeHold()')) === '["ports"]' && run('homeCargoChanged()') === true, 'case 969 «Груз»: a size and the hold are kept on the device; an unknown size is refused; a tile is in the hold once');
+  let fact = run("JSON.stringify(homeCargoFact('docs'))");
+  ok(fact === '{"big":"2","fact":"требуют продления","more":"Ещё 1 за 90 дней, 2 не хватает","hot":true}', 'case 969 «Груз»: the Documents container counts what runs out and what is missing');
+  run("homeUi.work=[{vessel_name:'MV Old',sign_on:'2024-01-01',sign_off:'2024-06-01'},{vessel_name:'MV Last',sign_on:'2025-01-01',sign_off:'2025-06-01'},{position:'shore'}]");
+  ok(run("JSON.stringify(homeCargoFact('experience'))") === '{"big":"2","fact":"контракта","more":"Последний: «MV Last»","hot":false}' && run("homeCargoFact('ports')") === null, 'case 969 «Груз»: the Experience container counts the contracts; a section with nothing known says nothing');
+  run("homeUi.order=['docs','ports']; homeUi.edit=true; homeUi.sel='docs'");
+  let foot = run('homeFootHtml()');
+  ok(/data-qa="home-cargo-edit"[\s\S]*?data-qa="home-size-l" aria-pressed="true" aria-label="Большой"[\s\S]*?data-qa="home-hold-put"[^>]*>В трюм</.test(foot) && foot.includes('data-qa="home-order-reset"'), 'case 969 «Груз»: a picked tile shows its three sizes and «В трюм»; «По умолчанию» is offered once anything was changed');
+  ok(/data-qa="home-hold-ports"[^>]*aria-label="Достать из трюма: ports"/.test(run('homeCargoHullHtml()')), 'case 969 «Груз»: what is in the hold is named in the hull and comes back by a tap');
+  run('homeEditReset()');
+  ok(!('skipi-home-size-v1' in store) && !('skipi-home-hold-v1' in store), 'case 969 «Груз»: «По умолчанию» empties the hold and resets the sizes too');
+  store['skipi-home-theme-v1'] = 'deck'; run("homeUi.edit=true; homeUi.sel='docs'");
+  ok(!run('homeFootHtml()').includes('home-cargo-edit'), 'case 969: the sizes and the hold belong to «Груз» — the other themes show every tile');
+  run("homeUi.edit=false; homeUi.sel=''");
+  // «Voyage»
+  store['skipi-home-theme-v1'] = 'voyage';
+  box.allDocs = [{ file_name: 'a', has_expiry: true, valid_to: iso(40), title: 'Medical <b>certificate</b>', state: 'warning' }, { file_name: 'b', has_expiry: true, valid_to: iso(200), title: 'GMDSS', state: 'valid' }, { file_name: 'c', has_expiry: true, valid_to: iso(900), title: 'Far', state: 'valid' }, { file_name: '', has_expiry: true, valid_to: iso(10), title: 'No file', state: 'critical' }];
+  scene = run('homeSceneHtml()');
+  ok(/data-qa="home-voyage-kick">31-й день рейса</.test(scene) && /data-qa="home-voyage-head">Когда списание\?</.test(scene) && scene.includes('Дата не задана.') && /<label for="hv-date">Дата списания</.test(scene) && (scene.match(/<circle /g) || []).length === 2, 'case 969 «Рейс»: aboard — the day of the voyage, the question of the sign-off, and the documents that run out within the line (a document with no file is not drawn)');
+  run("homeVoyageFlag('" + iso(60) + "')"); scene = run('homeSceneHtml()');
+  ok(/data-qa="home-voyage-head">До списания 60 дней</.test(scene) && scene.includes('До этой даты истечёт: Medical &lt;b&gt;certificate&lt;/b&gt;.') && !scene.includes('<b>certificate</b>') && scene.includes('data-qa="home-voyage-clear"'), 'case 969 «Рейс»: the date the person sets tells how many days are left and which documents run out before it — as text');
+  run("homeVoyageFlag('nonsense')");
+  ok(/Когда списание\?/.test(run('homeSceneHtml()')), 'case 969 «Рейс»: a value that is not a date clears the date');
+  run("homeUi.space={vessel:null,crew:0,since:'',at:Date.now(),notice:null}; homeUi.work=[{vessel_name:'MV Last',sign_on:'" + iso(-200) + "',sign_off:'" + iso(-38) + "'}]; homeVoyageFlag('" + iso(20) + "')");
+  scene = run('homeSceneHtml()');
+  ok(/data-qa="home-voyage-kick">Дома 38 дней</.test(scene) && /data-qa="home-voyage-head">Готов в рейс с \d+ [а-я]+ \d{4}</.test(scene) && scene.includes('До этой даты документы в порядке. 5 вакансий подходят вашему профилю.') && />MV Last</.test(scene) && /<label for="hv-date">Готов в рейс с даты</.test(scene), 'case 969 «Рейс»: ashore — the days at home, the date of readiness (kept apart from the sign-off date), the last contract on the line and the jobs that fit');
+  ok(JSON.parse(store['skipi-home-voyage-date-v1']).ashore === iso(20) && !('aboard' in JSON.parse(store['skipi-home-voyage-date-v1'])), 'case 969 «Рейс»: the dates are kept on the device');
+  // the choice
+  let sheet = run('homeThemeSheetHtml()');
+  ok(/role="dialog" aria-modal="true" aria-label="Тема главного экрана"/.test(sheet) && (sheet.match(/class="ht-pick"/g) || []).length === 4 && /data-qa="home-theme-voyage" aria-pressed="true"/.test(sheet) && />Палуба<[\s\S]*?>Вахта<[\s\S]*?>Груз<[\s\S]*?>Рейс</.test(sheet), 'case 969: the sheet offers the four themes by name and marks the one in use');
+  run("homeUi.order=['cv','docs']; homeOrderKeep(); homeThemePick('deck')");
+  ok(store['skipi-home-theme-v1'] === 'deck' && box.shown.at(-1) === 'render' && store['skipi-home-order-v2'] === '["cv","docs"]', 'case 969: a picked theme is kept on the device and the home is built again; the order of the tiles goes with the person');
+  run("homeThemePick('nonsense')");
+  ok(store['skipi-home-theme-v1'] === 'deck', 'case 969: an unknown theme is not taken');
+  ok(!/\.ht-overlay \{[^}]*inset:0/.test(HTML) && /\.ht-overlay \{ position:fixed; left:0; right:0; bottom:0;/.test(HTML) && HTML.includes('env(safe-area-inset-bottom,0px)'), 'case 969: the choice is a sheet at the foot of the screen, clear of the home bar — not one more full-screen layer');
+}
+
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
