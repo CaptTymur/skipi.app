@@ -27719,7 +27719,8 @@ function renderMobilePorts(){
 // The tab and the tile open THIS screen; the earlier «join by a code from the ship's computer»
 // screen (showMyVessel and the myVessel* functions around it) is no longer routed to.
 function vesselSpaceDeps(){
-    return { lang: getUiLang, toast: showToast, api: {
+    // @skipi/vessel 0.2.7 (case 970): after «I signed off» the review of the contract on that vessel opens
+    return { lang: getUiLang, toast: showToast, afterLeave: function(v){ if(v&&v.imo)contractReviewFromImo(v.imo); }, api: {
         me: function(){ return invoke('vessel_space_me'); },
         lookup: function(imo){ return invoke('vessel_space_lookup', { imo: imo }); },
         checkIn: function(imo, name){ return invoke('vessel_space_checkin', { imo: imo, name: name }); },
