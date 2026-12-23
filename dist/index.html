@@ -13419,15 +13419,24 @@ function introRun(role){
 }
 // Right after the profile opens: ask the accounts server whether this account is due its introduction; mark it shown
 // whatever the person does with it. No network, a demo or an older server — nothing is shown.
+// Case 977 (owner 23.12.2026): a new crewing manager must reach the first vacancy within a minute. The introduction is
+// marked shown the moment it opens — a visit left without Skip does not bring it back — and it never opens over work
+// the person has already begun: a press or a key while the server was being asked means no introduction this time.
+var introActed=false;
+function introWatch(){
+    introActed=false;
+    try{ ['pointerdown','keydown'].forEach(function(k){ document.addEventListener(k,function(){ introActed=true; },{capture:true,once:true}); }); }catch(e){}
+}
 async function introMaybe(role){
     var r=null;
+    introWatch();
     try{
         r=await Promise.race([invoke('notifications_list'),new Promise(function(ok){ setTimeout(function(){ ok(null); },6000); })]);
     }catch(e){ return false; }
     if(!r||r.intro!==true||!INTRO_STEPS[role])return false;
-    var acted=await introRun(role);
     invoke('intro_seen').catch(function(e){ logError('intro_seen',e); });
-    return acted;
+    if(introActed)return false;
+    return await introRun(role);
 }
 // Settings → «Show introduction»: the same steps again, on request; nothing is asked of or told to the server.
 function introShowAgain(){
