@@ -212,7 +212,9 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   const metaOf = (name) => ((host.innerHTML.split('data-qa="vdb-recent-row"').find((r) => r.includes(name)) || '').split('class="vdb-row-meta">')[1] || '').split('</div>')[0];
   ok(metaOf('ESPERITA') === '2 reviews', 'case 973: with one type chosen a row does not repeat that type, and «small sample» is not said in every row — got «' + metaOf('ESPERITA') + '»');
   feed.vdbRecentToggle('Container');
-  ok(rows() === 3 && host.innerHTML.includes('IRENES RAINBOW') && JSON.parse(kept['skipi-vdb-recent-types-v1']).length === 2, 'case 504: another type is added by a tap and the choice is kept on the device');
+  ok(rows() === 3 && host.innerHTML.includes('IRENES RAINBOW') && !('skipi-vdb-recent-types-v1' in kept)
+    && /aria-pressed="true" onclick="vdbRecentToggle\('Container'\)"/.test(host.innerHTML) && /aria-pressed="true" onclick="vdbRecentToggle\('Bulk Carrier'\)"/.test(host.innerHTML) && /data-qa="vdb-recent-type-all" aria-pressed="false"/.test(host.innerHTML),
+    'case 504: another type — one outside his profile — is added by a tap; case 985: the pressed filters are the types the list shows, and the choice is not written to the device');
   feed.vdbRecentAll();
   ok(rows() === 4, 'case 504: «All types» shows every rated vessel');
   ok(metaOf('JOLLY EXPRESS') === 'RoRo · 1 review' && metaOf('ESPERITA') === 'Bulk Carrier · 2 reviews', 'case 973: with all types shown each row names its type — got «' + metaOf('JOLLY EXPRESS') + '»');
@@ -223,8 +225,25 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
       'case 973: on the phone the feed is a plain list — a thin line under a row, no side bar and no plate');
     ok(/#mobile-vdb-list \.vdb-section\s*\{[^}]*border:\s*0/.test(css), 'case 973: on the phone the feed has no frame around the list');
   }
+  // case 985 (owner 23.12.2026): every opening starts from the vessel types of the profile — all of them
+  kept['skipi-vdb-recent-types-v1'] = '[]';   // a choice an earlier version of the app kept
+  personal = { preferred_vessel_types: 'bulk_carrier, RoRo' };
   await feed.loadRecentVesselReviews();
-  ok(rows() === 4, 'case 504: the kept choice is used when the screen opens again');
+  ok(rows() === 3 && host.innerHTML.includes('MAI TAI') && host.innerHTML.includes('ESPERITA') && host.innerHTML.includes('JOLLY EXPRESS') && !host.innerHTML.includes('IRENES RAINBOW')
+    && /aria-pressed="true" onclick="vdbRecentToggle\('Bulk Carrier'\)"[^>]*>Bulk Carrier · my type</.test(host.innerHTML) && /aria-pressed="true" onclick="vdbRecentToggle\('RoRo'\)"[^>]*>RoRo · my type</.test(host.innerHTML)
+    && /data-qa="vdb-recent-type-all" aria-pressed="false"/.test(host.innerHTML) && !('skipi-vdb-recent-types-v1' in kept),
+    'case 985: the list opens on every vessel type of the profile — a review of any of them is shown — whatever was chosen before; the old kept choice is dropped');
+  feed.vdbRecentToggle('RoRo');
+  ok(rows() === 2 && !host.innerHTML.includes('JOLLY EXPRESS') && /aria-pressed="false" onclick="vdbRecentToggle\('RoRo'\)"/.test(host.innerHTML), 'case 985: a type of the profile can be switched off, and the list follows');
+  feed.vdbRecentKeep = true;   // what opening a vessel of the list sets
+  await feed.loadRecentVesselReviews();
+  ok(rows() === 2 && !host.innerHTML.includes('JOLLY EXPRESS'), 'case 985: coming back from a vessel of the list keeps the filters the person set');
+  await feed.loadRecentVesselReviews();
+  ok(rows() === 3 && host.innerHTML.includes('JOLLY EXPRESS'), 'case 985: the next opening starts from the profile again');
+  ok(/function openVesselFromRecentReview\(imo\)\{\s*var norm=normalizeImo\(imo\);\s*if\(!norm\)return;\s*vdbRecentKeep=true;/.test(vdb), 'case 985: opening a vessel of the list marks the way back');
+  feed.vdbRecentAll();
+  ok(rows() === 4 && /data-qa="vdb-recent-type-all" aria-pressed="true"/.test(host.innerHTML), 'case 985: «All types» is one tap away and shows every rated vessel');
+  personal = { preferred_vessel_types: 'bulk_carrier' };
   delete kept['skipi-vdb-recent-types-v1']; personal = { preferred_vessel_types: 'Tanker (Chemical)' };
   await feed.loadRecentVesselReviews();
   ok(rows() === 0 && /data-qa="vdb-recent-none"/.test(host.innerHTML) && /Reviews for other types: 4/.test(host.innerHTML) && /vdbRecentAll\(\)/.test(host.innerHTML), 'case 504: no reviews of his type - said so, with the count of the others and «Show all»');
