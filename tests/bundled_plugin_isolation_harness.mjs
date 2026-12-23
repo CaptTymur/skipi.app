@@ -11511,6 +11511,33 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(JSON.stringify(run("homeOrderMerge(['cv','gone','docs'],['docs','experience','cv','claude'])")) === '["cv","docs","experience","claude"]', 'case 969: the kept order comes first, a tile new to it follows in the place the screen gave it, a tile that is not on the screen is skipped');
   ok(JSON.stringify(run("homeOrderMerge(null,['docs','cv'])")) === '["docs","cv"]', 'case 969: with nothing kept the order is the one the screen builds — what people arranged in the rows before is not lost');
   ok(JSON.stringify(run("homeOrderPlace(['a','b','c','d'],'d',0)")) === '["d","a","b","c"]' && JSON.stringify(run("homeOrderPlace(['a','b','c','d'],'a',9)")) === '["b","c","d","a"]' && JSON.stringify(run("homeOrderPlace(['a','b'],'x',0)")) === '["a","b"]', 'case 969: a tile is put on any place; past the end is the end; an unknown tile moves nothing');
+  {
+    // case 982 (owner 23.12.2026): a tile moved to a free cell leaves its place empty — the grid does not close up
+    const j = (code) => JSON.stringify(run(code));
+    ok(j("homeOrderPut(['docs','experience','cv','packages','mail'],'experience',6)") === '["docs","","cv","packages","mail","","experience"]', 'case 982: a tile put into a free cell of the last row leaves a gap where it stood; the tiles beside it keep their places');
+    ok(j("homeOrderPut(['docs','','cv'],'cv',1)") === '["docs","cv"]' && j("homeOrderPut(['docs','','cv'],'docs',2)") === '["docs","","cv"]', 'case 982: another tile can be put into the gap later; a cell that is taken is not a free cell');
+    ok(j("homeSlotMove(['docs','','cv','packages'],'packages',1)") === '["docs","packages","cv"]' && j("homeSlotMove(['docs','','cv','packages'],'docs',2)") === '["","cv","docs","packages"]' && j("homeSlotMove(['docs','cv'],'cv',1)") === '["docs","cv"]',
+      'case 982: over a free cell the tile takes it; over another tile it takes that place and the row moves up, as before');
+    ok(j("homeOrderMerge(['docs','','cv','gone','','mail'],['docs','mail','cv','claude'])") === '["docs","","cv","","mail","claude"]' && j("homeOrderMerge(['docs','cv','',''],['docs','cv'])") === '["docs","cv"]',
+      'case 982: the gaps are kept with the order; a tile new to it follows the last one; gaps after the last tile are nothing');
+    run("localStorage.setItem(HOME_ORDER_KEY, JSON.stringify(['docs','','cv']))");
+    ok(j('homeOrderLoad()') === '["docs","","cv"]', 'case 982: the gap is read back from the device after the app is opened again');
+    run("homeUi.order=['docs','','cv']; homeOrderKeep()");
+    ok(store['skipi-home-order-v2'] === '["docs","","cv"]', 'case 982: the gap is written to the device with the order');
+    run("homeUi.order=['a','b','c','d','e']; homeUi.edit=true");
+    ok(run('homeSlots()') === 8 && run("(homeUi.order=['a','b','c','d'],homeSlots())") === 8 && run("(homeUi.edit=false,homeSlots())") === 4, 'case 982: while rearranging the last row is shown to its end — and one more row when it is full — so there is always a free cell; outside the edit mode there is none');
+    run("homeUi.edit=true; homeUi.order=['a','b','c','d','e']");
+    ok(run("homeMoveTo('b',7)") === true && j('homeUi.order') === '["a","","c","d","e","","","b"]' && run("homeMoveTo('b',99)") === false && run("homeMoveTo('e',1)") === true && j('homeUi.order') === '["a","e","c","d","","","","b"]',
+      'case 982: the move is kept as it is made — the tile in the free cell, the gap behind it; past the last cell is the last cell');
+    ok(store['skipi-home-order-v2'].indexOf('["a","e","c","d","","","","b"') === 0, 'case 982: and it is on the device at once');
+    run("homeUi.sel='b'; homeMove(-1)");
+    ok(j('homeUi.order') === '["a","e","c","d","","","b"]', 'case 982: an arrow moves the picked tile one cell, into a free one too');
+    ok(/\.hm-gap \{[^}]*min-height:/.test(HTML) && /\.hm-grid\.hm-editing \.hm-gap \{[^}]*dashed/.test(HTML) && /\.home-cargo \.hm-gap \{ display:none; \}/.test(HTML), 'case 982: an empty cell holds its place in the grid and is outlined while rearranging; the containers of «Cargo» have no cells');
+    ok(src.includes("var cell=over&&over.closest?over.closest('#hm-grid [data-home-tile], #hm-grid [data-home-gap]'):null;") && src.includes('homeSlotMove(d.base,d.key,slot)') && src.includes('d.base=homeUi.order.slice();'),
+      'case 982: a drag is counted from the places the tiles had when it began — passing over other tiles on the way to a free cell moves none of them');
+    ok(src.includes("var gap=ev.target.closest('[data-home-gap]');") , 'case 982: with a tile picked, a tap on a free cell puts it there');
+    run("homeUi.edit=false; homeUi.sel=''; homeUi.order=[]"); delete store['skipi-home-order-v2'];
+  }
   run("homeUi.order=['cv','docs']; localStorage.setItem(HOME_ORDER_KEY, JSON.stringify(['docs','skipi-projects','cv'])); homeOrderKeep()");
   ok(store['skipi-home-order-v2'] === '["cv","docs","skipi-projects"]', 'case 969: the order is kept on the device; a tile that is off the screen now keeps a place for its return');
   ok(run("homeTileKey({getAttribute:function(k){return k==='data-mview'?'docs':null}})") === 'docs' && run("homeTileKey({getAttribute:function(k){return k==='data-qa'?'menu-tile-profile':null}})") === 'profile' && run("homeTileKey({getAttribute:function(){return null}})") === '', 'case 969: every tile of the home has a key — the module tiles and the ones that used to be pinned under them');
