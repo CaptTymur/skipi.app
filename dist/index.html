@@ -2150,6 +2150,7 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .mobile-menu.home-themed > .mobile-menu-pilots { margin-top:10px; }
 .mobile-menu.home-deck { background:#004564; color:#EAF3F5; }
 .hm-scene { position:relative; flex:none; overflow:hidden; height:242px; color:#0B2530; }
+.hm-pill-theme { padding:0 16px; }
 .hm-stage { position:absolute; left:0; top:0; width:390px; height:242px; transform-origin:0 0; transition:background .8s; font-size:13px; line-height:1.35; }
 .hm-sea { position:absolute; left:0; top:106px; width:390px; height:90px; pointer-events:none; }
 .hm-deep { position:absolute; left:0; right:0; top:195px; height:47px; background:#004564; pointer-events:none; }
@@ -2194,6 +2195,117 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .hm-status.hm-toast { color:#FFB454; }
 .hm-edit-text { flex:1; margin:0; font-size:13px; line-height:17px; }
 @media (prefers-reduced-motion:reduce) { .hm-grid.hm-editing .fam-app-tile .fam-app-icon-box { animation:none !important; } .hm-grid .fam-app-tile, .hm-stage { transition:none; } }
+/* Case 969, part 2: the themes «Watch» and «Voyage», and the sheet where the theme is picked. */
+.hm-scene.hm-flow { height:auto; overflow:visible; }
+.hm-foot .hm-pills { display:flex; gap:8px; }
+.mobile-menu.home-watch { background:#F2F5F6; color:#0B2530; }
+.mobile-menu.home-voyage { background:#DDE9E9; color:#0B2530; }
+.home-watch .hm-grid .fam-app-tile, .home-voyage .hm-grid .fam-app-tile, .home-watch .hm-grid .fam-app-tile .fam-app-label, .home-voyage .hm-grid .fam-app-tile .fam-app-label { color:#0B2530; }
+.home-watch .hm-grid .fam-app-tile .fam-app-icon-box { background:#FFFFFF; color:#004564; border-radius:14px; box-shadow:inset 0 0 0 1px #D5DEE2; }
+.home-voyage .hm-grid .fam-app-tile .fam-app-icon-box { background:#C3D9DF; color:#0B2530; border-radius:16px; }
+.home-watch .hm-grid.hm-editing .fam-app-tile.hm-sel .fam-app-icon-box, .home-watch .hm-grid .fam-app-tile.hm-drag .fam-app-icon-box,
+.home-voyage .hm-grid.hm-editing .fam-app-tile.hm-sel .fam-app-icon-box, .home-voyage .hm-grid .fam-app-tile.hm-drag .fam-app-icon-box { background:#FFFFFF; box-shadow:0 0 0 3px #004564; }
+.home-watch .hm-status, .home-voyage .hm-status { color:#4A5B64; }
+.home-watch .hm-status.hm-toast, .home-voyage .hm-status.hm-toast { color:#A34A00; }
+.home-watch .hm-scene button:focus-visible, .home-voyage .hm-scene button:focus-visible, .home-watch .hm-foot button:focus-visible, .home-voyage .hm-foot button:focus-visible, .home-watch .hm-grid .fam-app-tile:focus-visible, .home-voyage .hm-grid .fam-app-tile:focus-visible { outline-color:#004564; }
+.hw { padding:6px 16px 16px; background:#0B2530; color:#fff; transition:background .8s; }
+.hw.hw-calm { background:#004564; }
+.hw-head, .hv-head { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; }
+.hw-where, .hv-where { min-width:0; min-height:44px; display:flex; flex-direction:column; justify-content:center; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.hw-where span, .hv-where span { font-size:12px; line-height:15px; color:#A9C1CB; }
+.hw-where strong, .hv-where strong { font-size:16px; line-height:20px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:240px; }
+.hw-off, .hv-off { font-size:12px; line-height:15px; font-weight:600; color:#FFB454; text-align:right; }
+.hw-top { display:flex; align-items:center; gap:10px; min-height:44px; }
+.hw-marks { display:flex; gap:4px; }
+.hw-m { width:6px; height:16px; border-radius:3px; background:#fff; }
+.hw-m.hw-next { background:#FFFFFF47; } .hw-m.hw-done { background:#FFB454; } .hw-m.hw-later { background:transparent; box-shadow:inset 0 0 0 1.5px #C3D5DC; }
+.hw-count { font-size:13px; font-weight:600; white-space:nowrap; }
+.hw-out { flex:1; min-width:0; text-align:right; font-size:12px; color:#A9C1CB; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hw-undo { min-height:44px; padding:0 2px; border:0; background:none; color:#FFB454; font:inherit; font-size:13px; font-weight:600; text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
+.hw-card { min-height:128px; }
+.hw-kick, .hv-kick { margin:0; font-size:13px; line-height:18px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:#FFB454; }
+.hw-card h2, .hv-text h2 { margin:4px 0 6px; font-size:26px; line-height:30px; font-weight:800; letter-spacing:-.01em; color:#fff; }
+.hw-calm .hw-card h2 { font-size:36px; line-height:42px; }
+.hw-card p:last-child, .hv-text p:last-child { margin:0; font-size:14px; line-height:19px; color:#C3D5DC; }
+.hw-go { display:flex; gap:10px; min-height:44px; margin-top:10px; }
+.hw-go button { flex:1 1 0; height:48px; border-radius:24px; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+.hw-no { border:1.5px solid #C3D5DC; background:transparent; color:#fff; }
+.hw-yes { border:1.5px solid #FFB454; background:#FFB454; color:#0B2530; }
+.hv { padding:6px 0 14px; background:#004564; color:#fff; }
+.hv-head, .hv-text, .hv-date { padding-left:16px; padding-right:16px; }
+.hv-text { min-height:112px; }
+.hv-track { overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; scrollbar-width:none; margin-top:4px; }
+.hv-track::-webkit-scrollbar { display:none; }
+.hv-track text { font-family:inherit; }
+.hv-date { display:flex; align-items:center; gap:10px; margin-top:8px; flex-wrap:wrap; }
+.hv-date label { font-size:13px; font-weight:600; }
+.hv-date input { flex:1 1 150px; min-width:0; height:44px; padding:0 14px; border:1.5px solid #EAF3F5; border-radius:22px; background:transparent; color:#fff; font:inherit; font-size:15px; color-scheme:dark; }
+.hv-clear { height:44px; padding:0 14px; border:0; background:none; color:#FFB454; font:inherit; font-size:14px; font-weight:600; text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
+.hv button:focus-visible, .hv input:focus-visible, .hv-track:focus-visible, .hw button:focus-visible { outline:3px solid #FFB454 !important; outline-offset:2px; }
+.ht-overlay { position:fixed; left:0; right:0; bottom:0; z-index:140; font-family:inherit; color:#0B2530; }
+.ht-sheet { box-sizing:border-box; padding:20px 16px calc(22px + env(safe-area-inset-bottom,0px)); border-radius:22px 22px 0 0; background:#fff; box-shadow:0 -8px 40px #0B253066; animation:ht-up .28s cubic-bezier(.2,.9,.3,1); }
+.ht-sheet h2 { margin:0 4px 16px; font-size:20px; line-height:24px; font-weight:800; letter-spacing:-.02em; color:#0B2530; }
+.ht-row { display:flex; gap:6px; }
+.ht-pick { flex:1 1 0; min-width:0; padding:0; border:0; background:none; color:#0B2530; font:inherit; font-size:14px; font-weight:500; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:8px; }
+.ht-art { display:block; padding:3px; border-radius:15px; box-shadow:0 0 0 1px #C9D4DA; }
+.ht-art svg { display:block; border-radius:12px; max-width:100%; height:auto; }
+.ht-pick[aria-pressed=true] { font-weight:700; }
+.ht-pick[aria-pressed=true] .ht-art { box-shadow:0 0 0 3px #E08A1E; }
+.ht-done { width:100%; height:50px; margin-top:18px; padding:0; border:0; border-radius:25px; background:#004564; color:#fff; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+.ht-overlay button:focus-visible { outline:3px solid #E08A1E; outline-offset:2px; }
+@keyframes ht-up { from { transform:translateY(100%); } to { transform:none; } }
+@media (prefers-reduced-motion:reduce) { .ht-sheet { animation:none; } .hw { transition:none; } }
+/* Case 969, part 2: the theme «Cargo» — containers of three sizes, a card over the deck, the hull with the hold. */
+.mobile-menu.home-cargo { background:#DDE9E9; color:#0B2530; }
+.hc { padding:0 15px; min-height:112px; }
+.hc-off { margin:0; padding-top:6px; font-size:12px; font-weight:600; }
+.hc-now { position:relative; margin-top:10px; padding:10px 12px; border-radius:6px; background:#FFB454; color:#0B2530; }
+.hc-now > i { position:absolute; top:-10px; width:2px; height:10px; background:#0B2530; } .hc-now > i:first-child { left:26px; } .hc-now > i:nth-child(2) { right:26px; }
+.hc-now-top { display:flex; align-items:flex-start; gap:10px; }
+.hc-now-top p { flex:1; margin:0; min-height:36px; font-size:14px; line-height:18px; font-weight:600; }
+.hc-now-top span { flex:none; font-size:12px; line-height:18px; white-space:nowrap; }
+.hc-now-go { display:flex; gap:8px; margin-top:6px; }
+.hc-now-go button { flex:1; height:44px; padding:0 8px; border-radius:6px; font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+.hc-a { border:0; background:#0B2530; color:#fff; } .hc-b { border:1.5px solid #0B2530; background:transparent; color:#0B2530; }
+.hc-calm { margin:0; padding-top:44px; font-size:14px; line-height:18px; }
+.hc-link { min-height:44px; padding:0 2px; border:0; background:none; color:#004564; font:inherit; font-weight:600; text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
+.home-cargo .hm-grid { gap:4px; padding:10px 15px 0; grid-auto-flow:row dense; grid-auto-rows:80px; }
+.home-cargo .hm-grid .fam-app-tile { position:relative; min-height:0; height:auto; box-sizing:border-box; padding:8px 8px 6px; border-radius:6px; align-items:flex-start; justify-content:flex-start; gap:4px; text-align:left; overflow:hidden;
+    background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.08) 0 2px,transparent 2px 11px); }
+.home-cargo .hm-grid .fam-app-tile.hc-g0 { background-color:#004564; color:#fff; }
+.home-cargo .hm-grid .fam-app-tile.hc-g1 { background-color:#FFFFFF; color:#0B2530; background-image:repeating-linear-gradient(90deg,rgba(11,37,48,.07) 0 2px,transparent 2px 11px); }
+.home-cargo .hm-grid .fam-app-tile.hc-g2 { background-color:#2F6F87; color:#fff; }
+.home-cargo .hm-grid .fam-app-tile.hc-g3 { background-color:#0B2530; color:#fff; }
+.home-cargo .hm-grid .fam-app-tile .fam-app-label { color:inherit; font-size:12px; line-height:1.18; text-align:left; }
+.home-cargo .hm-grid .fam-app-tile .fam-app-icon-box { width:26px; height:26px; border-radius:0; background:none; color:inherit; }
+.home-cargo .hm-grid .fam-app-tile .fam-app-icon-box svg { width:24px; height:24px; }
+.home-cargo .hm-grid .fam-app-tile .fam-tile-meter { display:none !important; }
+.home-cargo .hm-grid .fam-app-tile.hc-w { grid-column:span 2; }
+.home-cargo .hm-grid .fam-app-tile.hc-l { grid-column:span 2; grid-row:span 2; }
+.home-cargo .hm-grid .fam-app-tile.hc-l .fam-app-label { font-size:15px; font-weight:600; }
+.home-cargo .hm-grid .fam-app-tile.hc-held { display:none; }
+.hc-fact { display:flex; flex-direction:column; text-align:left; font-size:12px; line-height:15px; }
+.hc-l .hc-fact { position:absolute; left:12px; right:12px; bottom:10px; }
+.hc-fact b { font-size:36px; line-height:38px; font-weight:800; letter-spacing:-.03em; }
+.hc-fact span { font-size:13px; line-height:17px; font-weight:500; }
+.hc-fact i { font-style:normal; opacity:.85; }
+.hc-fact.hc-hot::before { content:''; position:absolute; right:0; top:-46px; }
+.hc-l .hc-fact.hc-hot b { color:#FFB454; }
+.home-cargo .hm-grid.hm-editing .fam-app-tile .fam-app-icon-box, .home-cargo .hm-grid .fam-app-tile.hm-drag .fam-app-icon-box { animation:none !important; background:none !important; box-shadow:none !important; }
+.home-cargo .hm-grid.hm-editing .fam-app-tile { box-shadow:inset 0 0 0 1.5px rgba(11,37,48,.35); }
+.home-cargo .hm-grid.hm-editing .fam-app-tile.hm-sel, .home-cargo .hm-grid .fam-app-tile.hm-drag { box-shadow:0 0 0 3px #FFB454, 0 10px 20px #0B253055; }
+.hc-hull { margin-top:10px; padding:10px 15px 12px; background:#0B2530; color:#fff; }
+.hc-hull-row { display:flex; align-items:center; min-height:44px; }
+.hc-where { min-width:0; min-height:44px; display:flex; flex-direction:column; justify-content:center; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.hc-where span { font-size:12px; line-height:15px; color:#A9C1CB; } .hc-where strong { font-size:16px; line-height:20px; font-weight:600; }
+.hc-hold { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; font-size:13px; color:#C9D9DF; }
+.hc-chip { min-height:40px; padding:0 12px; border:1.5px solid #8FB3C0; border-radius:6px; background:transparent; color:#fff; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.hc-edit { justify-content:space-between; }
+.hc-sizes { display:flex; gap:6px; }
+.hc-sizes .hm-arrow[aria-pressed=true] { background:#0B2530; color:#fff; border-color:#0B2530; }
+.home-cargo .hm-status { color:#37525E; } .home-cargo .hm-status.hm-toast { color:#A34A00; }
+.home-cargo .hm-scene button:focus-visible, .home-cargo .hm-foot button:focus-visible, .home-cargo .hm-grid .fam-app-tile:focus-visible { outline-color:#004564; }
+.hc-hull button:focus-visible { outline:3px solid #FFB454; outline-offset:2px; }
 /* Case 362: how complete Documents and Experience are, right on the tile. */
 .fam-app-tile .fam-app-icon-box { position:relative; }
 .fam-tile-meter { display:none; position:absolute; left:9px; right:9px; bottom:4px; height:3px; border-radius:999px; background:rgba(127,127,127,.35); overflow:hidden; }
@@ -13626,7 +13738,7 @@ function mobileMenuIconTile(qa,onclick,label,hint,svg,sub,meter){
 // missing, a notice from the vessel's board, the jobs that fit the profile. Nothing in the scene is invented: a thing
 // with no data behind it is not drawn. Crewing and chartering homes are not touched.
 var HOME_ORDER_KEY='skipi-home-order-v2', HOME_THEME_KEY='skipi-home-theme-v1', HOME_SPACE_KEY='skipi-home-space-v1', HOME_NOTICE_KEY='skipi-home-notice-seen-v1';
-var HOME_THEMES_READY=['deck'];
+var HOME_THEMES_READY=['deck','watch','cargo','voyage'];
 var HOME_HULL={own:{L:170,d:'M0,-6.6 L170,-7.4 L159.8,1.98 L6.8,1.98ZM154.7,-6.6 L154.7,-9.1 L170.6,-9.9 L170,-7.4ZM3.4,-18h22.1v11.4h-22.1ZM5.6,-23.4h18.1v5.7h-18.1ZM3.8,-24.1h21.7v0.7h-21.7ZM5.2,-27h3.2v3.6h-3.2ZM28.5,-8.4h23.6v1.8h-23.6ZM53.7,-8.4h23.6v1.8h-23.6ZM78.8,-8.4h23.6v1.8h-23.6ZM104,-8.4h23.6v1.8h-23.6ZM129.1,-8.4h23.6v1.8h-23.6ZM159.2,-9.1 L159.2,-18.6 L160.4,-18.6 L160.4,-9.1ZM46.4,-23.9h2.4v15.5h-2.4ZM45.6,-25.7h4v2.2h-4ZM47.6,-24.4 L27.7,-22.9 L27.6,-23.9 L47.6,-25.4ZM68.5,-23.9h2.4v15.5h-2.4ZM67.7,-25.7h4v2.2h-4ZM69.7,-24.4 L49.8,-22.9 L49.7,-23.9 L69.7,-25.4ZM92.3,-23.9h2.4v15.5h-2.4ZM91.5,-25.7h4v2.2h-4ZM93.5,-24.4 L73.6,-22.9 L73.5,-23.9 L93.5,-25.4ZM119.5,-23.9h2.4v15.5h-2.4ZM118.7,-25.7h4v2.2h-4ZM120.7,-24.4 L100.8,-22.9 L100.7,-23.9 L120.7,-25.4Z'},
     far:[{L:88,d:'M0,-4.14 L88,-4.94 L82.72,1.24 L3.52,1.24ZM79.2,-4.14 L79.2,-6.64 L88.6,-7.44 L88,-4.94ZM1.8,-11.8h14.1v7.6h-14.1ZM3.2,-15.3h11.6v3.8h-11.6ZM2,-16h13.8v0.7h-13.8ZM2.9,-18.9h3.2v3.6h-3.2ZM18.8,-7.1h58.4v3h-58.4Z'},
         {L:82,d:'M0,-3.96 L82,-4.76 L77.08,1.19 L3.28,1.19ZM72.98,-3.96 L72.98,-6.46 L82.6,-7.26 L82,-4.76ZM1.6,-9.7h12.3v5.7h-12.3ZM2.9,-12.4h10.1v2.9h-10.1ZM1.9,-13.1h12.1v0.7h-12.1ZM2.6,-16h3.2v3.6h-3.2ZM16.9,-6.4h54v2.4h-54ZM75.7,-6.5 L75.7,-16 L76.8,-16 L76.8,-6.5Z'}]};
@@ -13696,7 +13808,7 @@ function homeFootHtml(){
     var ru=homeRu();
     if(!homeUi.edit){
         return '<div class="hm-foot-row"><button type="button" class="hm-pill" data-qa="home-rearrange" onclick="homeEditStart()"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v14M3 10h14M7.5 5.5L10 3l2.5 2.5M7.5 14.5L10 17l2.5-2.5M5.5 7.5L3 10l2.5 2.5M14.5 7.5L17 10l-2.5 2.5"></path></svg>'
-            +mobileEsc(ru?'Переставить':'Rearrange')+'</button><p role="status" class="hm-status'+(homeUi.toast?' hm-toast':'')+'" id="hm-status" data-qa="home-status">'+mobileEsc(homeUi.toast||homeStatusText())+'</p></div>';
+            +mobileEsc(ru?'Переставить':'Rearrange')+'</button>'+(HOME_THEMES_READY.length>1?'<button type="button" class="hm-pill hm-pill-theme" data-qa="home-theme" onclick="homeThemeAsk()">'+mobileEsc(ru?'Тема':'Theme')+'</button>':'')+'<p role="status" class="hm-status'+(homeUi.toast?' hm-toast':'')+'" id="hm-status" data-qa="home-status">'+mobileEsc(homeUi.toast||homeStatusText())+'</p></div>';
     }
     var sel=homeUi.sel,at=sel?homeUi.order.indexOf(sel)+1:0,name=sel?homeTileName(sel):'';
     var text=sel?name+(ru?': место '+at+' из '+homeUi.order.length:': place '+at+' of '+homeUi.order.length)
@@ -13704,7 +13816,8 @@ function homeFootHtml(){
     function arrow(dir,label,d){ return '<button type="button" class="hm-arrow" data-qa="home-move-'+dir+'" aria-label="'+mobileEsc(label)+'" onclick="homeMove('+(dir==='left'?-1:1)+')"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"></path></svg></button>'; }
     return '<div class="hm-foot-row"><p role="status" class="hm-edit-text" data-qa="home-edit-text">'+mobileEsc(text)+'</p>'
         +(sel?arrow('left',ru?'Сдвинуть «'+name+'» на место раньше':'Move «'+name+'» one place earlier','M16 10H4M9 5l-5 5 5 5')+arrow('right',ru?'Сдвинуть «'+name+'» на место позже':'Move «'+name+'» one place later','M4 10h12M11 5l5 5-5 5'):'')+'</div>'
-        +'<div class="hm-foot-row hm-foot-end">'+(homeOrderLoad()?'<button type="button" class="hm-pill" data-qa="home-order-reset" onclick="homeEditReset()">'+mobileEsc(ru?'По умолчанию':'Default order')+'</button>':'')
+        +homeCargoEditHtml()
+        +'<div class="hm-foot-row hm-foot-end">'+(homeOrderLoad()||homeCargoChanged()?'<button type="button" class="hm-pill" data-qa="home-order-reset" onclick="homeEditReset()">'+mobileEsc(ru?'По умолчанию':'Default order')+'</button>':'')
         +'<button type="button" class="hm-pill hm-amber" data-qa="home-edit-done" onclick="homeEditDone()">'+mobileEsc(ru?'Готово':'Done')+'</button></div>';
 }
 function homeFootPaint(){ var f=document.getElementById('hm-foot'); if(f)f.innerHTML=homeFootHtml(); }
@@ -13727,7 +13840,7 @@ function homeEditDone(){
 }
 // «Default order»: what the person arranged is dropped — here and in the rows of the earlier home.
 function homeEditReset(){
-    homeOrderSave(null); try{localStorage.removeItem(MOBILE_HOME_LAYOUT_KEY);}catch(e){}
+    homeOrderSave(null); try{localStorage.removeItem(MOBILE_HOME_LAYOUT_KEY);localStorage.removeItem(HOME_SIZE_KEY);localStorage.removeItem(HOME_HOLD_KEY);}catch(e){}
     homeUi.keepEdit=true; homeUi.energy=6;
     renderMobileHome();
 }
@@ -13757,6 +13870,7 @@ function homeGridClick(ev){
     homeTilesPaint(); homeFootPaint();
 }
 function homeGridKey(ev){
+    if(ev.key==='Escape'&&document.getElementById('ht-overlay')){ homeThemeClose(); return; }
     if(!homeUi.edit)return;
     var tile=ev.target&&ev.target.closest?ev.target.closest('#hm-grid [data-home-tile]'):null; if(!tile)return;
     var step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4}[ev.key]; if(!step)return;
@@ -13847,7 +13961,7 @@ function homeDataRefresh(force){
     homeUi.spaceBusy=true;
     Promise.resolve().then(function(){ return invoke('vessel_space_me'); }).then(function(res){
         var v=res&&res.vessel&&res.vessel.imo?res.vessel:null;
-        var next={vessel:v?{imo:String(v.imo),name:String(v.name||'')}:null,crew:v&&Array.isArray(res.crew)?res.crew.length:0,at:Date.now(),notice:null};
+        var next={vessel:v?{imo:String(v.imo),name:String(v.name||'')}:null,crew:v&&Array.isArray(res.crew)?res.crew.length:0,since:v?String(res.since||''):'',at:Date.now(),notice:null};
         if(!v)return next;
         return Promise.resolve().then(function(){ return invoke('vessel_notices_list',{offset:0}); }).then(function(n){
             var first=n&&Array.isArray(n.notices)?n.notices[0]:null;
@@ -13860,6 +13974,7 @@ function homeDataRefresh(force){
         homeScenePaint(); homeFootPaint();
     },function(){ homeUi.spaceBusy=false; homeUi.spaceAt=Date.now(); });
     Promise.resolve().then(function(){ return invoke('get_work_history'); }).then(function(list){
+        homeUi.work=Array.isArray(list)?list:[];
         var last=typeof latestSeaService==='function'&&Array.isArray(list)?latestSeaService(list):null,off=last?workDateValue(last,'sign_off'):'';
         var t=off?new Date(off).getTime():NaN,days=isFinite(t)?Math.floor((Date.now()-t)/864e5):null;
         homeUi.days=days!==null&&days>=0?{n:days,vessel:String(last.vessel_name||'')}:null;
@@ -13885,7 +14000,7 @@ function homeBuoys(){
     if(d.far)list.push({kind:'far',l1:docs(d.far),l2:ru?'до 90 дней':'within 90 days',aria:ru?'Истекают в ближайшие 90 дней: '+d.far:'Expire within 90 days: '+d.far});
     return list.slice(0,2);
 }
-function homeSceneHtml(){
+function homeDeckHtml(){
     var ru=homeRu(),s=homeSpaceCached(),aboard=homeAboard(),off=false; try{off=!!netOffline;}catch(e){}
     var INK='#0B2530',AMBER='#FFB454',h='';
     var notice=aboard&&s.notice&&s.notice.id!==homeNoticeSeen()?s.notice:null;
@@ -13937,6 +14052,8 @@ function homeSceneHtml(){
     });
     return h+'</div>';
 }
+// every theme draws its own scene over the same tiles
+function homeSceneHtml(){ var t=homeTheme(); return t==='watch'?homeWatchHtml():t==='voyage'?homeVoyageHtml():t==='cargo'?homeCargoHtml():homeDeckHtml(); }
 function homeNoticeOpen(){
     var s=homeSpaceCached();
     try{ if(s&&s.notice)localStorage.setItem(HOME_NOTICE_KEY,s.notice.id); }catch(e){}
@@ -13944,11 +14061,19 @@ function homeNoticeOpen(){
 }
 function homeScenePaint(){
     var el=document.getElementById('hm-scene'); if(!el)return;
-    el.innerHTML=homeSceneHtml(); homeSceneFit(); homeSceneDraw();
+    el.innerHTML=homeSceneHtml(); homeSceneFit(); homeSceneDraw(); homeCargoDress();
 }
 // The scene is drawn 390 wide and scaled to the screen.
 function homeSceneFit(){
-    var el=document.getElementById('hm-scene'),st=document.getElementById('hm-stage'); if(!el||!st||!el.clientWidth)return;
+    var el=document.getElementById('hm-scene'),st=document.getElementById('hm-stage'); if(!el)return;
+    if(el.classList)el.classList.toggle('hm-flow',!st);
+    if(!st){
+        el.style.height='';
+        // «Voyage»: the line opens with today in the middle
+        var tr=document.getElementById('hv-track'); if(tr&&tr.clientWidth&&!tr.getAttribute('data-placed')){ tr.setAttribute('data-placed','1'); tr.scrollLeft=Math.max(0,Number(tr.getAttribute('data-today'))-tr.clientWidth/2); }
+        return;
+    }
+    if(!el.clientWidth)return;
     var k=el.clientWidth/390; st.style.transform='scale('+k.toFixed(4)+')'; el.style.height=Math.round(242*k)+'px';
 }
 function homeSceneDraw(){
@@ -14001,8 +14126,257 @@ function homeThemeMount(){
     scene.innerHTML=homeSceneHtml(); menu.insertBefore(scene,menu.firstChild);
     var foot=document.createElement('div'); foot.className='hm-foot'; foot.id='hm-foot';
     homeUi.edit=!!homeUi.keepEdit; homeUi.keepEdit=false; homeUi.sel=''; homeUi.entry=homeUi.edit?homeUi.order.slice():null;
+    if(homeTheme()==='cargo'){ var hull=document.createElement('div'); hull.className='hc-hull'; hull.id='hc-hull'; hull.setAttribute('data-qa','home-hull'); menu.appendChild(hull); }
     foot.innerHTML=homeFootHtml(); menu.appendChild(foot);
+    homeCargoDress();
     homeBind(); homeTilesPaint(); homeSceneFit(); homeSceneRun(); homeDataRefresh();
+}
+// ---- case 969, part 2: the other themes draw around the same base, and the person picks one ----
+// What asks for attention, one list for every theme: built from what the app knows, never invented.
+function homeMatters(){
+    var ru=homeRu(),d=homeDocs(),s=homeSpaceCached(),list=[],unread=0;
+    function docs(n){ return ru?n+' '+homePlural(n,'документ','документа','документов'):n+(n===1?' document':' documents'); }
+    if(homeAboard()&&s.notice&&s.notice.id!==homeNoticeSeen()){
+        var text=s.notice.text.length>96?s.notice.text.slice(0,94).replace(/\s+\S*$/,'')+'…':s.notice.text;
+        list.push({id:'notice:'+s.notice.id,kick:s.vessel.name+(ru?' · доска':' · board'),head:ru?'Новое объявление на доске судна':'A new notice on the vessel\'s board',text:text,
+            yes:ru?'Прочитать':'Read',done:ru?'Прочитано':'Read',go:function(){ homeNoticeOpen(); }});
+    }
+    if(d.expired)list.push({id:'expired:'+d.expired,kick:ru?'Документы · сроки':'Documents · validity',head:ru?docs(d.expired)+' '+homePlural(d.expired,'просрочен','просрочено','просрочено'):docs(d.expired)+' expired',
+        text:ru?'Срок действия уже вышел.':'The validity has already run out.',yes:ru?'Открыть':'Open',done:ru?'Открыто':'Opened',go:function(){ mobileShow('docs'); }});
+    if(d.near)list.push({id:'near:'+d.near,kick:ru?'Документы · сроки':'Documents · validity',head:ru?docs(d.near)+' '+homePlural(d.near,'истекает','истекают','истекают')+' в течение 30 дней':docs(d.near)+(d.near===1?' expires':' expire')+' within 30 days',
+        text:d.far?(ru?'Ещё '+d.far+' — в ближайшие 90 дней.':d.far+' more within 90 days.'):'',yes:ru?'Открыть':'Open',done:ru?'Открыто':'Opened',go:function(){ mobileShow('docs'); }});
+    if(d.gap)list.push({id:'gap:'+d.gap,kick:ru?'Документы · не хватает':'Documents · missing',head:ru?'Нет '+d.gap+' '+homePlural(d.gap,'обязательного документа','обязательных документов','обязательных документов'):d.gap+(d.gap===1?' required document is':' required documents are')+' missing',
+        text:ru?'Добавить можно в разделе «Документы».':'They are added in «Documents».',yes:ru?'Добавить':'Add',done:ru?'Открыто':'Opened',go:function(){ mobileShow('docs'); }});
+    if(homeUi.jobs)list.push({id:'jobs:'+homeUi.jobs,kick:ru?'Работа · под профиль':'Jobs · for your profile',head:ru?homeUi.jobs+' '+homePlural(homeUi.jobs,'вакансия подходит','вакансии подходят','вакансий подходят')+' вашему профилю':homeUi.jobs+(homeUi.jobs===1?' job fits':' jobs fit')+' your profile',
+        text:ru?'Столько же показывает вкладка «Работа».':'The «Jobs» tab shows the same number.',yes:ru?'Показать':'Show',done:ru?'Показано':'Shown',go:function(){ mobileShow('jobs'); }});
+    try{ unread=typeof _notif!=='undefined'&&_notif?Number(_notif.unread)||0:0; }catch(e){ unread=0; }
+    if(unread)list.push({id:'bell:'+unread,kick:ru?'Уведомления':'Notifications',head:ru?unread+' '+homePlural(unread,'новое уведомление','новых уведомления','новых уведомлений'):unread+(unread===1?' new notification':' new notifications'),
+        text:ru?'Запросы агентств и ответы — в колокольчике.':'Agency requests and replies are behind the bell.',yes:ru?'Открыть':'Open',done:ru?'Открыто':'Opened',go:function(){ notifOpen(); }});
+    return list;
+}
+function homeWhereHtml(cls){
+    var ru=homeRu(),s=homeSpaceCached(),aboard=homeAboard();
+    return '<button type="button" class="'+cls+'" data-qa="home-where" onclick="mobileShow(\'myvessel\')" aria-label="'+mobileEsc(aboard?(ru?'Сейчас на борту, ':'Aboard now, ')+s.vessel.name:(ru?'Сейчас на берегу. Отметиться на судне':'Ashore now. Check in on a vessel'))+'">'
+        +'<span>'+mobileEsc(aboard?(ru?'На борту':'Aboard'):(ru?'На берегу':'Ashore'))+'</span><strong>'+mobileEsc(aboard?s.vessel.name:(ru?'Судно не отмечено':'No vessel checked in'))+'</strong></button>';
+}
+// ---- «Watch»: one matter at a time — do it or put it off ----
+homeUi.watch={later:{},done:{},last:null};
+function homeWatchQueue(){ var w=homeUi.watch; return homeMatters().filter(function(m){ return !w.later[m.id]&&!w.done[m.id]; }); }
+function homeWatchHtml(){
+    var ru=homeRu(),w=homeUi.watch,all=homeMatters(),q=homeWatchQueue(),m=q[0]||null,off=false; try{off=!!netOffline;}catch(e){}
+    var done=all.filter(function(x){return w.done[x.id];}).length,later=all.filter(function(x){return w.later[x.id];}).length,d=homeDocs(),marks='',i;
+    for(i=0;i<done;i++)marks+='<i class="hw-m hw-done"></i>';
+    for(i=0;i<later;i++)marks+='<i class="hw-m hw-later"></i>';
+    for(i=0;i<q.length;i++)marks+='<i class="hw-m'+(i?' hw-next':'')+'"></i>';
+    var count=m?(ru?'Дело '+(done+later+1)+' из '+all.length:'Matter '+(done+later+1)+' of '+all.length):all.length?(ru?done+' из '+all.length:done+' of '+all.length):(ru?'Дел нет':'Nothing to do');
+    var kick=m?m.kick:later?(ru?'Остальное отложено':'The rest is put off'):all.length?(ru?'Все дела закрыты':'Everything is done'):(ru?'Срочного нет':'Nothing urgent');
+    var horizon=d.far?(ru?'Дальше по срокам: '+d.far+' '+homePlural(d.far,'документ','документа','документов')+' в ближайшие 90 дней.':'Next by validity: '+d.far+(d.far===1?' document':' documents')+' within 90 days.'):'';
+    var text=m?m.text:(later?(ru?'Отложено: '+later+' '+homePlural(later,'дело','дела','дел')+'. ':'Put off: '+later+'. '):'')+horizon;
+    return '<div class="hw'+(m?'':' hw-calm')+'" data-qa="home-watch">'
+        +'<div class="hw-head">'+homeWhereHtml('hw-where')+(off?'<span class="hw-off" role="status" data-qa="home-offline">'+mobileEsc(homeStatusText())+'</span>':'')+'</div>'
+        +'<div class="hw-top"><span class="hw-marks" aria-hidden="true">'+marks+'</span><span class="hw-count" data-qa="home-watch-count">'+mobileEsc(count)+'</span>'
+        +'<span class="hw-out" aria-live="polite">'+mobileEsc(w.last?w.last.text:'')+'</span>'
+        +(w.last?'<button type="button" class="hw-undo" data-qa="home-watch-undo" onclick="homeWatchUndo()">'+mobileEsc(ru?'Вернуть':'Undo')+'</button>':'')+'</div>'
+        +'<div class="hw-card" aria-live="polite"><p class="hw-kick">'+mobileEsc(kick)+'</p><h2 data-qa="home-watch-head">'+mobileEsc(m?m.head:(ru?'Без замечаний':'All clear'))+'</h2><p>'+mobileEsc(text)+'</p></div>'
+        +'<div class="hw-go">'+(m?'<button type="button" class="hw-no" data-qa="home-watch-later" onclick="homeWatchAnswer(-1)">'+mobileEsc(ru?'Позже':'Later')+'</button>'
+            +'<button type="button" class="hw-yes" data-qa="home-watch-do" onclick="homeWatchAnswer(1)">'+mobileEsc(m.yes)+'</button>'
+            :later?'<button type="button" class="hw-no" data-qa="home-watch-back" onclick="homeWatchAnswer(-1)">'+mobileEsc(ru?'Отложенные':'Put off')+'</button>':'')+'</div></div>';
+}
+function homeWatchAnswer(side){
+    var w=homeUi.watch,m=homeWatchQueue()[0];
+    if(!m){ if(side<0){ w.later={}; w.last=null; homeScenePaint(); } return; }
+    if(side>0){ w.done[m.id]=1; w.last={id:m.id,text:m.done}; }
+    else{ w.later[m.id]=1; w.last={id:m.id,text:homeT('Put off','Отложено')}; }
+    homeScenePaint();
+    if(side>0){ try{ m.go(); }catch(e){} }   // a function, not a string: the page's policy allows no eval
+}
+function homeWatchUndo(){ var w=homeUi.watch,l=w.last; if(!l)return; delete w.later[l.id]; delete w.done[l.id]; w.last=null; homeScenePaint(); }
+// ---- «Voyage»: the line of time — the contracts behind, today, the documents ahead, and the date the person sets ----
+var HOME_VOYAGE_KEY='skipi-home-voyage-date-v1',HOME_MON=[['Jan','янв'],['Feb','фев'],['Mar','мар'],['Apr','апр'],['May','мая'],['Jun','июн'],['Jul','июл'],['Aug','авг'],['Sep','сен'],['Oct','окт'],['Nov','ноя'],['Dec','дек']];
+function homeDayOf(v){ var t=v?new Date(v).getTime():NaN; return isFinite(t)?Math.floor(t/864e5):null; }
+function homeDateText(day){ var d=new Date(day*864e5),m=HOME_MON[d.getUTCMonth()]; return homeRu()?d.getUTCDate()+' '+m[1]+' '+d.getUTCFullYear():d.getUTCDate()+' '+m[0]+' '+d.getUTCFullYear(); }
+function homeVoyageDate(){
+    try{ var o=JSON.parse(localStorage.getItem(HOME_VOYAGE_KEY)||'{}'),v=o&&o[homeAboard()?'aboard':'ashore']; return /^\d{4}-\d\d-\d\d$/.test(String(v||''))?v:''; }catch(e){ return ''; }
+}
+function homeVoyageFlag(value){
+    var o={}; try{ o=JSON.parse(localStorage.getItem(HOME_VOYAGE_KEY)||'{}')||{}; }catch(e){ o={}; }
+    var k=homeAboard()?'aboard':'ashore';
+    if(/^\d{4}-\d\d-\d\d$/.test(String(value||'')))o[k]=value; else delete o[k];
+    try{localStorage.setItem(HOME_VOYAGE_KEY,JSON.stringify(o));}catch(e){}
+    homeScenePaint();
+}
+function homeVoyageData(){
+    var today=Math.floor(Date.now()/864e5),s=homeSpaceCached(),aboard=homeAboard(),past=[],docs=[];
+    (Array.isArray(homeUi.work)?homeUi.work:[]).forEach(function(w){
+        if(!w||!w.vessel_name)return; var a=homeDayOf(workDateValue(w,'sign_on')),b=homeDayOf(workDateValue(w,'sign_off'));
+        if(a===null||a>today)return; past.push({name:String(w.vessel_name),a:a,b:b===null||b>today?null:b});
+    });
+    past.sort(function(x,y){return x.a-y.a;}); past=past.slice(-4);
+    try{ (allDocs||[]).forEach(function(d){ if(!d||!d.file_name||d.is_permanent||!d.has_expiry||docNotApplicable(d))return; var day=homeDayOf(d.valid_to); if(day!==null&&day>=today&&day<=today+400)docs.push({name:String(d.title||''),day:day}); }); }catch(e){}
+    docs.sort(function(x,y){return x.day-y.day;});
+    var flag=homeDayOf(homeVoyageDate()); if(flag!==null&&(flag<today||flag>today+400))flag=null;
+    var since=aboard?homeDayOf(s.since):null,last=past.length?past[past.length-1]:null;
+    return {today:today,aboard:aboard,past:past,docs:docs,flag:flag,since:since,lastOff:last&&last.b!==null?last.b:null,
+        min:Math.max(today-760,past.length?past[0].a-20:today-120),max:today+400};
+}
+function homeVoyageHtml(){
+    var ru=homeRu(),v=homeVoyageData(),K=1.2,PAD=40,W=Math.round((v.max-v.min)*K+PAD*2),off=false; try{off=!!netOffline;}catch(e){}
+    function x(d){ return Math.round(((d-v.min)*K+PAD)*10)/10; }
+    function days(n){ return ru?n+' '+homePlural(n,'день','дня','дней'):n+(n===1?' day':' days'); }
+    var kick,head,line='',before=v.flag!==null?v.docs.filter(function(d){return d.day<=v.flag;}):[];
+    if(v.aboard){
+        kick=v.since!==null?(ru?(v.today-v.since+1)+'-й день рейса':'Day '+(v.today-v.since+1)+' of the voyage'):(ru?'На борту':'Aboard');
+        head=v.flag!==null?(ru?'До списания '+days(v.flag-v.today):days(v.flag-v.today)+' to sign-off'):(ru?'Когда списание?':'When is the sign-off?');
+    }else{
+        kick=v.lastOff!==null?(ru?'Дома '+days(v.today-v.lastOff):'Ashore '+days(v.today-v.lastOff)):(ru?'На берегу':'Ashore');
+        head=v.flag!==null?(ru?'Готов в рейс с '+homeDateText(v.flag):'Ready to sail from '+homeDateText(v.flag)):(ru?'Когда готовы в рейс?':'When are you ready to sail?');
+    }
+    if(v.flag===null)line=ru?'Дата не задана. Выберите её — линия покажет, какие документы истекут раньше.':'No date set. Pick one — the line will show which documents run out before it.';
+    else if(before.length)line=(ru?'До этой даты '+homePlural(before.length,'истечёт','истекут','истекут')+': ':'Before this date '+(before.length===1?'expires: ':'expire: '))+before.slice(0,2).map(function(d){return d.name||(ru?'документ':'a document');}).join(', ')+(before.length>2?(ru?' и ещё '+(before.length-2):' and '+(before.length-2)+' more'):'')+'.';
+    else line=ru?'До этой даты документы в порядке.':'The documents hold until this date.';
+    if(!v.aboard&&homeUi.jobs)line+=' '+(ru?homeUi.jobs+' '+homePlural(homeUi.jobs,'вакансия подходит','вакансии подходят','вакансий подходят')+' вашему профилю.':homeUi.jobs+(homeUi.jobs===1?' job fits':' jobs fit')+' your profile.');
+    var g='',first=new Date(v.min*864e5),y=first.getUTCFullYear(),m=first.getUTCMonth(),i,t;
+    for(i=0;i<60;i++){
+        t=Math.floor(Date.UTC(y,m,1)/864e5); if(t>v.max)break;
+        if(t>=v.min)g+='<path d="M'+x(t)+' 96v8" stroke="#5F93A8" stroke-width="1.5"></path><text x="'+(x(t)+4)+'" y="120" font-size="11" fill="'+(m===0?'#FFFFFF':'#B5CDD6')+'" font-weight="'+(m===0?600:400)+'">'+(m===0?y:HOME_MON[m][ru?1:0])+'</text>';
+        m++; if(m>11){m=0;y++;}
+    }
+    g+='<path d="M0 96H'+W+'" stroke="#5F93A8" stroke-width="2"></path>';
+    v.past.forEach(function(c){
+        var a=x(Math.max(c.a,v.min)),b=x(c.b===null?v.today:c.b),w=Math.max(14,b-a);
+        g+='<path d="M'+a+' 84h'+w+'l-5 12h-'+(w-10)+'z" fill="#EAF3F5"></path><path d="M'+(a+3)+' 84v-9h'+Math.min(14,w-6)+'v9z" fill="#EAF3F5"></path>'
+            +'<text x="'+a+'" y="68" font-size="12" font-weight="600" fill="#FFFFFF">'+mobileEsc(c.name.length>18?c.name.slice(0,17)+'…':c.name)+'</text>';
+    });
+    v.docs.forEach(function(d){ g+='<path d="M'+x(d.day)+' 96V76" stroke="#FFB454" stroke-width="2"></path><circle cx="'+x(d.day)+'" cy="72" r="4.5" fill="#FFB454"><title>'+mobileEsc((d.name||'')+' · '+homeDateText(d.day))+'</title></circle>'; });
+    g+='<path d="M'+x(v.today)+' 30V104" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="3 4"></path><text x="'+(x(v.today)+6)+'" y="40" font-size="12" font-weight="600" fill="#FFFFFF">'+(ru?'Сегодня':'Today')+'</text>';
+    if(v.flag!==null)g+='<path d="M'+x(v.flag)+' 96V34" stroke="#FFB454" stroke-width="2"></path><path d="M'+x(v.flag)+' 34l18 6-18 6z" fill="#FFB454"></path><text x="'+(x(v.flag)+6)+'" y="60" font-size="12" font-weight="600" fill="#FFB454">'+mobileEsc(homeDateText(v.flag))+'</text>';
+    var min=new Date(v.today*864e5).toISOString().slice(0,10),max=new Date(v.max*864e5).toISOString().slice(0,10);
+    var label=v.aboard?(ru?'Дата списания':'Sign-off date'):(ru?'Готов в рейс с даты':'Ready to sail from');
+    return '<div class="hv" data-qa="home-voyage"><div class="hv-head">'+homeWhereHtml('hv-where')+(off?'<span class="hv-off" role="status" data-qa="home-offline">'+mobileEsc(homeStatusText())+'</span>':'')+'</div>'
+        +'<div class="hv-text"><p class="hv-kick" data-qa="home-voyage-kick">'+mobileEsc(kick)+'</p><h2 data-qa="home-voyage-head">'+mobileEsc(head)+'</h2><p data-qa="home-voyage-line">'+mobileEsc(line)+'</p></div>'
+        +'<div class="hv-track" id="hv-track" data-today="'+x(v.today)+'" tabindex="0" role="img" aria-label="'+mobileEsc(ru?'Линия времени: контракты, сегодня, сроки документов':'The line of time: contracts, today, document validity')+'"><svg width="'+W+'" height="130" viewBox="0 0 '+W+' 130" aria-hidden="true" style="display:block">'+g+'</svg></div>'
+        +'<div class="hv-date"><label for="hv-date">'+mobileEsc(label)+'</label><input type="date" id="hv-date" data-qa="home-voyage-date" min="'+min+'" max="'+max+'" value="'+mobileEsc(homeVoyageDate())+'" onchange="homeVoyageFlag(this.value)">'
+        +(v.flag!==null?'<button type="button" class="hv-clear" data-qa="home-voyage-clear" onclick="homeVoyageFlag(\'\')">'+mobileEsc(ru?'Убрать':'Clear')+'</button>':'')+'</div></div>';
+}
+// ---- the choice of the theme ----
+var HOME_THEME_NAMES={deck:['Deck','Палуба'],watch:['Watch','Вахта'],voyage:['Voyage','Рейс'],cargo:['Cargo','Груз']};
+var HOME_THEME_ART={
+    deck:'<rect width="76" height="112" fill="#F8DDBF"></rect><path d="M0 40q9-6 19 0t19 0t19 0t19 0V112H0Z" fill="#8FB3C0"></path><path d="M5 45V29l8-7 8 7v16Z" fill="#0B2530"></path><path d="M11 32h4v5h-4Z" fill="#FFB454"></path><path d="M40 41h24l-4 6H45ZM52 41v-7h6v7Z" fill="#0B2530"></path><path d="M0 48q9-6 19 0t19 0t19 0t19 0V112H0Z" fill="#004564"></path><g fill="#5F93A8"><rect x="9" y="60" width="11" height="11" rx="3.5"></rect><rect x="26" y="60" width="11" height="11" rx="3.5"></rect><rect x="43" y="60" width="11" height="11" rx="3.5"></rect><rect x="60" y="60" width="11" height="11" rx="3.5"></rect><rect x="9" y="80" width="11" height="11" rx="3.5"></rect><rect x="26" y="80" width="11" height="11" rx="3.5"></rect></g>',
+    watch:'<rect width="76" height="112" fill="#F2F5F6"></rect><rect width="76" height="60" fill="#0B2530"></rect><path d="M9 14h42M9 21h30" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"></path><rect x="9" y="38" width="26" height="12" rx="6" fill="none" stroke="#C3D5DC" stroke-width="1.5"></rect><rect x="41" y="38" width="26" height="12" rx="6" fill="#FFB454"></rect><g fill="#8FB3C0"><rect x="9" y="70" width="11" height="11" rx="3.5"></rect><rect x="26" y="70" width="11" height="11" rx="3.5"></rect><rect x="43" y="70" width="11" height="11" rx="3.5"></rect><rect x="60" y="70" width="11" height="11" rx="3.5"></rect><rect x="9" y="90" width="11" height="11" rx="3.5"></rect><rect x="26" y="90" width="11" height="11" rx="3.5"></rect></g>',
+    voyage:'<rect width="76" height="112" fill="#DDE9E9"></rect><rect width="76" height="58" fill="#004564"></rect><path d="M8 12h40M8 19h26" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"></path><path d="M0 44h76" stroke="#5F93A8" stroke-width="2"></path><path d="M10 38h18l-3 6H13z" fill="#EAF3F5"></path><path d="M40 44V28" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="2 2"></path><path d="M58 44V28l9 3-9 3" fill="#FFB454" stroke="#FFB454" stroke-width="1.5"></path><g fill="#8FB3C0"><rect x="9" y="70" width="11" height="11" rx="3.5"></rect><rect x="26" y="70" width="11" height="11" rx="3.5"></rect><rect x="43" y="70" width="11" height="11" rx="3.5"></rect><rect x="60" y="70" width="11" height="11" rx="3.5"></rect><rect x="9" y="90" width="11" height="11" rx="3.5"></rect><rect x="26" y="90" width="11" height="11" rx="3.5"></rect></g>',
+    cargo:'<rect width="76" height="112" fill="#DDE9E9"></rect><path d="M20 0v9M56 0v9" stroke="#0B2530" stroke-width="1.5"></path><rect x="8" y="9" width="60" height="15" rx="2" fill="#FFB454"></rect><rect x="8" y="58" width="29" height="32" rx="2" fill="#004564"></rect><rect x="39" y="75" width="29" height="15" rx="2" fill="#004564"></rect><rect x="39" y="58" width="13.5" height="15" rx="2" fill="#3F7C93"></rect><rect x="54.5" y="58" width="13.5" height="15" rx="2" fill="#FFFFFF"></rect><rect x="0" y="94" width="76" height="18" fill="#0B2530"></rect>'};
+function homeThemeSheetHtml(){
+    var ru=homeRu(),now=homeTheme(),h='';
+    HOME_THEMES_READY.forEach(function(k){
+        var name=HOME_THEME_NAMES[k][ru?1:0];
+        h+='<button type="button" class="ht-pick" data-qa="home-theme-'+k+'" aria-pressed="'+(k===now?'true':'false')+'" onclick="homeThemePick(\''+k+'\')"><span class="ht-art"><svg viewBox="0 0 76 112" width="76" height="112" aria-hidden="true">'+HOME_THEME_ART[k]+'</svg></span><span>'+mobileEsc(name)+'</span></button>';
+    });
+    // a sheet at the foot of the screen, not a layer over all of it: the home behind shows the theme as it is picked
+    return '<div class="ht-sheet" role="dialog" aria-modal="true" aria-label="'+mobileEsc(ru?'Тема главного экрана':'Home screen theme')+'"><h2>'+mobileEsc(ru?'Тема главного экрана':'Home screen theme')+'</h2><div class="ht-row">'+h+'</div>'
+        +'<button type="button" class="ht-done" data-qa="home-theme-done" onclick="homeThemeClose()">'+mobileEsc(ru?'Готово':'Done')+'</button></div>';
+}
+function homeThemeAsk(){
+    if(typeof document.createElement!=='function'||!document.body)return;
+    var el=document.getElementById('ht-overlay');
+    if(!el){ el=document.createElement('div'); el.id='ht-overlay'; el.className='ht-overlay'; el.setAttribute('data-qa','home-theme-sheet'); document.body.appendChild(el); }
+    el.innerHTML=homeThemeSheetHtml();
+    var on=el.querySelector?el.querySelector('[aria-pressed=true]'):null; if(on&&on.focus){ try{on.focus();}catch(e){} }
+}
+function homeThemeClose(){ var el=document.getElementById('ht-overlay'); if(el&&el.parentNode)el.parentNode.removeChild(el); }
+// The theme changes the look, not the set: the order of the tiles and where the person is go with them from theme to theme.
+function homeThemePick(key){
+    if(HOME_THEMES_READY.indexOf(key)<0||key===homeTheme())return;
+    try{localStorage.setItem(HOME_THEME_KEY,key);}catch(e){}
+    renderMobileHome();
+    if(document.getElementById('ht-overlay'))homeThemeAsk();
+}
+// ---- «Cargo»: the tiles are containers on deck — a size for each, and a hold for what is not needed in sight ----
+var HOME_SIZE_KEY='skipi-home-size-v1',HOME_HOLD_KEY='skipi-home-hold-v1',HOME_SIZE_DEFAULT={docs:'l',experience:'w',profile:'w'};
+function homeSizes(){
+    var out={},k; for(k in HOME_SIZE_DEFAULT)out[k]=HOME_SIZE_DEFAULT[k];
+    try{ var o=JSON.parse(localStorage.getItem(HOME_SIZE_KEY)||'null'); if(o&&typeof o==='object')for(k in o)if(o[k]==='s'||o[k]==='w'||o[k]==='l')out[k]=o[k]; }catch(e){}
+    return out;
+}
+function homeSizeSet(key,size){
+    if(!key||['s','w','l'].indexOf(size)<0)return;
+    var o={}; try{ o=JSON.parse(localStorage.getItem(HOME_SIZE_KEY)||'{}')||{}; }catch(e){ o={}; }
+    o[key]=size; try{localStorage.setItem(HOME_SIZE_KEY,JSON.stringify(o));}catch(e){}
+    homeCargoDress(); homeFootPaint();
+}
+function homeHold(){ try{ var a=JSON.parse(localStorage.getItem(HOME_HOLD_KEY)||'[]'); return Array.isArray(a)?a.filter(function(k){return typeof k==='string';}):[]; }catch(e){ return []; } }
+function homeHoldSet(key,put){
+    var a=homeHold().filter(function(k){return k!==key;}); if(put)a.push(key);
+    try{localStorage.setItem(HOME_HOLD_KEY,JSON.stringify(a));}catch(e){}
+    if(put&&homeUi.sel===key)homeUi.sel='';
+    homeCargoDress(); homeFootPaint();
+}
+function homeCargoGroup(key){
+    if(['docs','experience','cv','packages','dispatch'].indexOf(key)>=0)return 0;
+    if(key==='chatgpt'||key==='claude'||key==='assistant')return 3;
+    if(key.indexOf('academy')===0||key==='skipi-projects')return 2;
+    return 1;
+}
+// What a wide or a big container says about its section — only what the app knows.
+function homeCargoFact(key){
+    var ru=homeRu(),d,n;
+    if(key==='docs'){
+        d=homeDocs(); n=d.expired+d.near;
+        if(n)return {big:String(n),fact:ru?(d.expired?homePlural(n,'требует продления','требуют продления','требуют продления'):homePlural(n,'истекает за 30 дней','истекают за 30 дней','истекают за 30 дней')):(d.expired?'need renewal':'within 30 days'),
+            more:(d.far?(ru?'Ещё '+d.far+' за 90 дней':d.far+' more within 90 days'):'')+(d.far&&d.gap?', ':'')+(d.gap?(ru?d.gap+' не хватает':d.gap+' missing'):''),hot:true};
+        if(d.gap)return {big:String(d.gap),fact:ru?'не хватает':'missing',more:d.far?(ru?d.far+' истекают за 90 дней':d.far+' within 90 days'):'',hot:true};
+        if(d.far)return {big:String(d.far),fact:ru?'истекают за 90 дней':'within 90 days',more:'',hot:false};
+        return null;
+    }
+    if(key==='experience'){
+        var list=Array.isArray(homeUi.work)?homeUi.work.filter(function(w){return w&&w.vessel_name;}):[]; if(!list.length)return null;
+        var last=typeof latestSeaService==='function'?latestSeaService(list):null;
+        return {big:String(list.length),fact:ru?homePlural(list.length,'контракт','контракта','контрактов'):(list.length===1?'contract':'contracts'),more:last?(ru?'Последний: «'+last.vessel_name+'»':'The last: «'+last.vessel_name+'»'):'',hot:false};
+    }
+    return null;
+}
+function homeCargoDress(){
+    var g=homeGrid(); if(!g||homeTheme()!=='cargo')return;
+    var sizes=homeSizes(),hold=homeHold();
+    homeTileNodes().forEach(function(n){
+        var k=n.getAttribute('data-home-tile'),size=sizes[k]||'s',held=hold.indexOf(k)>=0,old=n.querySelector?n.querySelector('.hc-fact'):null;
+        n.className=n.className.replace(/\s*\bhc-[a-z0-9]+\b/g,'')+' hc-g'+homeCargoGroup(k)+' hc-'+size+(held?' hc-held':'');
+        if(old&&old.parentNode)old.parentNode.removeChild(old);
+        var f=size==='s'?null:homeCargoFact(k);
+        if(f&&typeof document.createElement==='function'){
+            var el=document.createElement('span'); el.className='hc-fact'+(f.hot?' hc-hot':'');
+            el.innerHTML=size==='l'?'<b>'+mobileEsc(f.big)+'</b><span>'+mobileEsc(f.fact)+'</span><i>'+mobileEsc(f.more)+'</i>':'<span>'+mobileEsc(f.big+' '+f.fact)+'</span>';
+            n.appendChild(el);
+        }
+    });
+    var hull=document.getElementById('hc-hull'); if(hull)hull.innerHTML=homeCargoHullHtml();
+}
+function homeCargoHullHtml(){
+    var ru=homeRu(),hold=homeHold().filter(function(k){ return homeUi.order.indexOf(k)>=0; }),h='';
+    hold.forEach(function(k){ h+='<button type="button" class="hc-chip" data-qa="home-hold-'+mobileEsc(k)+'" onclick="homeHoldSet(\''+mobileEsc(k)+'\',false)" aria-label="'+mobileEsc((ru?'Достать из трюма: ':'Take out of the hold: ')+homeTileName(k))+'">'+mobileEsc(homeTileName(k))+'<span aria-hidden="true"> ↑</span></button>'; });
+    return '<div class="hc-hull-row">'+homeWhereHtml('hc-where')+'</div>'
+        +'<div class="hc-hold" data-qa="home-hold"><span>'+mobileEsc(hold.length?(ru?'В трюме:':'In the hold:'):(ru?'Трюм пуст. В перестановке плитку можно убрать сюда.':'The hold is empty. In «Rearrange» a tile can be put away here.'))+'</span>'+h+'</div>';
+}
+// the card that hangs over the deck: the same matters as in «Watch», one at a time
+function homeCargoHtml(){
+    var ru=homeRu(),w=homeUi.watch,q=homeWatchQueue(),m=q[0]||null,all=homeMatters(),later=all.filter(function(x){return w.later[x.id];}).length,off=false; try{off=!!netOffline;}catch(e){}
+    var h='<div class="hc" data-qa="home-cargo">'+(off?'<p class="hc-off" role="status" data-qa="home-offline">'+mobileEsc(homeStatusText())+'</p>':'');
+    if(m){
+        h+='<div class="hc-now" data-qa="home-cargo-now"><i aria-hidden="true"></i><i aria-hidden="true"></i><div class="hc-now-top"><p data-qa="home-cargo-text">'+mobileEsc(m.head)+'</p><span>'+mobileEsc(q.length>1?(ru?'ещё '+(q.length-1):(q.length-1)+' more'):'')+'</span></div>'
+            +'<div class="hc-now-go"><button type="button" class="hc-a" data-qa="home-cargo-do" onclick="homeWatchAnswer(1)">'+mobileEsc(m.yes)+'</button><button type="button" class="hc-b" data-qa="home-cargo-later" onclick="homeWatchAnswer(-1)">'+mobileEsc(ru?'Позже':'Later')+'</button></div></div>';
+    }else{
+        h+='<p class="hc-calm" data-qa="home-cargo-calm">'+mobileEsc(later?(ru?'Отложено: '+later+' '+homePlural(later,'дело','дела','дел')+'.':'Put off: '+later+'.'):(ru?'Срочного нет. Груз на месте.':'Nothing urgent. The cargo is in place.'))
+            +(later?' <button type="button" class="hc-link" data-qa="home-cargo-back" onclick="homeWatchAnswer(-1)">'+mobileEsc(ru?'Вернуть':'Bring back')+'</button>':'')+'</p>';
+    }
+    return h+'</div>';
+}
+function homeCargoChanged(){ try{ return homeTheme()==='cargo'&&!!(localStorage.getItem(HOME_SIZE_KEY)||homeHold().length); }catch(e){ return false; } }
+function homeCargoEditHtml(){
+    var ru=homeRu(),k=homeUi.sel; if(homeTheme()!=='cargo'||!homeUi.edit||!k)return '';
+    var now=homeSizes()[k]||'s',h='<div class="hm-foot-row hc-edit" data-qa="home-cargo-edit"><span class="hc-sizes" role="group" aria-label="'+mobileEsc(ru?'Размер плитки':'Tile size')+'">';
+    [['s',ru?'Маленький':'Small','M8 8h8v8H8z'],['w',ru?'Широкий':'Wide','M3 8h18v8H3z'],['l',ru?'Большой':'Big','M4 4h16v16H4z']].forEach(function(x){
+        h+='<button type="button" class="hm-arrow" data-qa="home-size-'+x[0]+'" aria-pressed="'+(now===x[0]?'true':'false')+'" aria-label="'+mobileEsc(x[1])+'" onclick="homeSizeSet(\''+mobileEsc(k)+'\',\''+x[0]+'\')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="'+x[2]+'"></path></svg></button>';
+    });
+    return h+'</span><button type="button" class="hm-pill" data-qa="home-hold-put" onclick="homeHoldSet(\''+mobileEsc(k)+'\',true)">'+mobileEsc(ru?'В трюм':'To the hold')+'</button></div>';
 }
 // [home-themes-969:end]
 function renderMobileHome(){
