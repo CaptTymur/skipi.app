@@ -2253,6 +2253,22 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .hv-clear { height:44px; padding:0 14px; border:0; background:none; color:#FFB454; font:inherit; font-size:14px; font-weight:600; text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
 .hv button:focus-visible, .hv input:focus-visible, .hv-track:focus-visible, .hw button:focus-visible { outline:3px solid #FFB454 !important; outline-offset:2px; }
 .ht-overlay { position:fixed; left:0; right:0; bottom:0; z-index:140; font-family:inherit; color:#0B2530; }
+.aih { position:fixed; inset:0; z-index:141; box-sizing:border-box; padding:calc(14px + env(safe-area-inset-top,0px)) calc(20px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) calc(20px + env(safe-area-inset-left,0px)); background:#fff; color:#0B2530; font-family:inherit; overflow:auto; }
+.aih-card { box-sizing:border-box; min-height:100%; max-width:520px; margin:0 auto; display:flex; flex-direction:column; }
+.aih-top { display:flex; align-items:center; justify-content:space-between; min-height:44px; font-size:14px; color:#4A5B64; }
+.aih-link { min-height:44px; padding:0 4px; border:0; background:none; color:#004564; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+.aih-body { flex:1 1 auto; padding:18px 0; }
+.aih-icon { display:flex; align-items:center; justify-content:center; width:64px; height:64px; border-radius:18px; background:#E6EFF2; color:#004564; margin-bottom:18px; }
+.aih-icon svg { width:34px; height:34px; }
+.aih-body h2 { margin:0 0 12px; font-size:26px; line-height:30px; font-weight:800; letter-spacing:-.02em; color:#0B2530; }
+.aih-body p, .aih-body li { margin:0 0 12px; font-size:16px; line-height:23px; color:#22343C; }
+.aih-body ol { margin:0; padding-left:22px; }
+.aih-q { padding:14px 16px; border-radius:14px; background:#E6EFF2; font-weight:600; }
+.aih-nav { display:flex; gap:10px; }
+.aih-nav.aih-col { flex-direction:column; }
+.aih-btn { flex:1 1 0; min-height:50px; padding:0 16px; border:1.5px solid #004564; border-radius:25px; background:#004564; color:#fff; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+.aih-btn.aih-out { background:none; color:#004564; }
+.aih button:focus-visible { outline:3px solid #E08A1E; outline-offset:2px; }
 .ht-sheet { box-sizing:border-box; padding:20px 16px calc(22px + env(safe-area-inset-bottom,0px)); border-radius:22px 22px 0 0; background:#fff; box-shadow:0 -8px 40px #0B253066; animation:ht-up .28s cubic-bezier(.2,.9,.3,1); }
 .ht-sheet h2 { margin:0 4px 16px; font-size:20px; line-height:24px; font-weight:800; letter-spacing:-.02em; color:#0B2530; }
 .ht-row { display:flex; gap:6px; }
@@ -6142,6 +6158,95 @@ async function aiTileOpen(id){
     if(!aiAssistant(id))return;
     try{ await writeClipboardText(aiFirstQuestion(id)); }catch(_e){}
     return openExternalUrlSafe(aiChatUrl(id));
+}
+// ── Case 989 (owner 23.12.2026): the first tap on the Claude or ChatGPT tile of a seafarer's home shows a short presentation
+// of the connector for THAT assistant — why, how to connect it there, what to ask first. It can be skipped. Seen through or
+// skipped, it is remembered for that assistant alone; from then on the tile opens the usual screen of the assistant — its
+// state for this account, the chat, Connect — with «How does it work?» in sight, which shows the slides again from the first.
+var AI_INTRO_KEY='skipi-ai-intro-seen-v1';
+var aiHome={id:'',slide:-1};   // slide: 0..2 — the presentation; -1 — the usual screen
+function aiIntroSeenAll(){ try{var o=JSON.parse(localStorage.getItem(AI_INTRO_KEY)||'{}');return o&&typeof o==='object'?o:{};}catch(e){return {};} }
+function aiIntroSeen(id){ return !!aiIntroSeenAll()[id]; }
+function aiIntroMark(id){ var o=aiIntroSeenAll(); o[id]=1; try{localStorage.setItem(AI_INTRO_KEY,JSON.stringify(o));}catch(e){} }
+function aiExampleQuestion(){ return aiT('Which of my documents expire soon?','Какие мои документы скоро истекают?'); }
+function aiIntroSlides(id){
+    var a=aiAssistant(id),n=a?a.name:'';
+    var steps=id==='claude'
+        ?[aiT('Press “Connect” — Claude opens with Skipi filled in.','Нажмите «Подключить» — Claude откроется с уже вписанным Skipi.'),
+          aiT('In Claude: Add → Connect.','В Claude: Add → Connect.'),
+          aiT('Sign in to Skipi with this account.','Войдите в Skipi этим аккаунтом.'),
+          aiT('Tick “Allow entering and changing data” and press Allow.','Поставьте галочку «Разрешить вносить и изменять данные» и нажмите «Разрешить».')]
+        :[aiT('Press “Connect” — the Skipi address is copied and chatgpt.com opens in a browser.','Нажмите «Подключить» — адрес Skipi скопируется, в браузере откроется chatgpt.com.'),
+          aiT('In ChatGPT: Settings → Apps → Advanced settings → Developer mode → Create app. Name it Skipi and paste the address.','В ChatGPT: Settings → Apps → Advanced settings → Developer mode → Create app. Назовите Skipi и вставьте адрес.'),
+          aiT('Sign in to Skipi with this account.','Войдите в Skipi этим аккаунтом.'),
+          aiT('Tick “Allow entering and changing data” and press Allow. Your ChatGPT account must allow adding own apps (Developer mode).','Поставьте галочку «Разрешить вносить и изменять данные» и нажмите «Разрешить». Аккаунт ChatGPT должен позволять добавлять свои приложения (Developer mode).')];
+    return [
+        {title:aiT('Skipi inside '+n,'Skipi внутри '+n),
+         text:aiT('The Skipi connector lets '+n+' see your Skipi: your documents and their validity, sea service, CV and your vessel. You ask in plain words and get answers about your own data. When you agree in the chat, '+n+' enters data into Skipi for you.',
+                  'Коннектор Skipi открывает '+n+' ваш Skipi: документы и их сроки, стаж, CV и ваше судно. Вы спрашиваете обычными словами и получаете ответы по своим данным. Когда вы согласитесь в чате, '+n+' внесёт данные в Skipi за вас.')},
+        {title:aiT('How to connect','Как подключить'),steps:steps},
+        {title:aiT('Your first question','Первый вопрос'),
+         text:aiT('Open the chat and ask, for example:','Откройте чат и спросите, например:'),question:aiExampleQuestion(),
+         after:aiT(n+' reads your Skipi and answers from your own documents.',n+' прочитает ваш Skipi и ответит по вашим документам.')}];
+}
+function aiHomeHtml(){
+    var id=aiHome.id,a=aiAssistant(id); if(!a)return '';
+    var icon='<span class="aih-icon" aria-hidden="true">'+aiIconHtml(id)+'</span>';
+    if(aiHome.slide>=0){
+        var slides=aiIntroSlides(id),i=Math.min(aiHome.slide,slides.length-1),sl=slides[i],last=i===slides.length-1;
+        return '<div class="aih-card" role="dialog" aria-modal="true" aria-label="'+esc(a.name+' — '+aiT('how it works','как это работает'))+'" data-qa="ai-intro" data-slide="'+(i+1)+'" data-assistant="'+id+'">'
+            +'<div class="aih-top"><span class="aih-step" data-qa="ai-intro-step">'+(i+1)+' / '+slides.length+'</span><button type="button" class="aih-link" data-qa="ai-intro-skip" onclick="aiIntroEnd()">'+aiT('Skip','Пропустить')+'</button></div>'
+            +'<div class="aih-body">'+icon+'<h2 data-qa="ai-intro-title">'+esc(sl.title)+'</h2>'
+            +(sl.text?'<p>'+esc(sl.text)+'</p>':'')
+            +(sl.steps?'<ol>'+sl.steps.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ol>':'')
+            +(sl.question?'<p class="aih-q" data-qa="ai-intro-question">'+esc(sl.question)+'</p>':'')
+            +(sl.after?'<p>'+esc(sl.after)+'</p>':'')+'</div>'
+            +'<div class="aih-nav">'+(i?'<button type="button" class="aih-btn aih-out" data-qa="ai-intro-back" onclick="aiIntroGo(-1)">'+aiT('Back','Назад')+'</button>':'')
+            +'<button type="button" class="aih-btn" data-qa="'+(last?'ai-intro-done':'ai-intro-next')+'" onclick="aiIntroGo(1)">'+(last?aiT('Continue','Продолжить'):aiT('Next','Дальше'))+'</button></div></div>';
+    }
+    var known=!!aiSettings.data,on=known&&!!aiServiceState(id);
+    return '<div class="aih-card" role="dialog" aria-modal="true" aria-label="'+esc(a.name)+'" data-qa="ai-home-screen" data-assistant="'+id+'">'
+        +'<div class="aih-top"><span></span><button type="button" class="aih-link" data-qa="ai-home-close" onclick="aiHomeClose()">'+aiT('Close','Закрыть')+'</button></div>'
+        +'<div class="aih-body">'+icon+'<h2>'+esc(a.name)+'</h2><p data-qa="ai-home-state">'+esc(typeof hoodChatStateText==='function'?hoodChatStateText(id):'')+'</p>'
+        +'<p>'+esc(aiT('The chat opens on the question “'+aiFirstQuestion(id)+'” — press Send, and Skipi answers.','Чат откроется с вопросом «'+aiFirstQuestion(id)+'» — нажмите «Отправить», и Skipi ответит.'))+'</p></div>'
+        +'<div class="aih-nav aih-col">'
+        +(on?'':'<button type="button" class="aih-btn" data-qa="ai-home-connect" onclick="aiHomeGo(\'connect\')">'+aiT('Connect','Подключить')+'</button>')
+        +'<button type="button" class="aih-btn'+(on?'':' aih-out')+'" data-qa="ai-home-chat" onclick="aiHomeGo(\'chat\')">'+aiT('Open chat','Открыть чат')+'</button>'
+        +'<button type="button" class="aih-btn aih-out" data-qa="ai-home-how" onclick="aiIntroAgain()">'+aiT('How does it work?','Как это работает?')+'</button></div></div>';
+}
+function aiHomePaint(){
+    if(typeof document.createElement!=='function'||!document.body)return;
+    var el=document.getElementById('ai-home');
+    if(!aiHome.id){ if(el&&el.parentNode)el.parentNode.removeChild(el); return; }
+    if(!el){ el=document.createElement('div'); el.id='ai-home'; el.className='aih'; el.setAttribute('data-qa','ai-home'); document.body.appendChild(el); }
+    el.innerHTML=aiHomeHtml();
+    var first=el.querySelector?el.querySelector('.aih-nav .aih-btn:not(.aih-out)')||el.querySelector('.aih-btn'):null; if(first&&first.focus){ try{first.focus();}catch(e){} }
+}
+function aiHomeOpen(id){
+    if(!aiAssistant(id))return;
+    aiHome.id=id; aiHome.slide=aiIntroSeen(id)?-1:0;
+    aiHomePaint(); aiHomeRefresh();
+}
+function aiHomeClose(){ aiHome.id=''; aiHome.slide=-1; aiHomePaint(); }
+function aiIntroGo(delta){
+    if(!aiHome.id||aiHome.slide<0)return;
+    var next=aiHome.slide+delta;
+    if(next>=aiIntroSlides(aiHome.id).length)return aiIntroEnd();
+    aiHome.slide=Math.max(0,next); aiHomePaint();
+}
+// seen to the end or skipped — the same mark, for this assistant alone
+function aiIntroEnd(){ if(!aiHome.id)return; aiIntroMark(aiHome.id); aiHome.slide=-1; aiHomePaint(); }
+function aiIntroAgain(){ if(!aiHome.id)return; aiHome.slide=0; aiHomePaint(); }
+// the state for this account, asked every time the screen opens (as the quick action of the rail does, case 714)
+async function aiHomeRefresh(){
+    var id=aiHome.id;
+    try{ aiSettings.data=await invoke('ai_connections_list'); aiSettings.error=''; }catch(e){ return; }
+    if(aiHome.id===id&&aiHome.slide===-1)aiHomePaint();
+}
+function aiHomeGo(what){
+    var id=aiHome.id; if(!aiAssistant(id))return;
+    aiHomeClose();
+    return what==='connect'?aiConnect(id):aiTileOpen(id);
 }
 // ── Settings → AI assistants (tasks/105). Owner 14.12.2026: «в пункте настроек будут способы подключить и
 // переподключить коннекторы»; case 742: see the connected assistant, the account and its rights, disconnect it and
@@ -14607,7 +14712,8 @@ function renderMobileMenu(){
     // Case 922 (owner 20.12.2026): «на главном экране справа от Course author разместить две отдельные плитки: ChatGPT и
     // Claude. Каждый ярлык открывает соответствующего помощника напрямую». They leave the rows and follow the academy tiles.
     var aiTiles={};
-    grid=grid.replace(/<button\b[^>]*\bdata-mview="(claude|chatgpt)"[\s\S]*?<\/button>\s*/g,function(b,k){ aiTiles[k]=b; return ''; });
+    // Case 989: on the home of a seafarer's phone each of the two opens the screen of its assistant (the presentation the first time).
+    grid=grid.replace(/<button\b[^>]*\bdata-mview="(claude|chatgpt)"[\s\S]*?<\/button>\s*/g,function(b,k){ aiTiles[k]=typeof aiHomeOpen==='function'&&isSeafarerVault()?b.replace("onclick=\"aiTileOpen('"+k+"')\"","onclick=\"aiHomeOpen('"+k+"')\""):b; return ''; });
     // Case 981 (owner 23.12.2026): no card of a project over the tiles — the projects are behind the tile «Projects»
     var h='<div class="mobile-menu" data-qa="mobile-menu-screen">'+entry+grid;
     var pct=0; try{pct=mobileCompletenessPercent();}catch(e){}

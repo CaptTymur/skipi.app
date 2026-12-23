@@ -4516,8 +4516,11 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   // Case 489 (16.12.2026): the 17th is the «Update Skipi» screen of a version past its support term (#support-ended) —
   // z-index 9500, below the toast layer (the refusal of a change is said by a toast), clear of the notch and the home bar.
   ok(/id="support-ended"[^>]*style="position:fixed;inset:0;z-index:9500;[^"]*env\(safe-area-inset-top,0px\)[^"]*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the «Update Skipi» screen is a full-screen layer below the toasts, clear of the notch and the home bar');
-  ok(fullScreen.length === 17,
-    'exactly the 17 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
+  // Case 989 (24.12.2026): the 18th is the screen of an assistant on the home of a seafarer (.aih — the presentation of the
+  // connector and the usual screen) — z-index 141, below the toast layer, clear of the notch and the home bar.
+  ok(/\.aih \{ position:fixed; inset:0; z-index:141;[^}]*env\(safe-area-inset-top,0px\)[^}]*env\(safe-area-inset-bottom,0px\)/.test(HTML), 'the screen of an assistant is a full-screen layer below the toasts, clear of the notch and the home bar');
+  ok(fullScreen.length === 18,
+    'exactly the 18 full-screen (position:fixed + inset:0) containers of dist/index.html were found — a new one must be checked against the toast layer, not discovered on a device (got '
     + fullScreen.length + ': ' + JSON.stringify(fullScreen.map((f) => f.where)) + ')');
   ok(fullScreen.every((f) => Number.isFinite(f.z)),
     'every one of them declares a z-index (an implicit one cannot be compared): ' + JSON.stringify(fullScreen.filter((f) => !Number.isFinite(f.z)).map((f) => f.where)));
@@ -10688,7 +10691,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
       '922: with AI in the bar ChatGPT and Claude are still on Home, right after Course author, once each — ' + [author, gpt, cl].join());
     const extra = at(/class="fam-app-grid mobile-menu-extra"/);
     ok(extra > 0 && author > extra && /if\(k==='claude'\|\|k==='chatgpt'\)return; \/\/ case 922/.test(HTML), '922: they stand in the grid after the academy tiles, and the rows of the grid do not take them back');
-    ok(/id="mhb-chatgpt"[^>]*onclick="aiTileOpen\('chatgpt'\)"/.test(home) && /id="mhb-claude"[^>]*onclick="aiTileOpen\('claude'\)"/.test(home), '922: each opens its own assistant directly');
+    ok(/id="mhb-chatgpt"[^>]*onclick="aiHomeOpen\('chatgpt'\)"/.test(home) && /id="mhb-claude"[^>]*onclick="aiHomeOpen\('claude'\)"/.test(home), '922: each opens its own assistant; case 989: through the screen of that assistant');
     s._academy = { available: false, author: 'none', courses: [] }; }
   s.hoodRailReset();
   const opened = []; const show = s.mobileShow; s.mobileShow = (v) => opened.push(v);
@@ -11457,6 +11460,63 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/data-qa="skipi-projects-empty"/.test(tool.innerHTML), 'Skipi Projects: no project for this account — it says so');
   s.skipiProjectsForget();
   ok(!s.skipiProjectsShown() && s.localStorage.getItem('skipi-projects-section') === null, 'Skipi Projects: signing out forgets the section');
+}
+
+// ---- case 989 (owner 23.12.2026): the first tap on the ChatGPT or Claude tile of a seafarer's home shows a short presentation ----
+{
+  section('Claude / ChatGPT on the home of a seafarer — the presentation of the connector');
+  const opened = []; let connections = { available: true, email: 'me@example.com', connector_url: 'https://mcp.skipi.app/mcp', items: [] };
+  const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
+    if (cmd === 'ai_connections_list') { if (connections instanceof Error) throw connections; return connections; }
+    if (cmd === 'open_external_url') { opened.push(args && args.url); return null; }
+    return undefined; } });
+  await efSettle();
+  s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer'; s.mobileShow('home'); await efSettle();
+  const home = doc.getElementById('mobile-main').innerHTML;
+  ok(/id="mhb-chatgpt"[^>]*onclick="aiHomeOpen\('chatgpt'\)"/.test(home) && /id="mhb-claude"[^>]*onclick="aiHomeOpen\('claude'\)"/.test(home) && !/id="mhb-(claude|chatgpt)"[^>]*onclick="aiTileOpen/.test(home),
+    'case 989: on the home of a seafarer the two tiles open the screen of their assistant, not the chat at once');
+  const view = () => s.aiHomeHtml();
+  s.aiHomeOpen('claude'); await efSettle();
+  let v = view();
+  ok(s.aiHome.id === 'claude' && s.aiHome.slide === 0 && /data-qa="ai-intro" data-slide="1"/.test(v) && /data-qa="ai-intro-step">1 \/ 3</.test(v) && /data-qa="ai-intro-title">Skipi inside Claude</.test(v) && /data-qa="ai-intro-skip"/.test(v) && /data-qa="ai-intro-next"/.test(v) && !/data-qa="ai-intro-back"/.test(v),
+    'case 989: the first tap on Claude shows the presentation from its first slide — what the Skipi connector is for — and it can be skipped');
+  s.aiIntroGo(1); v = view();
+  ok(/data-slide="2"/.test(v) && /data-qa="ai-intro-title">How to connect</.test(v) && /Add → Connect/.test(v) && /Allow entering and changing data/.test(v) && !/Developer mode/.test(v) && /data-qa="ai-intro-back"/.test(v),
+    'case 989: the second slide says how to connect it in Claude — the steps of Claude, not of ChatGPT');
+  s.aiIntroGo(1); v = view();
+  ok(/data-slide="3"/.test(v) && /data-qa="ai-intro-title">Your first question</.test(v) && /data-qa="ai-intro-question">Which of my documents expire soon\?</.test(v) && /data-qa="ai-intro-done"/.test(v) && !/data-qa="ai-intro-next"/.test(v),
+    'case 989: the third slide gives the first question to ask — «Which of my documents expire soon?»');
+  ok(!s.aiIntroSeen('claude') && s.localStorage.getItem('skipi-ai-intro-seen-v1') === null, 'case 989: while it is being looked through nothing is marked');
+  s.aiIntroGo(1); await efSettle(); v = view();
+  ok(s.aiIntroSeen('claude') && !s.aiIntroSeen('chatgpt') && s.aiHome.slide === -1 && /data-qa="ai-home-screen" data-assistant="claude"/.test(v), 'case 989: after the last slide the usual screen of Claude is shown, and the presentation is remembered for Claude only');
+  ok(/data-qa="ai-home-state">Not connected to this account</.test(v) && /data-qa="ai-home-connect"/.test(v) && /data-qa="ai-home-chat"/.test(v) && /data-qa="ai-home-how"[^>]*>How does it work\?</.test(v),
+    'case 989: the usual screen says whether Claude is connected to this account, offers Connect and the chat, and keeps «How does it work?» in sight');
+  s.aiIntroAgain(); v = view();
+  ok(/data-qa="ai-intro" data-slide="1"/.test(v), 'case 989: «How does it work?» shows the presentation again from the first slide');
+  s.aiIntroEnd(); s.aiHomeClose();
+  ok(s.aiHome.id === '', 'case 989: the screen closes');
+  // ChatGPT has its own first time
+  s.aiHomeOpen('chatgpt'); await efSettle(); v = view();
+  ok(s.aiHome.slide === 0 && /data-qa="ai-intro-title">Skipi inside ChatGPT</.test(v), 'case 989: ChatGPT shows its own presentation the first time, though Claude has been seen');
+  s.aiIntroGo(1);
+  ok(/Developer mode/.test(view()) && /chatgpt\.com/.test(view()) && !/Add → Connect/.test(view()), 'case 989: its second slide gives the steps of ChatGPT');
+  s.aiIntroEnd(); await efSettle(); v = view();
+  ok(s.aiIntroSeen('chatgpt') && s.aiHome.slide === -1 && /data-assistant="chatgpt"/.test(v) && JSON.parse(s.localStorage.getItem('skipi-ai-intro-seen-v1')).claude === 1, 'case 989: «Skip» goes straight to the usual screen and is remembered the same way, each assistant on its own');
+  // the next visits: the usual screen at once; a connected assistant opens the chat
+  connections = { available: true, email: 'me@example.com', items: [{ id: 7, service: 'claude', access: 'act', connected_at: '2026-12-20T10:00:00' }] };
+  s.aiHomeClose(); s.aiHomeOpen('claude'); await efSettle(); v = view();
+  ok(s.aiHome.slide === -1 && /data-qa="ai-home-state">Connected · reads and enters data</.test(v) && /data-qa="ai-home-chat"/.test(v) && !/data-qa="ai-home-connect"/.test(v) && /data-qa="ai-home-how"/.test(v),
+    'case 989: at the next visits the usual screen opens at once; a connected assistant offers the chat');
+  await s.aiHomeGo('chat'); await efSettle();
+  ok(opened.length === 1 && opened[0].startsWith('https://claude.ai/new?q=') && s.aiHome.id === '', 'case 989: «Open chat» opens the chat of Claude as the tile did before, and the screen steps aside');
+  s.aiHomeOpen('chatgpt'); await efSettle(); await s.aiHomeGo('connect'); await efSettle();
+  ok(opened.length === 2 && opened[1] === 'https://chatgpt.com/', 'case 989: «Connect» leads to connecting in that assistant');
+  connections = new Error('offline'); s.aiHomeOpen('claude'); await efSettle(); v = view();
+  ok(/data-qa="ai-home-chat"/.test(v) && /data-qa="ai-home-how"/.test(v), 'case 989: without an answer of the account the screen still stands — the chat and «How does it work?»');
+  s.aiHomeClose();
+  s.setLang && s.setLang('ru');
+  ok(s.aiExampleQuestion.toString().includes('Какие мои документы скоро истекают?') && HTML.includes("aiT('How does it work?','Как это работает?')") && HTML.includes("aiT('Skip','Пропустить')"), 'case 989: the presentation speaks Russian too');
+  ok(/id="mhb-claude" data-mview="claude" onclick="aiTileOpen\('claude'\)"/.test(HTML), 'case 989: outside the home of a seafarer the tile is what it was — one tap, the chat');
 }
 
 // ---- cases 990, 991 (owner 24.12.2026): «Recommend Skipi» on the home of a phone opens the system share sheet ----
