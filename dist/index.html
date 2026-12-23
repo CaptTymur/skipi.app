@@ -13766,6 +13766,24 @@ function renderMobileShell(){
 function mobileHomeActionHtml(icon,title,sub,onclick){
     return '<button class="mobile-primary-action" type="button" onclick="'+onclick+'"><span class="mobile-action-icon">'+icon+'</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileEsc(title)+'</span><span class="mobile-action-sub">'+mobileEsc(sub)+'</span></span></button>';
 }
+// Cases 990, 991 (owner 24.12.2026): «Recommend Skipi» — on a phone only, the home of a seafarer. A tap opens the share sheet
+// of the phone with a short text, the site and both store links whatever the phone of the sender is; no code, no counter.
+var RECOMMEND_ICON='<circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="M8.3 10.7l6.9-3.9M8.3 13.3l6.9 3.9"/>';
+var RECOMMEND_LINKS={site:'https://skipi.app',play:'https://play.google.com/store/apps/details?id=app.skipi.seafarer',appstore:'https://apps.apple.com/app/skipi-seafarer/id6782521461'};
+var recommendBusy=false;
+function recommendShown(){ try{return platformCanShareNatively()&&isSeafarerVault();}catch(e){return false;} }
+function recommendText(){
+    var ru=getUiLang()==='ru';
+    return (ru?'Skipi — документы, CV, вакансии и своё судно в одном приложении.':'Skipi — documents, CV, jobs and your ship in one app.')+'\n'+RECOMMEND_LINKS.site
+        +'\n\nAndroid — Google Play: '+RECOMMEND_LINKS.play+'\niPhone — App Store: '+RECOMMEND_LINKS.appstore;
+}
+async function recommendSkipi(){
+    if(!recommendShown()||recommendBusy)return;
+    recommendBusy=true;
+    try{ await invoke('mobile_share_dispatch',{recipients:[],subject:hostPlatform==='ios'?'':'Skipi',body:recommendText(),attachments:[],mode:'share'}); }
+    catch(e){ showToast((getUiLang()==='ru'?'Не удалось открыть «Поделиться»: ':'Could not open Share: ')+e,'error'); logError('recommend_skipi',e); }
+    finally{ recommendBusy=false; }
+}
 function mobileMenuIconTile(qa,onclick,label,hint,svg,sub,meter){
     // The menu-only entry (Profile) shares the module-grid
     // icon shape so the ☰ screen reads as ONE grid of app icons (owner 06.09).
@@ -14530,6 +14548,7 @@ function renderMobileMenu(){
           return mobileMenuIconTile('menu-tile-'+m.k,"academyOpen('"+kind+"')",ru?m.ru:m.en,ru?m.hintRu:m.hintEn,m.icon,''); }).join(''):'')
       +(typeof skipiProjectsShown==='function'&&skipiProjectsShown()?mobileMenuIconTile('menu-tile-skipi-projects',"skipiProjectsOpen()",ru?'Skipi Projects':'Projects',ru?'Проекты в Skipi: курсы, услуги, предложения':'Projects in Skipi: courses, services, offers',SKIPI_PROJECTS_ICON,''):'')
       +(aiTiles.chatgpt||'')+(aiTiles.claude||'')
+      +(typeof recommendShown==='function'&&recommendShown()?mobileMenuIconTile('menu-tile-recommend',"recommendSkipi()",ru?'Рекомендовать Skipi':'Recommend Skipi',ru?'Отправить ссылку на Skipi: AirDrop, почта, мессенджеры':'Send a link to Skipi: AirDrop, mail, messengers',RECOMMEND_ICON,''):'')
       +'</div>';
     mobileMainHtml(h);
     mobileHomeLocalizeModules();

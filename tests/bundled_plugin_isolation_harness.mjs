@@ -933,7 +933,7 @@ function bootMobile(opts) {
   ok(mm.includes('data-qa="mobile-menu-screen"') && !mm.includes('data-qa="mobile-menu-btn"'), 'home (no consent) IS the menu screen — the grid, and no ☰ (nothing left for it to open)');
   ok(!mm.includes('id="mobile-assistant-input"'), 'home (no consent) shows no composer — consent is asked in the Assistant section, not on home');
   // tasks/105: Jobs, My Vessel, Claude and ChatGPT are tabs at the bottom now — the grid keeps 10 modules + Profile (11)
-  ok((mm.match(/fam-app-tile/g) || []).length === 12 && !mm.includes('data-qa="home-hero"'), 'home injects the 12-icon grid (12 tiles; Jobs, My Vessel and Apps stand in the bottom bar) and no family hero');
+  ok((mm.match(/fam-app-tile/g) || []).length === 13 && !mm.includes('data-qa="home-hero"'), 'home injects the 13-icon grid (13 tiles: «Recommend Skipi» is the thirteenth, case 990; Jobs, My Vessel and Apps stand in the bottom bar) and no family hero');
   ok(doc.getElementById('mobile-bottom-nav').style.display === 'none', 'bottom rail hidden on the native home');
   const consented = bootMobile({ seed: { 'skipi-assistant-consent': '1' } });
   await settleVm();
@@ -1039,7 +1039,7 @@ function bootMobile(opts) {
   // tasks/105: Jobs, My Vessel, Claude and ChatGPT are tabs at the bottom now — the grid keeps 10 modules + Profile (11)
   ok(!mm.includes('data-mview="jobs"') && !mm.includes('data-mview="myvessel"') && !mm.includes('data-mview="apps"') && /onclick="hoodTab\('jobs'\)"/.test(HTML) && /onclick="hoodTab\('myvessel'\)"/.test(HTML) && /HOOD_RAIL_DEFAULT=\['jobs','myvessel','apps','profile'\]/.test(HTML), "Jobs, My Vessel and Apps are reached through the bottom bar, not the grid (owner 14.12.2026: Apps instead of Chat)");
   ok(mm.includes('id="mobile-home-packages"'), 'Packages keeps its tile id (the presence drills mount on it) and now opens the real module — see PKG1');
-  ok((mm.match(/fam-app-tile/g) || []).length === 12, 'exactly 12 icons (Feedback and Language moved behind the header gear, owner 24.11 — see LANG1; Jobs, My Vessel and Apps stand in the bottom bar, tasks/105)');
+  ok((mm.match(/fam-app-tile/g) || []).length === 13, 'exactly 13 icons (Feedback and Language moved behind the header gear, owner 24.11 — see LANG1; Jobs, My Vessel and Apps stand in the bottom bar, tasks/105)');
   ok(mm.includes('data-qa="menu-tile-profile"') && mm.includes("mobileShow('profile')"), 'Profile tile routes to the profile screen (its only other entry, the rail meter, is hidden natively)');
   ok(!mm.includes('data-qa="menu-tile-feedback"') && !mm.includes('data-qa="mobile-menu-language"'), 'no Feedback and no Language tile on the menu (owner 24.11: both are behind the header gear)');
   const idx = (v) => mm.indexOf(`data-mview="${v}"`);
@@ -1091,7 +1091,7 @@ function bootMobile(opts) {
   await settleVm();
   sandbox.mobileShow('home');
   const mm = mobileHtml(doc);
-  ok(!mm.includes('assistant-demo') && mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 12, 'home is the full 12-icon grid with no demo banner above it (three modules stand in the bottom bar, tasks/105)');
+  ok(!mm.includes('assistant-demo') && mm.includes('data-qa="mobile-menu-screen"') && (mm.match(/fam-app-tile/g) || []).length === 13, 'home is the full 13-icon grid with no demo banner above it (three modules stand in the bottom bar, tasks/105)');
   ok(['mobileIsDemo', 'loadDemoVault', 'entryForkDemo', 'entryForkDemoChoice', 'entryForkDemoOpen', 'entryForkLeaveDemo', 'mobileAssistantDemoBannerHtml', 'demoSignInBarSync', '_efDemoNoLogin'].every((n) => typeof sandbox[n] === 'undefined'),
     'the demo flag, loader, doors, banner, sign-in bar and gate exception do not exist');
   ok(!/create_demo_vault|assistant-demo-|demo-signin|account\.skipi\.app\/app\/(crewing|broker)\/demo/.test(HTML), 'the page neither creates a demo profile nor links to a web demo');
@@ -1109,7 +1109,7 @@ function bootMobile(opts) {
   const ma = mobileHtml(off.doc);
   ok(ma.includes('data-qa="assistant-offline"') && ma.includes('data-qa="mobile-menu-btn"') && ma.includes('id="mobile-assistant-input"'), 'the Assistant section offline: honest offline banner, ☰ and composer still there');
   off.sandbox.mobileShow('menu');
-  ok((mobileHtml(off.doc).match(/fam-app-tile/g) || []).length === 12, 'menu renders all icons offline (12: three modules stand in the bottom bar, tasks/105)');
+  ok((mobileHtml(off.doc).match(/fam-app-tile/g) || []).length === 13, 'menu renders all icons offline (13: three modules stand in the bottom bar, tasks/105)');
   const on = bootMobile({ seed: consent, onLine: true });
   await settleVm();
   on.sandbox.mobileShow('home');
@@ -1851,7 +1851,7 @@ function installNavHistory(app) {
     app.runTimers(0);
     const mm = mobileHtml(doc);
     ok(mm.includes('data-qa="mobile-menu-screen"'), 'menu screen renders');
-    ok((mm.match(/fam-app-tile/g) || []).length === 12, 'exactly 12 icons on the menu (three modules stand in the bottom bar, tasks/105)');
+    ok((mm.match(/fam-app-tile/g) || []).length === 13, 'exactly 13 icons on the menu (three modules stand in the bottom bar, tasks/105)');
     ok(!mm.includes('fam-module-desc') && !mm.includes('fam-chip'), 'the rendered menu carries no descriptions and no status chips at all');
     const docsBtn = doc.getElementById('mhb-docs');
     const label = doc.getElementById('mhn-docs');
@@ -1951,7 +1951,7 @@ function installNavHistory(app) {
     sandbox.mobileShow('home'); app.runTimers(0);
     const home = mobileHtml(doc);
     ok(sandbox.mobileView === 'home' && home.includes('data-qa="mobile-menu-screen"'), 'HG1a: the native home renders the menu screen — the module grid');
-    ok((home.match(/fam-app-tile/g) || []).length === 12 && home.includes('data-qa="menu-tile-profile"') && !home.includes('data-qa="menu-tile-feedback"') && !home.includes('data-qa="mobile-menu-language"'), 'HG1a: 12 icons on the home (three modules stand in the bottom bar, tasks/105)');
+    ok((home.match(/fam-app-tile/g) || []).length === 13 && home.includes('data-qa="menu-tile-profile"') && !home.includes('data-qa="menu-tile-feedback"') && !home.includes('data-qa="mobile-menu-language"'), 'HG1a: 13 icons on the home (three modules stand in the bottom bar, tasks/105)');
     ok(!home.includes('id="mobile-assistant-input"') && !home.includes('data-qa="mobile-menu-btn"') && !home.includes('data-qa="home-hero"'), 'HG1a: no chat composer, no ☰ and no family hero on the native home');
     ok(doc.getElementById('mobile-bottom-nav').style.display === 'none' && doc.getElementById('mobile-top-back').style.display === 'none', 'HG1a: no bottom rail and no ‹ at the root');
     // Owner 13.12.2026: every mobile shell takes that road now, Skipi web on a phone included.
@@ -2358,7 +2358,7 @@ const appsTileTag = (h, id) => {
     const { sandbox, doc } = app;
     sandbox.mobileShow('menu'); app.runTimers(0);
     const mm = mobileHtml(doc);
-    ok((mm.match(/fam-app-tile/g) || []).length === 12, 'menu still shows 12 icons, three stand in the bottom bar (got ' + (mm.match(/fam-app-tile/g) || []).length + ')');
+    ok((mm.match(/fam-app-tile/g) || []).length === 13, 'menu still shows 13 icons, three stand in the bottom bar (got ' + (mm.match(/fam-app-tile/g) || []).length + ')');
     ok(tplButtons().length === 14 && !/apps-icon-tile/.test(MODULE_TPL), 'the module template itself is not touched by the Apps restyle');
     ok(mm.includes('data-qa="menu-tile-profile"'), 'Profile tile still there');
   } catch (e) { ok(false, 'AG5 crashed before it could assert: ' + e.message); }
@@ -7707,8 +7707,8 @@ async function s1Boot(map, consent, opts) {
     'HA7: and the assistant view still manages the bottom rail exactly as before');
   nat.sandbox.mobileNavBack(); nat.runTimers(0);
   ok(nat.sandbox.mobileView === 'home', 'HA7: ‹ from the assistant still returns to the home grid');
-  ok((natHome.match(/fam-app-tile/g) || []).length === 12,
-    'HA8: hiding changed no count — the menu grid still renders 12 tiles (three stand in the bottom bar, tasks/105)');
+  ok((natHome.match(/fam-app-tile/g) || []).length === 13,
+    'HA8: hiding changed no count — the menu grid still renders 13 tiles (three stand in the bottom bar, tasks/105)');
   ok(/https:\/\/assistant\.skipi\.app\/register/.test(HTML),
     'HA8: the SaaS side is untouched — the register route still points at assistant.skipi.app');
   } catch (e) { ok(false, 'hide-assistant proof crashed before it could assert: ' + e.message); }
@@ -11457,6 +11457,37 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/data-qa="skipi-projects-empty"/.test(tool.innerHTML), 'Skipi Projects: no project for this account — it says so');
   s.skipiProjectsForget();
   ok(!s.skipiProjectsShown() && s.localStorage.getItem('skipi-projects-section') === null, 'Skipi Projects: signing out forgets the section');
+}
+
+// ---- cases 990, 991 (owner 24.12.2026): «Recommend Skipi» on the home of a phone opens the system share sheet ----
+{
+  section('Recommend Skipi — the share sheet of the phone');
+  const shared = [];
+  const { sandbox: s, doc } = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
+    if (cmd === 'mobile_share_dispatch') { shared.push(args); if (shared.length === 3) throw 'no sheet'; return 'Share sheet opened'; }
+    return undefined; } });
+  await efSettle();
+  const home = () => doc.getElementById('mobile-main').innerHTML;
+  const tile = () => (home().match(/<button[^>]*data-qa="menu-tile-recommend"[\s\S]*?<\/button>/) || [''])[0];
+  s.hostPlatform = 'ios'; s.currentAccountType = 'seafarer'; s.mobileShow('home'); await efSettle();
+  ok(/onclick="recommendSkipi\(\)"/.test(tile()) && />Recommend Skipi</.test(tile()), 'case 990: the home of a seafarer on an iPhone carries the tile «Recommend Skipi»');
+  await s.recommendSkipi(); await efSettle();
+  const PLAY = 'https://play.google.com/store/apps/details?id=app.skipi.seafarer', STORE = 'https://apps.apple.com/app/skipi-seafarer/id6782521461';
+  ok(shared.length === 1 && shared[0].mode === 'share' && shared[0].attachments.length === 0 && shared[0].recipients.length === 0 && shared[0].subject === ''
+    && shared[0].body.includes('https://skipi.app\n') && shared[0].body.includes(PLAY) && shared[0].body.includes(STORE) && !/[?&](ref|utm|code)=/.test(shared[0].body),
+    'cases 990, 991: a tap opens the share sheet of the phone with a short text, skipi.app and both store links, with no code and no counter — ' + JSON.stringify(shared[0]));
+  s.hostPlatform = 'android'; s.mobileShow('home'); await efSettle();
+  await s.recommendSkipi(); await efSettle();
+  ok(/data-qa="menu-tile-recommend"/.test(home()) && shared.length === 2 && shared[1].subject === 'Skipi' && shared[1].body === shared[0].body && shared[1].body.includes(STORE),
+    'case 991: on Android the tile is there too and the message carries the same two store links');
+  const toasts = []; s.showToast = (m, k) => toasts.push([m, k]);
+  await s.recommendSkipi(); await efSettle();
+  ok(shared.length === 3 && toasts.length === 1 && toasts[0][1] === 'error' && /Could not open Share: no sheet/.test(toasts[0][0]), 'case 990: a sheet that did not open is said, not passed over');
+  s.hostPlatform = 'linux';
+  await s.recommendSkipi(); await efSettle();
+  ok(s.recommendShown() === false && shared.length === 3 && HTML.includes("+(typeof recommendShown==='function'&&recommendShown()?mobileMenuIconTile('menu-tile-recommend',"), 'case 990: on a computer and in Skipi web there is no such tile and nothing is shared');
+  s.hostPlatform = 'ios'; s.currentAccountType = 'crewing'; s.mobileShow('home'); await efSettle();
+  ok(!/data-qa="menu-tile-recommend"/.test(home()), 'case 990: the tile is on the home of a seafarer only');
 }
 
 // ---- case 969 (owner 22.12.2026): the home of a seafarer's phone — one order of every tile, and the theme «Deck» ----
