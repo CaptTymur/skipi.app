@@ -530,9 +530,13 @@ function renderVesselReviewLoading(){
 }
 // Case 504 (owner 04.12.2026): Vessel DB opens on what other seafarers said - the latest rated vessels.
 // By default the seafarer sees vessels of HIS type; one tap on a type adds or removes it, «All types»
-// shows everything. The choice is kept on the device. A type the feed does not name is its own group.
+// shows everything. A type the feed does not name is its own group.
+// Case 985 (owner 23.12.2026): every opening starts from ALL the vessel types of the profile (no types there - «All
+// types»); what the person switches by hand holds until the list is left, and through a look at a vessel of the list.
+// The choice is no longer written to the device; what an earlier version kept there is dropped.
 var VDB_RECENT_TYPES_KEY='skipi-vdb-recent-types-v1';
 var vdbRecentItems=[], vdbRecentOwnTypes=[], vdbRecentTypes=null; // null = own types; [] = all; list = chosen
+var vdbRecentKeep=false; // set by opening a vessel of the list: the way back keeps the filters
 // Counselor 04.12.2026: the chosen types are applied by the SERVER before its limit of 25 - a vessel of the
 // seafarer's type is found even when 25 vessels of other types were rated later. `vdbRecentTyped` is the
 // server's answer for the present choice; until it arrives (or if it fails) the choice is applied to the
@@ -575,15 +579,12 @@ function vdbRecentFiltered(items){
     if(!chosen.length)return byName(items);
     return byName((vdbRecentTypedReady()?vdbRecentTyped.items:items).filter(function(x){ return chosen.indexOf(vdbRecentTypeLabel(x&&x.vessel_type))>=0; }));
 }
-function vdbRecentStore(){
-    try{ if(vdbRecentTypes===null)localStorage.removeItem(VDB_RECENT_TYPES_KEY); else localStorage.setItem(VDB_RECENT_TYPES_KEY,JSON.stringify(vdbRecentTypes)); }catch(e){}
-}
 function vdbRecentToggle(label){
     var chosen=vdbRecentChosen().slice(), at=chosen.indexOf(label);
     if(at>=0)chosen.splice(at,1); else chosen.push(label);
-    vdbRecentTypes=chosen; vdbRecentStore(); vdbRecentPaint(); vdbRecentLoadTyped();
+    vdbRecentTypes=chosen; vdbRecentPaint(); vdbRecentLoadTyped();
 }
-function vdbRecentAll(){ vdbRecentTypes=[]; vdbRecentStore(); vdbRecentPaint(); }
+function vdbRecentAll(){ vdbRecentTypes=[]; vdbRecentPaint(); }
 function vdbRecentPaint(){
     var host=document.getElementById('vdb-recent-reviews');
     if(host)host.innerHTML=renderRecentVesselReviews(vdbRecentItems);
@@ -690,13 +691,13 @@ async function loadRecentVesselReviews(){
     var host=document.getElementById('vdb-recent-reviews');
     if(!host)return;
     host.innerHTML='<div class="vdb-section"><h3>Latest vessel reviews</h3><div class="vdb-row"><div class="vdb-row-title">Loading latest reviewed vessels...</div></div></div>';
-    // the seafarer's own vessel type and the choice he made earlier on this device
-    // every vessel type of his profile, not only the first one
+    // the vessel types of his profile - every one of them, not only the first (case 985: each opening starts from them)
     vdbRecentOwnTypes=[]; vdbRecentTyped=null;
     if(typeof vdbx!=='undefined'){ vdbx.loading=true; vdbx.q=''; vdbxStagePaint(); }
     var staged=function(){ if(typeof vdbx!=='undefined'){ vdbx.loading=false; vdbxStagePaint(); } };
     try{ var sp=await invoke('get_seafarer_personal'); String((sp&&sp.preferred_vessel_types)||'').split(',').forEach(function(v){ var t=vdbRecentTypeLabel(v); if(t&&vdbRecentOwnTypes.indexOf(t)<0)vdbRecentOwnTypes.push(t); }); }catch(e){}
-    try{ var kept=JSON.parse(localStorage.getItem(VDB_RECENT_TYPES_KEY)||'null'); vdbRecentTypes=Array.isArray(kept)?kept.filter(function(x){ return typeof x==='string'; }):null; }catch(e){ vdbRecentTypes=null; }
+    if(vdbRecentKeep)vdbRecentKeep=false; else vdbRecentTypes=null;
+    try{ localStorage.removeItem(VDB_RECENT_TYPES_KEY); }catch(e){}
     try{
         var items=await invoke('fetch_recent_vessel_reviews',{limit:25});
         vdbRecentItems=items||[];
@@ -723,6 +724,7 @@ async function loadRecentVesselReviews(){
 function openVesselFromRecentReview(imo){
     var norm=normalizeImo(imo);
     if(!norm)return;
+    vdbRecentKeep=true;
     vesselDbPendingImo=norm;
     vesselDbJobContext=null;
     // on the phone the same row opens the vessel through the phone lookup
