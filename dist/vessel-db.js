@@ -671,9 +671,9 @@ function renderRecentVesselReviews(items){
             // Issue 6 (agents-cases, owner 08.12.2026): the vessel's rating is drawn as stars from its first
             // review, as the Port DB feed does; the number of reviews stays in the line below.
             if(isFinite(n)&&n>0){
-                // Case 825 (owner 22.12.2026): the overall mark is out of 10 everywhere - one star and the figure
-                var ten=(Math.round(n*20)/10).toFixed(1); if(ru)ten=ten.replace('.',',');
-                stars='<span data-qa="vdb-recent-stars" title="'+escAttr(ten+' / 10')+'" style="font-weight:600;white-space:nowrap;"><span style="color:var(--yellow);">★</span> '+esc(ten)+'</span>';
+                // Case 986 (owner 23.12.2026): vessels are rated out of 5, as the ports are - the average as it is kept, no longer doubled
+                var five=(Math.round(Math.min(5,n)*100)/100).toFixed(2).replace(/0$/,''); if(ru)five=five.replace('.',',');
+                stars='<span data-qa="vdb-recent-stars" title="'+escAttr(five+' / 5')+'" style="font-weight:600;white-space:nowrap;"><span style="color:var(--yellow);">★</span> '+esc(five)+'</span>';
             }
         }else if(item.signals_available){
             rating=' · rating locked';
@@ -1166,7 +1166,7 @@ function vdbCardInner(data){
     else pane=chartering&&typeof charteringVesselBlock==='function'?charteringVesselBlock(data.imo,data,key):''; // a tab of the account's set of the ship (tasks/039)
     var h='<div class="vdb-head" data-qa="vdb-head"><div class="vdb-head-main"><h2>'+esc(name)+'</h2><span class="vdb-code">IMO '+esc(data.imo)+'</span>'+(data.status?'<span class="badge badge-valid">'+esc(vdbLabel(data.status))+'</span>':'')+'</div>'
         +(view==='raid'&&document.getElementById('vdbx-cols')?'<button type="button" class="vdbx-back" data-qa="vdbx-back" onclick="vdbxBack()">'+esc(rvText('На рейд','To the roadstead'))+'</button>':'')
-        +(rated?'<div class="vdb-head-rating"><strong>★ '+esc(vdbxNum(n*2))+'</strong><small>'+esc(rvText('из 10','out of 10')+(count?' · '+vdbxReviews(count):''))+'</small></div>':'')
+        +(rated?'<div class="vdb-head-rating" data-qa="vdb-head-rating">'+vdbxStars5(n)+'<small>'+esc(vdbxFive(n)+rvText(' из 5',' out of 5')+(count?' · '+vdbxReviews(count):''))+'</small></div>':'')
         +(view==='raid'?'':vdbxHeadShip(data))+'</div>';
     if(sub)h+='<div class="vdb-sub">'+esc(sub)+'</div>';
     h+=vdbCardTiles(data)+vdbCardActions(data);
@@ -1194,7 +1194,7 @@ function vdbCardTab(key){ vdbCard.tab=String(key||''); vdbCardRepaint(); }
 // [raid-cabin-825:begin]
 // Case 825 (owner 22.12.2026, the mock-up «Рейд и Каюта»). The base of vessels opens as a roadstead: the rated ships stand
 // on a moving sea in ONE scale (the drawing kept in the card of the ship; a ship with no drawing of its own gets the dashed
-// outline), each with its crew rating out of 10. «Каюта» is the calm view of the same: a list and the card. The card puts
+// outline), each with its crew rating out of 5 (case 986; out of 10 before). «Каюта» is the calm view of the same: a list and the card. The card puts
 // first what people come for - «Vessel condition» and «Company», then the six other marks of the review after a contract.
 // Detailed marks are shown from three reviews and stories from five: the SERVER keeps both thresholds, the screen only says
 // what is still missing. No word about weather anywhere: the sea and the colour of the sky are a picture only.
@@ -1302,10 +1302,23 @@ function vdbxShipBox(imo,profile,cls,mood){
 }
 function vdbxMood(avg){ var n=Number(avg); return isFinite(n)&&n>0?Math.max(1,Math.min(5,Math.round(n))):0; }
 function vdbxStar(){ return '<svg class="vdbx-star" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L10 15.4l-5.7 3.1 1.2-6.4L.8 7.7l6.4-.8z" fill="currentColor"></path></svg>'; }
+// Case 986 (owner 23.12.2026): «привести оценки судов к пятибалльной шкале, как у портов». The averages are kept out of 5;
+// they were shown doubled. Now they are shown as they are: 4.25 is four whole stars and a quarter of the fifth.
+function vdbxFive(v){
+    var n=Number(v); if(!(isFinite(n)&&n>0))return '';
+    var s=(Math.round(Math.min(5,n)*100)/100).toFixed(2).replace(/0$/,'');
+    return vdbxRu()?s.replace('.',','):s;
+}
+function vdbxNoRating(){ return rvText('Пока нет оценок','No ratings yet'); }
+function vdbxStars5(avg){
+    var n=Number(avg); if(!(isFinite(n)&&n>0))return '';
+    var pct=Math.round(Math.max(0,Math.min(5,n))*2000)/100;
+    return '<span class="vdbx-stars" role="img" data-qa="vdbx-stars" data-fill="'+pct+'" aria-label="'+escAttr(vdbxFive(n)+rvText(' из 5',' out of 5'))+'"><span class="vdbx-stars-on" style="width:'+pct+'%">★★★★★</span>★★★★★</span>';
+}
 function vdbxRatingText(avg,count){
     var n=Number(avg);
-    if(!(isFinite(n)&&n>0))return rvText('Отзывов пока нет','No reviews yet');
-    return vdbxNum(n*2)+', '+vdbxReviews(count);
+    if(!(isFinite(n)&&n>0))return vdbxNoRating();
+    return vdbxFive(n)+', '+vdbxReviews(count);
 }
 // ---- the sea ----
 function vdbxSwell(x,t){ return 0.55*Math.sin(x/95-t*1.2)+0.25*Math.sin(x/43+t*1.7)+0.4*Math.sin(x/190-t*0.7); }
@@ -1398,18 +1411,52 @@ function vdbxRaidHtml(items){
     });
     if(!shown.length)h+='<p class="vdbx-none" data-qa="vdbx-none">'+esc((items||[]).length?rvText('Такого судна на рейде нет. Проверьте название или найдите судно по номеру ИМО.','No such vessel on the roadstead. Check the name or find the vessel by its IMO number.'):rvText('На рейде пока пусто: оценённых судов нет.','The roadstead is empty so far: no rated vessels yet.'))+'</p>';
     h+='</div>'+vdbxSeaHtml(true)+'</div>';
-    var fresh=shown.slice().sort(function(a,b){ return String(b.latest_review_at||'').localeCompare(String(a.latest_review_at||'')); }).slice(0,3);
-    h+='<div class="vdbx-deep" data-qa="vdbx-fresh"><div class="vdbx-deep-head"><h3>'+esc(rvText('Свежее с борта','Fresh from aboard'))+'</h3><div class="vdbx-arrows">'
-        +'<button type="button" onclick="vdbxSlide(-1)" aria-label="'+escAttr(rvText('Прокрутить рейд назад','Scroll the roadstead back'))+'"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4l-6 6 6 6"></path></svg></button>'
-        +'<button type="button" onclick="vdbxSlide(1)" aria-label="'+escAttr(rvText('Прокрутить рейд вперёд','Scroll the roadstead forward'))+'"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 4l6 6-6 6"></path></svg></button></div></div><div class="vdbx-fresh">';
-    fresh.forEach(function(item){
-        var imo=normalizeImo(item.imo), day=vdbxFreshDay(item.latest_review_at), rated=vdbxMood(item.average_overall);
-        var text=(day?rvText('Новый отзыв экипажа, '+day+'.','A new crew review, '+day+'.'):rvText('Новый отзыв экипажа.','A new crew review.'))
-            +(rated?' '+rvText('В среднем '+vdbxNum(Number(item.average_overall)*2)+' из 10, '+vdbxReviews(item.review_count)+'.','On average '+vdbxNum(Number(item.average_overall)*2)+' out of 10, '+vdbxReviews(item.review_count)+'.'):'');
-        h+='<div><p>'+esc(text)+'</p><button type="button" class="vdbx-link" onclick="openVesselFromRecentReview(\''+escAttr(imo)+'\')">'+esc(item.name_current||('IMO '+imo))+'</button></div>';
-    });
-    if(!fresh.length)h+='<div><p>'+esc(rvText('Здесь появятся суда, о которых моряки рассказали последними.','The vessels seafarers told about last will appear here.'))+'</p></div>';
-    return h+'</div></div>';
+    return h+vdbxFreshBlockHtml(shown);
+}
+// Case 986 (owner 23.12.2026): «Свежее с борта» shows ONE vessel at a time - its name, its drawing, when the crew last told
+// about it, its average and the number of reviews, and the way to its card. A swipe (or an arrow) turns the whole card to
+// the next or the previous vessel; the counter says «1 из N», and while there is a next vessel the card says how to reach it.
+var VDBX_FRESH_MAX=12;
+function vdbxFreshList(shown){
+    return (shown||[]).filter(function(x){ return normalizeImo(x&&x.imo); }).slice().sort(function(a,b){ return String(b.latest_review_at||'').localeCompare(String(a.latest_review_at||'')); }).slice(0,VDBX_FRESH_MAX);
+}
+function vdbxFreshCardHtml(list){
+    if(!list.length)return '<div class="vdbx-fresh"><div><p>'+esc(rvText('Здесь появятся суда, о которых моряки рассказали последними.','The vessels seafarers told about last will appear here.'))+'</p></div></div>';
+    var at=Math.max(0,Math.min(list.length-1,Number(vdbx.fresh)||0)), item=list[at], imo=normalizeImo(item.imo), name=item.name_current||('IMO '+imo);
+    var day=vdbxFreshDay(item.latest_review_at), avg=Number(item.average_overall), rated=isFinite(avg)&&avg>0, last=Number(item.latest_overall), lastOn=isFinite(last)&&last>0;
+    var h='<div class="vdbx-f1" data-qa="vdbx-fresh-card" data-imo="'+escAttr(imo)+'" data-at="'+(at+1)+'" onpointerdown="vdbxFreshDown(event)" onpointerup="vdbxFreshUp(event)" onpointercancel="vdbxFreshUp(null)">'
+        +'<div class="vdbx-f1-head"><strong data-qa="vdbx-fresh-name">'+esc(name)+'</strong>'
+        +'<span class="vdbx-f1-avg" data-qa="vdbx-fresh-avg">'+(rated?vdbxStars5(avg)+'<span>'+esc(vdbxFive(avg)+rvText(' из 5',' out of 5')+' · '+vdbxReviews(item.review_count))+'</span>':'<span>'+esc(vdbxNoRating())+'</span>')+'</span></div>'
+        +vdbxShipBox(imo,vdbxDrawing(imo),'vdbx-ship-f1',vdbxMood(item.average_overall)||4)
+        +'<dl class="vdbx-f1-facts">'
+        +(lastOn||day?'<div data-qa="vdbx-fresh-last"><dt>'+esc(lastOn?rvText('Последняя оценка экипажа','Latest crew rating'):rvText('Последний отзыв экипажа','Latest crew review'))+'</dt><dd>'+esc((lastOn?vdbxFive(last)+rvText(' из 5',' out of 5'):'')+(lastOn&&day?' · ':'')+day)+'</dd></div>':'')
+        +'<div data-qa="vdbx-fresh-average"><dt>'+esc(rvText('Средняя оценка','Average rating'))+'</dt><dd>'+esc(rated?vdbxFive(avg)+rvText(' из 5',' out of 5')+' · '+vdbxReviews(item.review_count):vdbxNoRating())+'</dd></div></dl>'
+        +'<button type="button" class="vdbx-link" data-qa="vdbx-fresh-open" onclick="openVesselFromRecentReview(\''+escAttr(imo)+'\')">'+esc(rvText('Открыть ','Open ')+name)+'</button>';
+    if(at<list.length-1)h+='<p class="vdbx-f1-hint" data-qa="vdbx-fresh-hint">'+esc(rvText('Листайте влево, чтобы увидеть следующее судно','Swipe left for the next vessel'))+'</p>';
+    return h+'</div>';
+}
+function vdbxFreshBlockHtml(shown){
+    var list=vdbxFreshList(shown), n=list.length, at=Math.max(0,Math.min(n-1,Number(vdbx.fresh)||0));
+    vdbx.fresh=n?at:0; vdbx.freshList=list;
+    var arrow=function(dir,label,d,off){ return '<button type="button" data-qa="vdbx-fresh-'+(dir<0?'prev':'next')+'" onclick="vdbxFreshGo('+dir+')"'+(off?' disabled':'')+' aria-label="'+escAttr(label)+'"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="'+d+'"></path></svg></button>'; };
+    return '<div class="vdbx-deep" data-qa="vdbx-fresh" id="vdbx-fresh"><div class="vdbx-deep-head"><h3>'+esc(rvText('Свежее с борта','Fresh from aboard'))+'</h3>'
+        +(n>1?'<div class="vdbx-arrows" data-qa="vdbx-fresh-pager">'+arrow(-1,rvText('Предыдущее судно','Previous vessel'),'M12 4l-6 6 6 6',at===0)
+            +'<span class="vdbx-count" data-qa="vdbx-fresh-count" aria-live="polite">'+esc((at+1)+rvText(' из ',' of ')+n)+'</span>'
+            +arrow(1,rvText('Следующее судно','Next vessel'),'M8 4l6 6-6 6',at===n-1)+'</div>':'')
+        +'</div>'+vdbxFreshCardHtml(list)+'</div>';
+}
+function vdbxFreshGo(dir){
+    var list=vdbx.freshList||[], at=Math.max(0,Math.min(list.length-1,(Number(vdbx.fresh)||0)+dir));
+    if(at===vdbx.fresh)return;
+    vdbx.fresh=at;
+    var el=typeof document!=='undefined'&&document.getElementById?document.getElementById('vdbx-fresh'):null;
+    if(el){ el.outerHTML=vdbxFreshBlockHtml(list); vdbxAskDrawings([normalizeImo(list[at].imo)]); }
+}
+function vdbxFreshDown(ev){ vdbx.freshX=ev&&typeof ev.clientX==='number'?ev.clientX:null; }
+function vdbxFreshUp(ev){
+    var x0=vdbx.freshX; vdbx.freshX=null;
+    if(x0===null||x0===undefined||!ev||typeof ev.clientX!=='number')return;
+    var dx=ev.clientX-x0; if(Math.abs(dx)>=40)vdbxFreshGo(dx<0?1:-1);
 }
 function vdbxBarHtml(){
     var mode=vdbxMode(), b=function(key,label){ return '<button type="button" data-qa="vdbx-mode-'+key+'" aria-pressed="'+(mode===key?'true':'false')+'" onclick="vdbxSetMode(\''+key+'\')">'+esc(label)+'</button>'; };
@@ -1444,16 +1491,17 @@ function vdbxBack(){
 function vdbxMarkRows(data){
     var epoch=typeof vdbCurrentEpoch==='function'?vdbCurrentEpoch(data):null, by={};
     ((epoch&&epoch.section_breakdown)||[]).forEach(function(r){
-        var v=r&&r.avg10!==undefined&&r.avg10!==null?Number(r.avg10):Number(r&&r.avg)*2;
-        if(r&&VDBX_NAMES[r.id]&&isFinite(v)&&v>=1&&v<=10)by[r.id]=v;
+        // case 986: out of 5 - a mark the server sends out of 10 is halved here, once
+        var v=r&&r.avg10!==undefined&&r.avg10!==null?Number(r.avg10)/2:Number(r&&r.avg);
+        if(r&&VDBX_NAMES[r.id]&&isFinite(v)&&v>=0.5&&v<=5)by[r.id]=v;
     });
     return by;
 }
 function vdbxMarkName(id,sub){ var n=VDBX_NAMES[id]; return vdbxRu()?n[sub?3:1]:n[sub?2:0]; }
 function vdbxScoreLine(data){
     var n=Number(data.average_overall), count=Number(data.review_count||0);
-    if(!(isFinite(n)&&n>0&&data.average_overall!==null&&data.average_overall!==''))return rvText('Отзывов пока нет','No reviews yet');
-    return rvText('В среднем '+vdbxNum(n*2)+' из 10, '+vdbxReviews(count)+(count<3?', пока мало для вывода':''),'On average '+vdbxNum(n*2)+' out of 10, '+vdbxReviews(count)+(count<3?', too few to conclude':''));
+    if(!(isFinite(n)&&n>0&&data.average_overall!==null&&data.average_overall!==''))return vdbxNoRating();
+    return rvText('В среднем '+vdbxFive(n)+' из 5, '+vdbxReviews(count)+(count<3?', пока мало для вывода':''),'On average '+vdbxFive(n)+' out of 5, '+vdbxReviews(count)+(count<3?', too few to conclude':''));
 }
 function vdbxMinDetail(data){ var p=data.reviews&&data.reviews.privacy, n=Number(p&&p.rating_confident_min_reviews); return isFinite(n)&&n>0?n:3; }
 function vdbxMinText(data){ var p=data.reviews&&data.reviews.privacy, n=Number(p&&p.text_excerpt_min_reviews); return isFinite(n)&&n>0?n:5; }
@@ -1462,13 +1510,13 @@ function vdbxPaneMarks(data){
     var count=Number(data.review_count||0), h='<div class="vdbx-marks" data-qa="vdbx-marks"><div>';
     if(main.length){
         h+='<div class="vdbx-main" data-qa="vdbx-main">';
-        main.forEach(function(id){ h+='<div data-qa="vdbx-main-'+id+'"><strong>'+esc(vdbxNum(by[id]))+'</strong><span class="vdbx-main-name">'+esc(vdbxMarkName(id))+'</span><span class="vdbx-main-sub">'+esc(vdbxMarkName(id,true))+'</span></div>'; });
+        main.forEach(function(id){ h+='<div data-qa="vdbx-main-'+id+'"><strong>'+esc(vdbxFive(by[id]))+'</strong><span class="vdbx-main-name">'+esc(vdbxMarkName(id))+'</span><span class="vdbx-main-sub">'+esc(vdbxMarkName(id,true))+'</span></div>'; });
         h+='</div>';
     }
     h+='<p class="vdbx-score" data-qa="vdbx-score">'+esc(vdbxScoreLine(data))+'</p></div><div>';
     if(rest.length){
         h+='<ul class="vdbx-bars" data-qa="vdbx-bars">';
-        rest.forEach(function(id){ h+='<li data-qa="vdbx-bar-'+id+'"><span>'+esc(vdbxMarkName(id))+'</span><span class="vdbx-bar" aria-hidden="true"><i style="width:'+Math.round(by[id]*10)+'%"></i></span><strong>'+esc(vdbxNum(by[id]))+'</strong></li>'; });
+        rest.forEach(function(id){ h+='<li data-qa="vdbx-bar-'+id+'"><span>'+esc(vdbxMarkName(id))+'</span><span class="vdbx-bar" aria-hidden="true"><i style="width:'+Math.round(by[id]*20)+'%"></i></span><strong>'+esc(vdbxFive(by[id]))+'</strong></li>'; });
         h+='</ul>';
     }
     if(!main.length&&!rest.length){
