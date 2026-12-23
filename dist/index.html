@@ -1933,6 +1933,12 @@ body.hood-menu .mobile-brand-title { font-size:20px; font-weight:700; letter-spa
 .pj-card-top {display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 .pj-kind {display:inline-block;padding:3px 10px;border:1px solid var(--pline);border-radius:99px;font-size:12px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.03em}
 .pj-kind.vessel {color:var(--pa);border-color:var(--pa);background:color-mix(in srgb,var(--pa) 8%,transparent)}
+.pj-kind.applied {color:var(--green);border-color:var(--green);background:color-mix(in srgb,var(--green) 8%,transparent)}
+.pj-applied {margin:14px 0;padding:14px;border:1px solid var(--green);border-radius:12px;background:color-mix(in srgb,var(--green) 8%,transparent)}
+.pj-applied strong {display:block;font-size:18px;color:var(--green)}
+.pj-applied small {display:block;margin:2px 0 10px}
+.pj-more {margin:16px 0}
+.pj-more>summary {padding:12px 0;font-size:15px;font-weight:600;cursor:pointer}
 .pj .pj-open {width:100%;gap:3px;padding:0}.pj .pj-open strong {font-size:18px;font-weight:600;line-height:1.25}
 .pj-company {display:flex;align-items:center;gap:10px;font-size:15px}.pj-company b {min-width:0;overflow-wrap:anywhere}
 .pj-line {display:block;color:var(--text2);font-size:14px;line-height:1.4}.pj-line em {font-style:normal;color:var(--pa)}
@@ -13017,13 +13023,24 @@ function pilotJobsCard(p,live,saved){
     var line=[jobsVesselTypeLabel(p.vessel_type),pilotJobsContractText(p)].filter(Boolean).map(esc)
         .concat(start?['<em>'+esc(start)+'</em>']:[],pilotJobsNationalities(p).slice(0,3).map(esc)).join(' • ');
     var own=[match,count.total?t('Documents on file','Документы в профиле')+' '+count.have+' / '+count.total:'',live?'':t('Outside the loaded board','Вне загруженного списка')].filter(Boolean).join(' · ');
-    return '<article class="pj-card" data-kind="'+pilotJobsKind(p)+'"><div class="pj-card-top">'+pilotJobsKindBadge(p)+'<small>'+esc(pilotJobsFreshText(p))+'</small></div>'
+    return '<article class="pj-card" data-kind="'+pilotJobsKind(p)+'"><div class="pj-card-top">'+pilotJobsKindBadge(p)+(live&&pilotJobsApplied(p.profile_id)?'<span class="pj-kind applied" data-qa="pj-applied">'+t('Applied','Вы откликнулись')+'</span>':'')+'<small>'+esc(pilotJobsFreshText(p))+'</small></div>'
         +'<button type="button" class="pj-open" data-id="'+escAttr(p.profile_id)+'" '+(live?'onclick="pilotJobsId=this.dataset.id;mobileShow(\'jobsPilotDetail\')"':'disabled')+'>'
         +'<span class="pj-company">'+pilotJobsLogo(p)+'<b>'+esc(pilotJobsCompany(p))+'</b></span><strong>'+esc(p.rank)+'</strong>'
         +(line?'<span class="pj-line">'+line+'</span>':'')+(own?'<span class="pj-line">'+esc(own)+'</span>':'')+'</button>'
         +'<div class="pj-card-foot">'+pilotJobsWageHtml(p)+'<span class="pj-grow"></span>'+pilotJobsShareButton(p)+pilotJobsBookmark(p,saved)+'</div></article>';
 }
 function pilotJobsEmpty(text){return '<p class="jr-empty">'+text+'</p>';}
+// Case 988 (owner 23.12.2026): a job the seafarer has applied to leaves the feed and stands under «Applied jobs»; its card
+// says so at the top. Applied = this device holds the receipt, or the server lists the response of this account (so a
+// response sent earlier, or from another device, counts after a new sign-in too).
+function pilotJobsResponseRow(pid){
+    pid=String(pid||'');
+    return (pilotJobsResponses||[]).filter(function(r){return r&&String(r.profile_id)===pid;})[0]||null;
+}
+function pilotJobsApplication(pid){
+    return jobsProfileReceiptById(pid)||(pilotJobsResponseRow(pid)?{source:'already_on_record'}:null);
+}
+function pilotJobsApplied(pid){return !!pilotJobsApplication(pid);}
 // Owner 14.12.2026: the feed opens on the seafarer's own rank and vessel types, and two rows of pills say
 // so; «All» or any other rank or type on the board is one tap away. His own stand first, the rest in A-Z order.
 function pilotJobsPickKey(axis,value){
@@ -13067,15 +13084,20 @@ function pilotJobsPaintList(){
     if(!host||!profilePilotAllowed||mobileView!=='jobsPilot')return;
     var t=mobileSetupText;
     if(pilotJobsTab==='applied'){
-        if(pilotJobsResponsesError){host.innerHTML='<button class="btn btn-outline" onclick="pilotJobsLoadResponses()">'+t('Could not load responses · Retry','Не удалось загрузить отклики · Повторить')+'</button>';return;}
+        if(pilotJobsResponsesError&&!pilotJobsResponses){host.innerHTML='<button class="btn btn-outline" onclick="pilotJobsLoadResponses()">'+t('Could not load responses · Retry','Не удалось загрузить отклики · Повторить')+'</button>';return;}
         if(!pilotJobsResponses){host.innerHTML=jobsFeedLoadingHtml();return;}
-        var history=pilotJobsResponses.filter(pilotJobsMatches);
-        host.innerHTML=jobsMyResponsesHtml(history)||pilotJobsEmpty(t('No jobs yet','Откликов пока нет'));return;
+        // Case 988: a response whose job is still published is its card (it opens, and shows the response); one whose
+        // job has left the board stays a line of the list. A response just sent stands here before the server lists it.
+        var board=pilotJobsBoard?pilotJobsBoard.items:[], marked=new Set(pilotJobsSaved().map(function(p){return p.profile_id;})), done={};
+        var mine=board.filter(function(p){return pilotJobsApplied(p.profile_id);}).filter(pilotJobsMatches);
+        mine.forEach(function(p){done[String(p.profile_id)]=true;});
+        var history=pilotJobsResponses.filter(pilotJobsMatches).filter(function(r){return r&&!done[String(r.profile_id)];});
+        host.innerHTML=(mine.map(function(p){return pilotJobsCard(p,true,marked.has(p.profile_id));}).join('')+jobsMyResponsesHtml(history))||pilotJobsEmpty(t('No jobs yet','Откликов пока нет'));return;
     }
     var saved=pilotJobsSaved(), items=pilotJobsBoard?pilotJobsBoard.items:[];
     var live=new Map(items.map(function(p){return [p.profile_id,p];}));
     var ids=new Set(saved.map(function(p){return p.profile_id;}));
-    var shown=pilotJobsTab==='all'?items:saved.map(function(p){return live.get(p.profile_id)||p;});
+    var shown=pilotJobsTab==='all'?items.filter(function(p){return !pilotJobsApplied(p.profile_id);}):saved.map(function(p){return live.get(p.profile_id)||p;});
     var f=pilotJobsFilters, n=document.getElementById('pj-filter-n');
     if(n){n.hidden=!Object.keys(f).length;n.textContent=Object.keys(f).length;}
     var feed=document.getElementById('jobs-profiles-host');
@@ -13108,17 +13130,20 @@ function pilotJobsPaintList(){
         ||(shown.length?pilotJobsEmpty(t('No jobs for this rank and vessel type yet','Для этой должности и типа судна предложений пока нет'))+'<button type="button" class="pj-link" data-pj-all onclick="pilotJobsPickAll()">'+t('Show all jobs','Показать все')+'</button>'
         :pilotJobsEmpty(t('No jobs yet','Предложений пока нет')));
 }
+// Case 988: asked when Jobs opens (the feed leaves out what was applied to earlier), when «Applied jobs» opens and after a
+// response is sent; the answer repaints the list, and the open card only when it changes what the card says.
 async function pilotJobsLoadResponses(){
-    var marker=document.getElementById('pj-results'), epoch=profilePilotEpoch;
-    if(!marker||!profilePilotAllowed)return;
+    var epoch=profilePilotEpoch, open=mobileView==='jobsPilotDetail'?pilotJobsId:'', was=open?pilotJobsApplied(open):false;
+    if(!profilePilotAllowed)return;
     pilotJobsResponsesError=false;
     try{
         var result=await invoke('jobs_my_responses');
-        if(epoch!==profilePilotEpoch||!marker.isConnected)return;
+        if(epoch!==profilePilotEpoch)return;
         if(!result||!Array.isArray(result.items))throw Error('responses unavailable');
         pilotJobsResponses=result.items;
-    }catch(e){if(epoch!==profilePilotEpoch||!marker.isConnected)return;pilotJobsResponsesError=true;}
-    pilotJobsPaintList();
+    }catch(e){if(epoch!==profilePilotEpoch)return;pilotJobsResponsesError=true;}
+    if(mobileView==='jobsPilot')pilotJobsPaintList();
+    else if(mobileView==='jobsPilotDetail'&&open===pilotJobsId&&pilotJobsApplied(open)!==was)pilotJobsPaintDetail();
 }
 // The filter sheet: the kind of publication on top, then what the agency advertised about the job and
 // the vessel. Only fields a published requirement profile really carries are offered.
@@ -13194,6 +13219,7 @@ function pilotJobsPaintDetail(){
     var b=jobsProfilesLastRender, pid=p.profile_id, rows=jobsProfileRequirementRows(p,b.docs,b.docsKnown);
     var receipt=jobsProfileReceipt(b.receipts,pid), match=jobsProfileMatchText(jobsProfileMatch(p,b.own)), about=jobsProfileAboutText(p);
     var joining=pilotJobsJoining(p), labels=function(kind){return rows.filter(function(r){return r.kind===kind;}).map(function(r){return r.label;}).join(', ');};
+    var application=pilotJobsApplication(pid), sent=application?jobsMyResponseDate((pilotJobsResponseRow(pid)||{}).created_at):'';
     // Only what the agency advertised gets a cell; an empty condition prints nothing (case 354).
     var cells=[['wage',t('Salary range','Зарплата'),jobsProfileWageText(p)],
         joining?['date',t('Start date','Дата посадки'),joining.split('-').reverse().join('-')]:['date',t('Start date','Дата посадки'),pilotJobsKind(p)==='standing'?t('Standing search','Постоянный поиск'):''],
@@ -13204,12 +13230,18 @@ function pilotJobsPaintDetail(){
         +'<div class="jr-cover" aria-hidden="true"></div><div class="pj-over">'+pilotJobsShareButton(p)+pilotJobsBookmark(p,pilotJobsSaved().some(function(x){return x.profile_id===pid;}))+'</div>'
         +'<div class="pj-head"><div class="jr-badge">'+pilotJobsLogo(p)+'</div>'+pilotJobsKindBadge(p)+'<h2>'+esc(p.rank)+'</h2><b class="pj-accent">'+esc(pilotJobsCompany(p))+'</b>'+jobsProfileCrewingHtml(p)
         +'<button type="button" class="sp-btn sp-wide" onclick="pilotJobsCompanySheet()">'+t('View company profile','Профиль компании')+'</button></div>'
+        +(application?'<div class="pj-applied" data-qa="jobs-applied-banner" role="status"><strong>'+t('You’ve already applied','Вы уже откликнулись')+'</strong>'
+            +'<small>'+esc(sent?t('Sent ','Отправлен ')+sent:'')+'</small>'
+            +'<button type="button" class="sp-btn sp-wide" data-qa="jobs-application-view" onclick="jobsApplicationSheet(\''+jsString(pid)+'\')">'+t('View application','Посмотреть отклик')+'</button></div>':'')
         +(cells.length?'<div class="pj-grid">'+cells.map(function(c){return '<div data-cell="'+c[0]+'">'+pjIcon(c[0])+'<small>'+esc(c[1])+'</small><strong>'+esc(c[2])+'</strong></div>';}).join('')+'</div>':'')
+        // Case 988: once applied, the first screen is the status and the main terms; the rest opens on request.
+        +(application?'<details class="pj-more" data-qa="jobs-applied-more"><summary>'+t('Description, requirements and publication details','Описание, требования и сведения о публикации')+'</summary>':'')
         +'<h3>'+t('Requirements and your profile','Требования и ваш профиль')+'</h3>'+(match?jobsProfileChipHtml('jobs-profile-match',match):'')
         +jobsProfileRequirementsHtml(rows,pid)
         +(about?'<h3>'+t('Job description','Описание работы')+'</h3><p class="pj-about" data-qa="jobs-profile-about-text">'+esc(about)+'</p>':'')
         +'<p class="pj-note">'+esc(tr('jobs.profiles.sub'))+'</p>'
-        +'<div id="pj-response">'+jobsProfileRespondHtml(p,b.endpoint,b.identity,receipt)+'</div>'
+        +(application?'<p class="pj-note" data-qa="jobs-applied-publication">'+esc(jobsRespondReceiptText(application))+'</p></details>'
+            :'<div id="pj-response">'+jobsProfileRespondHtml(p,b.endpoint,b.identity,receipt)+'</div>')
         // Case 932 (owner 21.12.2026): «Apply» and a second «Apply now» stood one above the other. The one button to apply is in
         // the response block, after the lines about the recipient; the bar under the card stays only to show a sent response.
         // Case 975: the one button that shows a delivered response is in the response block; the bar under the card is gone.
@@ -13232,7 +13264,7 @@ async function renderMobileJobs(){
         if(mobileView!==entryView||feedHost!==document.getElementById('jobs-profiles-host'))return;
         skipiPublishMessagingPubkey();
         loadJobsProfiles(sp).then(function(){if(pilot&&!detail&&feedHost===document.getElementById('jobs-profiles-host'))pilotJobsPaintList();});
-        if(!pilot)loadJobsMyResponses();
+        if(!pilot)loadJobsMyResponses(); else pilotJobsLoadResponses();   // case 988
     }catch(e){
         logError('mobile_jobs_render',e);
     }
@@ -32693,11 +32725,15 @@ function jobsProfileRespondHtml(profile, endpoint, identity, receipt){
 // confirmed and what was sent. Only what this device knows: the receipt and the card it belongs to.
 function jobsApplicationSheet(profileId){
     var pid=String(profileId||''), p=jobsProfileById(pid), receipt=jobsProfileReceiptById(pid);
+    // Case 988: a response the server lists for this account is shown too, with the day it was sent.
+    var listed=typeof pilotJobsResponseRow==='function'&&typeof profilePilotAllowed!=='undefined'&&profilePilotAllowed?pilotJobsResponseRow(pid):null;
+    if(!receipt&&listed)receipt={source:'already_on_record'};
     if(!p||!receipt)return;
-    var ru=getUiLang()==='ru', old=document.getElementById('jobs-application-sheet');
+    var ru=getUiLang()==='ru', old=document.getElementById('jobs-application-sheet'), sentOn=listed?jobsMyResponseDate(listed.created_at):'';
     if(old)old.remove();
     var rows=[[ru?'Вакансия':'Job',[String(p.rank||''),(typeof jobsVesselTypeLabel==='function'?jobsVesselTypeLabel(p.vessel_type):String(p.vessel_type||''))].filter(Boolean).join(' • ')],
         [ru?'Агентство':'Agency',jobsProfileRecipientName(p)],
+        [ru?'Отправлен':'Sent',sentOn],
         [ru?'Статус':'Status',(ru?'Отклик доставлен. ':'Application delivered. ')+jobsRespondReceiptText(receipt)],
         [ru?'Что передано':'What was sent',ru?'Ваше полное CV (имя и фамилия, дата рождения, должность, гражданство, контакты, сертификаты, стаж), возраст, стаж по должностям и адрес почты для связи.'
             :'Your full CV (name and surname, date of birth, rank, nationality, contacts, certificates, sea service), your age, your sea time by rank, and your contact e-mail.'],
@@ -32721,6 +32757,11 @@ function jobsApplicationSheet(profileId){
 // screen after a cold start are one and the same.
 function jobsRespondRedraw(pid){
     var p=jobsProfileById(pid), b=jobsProfilesLastRender, receipt=jobsProfileReceiptById(pid);
+    // Case 988: in the feed with the tabs the whole card is drawn again - the status goes to its top - and the list of
+    // responses is asked again, so «All jobs» and «Applied jobs» are right the moment he goes back.
+    if(typeof mobileView!=='undefined'&&mobileView==='jobsPilotDetail'&&profilePilotAllowed&&typeof pilotJobsPaintDetail==='function'&&receipt&&String(pilotJobsId)===String(pid)){
+        pilotJobsPaintDetail(); if(typeof mobileScrollMainTop==='function')mobileScrollMainTop(); pilotJobsLoadResponses(); return;
+    }
     var box=document.getElementById('jobs-respond-status-'+pid), block=box&&box.closest?box.closest('[data-qa="jobs-profile-respond"]'):null;
     if(!p||!b||!receipt||!block)return;
     block.outerHTML=jobsProfileRespondHtml(p,b.endpoint,b.identity,receipt);

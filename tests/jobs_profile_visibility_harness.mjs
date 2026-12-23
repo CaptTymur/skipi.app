@@ -5296,6 +5296,68 @@ section('iOS Jobs pilot combines every compliance profile in one feed');
     ok(p === vessel ? !detail.includes('data-cell="date"') : detail.includes('data-cell="date"') && detail.includes(p === pool ? 'Standing search' : '01-01-2027'), p.profile_id+' shows the start date it advertised, the standing search, or no invented date');
   }
 }
+section('Case 988 (owner 23.12.2026): a job applied to leaves the feed, stands under «Applied jobs», and its card says so at the top');
+{
+  const fresh = { ...PROFILE_MATCH, profile_id: 'fresh-job', vessel_specific: true };
+  const earlier = { ...PROFILE_MATCH, profile_id: 'earlier-job', vessel_specific: true };
+  const mineJob = { ...PROFILE_MATCH, vessel_specific: true };   // this device holds its receipt
+  const app = boot({ profiles: [fresh, earlier, mineJob], receipts: mapOf(RECEIPT_ACK),
+    myResponses: { items: [{ profile_id: 'earlier-job', rank: 'Master', vessel_type: 'Bulk Carrier', crewing_name: 'Alpha Crew', created_at: '2026-12-20T10:00:00Z', open: true },
+                           { profile_id: 'gone-job', rank: 'Chief Officer', vessel_type: 'Tanker', crewing_name: 'Beta Crew', created_at: '2026-11-02T10:00:00Z', open: false }] } });
+  await settle();
+  const s = app.sandbox;
+  s.profilePilotAllowed = true; s.mobileView = 'jobsPilot'; s.mobileScrollMainTop = () => {};
+  app.document.parse(s.pilotJobsListShell());
+  const results = () => app.document.getElementById('pj-results').innerHTML;
+  const cards = (h) => (h.match(/class="pj-open" data-id="[^"]+"/g) || []).map((x) => x.replace(/.*data-id="/, '').replace('"', ''));
+  await s.loadJobsProfiles(PERSONAL_READY);
+  ok(JSON.stringify(cards(results())) === JSON.stringify(['fresh-job', 'earlier-job']), 'case 988: a job this device holds the receipt of is not in «All jobs» — ' + cards(results()));
+  await s.pilotJobsLoadResponses(); await settle();
+  ok(JSON.stringify(cards(results())) === JSON.stringify(['fresh-job']), 'case 988: a job the account applied to earlier leaves «All jobs» once the server lists the response — ' + cards(results()));
+  s.pilotJobsTab = 'applied'; s.pilotJobsPaintList();
+  const applied = results();
+  ok(cards(applied).sort().join() === ['earlier-job', mineJob.profile_id].sort().join() && (applied.match(/data-qa="pj-applied"/g) || []).length === 2 && /data-qa="jobs-my-response"/.test(applied) && applied.includes('Beta Crew') && !applied.includes('fresh-job'),
+    'case 988: «Applied jobs» carries the cards of both — the one answered from this device and the earlier one — and the response whose job has left the board as a line');
+  // the card
+  s.mobileView = 'jobsPilotDetail';
+  const detailOf = (pid) => { s.pilotJobsId = pid; s.pilotJobsPaintDetail(); return app.document.getElementById('jobs-profiles-host').innerHTML; };
+  for (const pid of [mineJob.profile_id, 'earlier-job']) {
+    const d = detailOf(pid);
+    ok(/data-qa="jobs-applied-banner" role="status"><strong>You’ve already applied<\/strong>/.test(d) && d.indexOf('jobs-applied-banner') < d.indexOf('class="pj-grid"'), pid + ' — case 988: the card says «You’ve already applied» at the top, before the terms');
+    ok(!d.includes('data-qa="jobs-respond-btn"') && !/>Apply</.test(d), pid + ' — case 988: there is no Apply on a job applied to');
+    ok((d.match(/data-qa="jobs-application-view"/g) || []).length === 1 && d.includes("onclick=\"jobsApplicationSheet('" + pid + "')\""), pid + ' — case 988: one «View application», and it names this job');
+    const more = d.indexOf('<details class="pj-more" data-qa="jobs-applied-more"><summary>Description, requirements and publication details</summary>');
+    ok(more > d.indexOf('class="pj-grid"') && d.indexOf('jobs-req-group') > more && d.indexOf('data-qa="jobs-applied-publication"') > more && d.lastIndexOf('</details>') > d.indexOf('data-qa="jobs-applied-publication"') && !d.includes('<details class="pj-more" open'),
+      pid + ' — case 988: the first screen is the status and the main terms; the description, the requirements and the publication details open on request');
+  }
+  ok(/Sent 20\.12\.2026/.test(detailOf('earlier-job')) && /data-qa="jobs-applied-publication">[^<]*version 7/.test(detailOf(mineJob.profile_id)), 'case 988: the earlier response says the day it was sent; the version of the publication is among the details');
+  const untouched = detailOf('fresh-job');
+  ok(!untouched.includes('jobs-applied-banner') && !untouched.includes('pj-more') && untouched.includes('data-qa="jobs-respond-btn"') && untouched.includes('jobs-req-group'), 'case 988: a job not applied to keeps its card as it was — the requirements in sight and Apply');
+  ok(s.pilotJobsApplication('earlier-job').source === 'already_on_record' && s.pilotJobsApplication(mineJob.profile_id).source === 'acknowledgement' && s.pilotJobsApplication('fresh-job') === null,
+    'case 988: «View application» has a response to show for both — the receipt of this device, or the response the server lists');
+  // sending: the lists follow at once
+  s.pilotJobsId = 'fresh-job'; s.pilotJobsPaintDetail();
+  app.state.myResponses.items.unshift({ profile_id: 'fresh-job', rank: 'Master', vessel_type: 'Bulk Carrier', crewing_name: 'Alpha Crew', created_at: '2026-12-24T01:00:00Z', open: true });
+  s.jobsProfileRememberReceipt('fresh-job', { source: 'acknowledgement', published_version: 3 }); s.jobsRespondRedraw('fresh-job');
+  const afterSend = app.document.getElementById('jobs-profiles-host').innerHTML;
+  ok(afterSend.includes('jobs-applied-banner') && !afterSend.includes('data-qa="jobs-respond-btn"'), 'case 988: the moment the response is delivered the card says «You’ve already applied» and Apply is gone');
+  await settle();
+  s.mobileView = 'jobsPilot'; s.pilotJobsTab = 'all'; s.pilotJobsPaintList();
+  ok(cards(results()).length === 0 && /No jobs yet/.test(results()), 'case 988: back in «All jobs» the job just applied to is not offered again');
+  s.pilotJobsTab = 'applied'; s.pilotJobsPaintList();
+  ok(cards(results()).includes('fresh-job') && cards(results()).length === 3, 'case 988: and it stands under «Applied jobs» at once');
+  // a new sign-in: this device holds no receipt, the server lists the responses
+  const again = boot({ profiles: [fresh, earlier], receipts: {}, myResponses: { items: [{ profile_id: 'earlier-job', rank: 'Master', vessel_type: 'Bulk Carrier', crewing_name: 'Alpha Crew', created_at: '2026-12-20T10:00:00Z', open: true }] } });
+  await settle();
+  const s2 = again.sandbox; s2.profilePilotAllowed = true; s2.mobileView = 'jobsPilot';
+  again.document.parse(s2.pilotJobsListShell());
+  await s2.loadJobsProfiles(PERSONAL_READY); await s2.pilotJobsLoadResponses(); await settle();
+  const list2 = again.document.getElementById('pj-results').innerHTML;
+  s2.mobileView = 'jobsPilotDetail'; s2.pilotJobsId = 'earlier-job'; s2.pilotJobsPaintDetail();
+  const d2 = again.document.getElementById('jobs-profiles-host').innerHTML;
+  ok(JSON.stringify(cards(list2)) === JSON.stringify(['fresh-job']) && d2.includes('jobs-applied-banner') && !d2.includes('data-qa="jobs-respond-btn"'), 'case 988: after a new sign-in an earlier response still keeps its job out of the feed, and its card has no Apply');
+  ok(/if\(!pilot\)loadJobsMyResponses\(\); else pilotJobsLoadResponses\(\);/.test(html), 'case 988: the responses are asked for when Jobs opens, not only under «Applied jobs»');
+}
 section('Case 933 (owner 21.12.2026): the Jobs icon carries the number of jobs that fit the profile');
 {
   // The owner's own test: three jobs fit by rank, vessel type and citizenship; the fourth fits by rank and type only.
