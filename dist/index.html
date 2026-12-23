@@ -4113,7 +4113,7 @@ function notifReadSet(){
 }
 function notifReadKeep(set){ _notifRead=set; try{ localStorage.setItem(NOTIF_READ_KEY,JSON.stringify(set)); }catch(e){} }
 // a row is new when it is newer than «read up to» (a note of this device - until it is read) and its card has not been tapped
-function notifFresh(x,seen){ if(x&&notifReadSet()[notifKey(x)])return false; if(x&&(x.kind==='rank'||x.kind==='sea'))return true; return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
+function notifFresh(x,seen){ if(x&&notifReadSet()[notifKey(x)])return false; if(x&&(x.kind==='rank'||x.kind==='sea'||x.kind==='crv'))return true; return x&&(x.kind==='updated'||x.kind==='support')?!x.seen:String((x&&x.at)||'')>String(seen||''); }
 // What the bubble counts: the new cards this version draws. A kind it does not know has no card to tap, so it is not counted.
 function notifUnread(items,seen){ return (items||[]).filter(function(x){ return notifFresh(x,seen)&&notifItemHtml(x,seen)!==''; }).length; }
 function notifRead(el,key){
@@ -4146,7 +4146,7 @@ function notifFit(){
 function notifClose(el){ try{ var ov=el&&el.closest?el.closest('.skipi-fs-overlay'):null, c=ov?ov.querySelector('#uic-cancel'):null; if(c)c.click(); }catch(e){} }
 function notifWithUpdated(items){
     var o=notifUpdatedRead(), own=((o&&o.notes)||[]).filter(function(x){ return x&&x.version&&x.at; }).map(function(x){ return {id:'updated:'+x.version,kind:'updated',at:String(x.at),version:String(x.version),seen:!!x.seen}; });
-    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'&&x.kind!=='support'&&x.kind!=='rank'&&x.kind!=='sea'; }).concat(own,supportBellItems()).concat(rankBellItems(),seaBellItems()).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
+    return (items||[]).filter(function(x){ return x&&x.kind!=='updated'&&x.kind!=='support'&&x.kind!=='rank'&&x.kind!=='sea'&&x.kind!=='crv'; }).concat(own,supportBellItems()).concat(rankBellItems(),seaBellItems()).concat(crvBellItems()).sort(function(a,b){ return String(b.at||'')<String(a.at||'')?-1:(String(b.at||'')>String(a.at||'')?1:0); });
 }
 // Case 926 (owner 21.12.2026: «тем кто не указал должность в уведомлениях предложить указать должность чтобы ему приходили вакансии»).
 // A seafarer whose profile names no rank has one row in the bell with «Add rank». The row is worked out from the profile as it
@@ -4208,6 +4208,37 @@ async function notifSeaSync(){
     if(was===_notifSeaMissing||!_notif||!Array.isArray(_notif.items))return;
     _notif.items=notifWithUpdated(_notif.items); _notif.unread=notifUnread(_notif.items,_notif.seen_at);
     notifCacheWrite(); notifPaint();
+}
+// Case 970, slice D (tasks/137.md: «Позже» сохраняет черновик; напоминание одно, через три дня). A review put off with «Later»
+// and still not sent three days on has one row in the bell with «Finish the review». Like the rank and sea-service rows it is
+// worked out on this device from the draft and the vault as they are now — nothing is stored on the server and no letter is
+// sent. Once: the three days count from the first «Later» (saving the draft again does not start them anew), and a row that
+// was tapped is not raised again. A contract that has a review, or a draft that is gone, has no row.
+var _notifCrv=[], CRV_REMIND_MS=3*86400000;
+function crvBellItems(){ return _notifCrv.slice(); }
+async function notifCrvCheck(){
+    var rows=[];
+    try{
+        if(isSeafarerVault()&&!roleModules()){
+            var w=await invoke('get_work_history'), now=Date.now();
+            (Array.isArray(w)?w:[]).forEach(function(e){
+                if(!e||e.id===undefined||e.id===null||(typeof vesselReviewHasLocal==='function'?vesselReviewHasLocal(e):!!e.local_review))return;
+                var d=null; try{ d=JSON.parse(localStorage.getItem(crvDraftKey(e.id))||'null'); }catch(x){ d=null; }
+                var first=d&&typeof d==='object'?Number(d._first_at||d._saved_at):NaN;
+                if(!isFinite(first)||first<=0||now-first<CRV_REMIND_MS)return;
+                rows.push({id:'crv:'+e.id+':'+first,kind:'crv',at:new Date(first+CRV_REMIND_MS).toISOString().slice(0,19),work_id:String(e.id),vessel:String(e.vessel_name||'').trim(),seen:false});
+            });
+        }
+    }catch(e){ rows=[]; }   // the vault could not be read: nothing is said
+    _notifCrv=rows;
+}
+// «Finish the review» from the bell: the contract is found by its id as the vault holds it (a number or a text).
+async function crvOpenFromBell(workId){
+    try{
+        var w=await invoke('get_work_history')||[];
+        var e=w.filter(function(x){ return x&&String(x.id)===String(workId); })[0];
+        if(e)await contractReviewOpen(e.id);
+    }catch(err){ logError('crv_open_from_bell',err); }
 }
 // «1.2.10» is newer than «1.2.9»: numbers, not text.
 function notifVersionNewer(a,b){
@@ -4413,6 +4444,7 @@ async function notifRefresh(){
     try{ notifUpdatedCheck(); }catch(e){}
     try{ await notifRankCheck(); }catch(e){}
     try{ await notifSeaCheck(); }catch(e){}
+    try{ await notifCrvCheck(); }catch(e){}
     try{
         var work=[]; try{ work=(await invoke('get_work_history'))||[]; }catch(e){}
         try{ await notifOwnSync(work); }catch(e){}
@@ -4655,7 +4687,8 @@ var NOTIF_ICONS={
     vessel_notice:'<path d="M4 9.5v5"/><path d="M4 10l12-5v14L4 14"/><path d="M16 9.5a3 3 0 0 1 0 5"/><path d="M7 14.5l1.2 4.5h3"/>',
     shortlisted:'<path d="M8 7h11"/><path d="M8 12h11"/><path d="M8 17h11"/><path d="M3.5 7l1 1 1.8-2"/><path d="M3.5 12l1 1 1.8-2"/><path d="M3.5 17l1 1 1.8-2"/>',
     rank:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/>',
-    sea:'<path d="M3 17.5l1.6 3h14.8l1.6-3"/><path d="M5.5 17.5v-5h13v5"/><path d="M9 12.5V8h6v4.5"/><path d="M12 8V4.5"/>'
+    sea:'<path d="M3 17.5l1.6 3h14.8l1.6-3"/><path d="M5.5 17.5v-5h13v5"/><path d="M9 12.5V8h6v4.5"/><path d="M12 8V4.5"/>',
+    crv:'<path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z"/>'
 };
 function notifIconHtml(kind,fresh){
     return '<span data-qa="notif-icon" aria-hidden="true" style="flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;'
@@ -4687,6 +4720,11 @@ function notifItemHtml(x,seen){
         // case 930: Apply needs one sea-service record
         title=notifT('Add your sea service to apply for jobs.','Добавьте стаж, чтобы откликаться на вакансии.');
         act=btn('notif-sea','sea','','',notifT('Add sea service','Добавить стаж'));
+    }else if(x.kind==='crv'){
+        // case 970, slice D: a review put off three days ago and still not sent
+        title=x.vessel?notifT('Your review of '+x.vessel+' is not sent yet.','Отзыв о судне '+x.vessel+' ещё не отправлен.'):notifT('Your review of the vessel is not sent yet.','Отзыв о судне ещё не отправлен.');
+        sub=notifT('Your marks are kept as a draft on this device.','Ваши оценки сохранены черновиком на этом устройстве.');
+        act=btn('notif-crv','crv',x.work_id,x.vessel||'',notifT('Finish the review','Закончить отзыв'));
     }else if(x.kind==='vessel_review'){
         title=notifT('New review of ','Новый отзыв о судне ')+(x.vessel||('IMO '+x.imo));
         sub=notifT('A vessel you worked on.','Вы работали на этом судне.');
@@ -4788,6 +4826,8 @@ function notifAct(el,kind,imo,name){
     }else if(kind==='sea'){
         // case 930: straight to Experience, where a sea-service record is added
         if(typeof isMobileMode==='function'&&isMobileMode())mobileShow('experience'); else showView('experience');
+    }else if(kind==='crv'){
+        crvOpenFromBell(imo);   // case 970, slice D: the id of the contract travels in the first argument
     }else if(kind==='myvessel'){
         if(typeof isMobileMode==='function'&&isMobileMode())mobileShow('myvessel'); else if(typeof showVesselSpace==='function')showVesselSpace();
     }else if(kind==='circ-yes'||kind==='circ-no'){
@@ -12206,7 +12246,9 @@ function crvDraftLoad(workId){
 }
 function crvDraftSave(){
     var s=crvState;if(!s||!s.entry||s.sent)return;
-    try{localStorage.setItem(crvDraftKey(s.entry.id),JSON.stringify({score:s.score,tags:s.tags,text:s.text,step:s.step==='later'?s.from:s.step,_saved_at:Date.now()}));}catch(e){}
+    var first=0;   // slice D: the reminder counts three days from the first save, not from the last one
+    try{var was=JSON.parse(localStorage.getItem(crvDraftKey(s.entry.id))||'null');first=was&&typeof was==='object'?Number(was._first_at||was._saved_at)||0:0;}catch(e){first=0;}
+    try{localStorage.setItem(crvDraftKey(s.entry.id),JSON.stringify({score:s.score,tags:s.tags,text:s.text,step:s.step==='later'?s.from:s.step,_saved_at:Date.now(),_first_at:first||Date.now()}));}catch(e){}
 }
 function crvDraftClear(workId){try{localStorage.removeItem(crvDraftKey(workId));}catch(e){}}
 function crvHasDraft(workId){try{return !!localStorage.getItem(crvDraftKey(workId));}catch(e){return false;}}
