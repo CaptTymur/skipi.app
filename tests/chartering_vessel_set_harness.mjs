@@ -301,9 +301,9 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   delete kept['skipi-vdb-recent-types-v1'];
   await feed.loadRecentVesselReviews();
   const rowOf = (name) => (host.innerHTML.split('data-qa="vdb-recent-row"').find((r) => r.includes(name)) || '');
-  ok(/data-qa="vdb-recent-stars"[^>]*>★★★☆☆</.test(rowOf('PROPUS')) && !/\/5/.test(rowOf('PROPUS')) && /1 review</.test(rowOf('PROPUS')),
-    'issue 6: a vessel with one review shows its rating as stars (★★★☆☆), not as «3.0/5»; the number of reviews stays');
-  ok(/data-qa="vdb-recent-stars" title="4\.5 \/ 5"[^>]*>★★★★★</.test(rowOf('ALENTEJO')), 'issue 6: an average is rounded to whole stars, the exact figure is kept in the hint');
+  ok(/data-qa="vdb-recent-stars" title="6\.0 \/ 10"[^>]*><span[^>]*>★<\/span> 6\.0</.test(rowOf('PROPUS')) && !/\/5/.test(rowOf('PROPUS')) && /1 review</.test(rowOf('PROPUS')),
+    'issue 6 / case 825: a vessel with one review shows its rating — one star and the figure out of 10 (owner 22.12.2026: out of 10 everywhere); the number of reviews stays');
+  ok(/data-qa="vdb-recent-stars" title="9\.0 \/ 10"[^>]*><span[^>]*>★<\/span> 9\.0</.test(rowOf('ALENTEJO')), 'case 825: the average on the scale of stars is shown doubled, to one decimal');
   ok(rowOf('NOBODY RATED') && !/vdb-recent-stars/.test(rowOf('NOBODY RATED')), 'issue 6: a vessel without an average shows no stars');
 }
 
@@ -397,7 +397,7 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   vm.runInContext((decl ? decl[0] : '') + '\n' + VDB859 + '\n' + fnSource(vdb, 'mobileLookupVesselByImo') + '\n' + fnSource(vdb, 'vesselDbRefresh'), box);
   // cases 858 and 859 (owner 17.12.2026, iPhone): no introductory card above the search; an opened vessel has a plain way back to the base
   {
-    ok(!/Search vessel intelligence by IMO|&#9872;/.test(fnSource(vdb, 'renderMobileVessels')) && /var h='<button[^']*id="mobile-vdb-back"[^']*style="display:none;[^']*min-height:44px[^']*align-items:center[^']*>&#8249; Back to Vessel DB<\/button>';\s*h\+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>IMO number<\/label>/.test(vdb),
+    ok(!/Search vessel intelligence by IMO|&#9872;/.test(fnSource(vdb, 'renderMobileVessels')) && /var h='<button[^']*id="mobile-vdb-back"[^']*style="display:none;[^']*min-height:44px[^']*align-items:center[^']*>&#8249; Back to Vessel DB<\/button>';\s*h\+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>Name or IMO number<\/label>/.test(vdb),
       'case 858: the card with the name of the section, its line and the flag is gone — the IMO search is the first thing under the top bar');
     ok(/h\+='<div id="mobile-vdb-result"><\/div><div id="mobile-vdb-list">';/.test(vdb) && /h\+='<\/div>';\s*mobileMainHtml\(h\);/.test(vdb), 'case 859: the lists of the base stand in one block, so an opened vessel can take the screen');
     const els = {}; const mk = (id) => (els[id] = { id, style: { display: '' }, innerHTML: '', value: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, scrollIntoView() { this.scrolled = true; }, focus() {} });
@@ -470,8 +470,9 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
     builder_yard: 'Sample Yard', builder_origin: 'China', owner_company: 'Meridian Example Shipping', operator_company: 'North Sample Management', average_overall: 3.9, review_count: 14,
     manager_epochs: [{ id: 'e1', is_current: true, manager_name: 'North Sample Management', manager_role: 'technical_manager', valid_from: '2019-03-01' }],
     reviews: { by_epoch: [{ manager_epoch_id: 'e0', n: 3, section_breakdown: [{ id: 'food_galley', avg: 1 }] }, { manager_epoch_id: 'e1', n: 14, indices: { overall: 3.9 },
-      section_breakdown: [{ id: 'food_galley', avg: 4.5 }, { id: 'salary_benefits', avg: 4.2 }, { id: 'crew_change_travel', avg: 3.4 }, { id: 'internet_communication', avg: 2.1 }, { id: 'made_up', avg: 5 }, { id: 'workload', avg: 'x' }] }],
-      warning_flag_prevalence: [{ flag: 'bad_internet', pct: 0.43 }, { flag: 'excessive_paperwork', pct: 0.21 }] },
+      section_breakdown: [{ id: 'technical_condition', avg: 4.55, avg10: 9.1 }, { id: 'company_attitude', avg: 4.2, avg10: 8.4 }, { id: 'food_galley', avg: 4.5, avg10: 9 }, { id: 'shore_leave_welfare', avg: 2.1 }, { id: 'made_up', avg: 5, avg10: 10 }, { id: 'workload', avg: 'x' }] }],
+      warning_flag_prevalence: [{ flag: 'bad_internet', count: 6, pct: 0.43 }, { flag: 'excessive_paperwork', pct: 0.21 }], recent_excerpts: [], privacy: { rating_confident_min_reviews: 3, text_excerpt_min_reviews: 5 } },
+    profile: { v: 1, loa: 189.9, mini: [[0, -7, 189.9, -8, 180, 2, 8, 2]], big: [[0, -7, 189.9, -8, 180, 2, 8, 2], [4, -18, 22, 11], [40, -9, 40, -20, 1.3]] },
     sanctions: [{ list_name: 'ofac', status: 'listed', designation_date: '2020-01-01' }], events: [], facts: [] };
   const open = (data, entries) => { box.vdbCard.entries = entries === undefined ? null : entries; pel('host').innerHTML = box.renderVesselDbSummary(data); pel('vdb-card').innerHTML = pel('host').innerHTML.replace(/^<div id="vdb-card"[^>]*>/, '').replace(/<\/div>$/, ''); return pel('vdb-card').innerHTML; };
   const tabsOf = (h) => (h.match(/data-rail-tab="[a-z_]+" aria-selected="(?:true|false)"/g) || []).map((m) => m.replace(/data-rail-tab="([a-z_]+)" aria-selected="(true|false)"/, (a, k, on) => k + (on === 'true' ? '*' : '')));
@@ -479,17 +480,36 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
 
   // a seafarer on the phone, the vessel is in his Sea Service
   let h = open(DATA, history);
-  ok(/data-qa="vdb-head"[\s\S]*?<h2>SKIPI &lt;MERIDIAN&gt;<\/h2><span class="vdb-code">IMO 9123456<[\s\S]*?★ 3\.9<[\s\S]*?отзывов: 14</.test(h) && h.includes('class="vdb-sub">Bulk Carrier · Supramax · Malta · 2012<') && !h.includes('<MERIDIAN>'),
-    '733: the head of the card is the name, the IMO, the rating and one line «type · subtype · flag · year»; the name is text');
-  ok(/data-qa="vdb-tiles"[\s\S]*?Оценка<[\s\S]*?3\.9 ★<[\s\S]*?отзывов: 14<[\s\S]*?Лучшее<[\s\S]*?>4\.5<[\s\S]*?питание<[\s\S]*?Слабое<[\s\S]*?>2\.1<[\s\S]*?интернет</.test(h) && (h.match(/class="vdb-tile"/g) || []).length === 3,
-    '733: a seafarer sees three tiles — the rating, the best and the weakest section under the current manager (an earlier manager, an unknown section and a broken figure are not counted)');
-  ok(/data-qa="vdb-actions"[\s\S]*?data-qa="vdb-assess" onclick="mobileStartAssessment\('w1'\)">Оценить судно<[\s\S]*?data-qa="vdb-copy"[^>]*>Скопировать ИМО</.test(h), '733: with the vessel in his Sea Service the first button assesses that contract; the second copies the IMO');
-  ok(JSON.stringify(tabsOf(h)) === '["reviews*","overview","mine","management","history"]' && h.includes('>Отзывы экипажей<') && h.includes('>Мой стаж<') && h.indexOf('data-qa="vdb-actions"') < h.indexOf('class="sk-rail"'),
-    '733: a seafarer\'s tabs are Crew reviews · Overview · My sea service · Management · History on the rail of Skipi');
-  ok(/data-qa="vdb-pane-reviews"[\s\S]*?Разделы<[\s\S]*?data-qa="vdb-bar-food_galley"[\s\S]*?vdb-bar-good" style="width:90%"[\s\S]*?>4\.5<[\s\S]*?data-qa="vdb-bar-internet_communication"[\s\S]*?vdb-bar-bad" style="width:42%"[\s\S]*?Часто отмечают<[\s\S]*?bad internet · 43 %[\s\S]*?Как работает оценка/.test(h) && !h.includes('vdb-bar-made_up'),
-    '733: the reviews tab draws the sections as bars — weak ones in red — and what is often named');
+  ok(/data-qa="vdb-head"[\s\S]*?<h2>SKIPI &lt;MERIDIAN&gt;<\/h2><span class="vdb-code">IMO 9123456<[\s\S]*?★ 7,8<[\s\S]*?из 10 · 14 отзывов</.test(h) && h.includes('class="vdb-sub">Bulk Carrier · Supramax · Malta · 2012 · 190 м<') && !h.includes('<MERIDIAN>'),
+    '733 / 825: the head of the card is the name, the IMO, the crew rating out of 10 and one line «type · subtype · flag · year · length»; the name is text');
+  ok(/data-qa="vdbx-head-ship"[^>]*><svg class="vdbx-svg" data-own="1" data-loa="189\.9"[^>]*>(<path d="M0,-7 L189\.9,-8 L180,2 L8,2 Z" fill="currentColor"\/>)(<rect x="4" y="-18" width="22" height="11" fill="currentColor"\/>)(<line x1="40" y1="-9" x2="40" y2="-20" stroke="currentColor" stroke-width="1\.3"[^>]*\/>)<\/svg>/.test(h) && !h.includes('vdbx-card-scene'),
+    '825: the calm card shows the ship\'s own drawing in the head, built from the numbers of its card; no sea outside the roadstead');
+  ok(box.vdbxShipSvg({ v: 1, loa: 100, big: [[0, 0, '<img>', 1]] }).includes('data-own="0"') && box.vdbxShipSvg(null).includes('stroke-dasharray') && box.vdbxShipSvg({ v: 1, loa: 100, big: [[0, -5, 900, 2]] }).includes('data-own="0"'),
+    '825: a drawing of another form is not drawn at all — the ship gets the dashed outline');
+  ok(!h.includes('data-qa="vdb-tiles"') && /data-qa="vdbx-main"><div data-qa="vdbx-main-technical_condition"><strong>9,1<\/strong><span class="vdbx-main-name">Состояние судна<\/span><span class="vdbx-main-sub">по словам экипажа<\/span><\/div><div data-qa="vdbx-main-company_attitude"><strong>8,4<\/strong><span class="vdbx-main-name">Компания<\/span><span class="vdbx-main-sub">отношение к людям</.test(h),
+    '825: «Состояние судна» and «Компания» stand first and large, out of 10, under the current manager; the tiles are gone');
+  ok(/data-qa="vdb-actions"[\s\S]*?data-qa="vdb-assess" onclick="mobileStartAssessment\('w1'\)">Рассказать о своём контракте<[\s\S]*?data-qa="vdb-copy"[^>]*>Скопировать ИМО</.test(h), '733: with the vessel in his Sea Service the first button assesses that contract; the second copies the IMO');
+  ok(JSON.stringify(tabsOf(h)) === '["reviews*","crew","overview","mine","management","history"]' && h.includes('>Судно и компания<') && h.includes('>Что говорят<') && h.includes('>Данные<') && h.includes('>Мой стаж<') && h.indexOf('data-qa="vdb-actions"') < h.indexOf('class="sk-rail"'),
+    '733 / 825: a seafarer\'s tabs are Vessel and company · What crews say · Data · My sea service · Management · History on the rail of Skipi');
+  ok(/data-qa="vdb-pane-reviews"[\s\S]*?data-qa="vdbx-score">В среднем 7,8 из 10, 14 отзывов<[\s\S]*?data-qa="vdbx-bars"><li data-qa="vdbx-bar-food_galley"><span>Питание<\/span><span class="vdbx-bar" aria-hidden="true"><i style="width:90%"><\/i><\/span><strong>9,0<\/strong><\/li><li data-qa="vdbx-bar-shore_leave_welfare"><span>Сход на берег<\/span>[\s\S]*?<i style="width:42%"><\/i><\/span><strong>4,2<\/strong><\/li><\/ul>[\s\S]*?Как работает оценка/.test(h) && !h.includes('made_up') && !h.includes('vdbx-few'),
+    '825: the other marks follow as bars out of 10 in the order of the mock-up (a mark the server sent on the scale of stars is doubled; an unknown section and a broken figure are not drawn)');
+  ok(!/погод|шторм|солн|дожд|weather|storm|sunny|rain/i.test(h.replace(/SKIPI &lt;MERIDIAN&gt;/g, '')), '825: no word about weather in the card');
+  box.vdbCardTab('crew');
+  ok(JSON.stringify(tabsOf(shown()))  === '["reviews","crew*","overview","mine","management","history"]' && /data-qa="vdb-pane-crew"[\s\S]*?data-qa="vdbx-flag"><span>bad internet<\/span><span class="vdbx-dots" role="img" aria-label="6 из 14">(<i class="on"><\/i>){6}(<i class=""><\/i>){8}<\/span>/.test(shown()) && (shown().match(/data-qa="vdbx-flag"/g) || []).length === 2 && /aria-label="3 из 14"/.test(shown()),
+    '825: «Что говорят» draws what crews marked as dots — one dot is one person (a share without a count is turned into people)');
+  ok(/data-qa="vdbx-locked">Рассказов экипажа пока нет\.</.test(shown()), '825: with five reviews and no texts the pane says there are no stories yet');
+  h = open(Object.assign({}, DATA, { review_count: 2, reviews: { by_epoch: [], warning_flag_prevalence: [], recent_excerpts: [] } }), history);
+  box.vdbCardTab('reviews'); h = shown();   // the same vessel keeps the tab it was on
+  ok(/data-qa="vdbx-score">В среднем 7,8 из 10, 2 отзыва, пока мало для вывода</.test(h) && /data-qa="vdbx-few">Подробные оценки появятся, когда рассказов о контракте будет 3\.</.test(h) && !h.includes('vdbx-main"') && !h.includes('vdbx-bars'),
+    '825: until the server sends detailed marks (three reviews) the card shows the overall figure and says what is missing');
+  box.vdbCardTab('crew');
+  ok(/data-qa="vdbx-locked">Ещё 3 отзыва, и откроются рассказы экипажа\. До этого тексты скрыты, чтобы автора нельзя было узнать\.</.test(shown()) && shown().includes('data-qa="vdbx-flags-none"'), '825: stories are counted down to five reviews');
+  h = open(Object.assign({}, DATA, { reviews: Object.assign({}, DATA.reviews, { recent_excerpts: [{ best_thing: 'Кок пёк <хлеб>', worst_thing: '', advice: 'Берите тёплое' }] }) }), history);
+  box.vdbCardTab('crew');
+  ok((shown().match(/data-qa="vdbx-quote"/g) || []).length === 2 && shown().includes('Кок пёк &lt;хлеб&gt;') && !shown().includes('vdbx-locked'), '825: the stories the server opened are shown as text');
+  h = open(DATA, history);
   box.vdbCardTab('overview');
-  ok(JSON.stringify(tabsOf(shown())) === '["reviews","overview*","mine","management","history"]' && /data-qa="vdb-overview"[\s\S]*?Дедвейт<[\s\S]*?56[\s\u00a0,.]?720[\s\S]*?Владелец<[\s\S]*?Meridian Example Shipping/.test(shown()) && shown().includes('data-qa="vdb-tiles"'), '733: Overview is the vessel data in two columns; the head and the tiles stay');
+  ok(JSON.stringify(tabsOf(shown())) === '["reviews","crew","overview*","mine","management","history"]' && /data-qa="vdb-overview"[\s\S]*?Дедвейт<[\s\S]*?56[\s\u00a0,.]?720[\s\S]*?Владелец<[\s\S]*?Meridian Example Shipping/.test(shown()) && /Длина<[\s\S]*?190 м</.test(shown()) && shown().includes('data-qa="vdb-head"'), '733: «Данные» is the vessel data in two columns, with the length of the drawing; the head stays');
   box.vdbCardTab('mine');
   ok(/data-qa="vdb-pane-mine"[\s\S]*?data-qa="vdb-mine-row"[\s\S]*?Chief Officer[\s\S]*?2024-01-10 → 2024-07-02 · не оценено/.test(shown()) && (shown().match(/data-qa="vdb-mine-row"/g) || []).length === 1, '733: «Мой стаж» lists his own contracts on this vessel only');
   box.vdbCardTab('management');
@@ -498,13 +518,37 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   ok(/data-qa="vdb-pane-history"[\s\S]*?Ofac sanction: Listed/.test(shown()), '733: History is sanctions, events and facts');
   box.vdbCardCopy();
   ok(JSON.stringify(copied) === '["9123456"]', '733: «Скопировать ИМО» hands the number to the home');
+  // ---- Case 825: the roadstead ----
+  {
+    const FLEET = [{ imo: 9123456, name_current: 'TEAL <HERON>', vessel_type: 'bulk_carrier', average_overall: 4.3, review_count: 11, latest_review_at: '2026-12-20T10:00:00+00:00' },
+      { imo: 9000007, name_current: 'OLD PELICAN', vessel_type: 'psv', average_overall: null, review_count: 0, latest_review_at: '2026-12-22T10:00:00+00:00' }, { imo: 'x', name_current: 'NO IMO' }];
+    box.vdbRecentTypes = [];
+    let raid = box.vdbxRaidHtml(FLEET);
+    ok((raid.match(/data-qa="vdbx-boat"/g) || []).length === 2 && raid.includes('<strong>TEAL &lt;HERON&gt;</strong>') && /onclick="vdbxOpen\('9123456'\)"/.test(raid) && !raid.includes('NO IMO'),
+      '825: every rated ship of the feed stands on the roadstead and opens by a tap; a record without an IMO does not');
+    ok(/<span>8,6, 11 отзывов<\/span>/.test(raid) && /vdbx-boat-none"><span>Отзывов пока нет</.test(raid), '825: a ship carries its crew rating out of 10 and the number of reviews; a ship without a rating says so, with no star');
+    ok((raid.match(/data-own="0"/g) || []).length === 2 && (raid.match(/stroke-dasharray/g) || []).length === 6, '825: until the card of a ship is read, it stands as the dashed outline');
+    ok(/data-qa="vdbx-fresh"[\s\S]*?Свежее с борта[\s\S]*?<p>Новый отзыв экипажа, [^<]*\.<\/p><button[^>]*>OLD PELICAN<[\s\S]*?В среднем 8,6 из 10, 11 отзывов\.<\/p><button[^>]*>TEAL &lt;HERON&gt;</.test(raid), '825: «Свежее с борта» names the ships reviewed last, newest first — facts only');
+    box.vdbx.q = 'pel'; raid = box.vdbxRaidHtml(FLEET);
+    ok((raid.match(/data-qa="vdbx-boat"/g) || []).length === 1 && raid.includes('OLD PELICAN'), '825: a name typed into the search narrows the roadstead');
+    box.vdbx.q = 'zzz'; ok(/data-qa="vdbx-none">Такого судна на рейде нет\./.test(box.vdbxRaidHtml(FLEET)), '825: no such name — said so');
+    box.vdbx.q = '9123456'; ok((box.vdbxRaidHtml(FLEET).match(/data-qa="vdbx-boat"/g) || []).length === 2, '825: digits are an IMO being typed — the roadstead stays whole');
+    box.vdbx.q = ''; ok(/data-qa="vdbx-none">На рейде пока пусто/.test(box.vdbxRaidHtml([])), '825: an empty feed is an empty roadstead, said so');
+    ok(!/погод|шторм|солн|дожд|weather|storm|sunny|rain/i.test(box.vdbxRaidHtml(FLEET)), '825: no word about weather on the roadstead');
+    const css = read('dist', 'vessel-db.css');
+    const bar = box.vdbxBarHtml();
+    ok(/data-qa="vdbx-mode-raid" aria-pressed="true" onclick="vdbxSetMode\('raid'\)">Рейд</.test(bar) && /data-qa="vdbx-mode-cabin" aria-pressed="false"[^>]*>Каюта</.test(bar), '825: the base opens as «Рейд»; «Каюта» is one tap away');
+    ok(/id="vdbx-stage" data-qa="vdbx-stage"><\/div>';\s*h\+='<div id="vdb-recent-reviews" data-qa="mobile-vdb-recent"/.test(vdb) && /id="vdbx-cols" data-view="'\+vdbxMode\(\)\+'" data-open="0"><div class="vdbx-left"><div id="vdbx-stage"/.test(vdb), '825: the phone and the computer both carry the stage above the list of «Каюта»');
+    ok(/\.vdbx-cols\[data-view="raid"\] #vdb-recent-reviews, #mobile-vdb-list\[data-view="raid"\] #vdb-recent-reviews \{ display:none; \}/.test(css) && /@media \(prefers-reduced-motion:reduce\)/.test(css), '825: on the roadstead the list is hidden; the styles know «reduce motion»');
+    ok(/if\(!scenes\.length\|\|\(typeof document!=='undefined'&&document\.hidden\)\)return;/.test(vdb) && /if\(vdbx\.still\)\{ if\(vdbx\.raf\)\{ cancelAnimationFrame\(vdbx\.raf\)/.test(vdb), '825: the sea stops when the screen is hidden or left, and stands still with «reduce motion»');
+  }
   h = open(Object.assign({}, DATA, { imo: '9000002' }), history);
   ok(JSON.stringify(tabsOf(h))[2] === 'r' && /data-qa="vdb-add-service" onclick="mobileShowExperienceForm\('',\{imo:'9000002'/.test(h) && !h.includes('vdb-assess'), '733: another vessel opens on its first tab; not in his Sea Service — the first button adds it');
   box.vdbCardTab('mine');
   ok(shown().includes('data-qa="vdb-mine-none"'), '733: and «Мой стаж» says so');
   box.mobileView = 'home';
   h = open(DATA, null);
-  ok(/data-qa="vdb-write-review" onclick="openReviewFromImo\('9123456'\)">Написать отзыв</.test(h), '733: on a computer the first button writes a review');
+  ok(/data-qa="vdb-write-review" onclick="openReviewFromImo\('9123456'\)">Рассказать о своём контракте</.test(h), '733: on a computer the first button writes a review');
   box.vdbCardTab('mine'); ok(shown().includes('Читаю ваш стаж'), '733: on a computer the sea service is read when the tab opens');
   await tick(); await tick();
   ok((shown().match(/data-qa="vdb-mine-row"/g) || []).length === 1, '733: and shown when it has come');
@@ -518,8 +562,8 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   // crewing
   kind = 'crewing';
   h = open(DATA, null);
-  ok(JSON.stringify(tabsOf(h)) === '["overview*","vacancies","reviews","management","history"]' && h.includes('>Мои вакансии<') && /data-qa="vdb-tiles"[\s\S]*?Смена экипажа<[\s\S]*?>3\.4<[\s\S]*?по отзывам<[\s\S]*?Зарплата<[\s\S]*?>4\.2<[\s\S]*?Оценка<[\s\S]*?3\.9 ★</.test(h),
-    '733: crewing opens a vessel on Overview; its tiles are the crew change, the salary and the rating');
+  ok(JSON.stringify(tabsOf(h)) === '["overview*","vacancies","reviews","crew","management","history"]' && h.includes('>Мои вакансии<') && !h.includes('data-qa="vdb-tiles"') && /★ 7,8</.test(h),
+    '733 / 825: crewing opens a vessel on «Данные»; the crew rating stands in the head, the marks in «Судно и компания»');
   ok(!h.includes('vdb-write-review') && !h.includes('vdb-assess') && h.includes('data-qa="vdb-copy"') && !h.includes('>Мой стаж<'), '733: crewing has no Sea Service buttons or tab');
   // «My vacancies» and «Hire for this vessel»: the home reads the account's requirement profiles for this vessel
   ok(!h.includes('vdb-hire'), '733: a home that cannot start a profile draws no «Нанять на судно»');
@@ -544,7 +588,7 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   // chartering
   kind = 'chartering'; shipCalls.length = 0;
   h = open(DATA, null);
-  ok(JSON.stringify(tabsOf(h)) === '["ttx*","equipment","commerce","positions","history","management","reviews"]' && h.includes('>Позиции<') && h.includes('>Риски и история<') && /data-qa="vdb-pane-ttx"><div id="ch-ship-set" data-tab="ttx">/.test(h) && JSON.stringify(shipCalls) === '[["9123456","ttx"]]',
+  ok(JSON.stringify(tabsOf(h)) === '["ttx*","equipment","commerce","positions","history","management","reviews","crew"]' && h.includes('>Позиции<') && h.includes('>Риски и история<') && /data-qa="vdb-pane-ttx"><div id="ch-ship-set" data-tab="ttx">/.test(h) && JSON.stringify(shipCalls) === '[["9123456","ttx"]]',
     '733: chartering gets the tabs of the account\'s set first — ТТХ · Оснащение · Коммерция — then Risks and history, Management, Crew reviews; the pane of a set tab is the home\'s block for that tab');
   ok(!h.includes('data-qa="vdb-tiles"') && !h.includes('vdb-own-action'), '733: nothing kept and nothing read yet — no tiles and no button of the set');
   ownTiles = [{ label: 'Дедвейт', value: '56 720 т', sub: 'осадка 12.8 м' }, { label: 'Empty', value: '' }]; ownLabel = 'Изменить данные';
