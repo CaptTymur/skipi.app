@@ -542,7 +542,9 @@ function makeInvoke(state) {
     state.calls.push([cmd, args]);
     switch (cmd) {
       // agents-cases #12: whose marks «Not interested» are — the account that is signed in
-      case 'app_login_status': return state.login || {};
+      case 'app_login_status':
+        if (state.offline) throw new Error('network: API unavailable');
+        return state.login || {};
       case 'jobs_response_endpoint':
         // A build that cannot say which server it talks to is a REAL state, not
         // a hypothetical: the command is infallible in Rust today, and the guards
@@ -624,7 +626,9 @@ function makeInvoke(state) {
         if (state.trustThrows) throw new Error('vault locked');
         return JSON.parse(JSON.stringify(state.trust));
       case 'register_my_identity_pubkey': return {};
-      case 'get_seafarer_personal': return JSON.parse(JSON.stringify(state.personal));
+      case 'get_seafarer_personal':
+        if (state.offline) throw new Error('network: API unavailable');   // case 839: the web shell with no network
+        return JSON.parse(JSON.stringify(state.personal));
       case 'set_seafarer_personal':
         Object.assign(state.personal, (args && args.fields) || {});
         state.writes.push((args && args.fields) || {});
@@ -5609,7 +5613,24 @@ section('Case 839 (owner 23.12.2026): Jobs opens at once on the board kept on th
   after.sandbox.localStorage.setItem(KEY, first.sandbox.localStorage.getItem(KEY));
   await after.sandbox.showJobs(); await settle();
   ok(cardsOf(after.profilesHost.innerHTML).join() === 'kept-job', '839-14 so after a restart with no network the job answered is not offered as new — ' + cardsOf(after.profilesHost.innerHTML));
-  // the board is read before Jobs is opened
+  // before anything is asked: the kept board is on the screen in the same turn Jobs is opened
+  {
+    const now = boot({ profiles: [A], login: me });
+    now.sandbox.localStorage.setItem(KEY, kept);
+    const n0 = now.state.calls.length;
+    const pr = now.sandbox.showJobs();
+    ok(cardsOf(now.profilesHost.innerHTML).join() === 'kept-job,new-job' && now.state.calls.slice(n0).every((c) => c[0] === 'jobs_step' || c[0] === 'get_seafarer_personal'),
+      '839-17 the kept board is on the screen before any answer of the vault or the server (no turn of the loop has passed) — calls ' + now.state.calls.slice(n0).map((c) => c[0]) + ', ' + cardsOf(now.profilesHost.innerHTML));
+    await pr; await settle();
+    ok(cardsOf(now.profilesHost.innerHTML).join() === 'kept-job', '839-18 and what the server answers replaces it');
+    // the web shell with no network: neither the profile nor the account can be read — the kept board stays
+    const dead = boot({ profiles: [], profilesThrow: true, login: me });
+    dead.sandbox.localStorage.setItem(KEY, kept); dead.state.offline = true;
+    await dead.sandbox.showJobs(); await settle();
+    ok(cardsOf(dead.profilesHost.innerHTML).join() === 'kept-job,new-job' && !dead.profilesHost.innerHTML.includes('jobs-feed-error'),
+      '839-19 with nothing readable at all (web, no network) the kept board stays on the screen — ' + dead.profilesHost.innerHTML.slice(0, 90));
+    ok(/invoke\('app_logout'\); \}catch\(e\)\{\}\s*try\{ jobsBoardForget\(\); \}/.test(html), '839-20 signing out forgets the kept board');
+  }
   const warm = boot({ profiles: [A], login: me });
   await settle();
   ok(typeof warm.sandbox.jobsBoardWarm === 'function', '839-10 jobsBoardWarm exists');

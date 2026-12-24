@@ -13380,6 +13380,7 @@ async function renderMobileJobs(){
     mobileMainHtml(detail?'<div id="jobs-profiles-host">'+jobsFeedLoadingHtml()+'</div>':pilot?pilotJobsListShell():'<div id="jobs-profiles-host">'+jobsFeedLoadingHtml()+'</div><div id="jobs-my-responses-host"></div>');
     var feedHost=document.getElementById('jobs-profiles-host');
     if(pilot&&!detail)pilotJobsSetTab(pilotJobsTab);
+    jobsBoardShowKept(feedHost,pilot);   // case 839: before anything is asked
     try{
         var sp={};
         try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
@@ -18345,6 +18346,7 @@ async function appLogoutToGate(){
     closeSettings();
     if(typeof closeUnifiedSettings==='function')closeUnifiedSettings();
     try{ await invoke('app_logout'); }catch(e){}
+    try{ jobsBoardForget(); }catch(e){}   // case 839: the board kept on the device leaves with the account
     try{ academyForget(); }catch(e){}
     try{ skipiProjectsForget(); }catch(e){}
     // Token is cleared. Logout MUST always end at the login gate, even if the
@@ -31607,13 +31609,14 @@ async function doAddCustomDoc(){
 // in sync with the existing profile setting. v0.4.52: UI skeleton only —
 // no server polling yet; the "active" state shows a clear placeholder.
 async function showJobs(){
-    var sp={};
-    try{ sp=await invoke('get_seafarer_personal'); }catch(e){}
     // Case 437 (owner 02.12.2026): one feed, the cards right under the title.
     // The old vacancy feed is not shown (its records stay where they are), and
     // nothing about the seafarer's own profile stands between him and a card.
     var h='<div class="jobs-shell"><div id="jobs-profiles-host">'+jobsFeedLoadingHtml()+'</div><div id="jobs-my-responses-host"></div></div>';
     document.getElementById('scr-content').innerHTML=h;show('scr-content');updateTabs('Jobs');
+    jobsBoardShowKept(document.getElementById('jobs-profiles-host'),false);   // case 839: before anything is asked
+    var sp={};
+    try{ sp=await invoke('get_seafarer_personal'); }catch(e){}
     // Idempotent and never blocks the screen; it used to ride with the old feed.
     skipiPublishMessagingPubkey();
     loadJobsProfiles(sp);
@@ -33582,15 +33585,34 @@ function jobsBoardWho(sp,pilot){
 }
 function jobsBoardForget(){ jobsBoardMem=null; try{ localStorage.removeItem(JOBS_BOARD_KEY); }catch(e){} }
 function jobsBoardKeep(sp,pilot,board){
-    jobsBoardMem={who:jobsBoardWho(sp,pilot),at:Date.now(),board:board};
+    jobsBoardMem={who:jobsBoardWho(sp,pilot),tabs:!!pilot,at:Date.now(),board:board};
     try{ localStorage.setItem(JOBS_BOARD_KEY,JSON.stringify(jobsBoardMem)); }catch(e){}
 }
-async function jobsBoardKept(sp,pilot){
+function jobsBoardRecord(pilot){
     var r=jobsBoardMem;
     if(!r){ try{ r=JSON.parse(localStorage.getItem(JOBS_BOARD_KEY)||'null'); }catch(e){ r=null; } }
+    return r&&r.board&&Array.isArray(r.board.items)&&r.tabs===!!pilot?r:null;
+}
+// The kept board goes on the screen before anything is asked of the vault or the server (jobsBoardShown names it); the
+// loader then checks whose it is and takes it away if it was kept for another account or another profile.
+var jobsBoardShown=null;
+function jobsBoardShowKept(host,pilot){
+    jobsBoardShown=null;
+    var r=jobsBoardRecord(pilot);
+    if(!r||!host)return;
+    jobsJustResponded={};   // a new visit: what was answered before leaves the list of new jobs
+    jobsBoardShown=r;
+    jobsStep('feed');   // case 930: Jobs is open and the board is on the screen
+    jobsBoardPaint(host,pilot,r.board);
+}
+async function jobsBoardKept(sp,pilot){
+    var r=jobsBoardRecord(pilot);
     if(!r)return null;
     await jobsLoadOwner();   // whose copy it is: the account may have changed since it was kept
-    if(!r||!r.board||!Array.isArray(r.board.items)||r.who!==jobsBoardWho(sp,pilot))return null;
+    if(r.who!==jobsBoardWho(sp,pilot)){
+        // neither the profile nor the account could be read (no network in the web shell): nothing to check against, the copy stays
+        if(jobsOwner||jobsProfilesOwnRank(sp)||(sp&&sp.nationality))return null;
+    }
     jobsBoardMem=r;
     return r.board;
 }
@@ -33674,10 +33696,15 @@ async function loadJobsProfiles(sp){
     // this app has not been told it may look.
     if(!jobsProfilesReadyForOffers(sp)){ jobsBoardForget(); host.innerHTML=''; return []; }
     // Case 839: what was kept is on the screen first; the server is read behind it.
+    var shown=jobsBoardShown; jobsBoardShown=null;
     var kept=await jobsBoardKept(sp,pilot);
     if(host!==document.getElementById('jobs-profiles-host'))return [];
-    jobsJustResponded={};   // a new visit: what was answered before leaves the list of new jobs
-    if(kept){ jobsStep('feed'); jobsBoardPaint(host,pilot,kept); }   // case 930: Jobs is open and the board is on the screen
+    if(kept&&shown&&shown.board===kept){ /* already on the screen */ }
+    else{
+        jobsJustResponded={};   // a new visit: what was answered before leaves the list of new jobs
+        if(kept){ jobsStep('feed'); jobsBoardPaint(host,pilot,kept); }   // case 930: Jobs is open and the board is on the screen
+        else if(shown){ jobsProfilesLastRender=null; if(pilot){ pilotJobsBoard=null; pilotJobsPaintList(); } else host.innerHTML=jobsFeedLoadingHtml(); }   // kept for someone else
+    }
     var board=await jobsBoardRead(sp,pilot);
     if(!board){
         if(!kept&&host===document.getElementById('jobs-profiles-host'))host.innerHTML=jobsFeedErrorHtml();
