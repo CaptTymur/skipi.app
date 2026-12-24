@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.25.1';
+  var VERSION = '1.25.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1966,22 +1966,27 @@
   function suitGroups(rows) {
     return { ok: rows.filter(function (r) { return r.m.fit && !askOf(r.m).length; }), ask: rows.filter(function (r) { return r.m.fit && askOf(r.m).length; }), out: rows.filter(function (r) { return !r.m.fit; }) };
   }
-  function suitCountsText(rows, inLine) {
-    var g = suitGroups(rows);
-    return (inLine ? t('passed the checks: ', 'прошли проверку: ') : t('Passed the checks: ', 'Прошли проверку: ')) + g.ok.length
-      + ' · ' + (inLine ? t('to confirm: ', 'уточнить: ') : t('To confirm: ', 'Уточнить: ')) + g.ask.length + ' · ' + (inLine ? t('excluded: ', 'исключены: ') : t('Excluded: ', 'Исключены: ')) + g.out.length;
+  // Case 668 (Montline 24.12.2026, owner «1»): a list checked without what the opened record itself lacks did not pass
+  // that check — the heading says «the other checks» and names what was not compared; the groups stay as they are (case 753).
+  function suitCountsText(rows, inLine, own) {
+    var g = suitGroups(rows), part = own && own.length;
+    var ok = part ? (inLine ? t('passed the other checks: ', 'прошли остальные проверки: ') : t('Passed the other checks: ', 'Прошли остальные проверки: ')) + g.ok.length
+        + ' (' + own.join(', ') + t(' not compared', (own.length > 1 ? ' не сравнивались' : ' не сравнивалось')) + ')'
+      : (inLine ? t('passed the checks: ', 'прошли проверку: ') : t('Passed the checks: ', 'Прошли проверку: ')) + g.ok.length;
+    return ok + ' · ' + (inLine ? t('to confirm: ', 'уточнить: ') : t('To confirm: ', 'Уточнить: ')) + g.ask.length + ' · ' + (inLine ? t('excluded: ', 'исключены: ') : t('Excluded: ', 'Исключены: ')) + g.out.length;
   }
   // The line above a match: what stands in the list now, by group. `every` — the whole match, when `rows` is narrowed.
   function suitCountsHtml(side, rows, every) {
-    suitAsk(every || rows, side, every || rows);
-    return '<div class="scm-note scm-suit-counts" data-qa="suit-counts-' + side + '">' + esc(suitCountsText(rows)) + '</div>';
+    var own = suitAsk(every || rows, side, every || rows);
+    return '<div class="scm-note scm-suit-counts" data-qa="suit-counts-' + side + '">' + esc(suitCountsText(rows, false, own)) + '</div>';
   }
   function scopeNote(side, narrow, all) {
     var q = clean(side === 'fleet' ? state.fq : state.q), n = activeCount(state.flt[side]), wide = suitWide(side);
     if ((!q && !n) || (!wide && narrow.length >= all.length)) return '';
+    var own = suitAsk(all, side, all);
     var by = [q ? t('the search «' + q + '»', 'поиск «' + q + '»') : '', n ? t('the filter (' + n + ')', 'фильтр (' + n + ')') : ''].filter(Boolean).join(t(' and ', ' и '));
     return '<div class="scm-note" data-qa="suit-scope-' + side + '">' + esc(wide ? t('The whole match is shown; ' + by + ' is set aside for this record.', 'Показан весь подбор; ' + by + ' для этой записи не применяется.')
-      : t('Narrowed by ' + by + '. In the whole match — ' + suitCountsText(all, true) + '.', 'Сужено: ' + by + '. Во всём подборе — ' + suitCountsText(all, true) + '.'))
+      : t('Narrowed by ' + by + '. In the whole match — ' + suitCountsText(all, true, own) + '.', 'Сужено: ' + by + '. Во всём подборе — ' + suitCountsText(all, true, own) + '.'))
       + ' <button type="button" class="scm-btn scm-small" data-qa="suit-' + (wide ? 'narrow' : 'all') + '-' + side + '" onclick="SkipiChartering.suitAll(\'' + side + '\')">'
       + esc(wide ? t('Narrow by it again', 'Сузить снова') : t('Show the whole match', 'Показать весь подбор')) + '</button></div>';
   }
