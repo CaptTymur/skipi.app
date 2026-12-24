@@ -6974,6 +6974,27 @@ for (const lang of ['en','ru']) {
     const twice=await bootA5Experience({lang,work:[{id:'a',vessel_name:'MV TWICE',position:'2/O',imo:'9999993',sign_on:'2019-03-01',sign_off:'2019-11-01'},{id:'b',vessel_name:'MV TWICE',position:'C/O',imo:'9999993',sign_on:'2021-03-01',sign_off:'2021-11-01'},{id:'c',vessel_name:'MV ONCE',position:'C/O',imo:'9999981',sign_on:'2020-03-01',sign_off:'2020-11-01'}]});
     ok((twice.html.match(/data-qa="exp-ship"/g)||[]).length===2&&twice.html.includes('×2')&&twice.html.includes('2019–2021'),'044 two contracts on one IMO are one ship with ×2 and its years '+lang);
     ok(twice.html.indexOf('MV TWICE')<twice.html.indexOf('MV ONCE'),'044 ships stand by their latest contract, newest first '+lang);
+    // Case 839: the list last read is kept — it is on the screen before the records are read, stays when they cannot be
+    // read, is painted again only when they differ, and leaves with a change of the sea service or with the account.
+    {
+      const kept=await bootA5Experience({lang,work:[{id:'k1',vessel_name:'MV KEPT',position:'2/O',imo:'9999994',sign_on:'2020-03-01',sign_off:'2020-11-01'}]});
+      const main=()=>kept.doc.getElementById('mobile-main').innerHTML;
+      ok(JSON.parse(kept.sandbox.localStorage.getItem('skipi-exp-fleet-kept-v1')||'[]').length===1,'839 Experience: the list read is kept on the device '+lang);
+      let release=null, seenBefore='';
+      kept.sandbox.invoke=async(cmd)=>{ if(cmd==='get_work_history'){ await new Promise(r=>{release=r;}); return [{id:'k1',vessel_name:'MV KEPT',position:'2/O',imo:'9999994',sign_on:'2020-03-01',sign_off:'2020-11-01'},{id:'k2',vessel_name:'MV NEWER',position:'C/O',imo:'9999995',sign_on:'2022-03-01',sign_off:'2022-11-01'}]; } return undefined; };
+      const going=kept.sandbox.renderMobileExperience();
+      await settleVm(); seenBefore=main();
+      ok(seenBefore.includes('MV KEPT')&&!/Loading sea service|Загрузка стажа/.test(seenBefore),'839 Experience: the kept list is on the screen before the records are read '+lang);
+      release(); await going; await settleVm();
+      ok(main().includes('MV NEWER')&&main().includes('MV KEPT'),'839 Experience: what was read replaces the kept list when it differs '+lang);
+      kept.sandbox.invoke=async()=>{throw Error('fixture-error');};
+      await kept.sandbox.renderMobileExperience(); await settleVm();
+      ok(main().includes('MV NEWER')&&!/Could not load sea service|Не удалось загрузить стаж/.test(main()),'839 Experience: with no connection the kept list stays '+lang);
+      kept.sandbox.expFleetForget();
+      ok(kept.sandbox.localStorage.getItem('skipi-exp-fleet-kept-v1')===null,'839 Experience: the kept list can be taken away '+lang);
+    }
+    ok(/expFleetForget\(\)/.test(fnSource('oneAccountSyncInstall'))&&/add_work_history\|update_work_history\|delete_work_entry/.test(fnSource('oneAccountSyncInstall')),'839 Experience: a change of the sea service takes the kept list away '+lang);
+    app.sandbox.expFleetForget();
     app.sandbox.invoke=async()=>{throw Error('fixture-error');};
     await app.sandbox.renderMobileExperience();
     ok(app.doc.getElementById('mobile-main').innerHTML.includes(lang==='ru'?'Не удалось загрузить стаж.':'Could not load sea service.'),'280 Experience error '+lang);
