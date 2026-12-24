@@ -589,6 +589,19 @@ details.cf-fold > .cf-fold-body { margin-top:10px; }
 .cf-cv-pages img:last-of-type { margin-bottom:0; }
 /* on a phone a whole A4 page across the screen is too small to read: the page is wider than the block and is moved both ways */
 @media (max-width: 720px) { .cf-cv-pages { padding:10px; } .cf-cv-pages img { width:640px; max-width:none; } }
+/* [cv-931] */
+/* Case 931 (owner 21.12.2026): «отвести под просмотр примерно половину ширины рабочей области Crew Flow». Where the card is
+   wide enough the CV stands on its right from the top edge and stays in sight; it gets the larger share of the card, which with
+   the queue on the left makes about half of the Crew Flow area (a 1440 px screen included). The width counted is the card's
+   own. A narrow card keeps the one column of case 961. */
+.pilot-shell.cfa { container-type:inline-size; }
+@container (min-width: 820px) {
+  .cfa-split.has-cv { display:grid; grid-template-columns:minmax(300px,5fr) minmax(0,8fr); column-gap:16px; align-items:start; }
+  .cfa-split.has-cv > .cfa-hero, .cfa-split.has-cv > .cfa-rest { grid-column:1; min-width:0; }
+  .cfa-split.has-cv > .cf-cv { grid-column:2; grid-row:1 / span 2; margin-top:0; position:sticky; top:0; }
+  .cfa-split.has-cv > .cf-cv .cf-cv-pages { max-height:calc(100vh - 150px); padding:8px; }
+}
+/* [cv-931:end] */
 .crew-shell .cf-row-time { font-size:11px; color:var(--text2); white-space:nowrap; flex:0 0 auto; }
 .crew-shell .cf-row-sub { font-size:11.5px; color:var(--text2); margin-top:2px; overflow-wrap:anywhere; }
 .crew-shell .cf-fitwrap { margin-top:6px; }
@@ -25621,6 +25634,8 @@ function pilotRenderCard(main, afterHeroHtml) {
   // case 961: a redraw of the whole card keeps the place the CV is scrolled to
   var cvWas = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('[data-qa="pilot-cv-pages"]') : null, cvAt = cvWas ? cvWas.scrollTop : 0;
   main.innerHTML = '<div class="pilot-shell cfa" data-qa="crewing-intake-card-view" data-intake="'+escapeAttr(d.intakeId)+'">'
+    // case 931: with a CV file the card is two halves where it is wide - the CV on the right from the top edge
+    + '<div class="cfa-split' + (pilotCardCvAttachment() ? ' has-cv' : '') + '" data-qa="crew-card-split">'
     + '<section class="cfa-hero" data-qa="crew-card-hero">'
     // 1. WHO.
     + '<div class="pilot-hero cfa-top">'+pilotCardIdentityHtml()+'<div class="pilot-actions cfa-top-actions"><button class="ghost" data-qa="pilot-card-refresh" onclick="pilotCardRefreshAll()">'+escapeHtml(cardT('refresh'))+'</button><button data-qa="pilot-card-back" onclick="pilotCloseCard()">'+escapeHtml(cardT('back'))+'</button></div></div>'
@@ -25629,6 +25644,7 @@ function pilotRenderCard(main, afterHeroHtml) {
     + pilotCardVerdictHtml()
     + '</section>'
     + pilotCardCvPreviewHtml()   // case 961: the CV itself, at once, under the answer
+    + '<div class="cfa-rest">'
     + pilotCardAttemptsHtml()
     + pilotDraftHtml()
     // 3. His documents and the ways to reach him.
@@ -25656,6 +25672,7 @@ function pilotRenderCard(main, afterHeroHtml) {
     + pilotCardFold('pilot-section-ranks', cardT('section_ranks'), '<div class="pilot-card-head"><span class="pilot-note">'+escapeHtml(cardT('rank_note'))+'</span><button data-qa="pilot-rank-now" onclick="pilotRankNow()" '+(d.pending?'disabled':'')+'>'+escapeHtml(cardT('rank_now'))+'</button></div>'+pilotCardRanksHtml())
     + pilotCardFold('pilot-section-history', T('History', 'История'), pilotCardHistoryHtml()
         + '<div data-qa="pilot-card-header" style="margin-top:12px;"><details class="cf-brk"><summary>'+escapeHtml(cardT('section_source'))+'</summary><p class="pilot-note" data-qa="pilot-card-intake">'+escapeHtml(pilotT('intake'))+': '+escapeHtml(d.intakeId)+'</p>'+pilotCardHeaderHtml()+'</details></div>')))
+    + '</div></div>'   // .cfa-rest, .cfa-split
     + '</div>';
   var cvNow = cvAt ? document.querySelector('[data-qa="pilot-cv-pages"]') : null; if (cvNow) cvNow.scrollTop = cvAt;
   pilotCardCvPreviewLoad();   // case 961: the CV is asked for as soon as the card is drawn - once per opened card
