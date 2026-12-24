@@ -250,6 +250,43 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
   personal = {};
   await feed.loadRecentVesselReviews();
   ok(rows() === 4, 'case 504: a profile without a vessel type sees all of them');
+  // case 839 (owner 23.12.2026, canon 4): the feed last read is kept on the device and is on the screen before anything is asked
+  {
+    const KEY = 'skipi-vdb-recent-kept-v1', realInvoke = feed.invoke, sets = [];
+    let html = host.innerHTML; Object.defineProperty(host, 'innerHTML', { get: () => html, set: (v) => { html = v; sets.push(v); }, configurable: true });
+    personal = { preferred_vessel_types: 'bulk_carrier' };
+    await feed.loadRecentVesselReviews();
+    const rec = JSON.parse(kept[KEY] || 'null');
+    ok(rec && rec.items.length === 4 && rec.own.join() === 'Bulk Carrier' && rec.typed && rec.typed.key === 'Bulk Carrier' && rec.at > 0, '839: a feed that was read is kept on the device — the vessels, the types of the profile, the answer for those types');
+    let release; feed.invoke = () => new Promise((res) => { release = res; });   // the vault and the server are silent
+    sets.length = 0; const pending = feed.loadRecentVesselReviews(); await Promise.resolve();
+    ok(rows() === 2 && html.includes('MAI TAI') && html.includes('ESPERITA') && !/Loading latest reviewed vessels/.test(sets.join('')), '839: the kept feed is on the screen before anything has answered — no «Loading» line');
+    feed.invoke = realInvoke; release(personal); sets.length = 0; await pending;
+    ok(sets.length === 0 && rows() === 2, '839: the server answered the same — nothing is painted again');
+    ITEMS.push({ imo: 9605853, name_current: 'GLADIATOR', vessel_type: 'bulker', review_count: 1, average_overall: 5 });
+    sets.length = 0; await feed.loadRecentVesselReviews();
+    ok(rows() === 3 && html.includes('GLADIATOR') && JSON.parse(kept[KEY]).items.length === 5, '839: a new vessel in the answer is painted and kept');
+    feed.invoke = async () => { throw new Error('offline'); };
+    await feed.loadRecentVesselReviews();
+    ok(rows() === 3 && html.includes('GLADIATOR') && !/unavailable/.test(html), '839: with no connection the kept feed stays on the screen');
+    feed.invoke = realInvoke; feed.vdbRecentAll(); await feed.loadRecentVesselReviews();
+    feed.vdbRecentToggle('Container'); const before = kept[KEY]; feed.vdbRecentKeep = true; await feed.loadRecentVesselReviews();
+    ok(kept[KEY] === before, '839: a list narrowed by hand is not what is kept — the next opening starts from the profile');
+    await feed.loadRecentVesselReviews();
+    const shown = feed.document.getElementById; feed.document.getElementById = () => null;   // another screen is open
+    feed.vdbRecentForget();
+    ok(!(KEY in kept), '839: signing out forgets the kept feed');
+    personal = { preferred_vessel_types: 'RoRo' };
+    await feed.vdbRecentWarm();
+    const warm = JSON.parse(kept[KEY] || 'null');
+    ok(warm && warm.own.join() === 'RoRo' && warm.items.length === 5 && warm.typed.key === 'RoRo' && feed.vdbRecentOwnTypes.join() === 'Bulk Carrier', '839: the feed is read in advance for the profile and kept — what is on the screen is not touched');
+    feed.asked = null; await feed.vdbRecentWarm();
+    ok(feed.asked === null, '839: a feed kept a moment ago is not read again');
+    feed.document.getElementById = shown; ITEMS.pop(); personal = {};
+    Object.defineProperty(host, 'innerHTML', { value: html, writable: true, configurable: true });
+    delete kept[KEY]; await feed.loadRecentVesselReviews();
+    ok(/vdbRecentWarm\(\);/.test(read('dist', 'index.html')) && /vdbRecentForget\(\);/.test(read('dist', 'index.html')), '839: the page reads the feed when the seafarer\'s bars are drawn and forgets it on signing out');
+  }
   // step 2 (owner 04.12.2026): the best and the weakest section, only where the sections differ
   ITEMS[0].sections = { salary_benefits: 4.5, internet_communication: 2, food_galley: 4, vetting_pressure: 1, unknown_section: 5 };
   ITEMS[1].sections = { salary_benefits: 4, internet_communication: 4, food_galley: 4 };

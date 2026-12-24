@@ -553,16 +553,55 @@ function vdbRecentTokens(){
     return out.slice(0,40);
 }
 function vdbRecentTypedReady(){ return !!(vdbRecentTyped&&vdbRecentTyped.key===vdbRecentKey()); }
-async function vdbRecentLoadTyped(){
+// `again` (case 839): the answer on the screen came from the kept copy - it is asked anew and painted only if it differs
+async function vdbRecentLoadTyped(again){
     var key=vdbRecentKey();
-    if(!key||vdbRecentTypedReady())return;
+    if(!key||(!again&&vdbRecentTypedReady()))return;
     try{
         var items=await invoke('fetch_recent_vessel_reviews',{limit:25,vesselTypes:vdbRecentTokens()});
         if(vdbRecentKey()!==key)return; // the choice changed while the answer was on its way
-        vdbRecentTyped={key:key,items:Array.isArray(items)?items:[]};
-        vdbRecentPaint();
+        var next={key:key,items:Array.isArray(items)?items:[]}, same=vdbRecentTypedReady()&&JSON.stringify(vdbRecentTyped.items)===JSON.stringify(next.items);
+        vdbRecentTyped=next;
+        if(!same)vdbRecentPaint();
     }catch(e){ logError('recent_vessel_reviews_typed',e); }
 }
+// [vdb-recent-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The feed last
+// read - the rated vessels, the vessel types of the profile, the answer for those types - is kept on the device; Vessel DB
+// paints it the moment it opens and reads the server behind it, repainting only what changed. With no network the kept
+// feed stays. It leaves with the account (vdbRecentForget) and is read in advance when the seafarer's bars are drawn.
+var VDB_RECENT_KEPT_KEY='skipi-vdb-recent-kept-v1', VDB_RECENT_WARM_EVERY=600000, vdbRecentWarmBusy=false;
+function vdbRecentForget(){ try{ localStorage.removeItem(VDB_RECENT_KEPT_KEY); }catch(e){} }
+function vdbRecentKept(){
+    try{ var r=JSON.parse(localStorage.getItem(VDB_RECENT_KEPT_KEY)||'null'); return r&&Array.isArray(r.items)&&Array.isArray(r.own)?r:null; }catch(e){ return null; }
+}
+function vdbRecentKeepFeed(own,items,typed){
+    try{ localStorage.setItem(VDB_RECENT_KEPT_KEY,JSON.stringify({at:Date.now(),own:own,items:items,typed:typed&&Array.isArray(typed.items)?typed:null})); }catch(e){}
+}
+function vdbRecentOwnTypesOf(sp){
+    var own=[]; String((sp&&sp.preferred_vessel_types)||'').split(',').forEach(function(v){ var t=vdbRecentTypeLabel(v); if(t&&own.indexOf(t)<0)own.push(t); });
+    return own;
+}
+// what the screen shows by default, as one string: the same string means there is nothing to repaint
+function vdbRecentFace(){ return JSON.stringify([vdbRecentOwnTypes,vdbRecentItems]); }
+async function vdbRecentWarm(){
+    var kept=vdbRecentKept();
+    if(vdbRecentWarmBusy||(kept&&Date.now()-kept.at<VDB_RECENT_WARM_EVERY))return;
+    if(typeof document!=='undefined'&&document.getElementById&&document.getElementById('vdb-recent-reviews'))return;   // the screen is open: it reads for itself
+    vdbRecentWarmBusy=true;
+    try{
+        var own=[]; try{ own=vdbRecentOwnTypesOf(await invoke('get_seafarer_personal')); }catch(e){}
+        var items=await invoke('fetch_recent_vessel_reviews',{limit:25})||[], typed=null;
+        if(own.length){
+            var was=[vdbRecentOwnTypes,vdbRecentTypes]; vdbRecentOwnTypes=own; vdbRecentTypes=null;
+            var key=vdbRecentKey(), tokens=vdbRecentTokens(); vdbRecentOwnTypes=was[0]; vdbRecentTypes=was[1];
+            try{ var got=await invoke('fetch_recent_vessel_reviews',{limit:25,vesselTypes:tokens}); typed={key:key,items:Array.isArray(got)?got:[]}; }catch(e){}
+        }
+        vdbRecentKeepFeed(own,items,typed);
+        if(typeof vdbxAskDrawings==='function')vdbxAskDrawings(((typed&&typed.items.length?typed.items:items)||[]).slice(0,6).map(function(x){ return normalizeImo(x.imo); }));
+    }catch(e){}
+    vdbRecentWarmBusy=false;
+}
+// [vdb-recent-kept-839:end]
 function vdbRecentTypeLabel(v){
     var raw=String(v||'').trim();
     if(!raw)return '';
@@ -690,24 +729,39 @@ function renderRecentVesselReviews(items){
 async function loadRecentVesselReviews(){
     var host=document.getElementById('vdb-recent-reviews');
     if(!host)return;
-    host.innerHTML='<div class="vdb-section"><h3>Latest vessel reviews</h3><div class="vdb-row"><div class="vdb-row-title">Loading latest reviewed vessels...</div></div></div>';
     // the vessel types of his profile - every one of them, not only the first (case 985: each opening starts from them)
     vdbRecentOwnTypes=[]; vdbRecentTyped=null;
-    if(typeof vdbx!=='undefined'){ vdbx.loading=true; vdbx.q=''; vdbxStagePaint(); }
-    var staged=function(){ if(typeof vdbx!=='undefined'){ vdbx.loading=false; vdbxStagePaint(); } };
-    try{ var sp=await invoke('get_seafarer_personal'); String((sp&&sp.preferred_vessel_types)||'').split(',').forEach(function(v){ var t=vdbRecentTypeLabel(v); if(t&&vdbRecentOwnTypes.indexOf(t)<0)vdbRecentOwnTypes.push(t); }); }catch(e){}
     if(vdbRecentKeep)vdbRecentKeep=false; else vdbRecentTypes=null;
     try{ localStorage.removeItem(VDB_RECENT_TYPES_KEY); }catch(e){}
+    // case 839: the kept feed is on the screen before anything is asked
+    var kept=vdbRecentKept(), face='';
+    if(typeof vdbx!=='undefined')vdbx.q='';
+    if(kept){
+        vdbRecentOwnTypes=kept.own; vdbRecentItems=kept.items;
+        if(kept.typed&&kept.typed.key===vdbRecentKey())vdbRecentTyped=kept.typed;
+        face=vdbRecentFace();
+        if(typeof vdbx!=='undefined')vdbx.loading=false;
+        vdbRecentPaint();
+    }else{
+        host.innerHTML='<div class="vdb-section"><h3>Latest vessel reviews</h3><div class="vdb-row"><div class="vdb-row-title">Loading latest reviewed vessels...</div></div></div>';
+        if(typeof vdbx!=='undefined'){ vdbx.loading=true; vdbxStagePaint(); }
+    }
+    var staged=function(){ if(typeof vdbx!=='undefined'){ vdbx.loading=false; vdbxStagePaint(); } };
+    var own=kept?kept.own:[];
+    try{ own=vdbRecentOwnTypesOf(await invoke('get_seafarer_personal')); }catch(e){}
     try{
         var items=await invoke('fetch_recent_vessel_reviews',{limit:25});
-        vdbRecentItems=items||[];
-        host.innerHTML=renderRecentVesselReviews(vdbRecentItems);
-        staged();
-        await vdbRecentLoadTyped();
+        if(host!==document.getElementById('vdb-recent-reviews'))return;   // the screen was left while the answer was on its way
+        if(kept&&JSON.stringify(own)!==JSON.stringify(vdbRecentOwnTypes))vdbRecentTyped=null;   // the profile names other types now
+        vdbRecentOwnTypes=own; vdbRecentItems=items||[];
+        if(!kept||vdbRecentFace()!==face){ host.innerHTML=renderRecentVesselReviews(vdbRecentItems); staged(); }
+        await vdbRecentLoadTyped(!!kept);
+        if(vdbRecentTypes===null)vdbRecentKeepFeed(vdbRecentOwnTypes,vdbRecentItems,vdbRecentTypedReady()?vdbRecentTyped:null);
         return;
     }catch(e){
         logError('recent_vessel_reviews_invoke',e);
     }
+    if(kept)return;   // nothing could be read: the kept feed stays on the screen
     try{
         var r=await apiFetch('/api/vessels/recent-reviews?limit=25',{},8000);
         if(!r.ok)throw new Error('server '+r.status);

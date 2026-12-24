@@ -9021,6 +9021,7 @@ function hoodChrome(){
     hoodRailBuild();
     jobsBadgeRefresh(false);   // case 933: the number on the Jobs icon follows the feed and the profile
     jobsBoardWarm();           // case 839: the board is ready before Jobs is pressed
+    if(typeof vdbRecentWarm==='function')vdbRecentWarm();   // case 839: so is the feed of Vessel DB
     var ru=getUiLang()==='ru',cur=hoodTabOf(mobileView);
     document.querySelectorAll('.hood-tab').forEach(function(btn){
         var tab=btn.getAttribute('data-tab'),active=tab===cur;
@@ -18347,6 +18348,7 @@ async function appLogoutToGate(){
     if(typeof closeUnifiedSettings==='function')closeUnifiedSettings();
     try{ await invoke('app_logout'); }catch(e){}
     try{ jobsBoardForget(); }catch(e){}   // case 839: the board kept on the device leaves with the account
+    try{ if(typeof vdbRecentForget==='function')vdbRecentForget(); }catch(e){}
     try{ academyForget(); }catch(e){}
     try{ skipiProjectsForget(); }catch(e){}
     // Token is cleared. Logout MUST always end at the login gate, even if the
