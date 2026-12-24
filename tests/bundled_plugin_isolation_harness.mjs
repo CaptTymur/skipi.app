@@ -8507,6 +8507,49 @@ async function s1Boot(map, consent, opts) {
       '973: «Trust rating» is a screen of the Home grid; the Profile tab is lit only for the seafarer\'s profile');
     s.hoodRail = keepRail;
   }
+  { // case 839, Mailings: the first screen as it was last drawn is on the screen before anything is read
+    const keep = { result: s.lastAgencyDbResult, loading: s.agencyDbLoading, stats: s.agencyDbStats, step: s.mobileDispatchStep, tab: s.dispatchTab, skipped: s.mobileDispatchChooseSkipped,
+      gate: s.dispatchSendableGate, invoke: s.invoke, main: s.mobileMainHtml, warm: s.mobileWarmDispatchData, view: s.mobileView, get: s.document.getElementById, attempted: s.mobileDispatchAgencyAttempted };
+    const painted = []; let dom = false, release = null, allowed = 3;
+    s.mobileMainHtml = (h) => { painted.push(h); dom = /data-mobile-dispatch-root/.test(h); };
+    s.document.getElementById = (id) => (id === 'mobile-main' ? { querySelector: () => (dom ? {} : null) } : keep.get.call(s.document, id));
+    s.invoke = async (cmd) => (cmd === 'get_packages' ? [] : {});
+    s.agencyDbStats = () => ({ allowed, total: allowed }); s.mobileWarmDispatchData = () => {};
+    s.dispatchSendableGate = async () => ({ ok: true, packages: [], docs: [], hasCv: true });
+    s.mobileView = 'dispatch'; s.mobileDispatchStep = 'choose'; s.lastAgencyDbResult = { ok: true }; s.agencyDbLoading = false;
+    s.dispatchFirstForget();
+    await s.renderMobileDispatch();
+    const first = painted[painted.length - 1];
+    ok(/Loading mailing options/.test(painted[0]) && /data-mobile-dispatch-root/.test(first) && s.dispatchFirstKept() === first, '839 Mailings: with nothing kept the screen opens with the indicator, and what was drawn is kept on the device');
+    dom = false; painted.length = 0; s.mobileDispatchStep = 'choose';
+    s.dispatchSendableGate = () => new Promise((res) => { release = res; });   // nothing answers yet
+    const pending = s.renderMobileDispatch();
+    ok(painted.length === 1 && painted[0] === first, '839 Mailings: the kept first screen is painted before anything is read — no «Loading» card');
+    release({ ok: true, packages: [], docs: [], hasCv: true }); await pending;
+    ok(painted.length === 1, '839 Mailings: what was read is the same — nothing is painted again');
+    dom = false; painted.length = 0; s.lastAgencyDbResult = null;     // a new session: the agency database has not answered yet
+    s.dispatchSendableGate = async () => ({ ok: true, packages: [], docs: [], hasCv: true });
+    await s.renderMobileDispatch();
+    ok(painted.length === 1 && painted[0] === first, '839 Mailings: until the agency database answers, the kept picture with its number of addresses stays');
+    s.lastAgencyDbResult = { ok: true }; allowed = 5; await s.renderMobileDispatch();
+    ok(painted.length === 2 && painted[1] !== first && s.dispatchFirstKept() === painted[1], '839 Mailings: a changed number of addresses is painted and kept');
+    dom = false; painted.length = 0; s.dispatchSendableGate = async () => { throw new Error('offline'); };
+    await s.renderMobileDispatch();
+    ok(painted.length === 1 && !/Could not load/.test(painted[0]), '839 Mailings: with no connection the kept screen stays');
+    s.dispatchSendableGate = async () => ({ ok: true, packages: [], docs: [], hasCv: true });
+    allowed = 0; s.mobileDispatchStep = 'choose'; await s.renderMobileDispatch();      // no agency addresses: the choice is skipped, the first screen is «How do we send it?»
+    const skippedFirst = painted[painted.length - 1]; dom = false; painted.length = 0;
+    await s.renderMobileDispatch();                                                       // opened again in the same session: the step is still «method»
+    ok(s.mobileDispatchStep === 'method' && s.mobileDispatchChooseSkipped === true && painted.length === 1 && painted[0] === skippedFirst, '839 Mailings: with the choice skipped the first screen is «How do we send it?» — it too opens from the kept picture');
+    s.mobileDispatchStep = 'content'; s.dispatchSendableGate = async () => ({ ok: true, packages: [], docs: [], hasCv: true }); painted.length = 0;
+    await s.renderMobileDispatch(); await s.renderMobileDispatch();
+    ok(painted.length === 2, '839 Mailings: the further steps are painted as before, every time');
+    s.dispatchFirstForget();
+    ok(s.dispatchFirstKept() === null && /try\{ dispatchFirstForget\(\); \}catch\(e\)\{\}/.test(HTML), '839 Mailings: signing out forgets the kept screen');
+    Object.assign(s, { lastAgencyDbResult: keep.result, agencyDbLoading: keep.loading, agencyDbStats: keep.stats, mobileDispatchStep: keep.step, dispatchTab: keep.tab, mobileDispatchChooseSkipped: keep.skipped,
+      dispatchSendableGate: keep.gate, invoke: keep.invoke, mobileMainHtml: keep.main, mobileWarmDispatchData: keep.warm, mobileView: keep.view, mobileDispatchAgencyAttempted: keep.attempted });
+    s.document.getElementById = keep.get;
+  }
   { // case 973, Mailings: a step with one available way out of two is not a choice - it is skipped, and the counter is honest
     const keep = { result: s.lastAgencyDbResult, loading: s.agencyDbLoading, stats: s.agencyDbStats, step: s.mobileDispatchStep, tab: s.dispatchTab, skipped: s.mobileDispatchChooseSkipped, lang: s.getUiLang };
     let allowed = 0;

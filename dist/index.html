@@ -11484,10 +11484,24 @@ async function mobileRunManualDispatch(mode){
     mobileDispatchManualTrack=(mode==='share')?'share':'email';
     return mobileRunDispatchWizard();
 }
+// [dispatch-first-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The first
+// screen of Mailings as it was last drawn is kept on the device (it holds no personal data: the two ways and the number of
+// agency addresses); it is on the screen the moment Mailings opens, and is painted again only if what was read differs.
+var DISPATCH_FIRST_KEY='skipi-dispatch-first-kept-v1', mobileDispatchPainted=null;
+function dispatchFirstKept(){
+    try{ var r=JSON.parse(localStorage.getItem(DISPATCH_FIRST_KEY)||'null'); return r&&typeof r.html==='string'&&r.lang===getUiLang()&&r.host===hostPlatform?r.html:null; }catch(e){ return null; }
+}
+function dispatchFirstKeep(html){ try{ localStorage.setItem(DISPATCH_FIRST_KEY,JSON.stringify({lang:getUiLang(),host:hostPlatform,html:html})); }catch(e){} }
+function dispatchFirstForget(){ mobileDispatchPainted=null; try{ localStorage.removeItem(DISPATCH_FIRST_KEY); }catch(e){} }
+// [dispatch-first-kept-839:end]
 async function renderMobileDispatch(){
     var main=document.getElementById('mobile-main');
     var hasDispatchDom=main&&main.querySelector&&main.querySelector('[data-mobile-dispatch-root="1"]');
-    if(!hasDispatchDom)mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Mailings</div><div class="mobile-card-sub">Loading mailing options...</div></div>');
+    if(!hasDispatchDom){
+        var keptFirst=(mobileDispatchStep==='choose'||(mobileDispatchStep==='method'&&mobileDispatchChooseSkipped))?dispatchFirstKept():null;
+        mobileDispatchPainted=keptFirst;
+        mobileMainHtml(keptFirst!==null?keptFirst:'<div class="mobile-card"><div class="mobile-card-title">Mailings</div><div class="mobile-card-sub">Loading mailing options...</div></div>');
+    }
     try{
         var sendGate=await dispatchSendableGate();
         if(mobileView!=='dispatch')return;
@@ -11518,10 +11532,15 @@ async function renderMobileDispatch(){
             h+=mobileDispatchReviewHtml(sendGate,pkgs);
         }
         h+='</div>';
-        mobileMainHtml(h);
+        // case 839: on the first screen the same picture is not painted twice, and while the agency database has not
+        // answered yet the kept picture (with its number of addresses) stays instead of an empty one
+        var first=mobileDispatchStep==='choose'||(mobileDispatchStep==='method'&&mobileDispatchChooseSkipped);
+        var waits=first&&mobileDispatchPainted!==null&&sendGate.ok&&!lastAgencyDbResult&&dispatchFirstKept()===mobileDispatchPainted;
+        if(!first||(h!==mobileDispatchPainted&&!waits)){ mobileMainHtml(h); mobileDispatchPainted=first?h:null; }
+        if(first&&(lastAgencyDbResult||!sendGate.ok))dispatchFirstKeep(h);
         mobileWarmDispatchData(sendGate);
     }catch(e){
-        if(mobileView==='dispatch'){
+        if(mobileView==='dispatch'&&mobileDispatchPainted===null){
             mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Mailings</div><div class="mobile-card-sub">Could not load mailing options.</div></div>');
         }
         logError('mobile_dispatch_render_v2',e);
@@ -18390,6 +18409,7 @@ async function appLogoutToGate(){
     if(typeof closeUnifiedSettings==='function')closeUnifiedSettings();
     try{ await invoke('app_logout'); }catch(e){}
     try{ jobsBoardForget(); }catch(e){}   // case 839: the board kept on the device leaves with the account
+    try{ dispatchFirstForget(); }catch(e){}
     try{ if(typeof vdbRecentForget==='function')vdbRecentForget(); }catch(e){}
     try{ academyForget(); }catch(e){}
     try{ skipiProjectsForget(); }catch(e){}
