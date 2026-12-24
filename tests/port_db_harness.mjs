@@ -284,7 +284,7 @@ function fakeServer(signedIn) {
     return Promise.reject('failed');
   };
   const rows = (s) => (s.results.innerHTML.match(/data-qa="port-feed-row"/g) || []).length;
-  const open = async (lang) => { const s = boot(lang, server, { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }); await tick(); await tick(); await tick(); return s; };
+  const open = async (lang) => { const s = boot(lang, server, { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }); await tick(); await tick(); await tick(); s.api.search(''); return s; };   // the fake «results» box is filled only by a repaint of the list
   let s = await open('en');
   ok(asked && asked.limit === 30 && s.results.innerHTML.includes('Latest reviews'), 'case 505: the list opens on the feed of the latest reviews');
   ok(rows(s) === 2 && s.results.innerHTML.includes('Odesa') && s.results.innerHTML.includes('Poti') && !s.results.innerHTML.includes('Rotterdam'), 'case 505: by default only reviews from the reader\'s own vessel type, whatever the spelling');
@@ -309,7 +309,23 @@ function fakeServer(signedIn) {
   personal = null;
   s = await open('en');
   ok(rows(s) === 4, 'case 505: an account without a seafarer profile sees all the reviews');
-  feedOff = true;
+  // case 839 (owner 23.12.2026, canon 4): the ratings and the feed last read are kept on the device and drawn before anything is asked
+  {
+    const KEY = 'skipi-pdb-kept-v1', rec = JSON.parse(kept[KEY] || 'null');
+    ok(rec && rec.items.length === 4 && rec.own === '' && rec.ratings && typeof rec.ratings === 'object', '839: the feed and the ratings that were read are kept on the device');
+    const silent = boot('en', () => new Promise(() => {}), { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } });
+    ok(/data-qa="port-feed-row"/.test(silent.rootEl.innerHTML) && silent.rootEl.innerHTML.includes('Latest reviews'), '839: the kept feed is on the screen before anything has answered');
+    let paints = 0; const same = boot('en', server, { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } });
+    Object.defineProperty(same.results, 'innerHTML', { get: () => '', set: () => { paints++; }, configurable: true });
+    await tick(); await tick(); await tick();
+    ok(paints === 0, '839: the server answered the same — the list is not drawn again');
+    feedOff = true;
+    s = await open('en');
+    ok(rows(s) === 4 && s.results.innerHTML.includes('Latest reviews'), '839: with no connection the kept feed stays');
+    s.api.forget();
+    ok(!(KEY in kept) && /SkipiPortDb\.forget\(\)/.test(read('dist', 'index.html')), '839: signing out forgets what was kept');
+    ok(typeof s.api.warm === 'function' && /SkipiPortDb\.warm\(\)/.test(read('dist', 'index.html')), '839: the list of ports is read in advance, when the home draws its bars');
+  }
   s = await open('en');
   ok(rows(s) === 0 && !s.results.innerHTML.includes('Latest reviews') && s.results.innerHTML.includes('Type a port name'), 'case 505: without the feed the list opens as before');
   // ---- case 733-30: the search — one field, the filters as pills in a row ----
