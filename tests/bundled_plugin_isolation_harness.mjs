@@ -11603,12 +11603,12 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   await s.recommendSkipi(); await efSettle();
   const PLAY = 'https://play.google.com/store/apps/details?id=app.skipi.seafarer', STORE = 'https://apps.apple.com/app/skipi-seafarer/id6782521461';
   ok(shared.length === 1 && shared[0].mode === 'share' && shared[0].attachments.length === 0 && shared[0].recipients.length === 0 && shared[0].subject === ''
-    && shared[0].body.includes('https://skipi.app\n') && shared[0].body.includes(PLAY) && shared[0].body.includes(STORE) && !/[?&](ref|utm|code)=/.test(shared[0].body),
-    'cases 990, 991: a tap opens the share sheet of the phone with a short text, skipi.app and both store links, with no code and no counter — ' + JSON.stringify(shared[0]));
+    && shared[0].body.includes('https://skipi.app\n') && !/play\.google|Google Play|Android/.test(shared[0].body) && shared[0].body.endsWith('App Store: ' + STORE) && !/[?&](ref|utm|code)=/.test(shared[0].body),
+    'cases 990, 991: a tap opens the share sheet of the phone with a short text and skipi.app, with no code and no counter; owner 24.12.2026: from an iPhone the message names the App Store only — no Google Play — ' + JSON.stringify(shared[0]));
   s.hostPlatform = 'android'; s.mobileShow('home'); await efSettle();
   await s.recommendSkipi(); await efSettle();
-  ok(/data-qa="menu-tile-recommend"/.test(home()) && shared.length === 2 && shared[1].subject === 'Skipi' && shared[1].body === shared[0].body && shared[1].body.includes(STORE),
-    'case 991: on Android the tile is there too and the message carries the same two store links');
+  ok(/data-qa="menu-tile-recommend"/.test(home()) && shared.length === 2 && shared[1].subject === 'Skipi' && shared[1].body.includes(PLAY) && shared[1].body.includes(STORE) && shared[1].body.includes('https://skipi.app\n'),
+    'case 991: on Android the tile is there too and the message carries both store links');
   const toasts = []; s.showToast = (m, k) => toasts.push([m, k]);
   await s.recommendSkipi(); await efSettle();
   ok(shared.length === 3 && toasts.length === 1 && toasts[0][1] === 'error' && /Could not open Share: no sheet/.test(toasts[0][0]), 'case 990: a sheet that did not open is said, not passed over');
