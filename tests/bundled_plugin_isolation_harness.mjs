@@ -9210,6 +9210,29 @@ async function s1Boot(map, consent, opts) {
   calls = [];
   await s.notifOpen(); await efSettle();
   ok(shown && /data-qa="notif-list"/.test(shown.h) && shown.o.hideConfirm === true && (shown.h.match(/data-new="1"/g) || []).length === 2, 'case 536: the list opens with what was new still marked');
+  // case 946 (owner 21.12.2026: «после касания колокольчика окно появляется с заметной паузой»): the window opens at once with what the
+  // device has, the fresh list is read behind it; a second tap does not stack a second window; a late answer opens nothing
+  {
+    const keepR946 = s.notifRefresh, keepU946 = s.uiConfirm, keepShown946 = shown; let release946, close946; const order946 = [];
+    const gate946 = new Promise((r) => { release946 = r; });
+    s.notifRefresh = async () => { order946.push('read'); await gate946; order946.push('answer'); return keepR946(); };
+    s.uiConfirm = (h, o) => { order946.push('window'); shown = { h, o }; return new Promise((r) => { close946 = r; }); };
+    const first946 = s.notifOpen(); await efSettle();
+    ok(order946.join(',') === 'window,read' && /data-qa="notif-list"/.test(shown.h) && /data-qa="notif-close"/.test(shown.h) && (shown.h.match(/data-qa="notif-item"/g) || []).length === 3,
+      'case 946: the window with the kept list and its close button is on the screen before the server answers — got ' + order946.join(','));
+    await s.notifOpen(); await efSettle();
+    ok(order946.filter((x) => x === 'window').length === 1, 'case 946: a second tap while the window is open does not stack a second window');
+    close946(false); await first946; release946(); await efSettle();
+    ok(order946.join(',') === 'window,read,answer', 'case 946: an answer that comes after the window is closed opens nothing — got ' + order946.join(','));
+    // nothing kept on the device yet: the window still opens at once and says it is loading
+    const keepN946 = s._notif, keepC946 = s.localStorage.getItem('skipi-notifications-v1');
+    s._notifLoaded = false; s.localStorage.removeItem('skipi-notifications-v1'); shown = null;
+    s.notifRefresh = async () => keepN946;
+    s.uiConfirm = async (h, o) => { shown = { h, o }; return false; };
+    await s.notifOpen(); await efSettle();
+    ok(shown && /data-qa="notif-loading"/.test(shown.h) && /data-qa="notif-close"/.test(shown.h) && !/data-qa="notif-empty"/.test(shown.h), 'case 946: with nothing kept yet the window says «Loading…» and can be closed — it does not claim there is nothing new');
+    s.localStorage.setItem('skipi-notifications-v1', keepC946); s._notifLoaded = true; s.notifRefresh = keepR946; s.uiConfirm = keepU946; shown = keepShown946;
+  }
   // case 638 (owner 16.12.2026: «давай шесть часов»): a computer app that stays open asks for an update every six hours
   {
     const timers = []; const keepSI = s.setInterval, keepCheck = s.checkForUpdate, keepPlat = s.hostPlatform; let asked638 = [];
@@ -9238,7 +9261,7 @@ async function s1Boot(map, consent, opts) {
       ok(s.notifFit() === true && ov860.style.overflow === 'hidden' && box860.style.maxHeight === '100%' && box860.style.display === 'flex' && body860.style.overflow === 'auto' && body860.style.minHeight === '0',
         'case 860: the window keeps to the screen and the list scrolls inside it — the head with «Close» never leaves the screen');
       s.document.querySelectorAll = keepQ;
-      ok(/var closed=uiConfirm\(notifListHtml\(shown\),[^\n]*\);\n\s*notifFit\(\);\n\s*await closed;/.test(HTML), 'case 860: the list is fitted to the screen as soon as it opens');
+      ok(/var closed=uiConfirm\(html,[^\n]*\);\n[^\n]*\n\s*notifFit\(\);/.test(HTML), 'case 860: the list is fitted to the screen as soon as it opens');
     }
     const freshNow = () => s._notif.items.filter((x) => s.notifFresh(x, s._notif.seen_at) && s.notifItemHtml(x, s._notif.seen_at) !== '');
     const first = freshNow()[0], k1 = s.notifKey(first);

@@ -4728,6 +4728,7 @@ async function notifRefresh(){
         var kept=notifCacheRead()||{items:[],unread:0,seen_at:'',access:[]};   // offline or signed out: the last list this device received
         kept.items=notifWithUpdated(kept.items); kept.unread=notifUnread(kept.items,kept.seen_at); _notif=kept;
     }
+    _notifLoaded=true;
     notifPaint();
     try{ supportPaint(); }catch(e){}
     return _notif;
@@ -5064,7 +5065,9 @@ function notifListHtml(n){
     var seen=String(n.seen_at||''), fresh=[], earlier=[];
     (n.items||[]).forEach(function(x){ var h=notifItemHtml(x,seen); if(h)(notifFresh(x,seen)?fresh:earlier).push(h); });
     var part=function(qa,label,rows){ return rows.length?'<div data-qa="'+qa+'" style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text2,#5b6770);margin:16px 0 0;">'+esc(label)+'</div>'+rows.join(''):''; };
-    var body=fresh.length+earlier.length
+    var body=n.loading
+        ? '<div data-qa="notif-loading" style="text-align:center;padding:28px 8px 12px;color:var(--text2,#5b6770);font-size:14px;">'+esc(notifT('Loading…','Загрузка…'))+'</div>'
+        : fresh.length+earlier.length
         ? part('notif-part-new',notifT('New','Новые'),fresh)+part('notif-part-earlier',notifT('Earlier','Раньше'),earlier)
         : '<div data-qa="notif-empty" style="text-align:center;padding:28px 8px 12px;color:var(--text2,#5b6770);">'
             +'<div style="width:56px;height:56px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:rgba(0,71,102,.08);">'
@@ -5138,13 +5141,33 @@ async function notifCirculationAnswer(record,id,keep){
     }
     return notifRefresh();
 }
+// [notif-open-at-once-946] Case 946 (owner 21.12.2026: «после касания колокольчика окно появляется с заметной паузой»): the window
+// used to wait for the server before it appeared. It opens at once with the list this device has (or «Loading…» when it has
+// none yet), the fresh list is read behind it and takes its place if the window is still open. A second tap does not stack a
+// second window; an answer that comes after the window is closed opens nothing.
+var _notifLoaded=false, _notifOpening=false;
 async function notifOpen(){
-    var n=await notifRefresh();
-    // case 861: opening the list reads nothing — each card is read by its own tap (notifRead)
-    var shown={items:n.items,seen_at:n.seen_at,access:n.access||[]};
-    var closed=uiConfirm(notifListHtml(shown),{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
-    notifFit();
-    await closed;
+    if(_notifOpening)return;
+    _notifOpening=true;
+    try{
+        // case 861: opening the list reads nothing — each card is read by its own tap (notifRead)
+        var view=function(n){ return {items:(n&&n.items)||[],seen_at:(n&&n.seen_at)||'',access:(n&&n.access)||[]}; };
+        var kept=_notifLoaded?_notif:notifCacheRead();
+        if(kept&&!_notifLoaded){ kept.items=notifWithUpdated(kept.items||[]); }
+        var html=kept?notifListHtml(view(kept)):notifListHtml({loading:true});
+        var closed=uiConfirm(html,{allowHtml:true,hideConfirm:true,cancelLabel:notifT('Close','Закрыть')});
+        var all=document.querySelectorAll('.skipi-fs-overlay'), ov=all&&all.length?all[all.length-1]:null;
+        notifFit();
+        notifRefresh().then(function(n){
+            try{
+                var list=ov&&ov.isConnected?ov.querySelector('[data-qa="notif-list"]'):null; if(!list)return;
+                var fresh=notifListHtml(view(n)); if(fresh===html)return;
+                var body=list.parentNode, top=body.scrollTop;
+                list.outerHTML=fresh; html=fresh; notifFit(); body.scrollTop=top;
+            }catch(e){}
+        },function(){});
+        await closed;
+    }finally{ _notifOpening=false; }
 }
 
 // ===== Academy modules (tasks/065, owner 06.12.2026) =====================================================
