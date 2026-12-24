@@ -155,39 +155,48 @@ async function renderMobileVessels(){
         return;
     }
     _mobileVesselDbOpen=false;   // case 859: the screen is drawn anew — no vessel is open on it yet
-    mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Vessel DB</div><div class="mobile-card-sub">Loading vessel database...</div></div>');
+    // Case 839 (owner 23.12.2026, canon 4): the screen is drawn at once — the search, the feed (from its kept copy) and the
+    // vessels of his own sea service as they were last read; the sea service is then read and painted only if it changed.
+    var ownKept=vdbOwnKept();
+    // Case 858 (owner 17.12.2026): no introductory card — the IMO search stands right under the top bar, the room goes to the results.
+    // Case 859 (owner 17.12.2026): an opened vessel takes the screen with «Back to Vessel DB» above it; one tap returns
+    // to the search with the same IMO in the field and the lists as they were (they are hidden, not drawn again).
+    var h='<button class="btn btn-outline" type="button" id="mobile-vdb-back" data-qa="mobile-vdb-back" onclick="mobileVesselDbBack()" style="display:none;width:100%;min-height:44px;margin-bottom:12px;align-items:center;justify-content:flex-start;font-weight:600;">&#8249; Back to Vessel DB</button>';
+    h+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>Name or IMO number</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" maxlength="40" placeholder="Find a vessel" value="'+mobileEsc(mobileVesselPendingImo||'')+'" oninput="vdbxQuery(this.value)" onkeydown="if(event.key===\'Enter\')vdbxSearch()"><button class="btn btn-accent" type="button" onclick="vdbxSearch()">Search</button></div></div></div>';
+    h+='<div id="mobile-vdb-result"></div><div id="mobile-vdb-list">';
+    // Case 504: the phone opens on the same feed of the latest rated vessels. Case 825: as a roadstead or as a list.
+    h+='<div id="vdbx-stage" data-qa="vdbx-stage"></div>';
+    h+='<div id="vdb-recent-reviews" data-qa="mobile-vdb-recent" style="margin-bottom:12px;"></div>';
+    h+='<div class="mobile-section-title">From your Sea Service</div>';
+    h+='<div id="mobile-vdb-own" data-qa="mobile-vdb-own">'+(ownKept!==null?ownKept:'<div class="mobile-card"><div class="mobile-card-sub">Loading your vessels...</div></div>')+'</div>';
+    h+='</div>';
+    mobileMainHtml(h);
+    loadRecentVesselReviews();
+    var pending=mobileVesselPendingImo||vesselDbPendingImo;
+    if(pending)setTimeout(function(){mobileLookupSpecificVessel(pending);},80);
     try{
         var entries=await invoke('get_work_history')||[];
         if(mobileView!=='vessels')return;
-        var vessels=groupVesselsFromWorkHistory(entries);
-        // Case 858 (owner 17.12.2026): no introductory card — the IMO search stands right under the top bar, the room goes to the results.
-        // Case 859 (owner 17.12.2026): an opened vessel takes the screen with «Back to Vessel DB» above it; one tap returns
-        // to the search with the same IMO in the field and the lists as they were (they are hidden, not drawn again).
-        var h='<button class="btn btn-outline" type="button" id="mobile-vdb-back" data-qa="mobile-vdb-back" onclick="mobileVesselDbBack()" style="display:none;width:100%;min-height:44px;margin-bottom:12px;align-items:center;justify-content:flex-start;font-weight:600;">&#8249; Back to Vessel DB</button>';
-        h+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>Name or IMO number</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" maxlength="40" placeholder="Find a vessel" value="'+mobileEsc(mobileVesselPendingImo||'')+'" oninput="vdbxQuery(this.value)" onkeydown="if(event.key===\'Enter\')vdbxSearch()"><button class="btn btn-accent" type="button" onclick="vdbxSearch()">Search</button></div></div></div>';
-        h+='<div id="mobile-vdb-result"></div><div id="mobile-vdb-list">';
-        // Case 504: the phone opens on the same feed of the latest rated vessels. Case 825: as a roadstead or as a list.
-        h+='<div id="vdbx-stage" data-qa="vdbx-stage"></div>';
-        h+='<div id="vdb-recent-reviews" data-qa="mobile-vdb-recent" style="margin-bottom:12px;"></div>';
-        h+='<div class="mobile-section-title">From your Sea Service</div>';
+        var vessels=groupVesselsFromWorkHistory(entries), own='';
         if(!vessels.length){
-            h+='<div class="mobile-card"><div class="mobile-card-title">No vessels linked yet</div><div class="mobile-card-sub">Add sea service with a valid IMO number. Skipi Seafarer will connect the contract to the vessel database.</div></div>';
-            h+='<button class="mobile-primary-action" type="button" onclick="mobileShowExperienceForm(\'\')"><span class="mobile-action-icon">+</span><span class="mobile-action-copy"><span class="mobile-action-title">Add sea service</span><span class="mobile-action-sub">Enter vessel, IMO, rank and dates.</span></span></button>';
+            own+='<div class="mobile-card"><div class="mobile-card-title">No vessels linked yet</div><div class="mobile-card-sub">Add sea service with a valid IMO number. Skipi Seafarer will connect the contract to the vessel database.</div></div>';
+            own+='<button class="mobile-primary-action" type="button" onclick="mobileShowExperienceForm(\'\')"><span class="mobile-action-icon">+</span><span class="mobile-action-copy"><span class="mobile-action-title">Add sea service</span><span class="mobile-action-sub">Enter vessel, IMO, rank and dates.</span></span></button>';
         }else{
-            vessels.forEach(function(v){h+=mobileVesselListCard(v,mobileLatestEntryForImo(entries,v.imo));});
+            vessels.forEach(function(v){own+=mobileVesselListCard(v,mobileLatestEntryForImo(entries,v.imo));});
         }
-        h+='</div>';
-        mobileMainHtml(h);
-        loadRecentVesselReviews();
-        var pending=mobileVesselPendingImo||vesselDbPendingImo;
-        if(pending)setTimeout(function(){mobileLookupSpecificVessel(pending);},80);
+        vdbOwnKeep(own);
+        var host=document.getElementById('mobile-vdb-own');
+        if(host&&own!==ownKept)host.innerHTML=own;
     }catch(e){
-        if(mobileView==='vessels'){
-            mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Vessel DB</div><div class="mobile-card-sub">Could not load vessel database.</div></div>');
-        }
+        var box=document.getElementById('mobile-vdb-own');
+        if(box&&ownKept===null&&mobileView==='vessels')box.innerHTML='<div class="mobile-card"><div class="mobile-card-sub">Could not load your vessels.</div></div>';
         logError('mobile_vessels_render',e);
     }
 }
+// the vessels of his sea service as the screen last showed them — kept on the device, they leave with the account
+var VDB_OWN_KEPT_KEY='skipi-vdb-own-kept-v1';
+function vdbOwnKept(){ try{ var v=localStorage.getItem(VDB_OWN_KEPT_KEY); return typeof v==='string'?v:null; }catch(e){ return null; } }
+function vdbOwnKeep(html){ try{ localStorage.setItem(VDB_OWN_KEPT_KEY,String(html)); }catch(e){} }
 
 // --- extracted from seafarer dist/index.html:11097-11103 (VESSEL_REVIEWS_API,VESSEL_REVIEWS_FALLBACK_API,VESSEL_REVIEW_CACHE_KEY,VESSEL_REVIEW_CACHE_TTL_MS,vesselReviewCache,vesselDbPendingImo,vesselDbJobContext) ---
 var VESSEL_REVIEWS_API = '/api/vessels/';
@@ -570,7 +579,7 @@ async function vdbRecentLoadTyped(again){
 // paints it the moment it opens and reads the server behind it, repainting only what changed. With no network the kept
 // feed stays. It leaves with the account (vdbRecentForget) and is read in advance when the seafarer's bars are drawn.
 var VDB_RECENT_KEPT_KEY='skipi-vdb-recent-kept-v1', VDB_RECENT_WARM_EVERY=600000, vdbRecentWarmBusy=false;
-function vdbRecentForget(){ try{ localStorage.removeItem(VDB_RECENT_KEPT_KEY); }catch(e){} }
+function vdbRecentForget(){ try{ localStorage.removeItem(VDB_RECENT_KEPT_KEY); localStorage.removeItem('skipi-vdb-own-kept-v1'); }catch(e){} }
 function vdbRecentKept(){
     try{ var r=JSON.parse(localStorage.getItem(VDB_RECENT_KEPT_KEY)||'null'); return r&&Array.isArray(r.items)&&Array.isArray(r.own)?r:null; }catch(e){ return null; }
 }

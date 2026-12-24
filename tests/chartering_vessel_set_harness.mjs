@@ -285,6 +285,13 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
     feed.document.getElementById = shown; ITEMS.pop(); personal = {};
     Object.defineProperty(host, 'innerHTML', { value: html, writable: true, configurable: true });
     delete kept[KEY]; await feed.loadRecentVesselReviews();
+    {
+      const src = fnSource(vdb, 'renderMobileVessels');
+      ok(src.indexOf('mobileMainHtml(h);') > 0 && src.indexOf('mobileMainHtml(h);') < src.indexOf("invoke('get_work_history')") && src.indexOf('vdbOwnKept()') < src.indexOf('mobileMainHtml(h);') && !/Loading vessel database/.test(src)
+        && /if\(host&&own!==ownKept\)host\.innerHTML=own;/.test(src) && /vdbOwnKeep\(own\);/.test(src),
+        '839: the screen of Vessel DB is drawn before the sea service is read — his vessels stand as they were last read and are painted again only if they changed');
+      ok(/function vdbRecentForget\(\)\{[^}]*VDB_RECENT_KEPT_KEY[^}]*skipi-vdb-own-kept-v1/.test(vdb), '839: signing out forgets his vessels kept for the screen too');
+    }
     ok(/vdbRecentWarm\(\);/.test(read('dist', 'index.html')) && /vdbRecentForget\(\);/.test(read('dist', 'index.html')), '839: the page reads the feed when the seafarer\'s bars are drawn and forgets it on signing out');
   }
   // step 2 (owner 04.12.2026): the best and the weakest section, only where the sections differ
