@@ -2787,6 +2787,33 @@ const rustCode = (src) => String(src || '')
 }
 
 {
+  section('case 839 — Packages opens at once: the list last drawn is kept on the device');
+  try {
+    const app = await pkgBoot({ packages: [PKG_A, PKG_B], docs: PKG_DOCS, system: true });
+    const { sandbox, doc } = app;
+    sandbox.mobileShow('packages');
+    await settleVm();
+    const first = mobileHtml(doc);
+    const rec = JSON.parse(sandbox.localStorage.getItem('skipi-packages-list-kept-v1') || 'null');
+    ok(!!rec && rec.html.includes('data-qa="mobile-pkg-card"'), '839 Packages: the list drawn is kept on the device');
+    sandbox.mobileShow('home');
+    await settleVm();
+    const raw = sandbox.invoke; const held = [];
+    sandbox.invoke = async (cmd, args) => { if (cmd === 'get_packages') { await new Promise((r) => { held.push(r); }); throw Error('offline'); } return raw(cmd, args); };
+    sandbox.mobileShow('packages');
+    await settleVm();
+    const before = mobileHtml(doc);
+    ok(held.length > 0 && before === first, '839 Packages: the kept list is on the screen before the packages are read');
+    held.forEach((r) => r());
+    await settleVm();
+    const after = mobileHtml(doc);
+    ok(after.includes('data-qa="mobile-pkg-card"') && !after.includes('data-qa="mobile-pkg-error"'), '839 Packages: with no connection the kept list stays');
+    sandbox.packagesListForget();
+    ok(sandbox.localStorage.getItem('skipi-packages-list-kept-v1') === null && /create_package\|delete_package\)\$\/\.test\(command\)&&typeof packagesListForget==='function'\)packagesListForget\(\)/.test(HTML), '839 Packages: a new or a deleted package takes the kept list away');
+  } catch (e) { ok(false, '839 Packages crashed before it could assert: ' + e.message); }
+}
+
+{
   section('mobile Packages (PKG3) — list renders from get_packages as CARDS (manual packages + exactly one system package), no <table>');
   try {
     // The vault has files, so Rust always returns the automatic package beside
