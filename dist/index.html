@@ -11550,8 +11550,25 @@ async function renderMobileDispatch(){
         logError('mobile_dispatch_render_v2',e);
     }
 }
+// [cv-screen-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The CV screen as
+// it was last drawn is kept on the device (for the language, the platform and the chosen layout); CV paints it the moment
+// it opens, reads the data behind it and paints again only if the screen differs. With no connection the kept screen
+// stays. The photo is kept for the session only. Signing out takes both away.
+var CV_SCREEN_KEY='skipi-cv-screen-kept-v1', cvPhotoMem='';
+function cvScreenKept(){
+    try{ var r=JSON.parse(localStorage.getItem(CV_SCREEN_KEY)||'null'); return r&&typeof r.html==='string'&&r.lang===getUiLang()&&r.host===hostPlatform&&r.layout===mobileCvLayout()?r.html:null; }catch(e){ return null; }
+}
+function cvScreenKeep(html){ try{ localStorage.setItem(CV_SCREEN_KEY,JSON.stringify({lang:getUiLang(),host:hostPlatform,layout:mobileCvLayout(),html:html})); }catch(e){} }
+function cvScreenForget(){ cvPhotoMem=''; try{ localStorage.removeItem(CV_SCREEN_KEY); }catch(e){} }
+function cvScreenPhoto(durl){
+    var box=document.getElementById('mobile-cv-photo');
+    if(durl&&box)box.innerHTML='<img src="'+durl+'" style="width:100%;height:100%;object-fit:cover;">';
+}
+// [cv-screen-kept-839:end]
 async function renderMobileCv(){
-    mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">CV</div><div class="mobile-card-sub">Loading CV...</div></div>');
+    var painted=cvScreenKept();
+    if(painted!==null){ mobileMainHtml(painted); cvScreenPhoto(cvPhotoMem); }
+    else mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">CV</div><div class="mobile-card-sub">Loading CV...</div></div>');
     try{
         var data=await invoke('get_cv_data');
         var sp={};
@@ -11633,14 +11650,15 @@ async function renderMobileCv(){
         }
         h+='<button class="mobile-primary-action" type="button" onclick="mobileShow(\'dispatch\')"><span class="mobile-action-icon">&#9993;</span><span class="mobile-action-copy"><span class="mobile-action-title">Use this CV in Mailings</span><span class="mobile-action-sub">Open the sending workflow with this vault data.</span></span></button>';
         h+='<button class="mobile-primary-action" type="button" onclick="mobileShow(\'docs\')"><span class="mobile-action-icon">&#128196;</span><span class="mobile-action-copy"><span class="mobile-action-title">Review documents</span><span class="mobile-action-sub">Certificates shown in the CV come from the document vault.</span></span></button>';
-        mobileMainHtml(h);
+        cvScreenKeep(h);
+        if(h!==painted){ mobileMainHtml(h); cvScreenPhoto(cvPhotoMem); }
         try{
             var durl=await invoke('get_profile_photo_data_url');
-            var box=document.getElementById('mobile-cv-photo');
-            if(durl&&box)box.innerHTML='<img src="'+durl+'" style="width:100%;height:100%;object-fit:cover;">';
+            cvPhotoMem=durl||'';
+            if(mobileView==='cv')cvScreenPhoto(durl);
         }catch(photoErr){logError('mobile_cv_photo',photoErr);}
     }catch(e){
-        if(mobileView==='cv'){
+        if(mobileView==='cv'&&painted===null){
             mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">CV</div><div class="mobile-card-sub">Could not load CV.</div></div>');
         }
         logError('mobile_cv_render',e);
@@ -18464,6 +18482,7 @@ async function appLogoutToGate(){
     try{ dispatchFirstForget(); }catch(e){}
     try{ expFleetForget(); }catch(e){}
     try{ packagesListForget(); }catch(e){}
+    try{ cvScreenForget(); }catch(e){}
     try{ if(typeof SkipiPortDb!=='undefined'&&SkipiPortDb.forget)SkipiPortDb.forget(); }catch(e){}
     try{ if(typeof vdbRecentForget==='function')vdbRecentForget(); }catch(e){}
     try{ academyForget(); }catch(e){}
