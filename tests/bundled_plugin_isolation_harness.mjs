@@ -11504,14 +11504,14 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   const view = () => s.aiHomeHtml();
   s.aiHomeOpen('claude'); await efSettle();
   let v = view();
-  ok(s.aiHome.id === 'claude' && s.aiHome.slide === 0 && /data-qa="ai-intro" data-slide="1"/.test(v) && /data-qa="ai-intro-step">1 \/ 3</.test(v) && /data-qa="ai-intro-title">Skipi inside Claude</.test(v) && /data-qa="ai-intro-skip"/.test(v) && /data-qa="ai-intro-next"/.test(v) && !/data-qa="ai-intro-back"/.test(v),
-    'case 989: the first tap on Claude shows the presentation from its first slide — what the Skipi connector is for — and it can be skipped');
+  ok(s.aiHome.id === 'claude' && s.aiHome.slide === 0 && /data-qa="ai-intro" data-slide="1"/.test(v) && /data-qa="ai-intro-step">1 \/ 3</.test(v) && /data-qa="ai-intro-title">Skipi inside Claude</.test(v) && /data-qa="ai-intro-chain"/.test(v) && v.indexOf('ai-intro-node-device') < v.indexOf('ai-intro-node-skipi') && v.indexOf('ai-intro-node-skipi') < v.indexOf('ai-intro-node-assistant') && />Your device</.test(v) && /data-qa="ai-intro-skip"/.test(v) && /data-qa="ai-intro-next"/.test(v) && !/data-qa="ai-intro-back"/.test(v),
+    'case 989: the first tap on Claude shows the presentation from its first slide — a picture: the device, then Skipi, then Claude — and it can be skipped');
   s.aiIntroGo(1); v = view();
   ok(/data-slide="2"/.test(v) && /data-qa="ai-intro-title">How to connect</.test(v) && /Add → Connect/.test(v) && /Allow entering and changing data/.test(v) && !/Developer mode/.test(v) && /data-qa="ai-intro-back"/.test(v),
     'case 989: the second slide says how to connect it in Claude — the steps of Claude, not of ChatGPT');
   s.aiIntroGo(1); v = view();
-  ok(/data-slide="3"/.test(v) && /data-qa="ai-intro-title">Your first question</.test(v) && /data-qa="ai-intro-question">Which of my documents expire soon\?</.test(v) && /data-qa="ai-intro-done"/.test(v) && !/data-qa="ai-intro-next"/.test(v),
-    'case 989: the third slide gives the first question to ask — «Which of my documents expire soon?»');
+  ok(/data-slide="3"/.test(v) && /data-qa="ai-intro-chat"/.test(v) && /data-qa="ai-intro-question">What is the displacement of our vessel at a draft of 7\.35 m in salt water\?</.test(v) && v.indexOf('ai-intro-question') < v.indexOf('ai-intro-think') && v.indexOf('ai-intro-think') < v.indexOf('ai-intro-answer') && /data-qa="ai-intro-note">An example\./.test(v) && /data-qa="ai-intro-done"/.test(v) && !/data-qa="ai-intro-next"/.test(v),
+    'case 989: the third slide is a chat — the question about the displacement at 7.35 m, Skipi being read, the answer — and says the figure is an example');
   ok(!s.aiIntroSeen('claude') && s.localStorage.getItem('skipi-ai-intro-seen-v1') === null, 'case 989: while it is being looked through nothing is marked');
   s.aiIntroGo(1); await efSettle(); v = view();
   ok(s.aiIntroSeen('claude') && !s.aiIntroSeen('chatgpt') && s.aiHome.slide === -1 && /data-qa="ai-home-screen" data-assistant="claude"/.test(v), 'case 989: after the last slide the usual screen of Claude is shown, and the presentation is remembered for Claude only');
@@ -11541,7 +11541,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/data-qa="ai-home-chat"/.test(v) && /data-qa="ai-home-how"/.test(v), 'case 989: without an answer of the account the screen still stands — the chat and «How does it work?»');
   s.aiHomeClose();
   s.setLang && s.setLang('ru');
-  ok(s.aiExampleQuestion.toString().includes('Какие мои документы скоро истекают?') && HTML.includes("aiT('How does it work?','Как это работает?')") && HTML.includes("aiT('Skip','Пропустить')"), 'case 989: the presentation speaks Russian too');
+  ok(s.aiExampleQuestion.toString().includes('Какое водоизмещение нашего судна соответствует осадке 7,35 м в солёной воде?') && HTML.includes("aiT('How does it work?','Как это работает?')") && HTML.includes("aiT('Skip','Пропустить')"), 'case 989: the presentation speaks Russian too');
   ok(/id="mhb-claude" data-mview="claude" onclick="aiTileOpen\('claude'\)"/.test(HTML), 'case 989: outside the home of a seafarer the tile is what it was — one tap, the chat');
 }
 
