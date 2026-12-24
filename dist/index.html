@@ -13973,7 +13973,10 @@ var homeUi={edit:false,sel:'',entry:null,order:[],present:[],drag:null,hold:null
     space:null,spaceAt:0,spaceBusy:false,notice:null,jobs:null,days:null,toast:'',toastT:null,
     raf:0,t:0,last:0,a:7,amp:7,energy:0,still:false,mq:null};
 function homeThemesOn(){ try{return typeof hoodTabsOn==='function'&&hoodTabsOn();}catch(e){return false;} }
+// Case 983 (owner 24.12.2026): a device that refuses the write still shows the theme picked - it holds till the app is closed.
+var homeThemeUnkept='';
 function homeTheme(){
+    if(homeThemeUnkept)return homeThemeUnkept;
     var t='deck'; try{var v=localStorage.getItem(HOME_THEME_KEY); if(HOME_THEMES_READY.indexOf(v)>=0)t=v;}catch(e){}
     return t;
 }
@@ -14602,7 +14605,10 @@ function homeThemeClose(){ var el=document.getElementById('ht-overlay'); if(el&&
 // The theme changes the look, not the set: the order of the tiles and where the person is go with them from theme to theme.
 function homeThemePick(key){
     if(HOME_THEMES_READY.indexOf(key)<0||key===homeTheme())return;
-    try{localStorage.setItem(HOME_THEME_KEY,key);}catch(e){}
+    var kept=false;
+    try{localStorage.setItem(HOME_THEME_KEY,key); kept=localStorage.getItem(HOME_THEME_KEY)===key;}catch(e){}
+    homeThemeUnkept=kept?'':key;
+    if(!kept&&typeof showToast==='function')showToast(homeT('The theme is on, but this device could not keep the choice','Тема включена, но сохранить выбор на устройстве не удалось'),'warn');
     renderMobileHome();
     if(document.getElementById('ht-overlay'))homeThemeAsk();
 }
