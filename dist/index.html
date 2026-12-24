@@ -3136,6 +3136,8 @@ function oneAccountSyncInstall(){
         if(command==='get_documents'&&Array.isArray(result))result.forEach(function(r){oneAccountCapture('document',r,false);});
         if(command==='get_work_history'&&Array.isArray(result))result.forEach(function(r){oneAccountCapture('experience',r,false);});
         if(command==='get_work_files'&&Array.isArray(result))result.forEach(function(r){oneAccountCapture('experience_file',r,false);});
+        // case 839: a change of the sea service takes the list kept for the Experience screen away
+        if(/^(add_work_history|update_work_history|delete_work_entry|attach_work_file|delete_work_file)$/.test(command)&&typeof expFleetForget==='function')expFleetForget();
         if(command==='get_seafarer_personal')oneAccountCapture('profile',result,false);
         if(command==='add_custom_doc'||command==='add_catalog_doc')oneAccountCapture('document',result,true);
         // Acknowledgement belongs to the exact form version sent. An editor
@@ -8735,7 +8737,7 @@ function mobileExperienceTilePercent(work,rank){
 async function mobileRefreshTileMeters(docsPct){
     mobileSetTileMeter('docs',docsPct);
     var work=null,rank='';
-    try{var w=await invoke('get_work_history');if(Array.isArray(w))work=w;}catch(e){}
+    try{var w=await invoke('get_work_history');if(Array.isArray(w)){work=w;if(typeof expFleetKeep==='function')expFleetKeep(w);}}catch(e){}
     try{var sp=await invoke('get_seafarer_personal');rank=String((sp&&sp.rank)||'');}catch(e){}
     mobileSetTileMeter('experience',mobileExperienceTilePercent(work,rank));
 }
@@ -12499,16 +12501,40 @@ async function expDesktopRate(entryId){
     if(e&&vesselReviewHasLocal(e)&&localReviewLocked(e.local_review))return showLocalReviewDetails(entryId);
     return openReviewFromEntryId(entryId);
 }
+// [exp-fleet-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The sea service
+// last read is kept on the device; Experience paints it the moment it opens, reads the records behind it and paints
+// again only if they differ. With no connection the kept list stays. The home screen reads the records for its tile,
+// so the list is ready before Experience is pressed; a saved change and signing out take the kept list away.
+var EXP_FLEET_KEY='skipi-exp-fleet-kept-v1', expFleetMem=null;
+function expFleetKept(){
+    if(expFleetMem)return expFleetMem;
+    try{ var r=JSON.parse(localStorage.getItem(EXP_FLEET_KEY)||'null'); if(Array.isArray(r))expFleetMem=r; }catch(e){}
+    return expFleetMem;
+}
+function expFleetKeep(entries){ if(!Array.isArray(entries))return; expFleetMem=entries; try{ localStorage.setItem(EXP_FLEET_KEY,JSON.stringify(entries)); }catch(e){} }
+function expFleetForget(){ expFleetMem=null; try{ localStorage.removeItem(EXP_FLEET_KEY); }catch(e){} }
+function expFleetOnScreen(){
+    var main=document.getElementById('mobile-main');
+    return !!main&&/data-qa="exp-fleet(-empty)?"/.test(main.innerHTML);
+}
+// [exp-fleet-kept-839:end]
 async function renderMobileExperience(){
-    mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">'+mobileSetupText('Experience','Опыт')+'</div><div class="mobile-card-sub">'+mobileSetupText('Loading sea service...','Загрузка стажа...')+'</div></div>');
+    var kept=expFleetKept(),shown=null;
+    if(kept){
+        shown=expFleetHtml(kept,EXP_MOBILE_CALLS);
+        mobileMainHtml(shown);
+        expFleetHydrate();
+    }else mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">'+mobileSetupText('Experience','Опыт')+'</div><div class="mobile-card-sub">'+mobileSetupText('Loading sea service...','Загрузка стажа...')+'</div></div>');
     try{
         var entries=sortWorkEntries(await invoke('get_work_history'));
+        expFleetKeep(entries);
         if(mobileView!=='experience')return;
         var h=expFleetHtml(entries,EXP_MOBILE_CALLS);
+        if(h===shown||(shown!==null&&!expFleetOnScreen()))return;   // nothing new, or the seafarer has already gone on to a vessel
         mobileMainHtml(h);
         expFleetHydrate();
     }catch(e){
-        if(mobileView==='experience'){
+        if(mobileView==='experience'&&shown===null){
             mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">'+mobileSetupText('Experience','Опыт')+'</div><div class="mobile-card-sub">'+mobileSetupText('Could not load sea service.','Не удалось загрузить стаж.')+'</div></div>');
         }
         logError('mobile_experience_render',e);
@@ -18419,6 +18445,7 @@ async function appLogoutToGate(){
     try{ await invoke('app_logout'); }catch(e){}
     try{ jobsBoardForget(); }catch(e){}   // case 839: the board kept on the device leaves with the account
     try{ dispatchFirstForget(); }catch(e){}
+    try{ expFleetForget(); }catch(e){}
     try{ if(typeof SkipiPortDb!=='undefined'&&SkipiPortDb.forget)SkipiPortDb.forget(); }catch(e){}
     try{ if(typeof vdbRecentForget==='function')vdbRecentForget(); }catch(e){}
     try{ academyForget(); }catch(e){}
