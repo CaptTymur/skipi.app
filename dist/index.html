@@ -2269,6 +2269,31 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .aih-body p, .aih-body li { margin:0 0 12px; font-size:16px; line-height:23px; color:#22343C; }
 .aih-body ol { margin:0; padding-left:22px; }
 .aih-q { padding:14px 16px; border-radius:14px; background:#E6EFF2; font-weight:600; }
+/* Case 989 (owner 24.12.2026: «тексты должны говорить визуальным языком»): the slides are pictures — the chain
+   device → Skipi → assistant, and a chat where the question is asked, Skipi is read and the answer comes. */
+.aih-chain { display:flex; align-items:flex-start; justify-content:space-between; gap:4px; margin:6px 0 22px; }
+.aih-node { flex:0 0 76px; display:flex; flex-direction:column; align-items:center; gap:8px; font-size:13px; line-height:16px; font-weight:600; color:#22343C; text-align:center; }
+.aih-node i { display:flex; align-items:center; justify-content:center; width:64px; height:64px; border-radius:18px; background:#E6EFF2; color:#004564; }
+.aih-node i svg { width:34px; height:34px; }
+.aih-node i.aih-skipi { background:#0d3b70 var(--skipi-logo) center/cover no-repeat; }
+.aih-flow { flex:1 1 auto; height:64px; position:relative; min-width:20px; }
+.aih-flow::before { content:''; position:absolute; left:2px; right:9px; top:31px; height:2px; background:repeating-linear-gradient(90deg,#004564 0 4px,transparent 4px 9px); animation:aih-run .7s linear infinite; }
+.aih-flow::after { content:''; position:absolute; right:1px; top:26px; border:6px solid transparent; border-left:8px solid #004564; border-right:0; }
+@keyframes aih-run { to { background-position:9px 0; } }
+.aih-chat { display:flex; flex-direction:column; gap:10px; margin:6px 0 16px; padding:14px; border-radius:18px; background:#F2F6F7; border:1px solid #D5E0E4; }
+.aih-chat > * { margin:0; opacity:0; animation:aih-in .45s ease-out forwards; }
+.aih-chat .aih-q { align-self:flex-end; max-width:88%; background:#004564; color:#fff; border-radius:16px 16px 4px 16px; animation-delay:.3s; }
+.aih-think { align-self:flex-start; display:flex; align-items:center; gap:8px; min-height:32px; padding:0 12px; border-radius:16px; background:#E6EFF2; font-size:13px; line-height:16px; font-weight:600; color:#004564; animation-delay:1.3s; }
+.aih-think i { width:18px; height:18px; border-radius:5px; background:#0d3b70 var(--skipi-logo) center/cover no-repeat; flex:none; }
+.aih-think b { display:inline-flex; gap:3px; }
+.aih-think b span { width:4px; height:4px; border-radius:2px; background:#004564; animation:aih-dot 1s ease-in-out infinite; }
+.aih-think b span:nth-child(2) { animation-delay:.15s; } .aih-think b span:nth-child(3) { animation-delay:.3s; }
+@keyframes aih-dot { 0%,100% { opacity:.25; } 50% { opacity:1; } }
+.aih-a { align-self:flex-start; max-width:92%; padding:14px 16px; border-radius:16px 16px 16px 4px; background:#fff; border:1px solid #D5E0E4; font-size:16px; line-height:23px; color:#22343C; animation-delay:2.6s; }
+.aih-a strong { display:block; font-size:22px; line-height:28px; color:#0B2530; }
+.aih-note { font-size:13px !important; line-height:18px !important; color:#4A5B64 !important; }
+@keyframes aih-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .aih-chat > * { opacity:1; animation:none; } .aih-flow::before, .aih-think b span { animation:none; } }
 .aih-nav { display:flex; gap:10px; }
 .aih-nav.aih-col { flex-direction:column; }
 .aih-btn { flex:1 1 0; min-height:50px; padding:0 16px; border:1.5px solid #004564; border-radius:25px; background:#004564; color:#fff; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
@@ -6173,7 +6198,27 @@ var aiHome={id:'',slide:-1};   // slide: 0..2 — the presentation; -1 — the u
 function aiIntroSeenAll(){ try{var o=JSON.parse(localStorage.getItem(AI_INTRO_KEY)||'{}');return o&&typeof o==='object'?o:{};}catch(e){return {};} }
 function aiIntroSeen(id){ return !!aiIntroSeenAll()[id]; }
 function aiIntroMark(id){ var o=aiIntroSeenAll(); o[id]=1; try{localStorage.setItem(AI_INTRO_KEY,JSON.stringify(o));}catch(e){} }
-function aiExampleQuestion(){ return aiT('Which of my documents expire soon?','Какие мои документы скоро истекают?'); }
+// Owner 24.12.2026: the question of the picture is one a seaman asks on board, answered from the tables of his vessel.
+function aiExampleQuestion(){ return aiT('What is the displacement of our vessel at a draft of 7.35 m in salt water?','Какое водоизмещение нашего судна соответствует осадке 7,35 м в солёной воде?'); }
+// The chain: your device → Skipi → the assistant. A picture; the words under the three marks are all it says.
+function aiIntroChainHtml(id){
+    var a=aiAssistant(id),n=a?a.name:'';
+    var flow='<span class="aih-flow" aria-hidden="true"></span>';
+    var device='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="5" width="15" height="10.5" rx="1.6"/><path d="M2.5 19h19"/></svg>';
+    return '<div class="aih-chain" data-qa="ai-intro-chain" role="img" aria-label="'+esc(aiT('Your device, then Skipi, then '+n,'Ваше устройство, затем Skipi, затем '+n))+'">'
+        +'<span class="aih-node" data-qa="ai-intro-node-device"><i>'+device+'</i>'+esc(aiT('Your device','Ваше устройство'))+'</span>'+flow
+        +'<span class="aih-node" data-qa="ai-intro-node-skipi"><i class="aih-skipi"></i>Skipi</span>'+flow
+        +'<span class="aih-node" data-qa="ai-intro-node-assistant"><i>'+aiIconHtml(id)+'</i>'+esc(n)+'</span></div>';
+}
+// The chat: the question, the assistant reading Skipi, the answer. The figure is an example and is said to be one.
+function aiIntroChatHtml(id){
+    var a=aiAssistant(id),n=a?a.name:'';
+    return '<div class="aih-chat" data-qa="ai-intro-chat">'
+        +'<p class="aih-q" data-qa="ai-intro-question">'+esc(aiExampleQuestion())+'</p>'
+        +'<p class="aih-think" data-qa="ai-intro-think"><i aria-hidden="true"></i>'+esc(aiT('Skipi · reading hydrostatics','Skipi · читаю гидростатику'))+'<b aria-hidden="true"><span></span><span></span><span></span></b></p>'
+        +'<p class="aih-a" data-qa="ai-intro-answer"><strong>'+esc(aiT('24,630 t','24 630 т'))+'</strong>'+esc(aiT('at a draft of 7.35 m in salt water (1.025 t/m³) — from the hydrostatic table of your vessel in Skipi.','при осадке 7,35 м в солёной воде (1,025 т/м³) — по гидростатической таблице вашего судна в Skipi.'))+'</p></div>'
+        +'<p class="aih-note" data-qa="ai-intro-note">'+esc(aiT('An example. '+n+' answers from the files of your own vessel in Skipi.','Пример. '+n+' отвечает по файлам вашего судна в Skipi.'))+'</p>';
+}
 function aiIntroSlides(id){
     var a=aiAssistant(id),n=a?a.name:'';
     var steps=id==='claude'
@@ -6186,13 +6231,10 @@ function aiIntroSlides(id){
           aiT('Sign in to Skipi with this account.','Войдите в Skipi этим аккаунтом.'),
           aiT('Tick “Allow entering and changing data” and press Allow. Your ChatGPT account must allow adding own apps (Developer mode).','Поставьте галочку «Разрешить вносить и изменять данные» и нажмите «Разрешить». Аккаунт ChatGPT должен позволять добавлять свои приложения (Developer mode).')];
     return [
-        {title:aiT('Skipi inside '+n,'Skipi внутри '+n),
-         text:aiT('The Skipi connector lets '+n+' see your Skipi: your documents and their validity, sea service, CV and your vessel. You ask in plain words and get answers about your own data. When you agree in the chat, '+n+' enters data into Skipi for you.',
-                  'Коннектор Skipi открывает '+n+' ваш Skipi: документы и их сроки, стаж, CV и ваше судно. Вы спрашиваете обычными словами и получаете ответы по своим данным. Когда вы согласитесь в чате, '+n+' внесёт данные в Skipi за вас.')},
+        {title:aiT('Skipi inside '+n,'Skipi внутри '+n),pic:'chain',
+         text:aiT(n+' sees your Skipi: documents, sea service, your vessel.',n+' видит ваш Skipi: документы, стаж, ваше судно.')},
         {title:aiT('How to connect','Как подключить'),steps:steps},
-        {title:aiT('Your first question','Первый вопрос'),
-         text:aiT('Open the chat and ask, for example:','Откройте чат и спросите, например:'),question:aiExampleQuestion(),
-         after:aiT(n+' reads your Skipi and answers from your own documents.',n+' прочитает ваш Skipi и ответит по вашим документам.')}];
+        {title:aiT('Ask in plain words','Спросите обычными словами'),pic:'chat'}];
 }
 function aiHomeHtml(){
     var id=aiHome.id,a=aiAssistant(id); if(!a)return '';
@@ -6201,11 +6243,11 @@ function aiHomeHtml(){
         var slides=aiIntroSlides(id),i=Math.min(aiHome.slide,slides.length-1),sl=slides[i],last=i===slides.length-1;
         return '<div class="aih-card" role="dialog" aria-modal="true" aria-label="'+esc(a.name+' — '+aiT('how it works','как это работает'))+'" data-qa="ai-intro" data-slide="'+(i+1)+'" data-assistant="'+id+'">'
             +'<div class="aih-top"><span class="aih-step" data-qa="ai-intro-step">'+(i+1)+' / '+slides.length+'</span><button type="button" class="aih-link" data-qa="ai-intro-skip" onclick="aiIntroEnd()">'+aiT('Skip','Пропустить')+'</button></div>'
-            +'<div class="aih-body">'+icon+'<h2 data-qa="ai-intro-title">'+esc(sl.title)+'</h2>'
+            +'<div class="aih-body">'+(sl.pic?'':icon)+'<h2 data-qa="ai-intro-title">'+esc(sl.title)+'</h2>'
+            +(sl.pic==='chain'?aiIntroChainHtml(id):sl.pic==='chat'?aiIntroChatHtml(id):'')
             +(sl.text?'<p>'+esc(sl.text)+'</p>':'')
             +(sl.steps?'<ol>'+sl.steps.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ol>':'')
-            +(sl.question?'<p class="aih-q" data-qa="ai-intro-question">'+esc(sl.question)+'</p>':'')
-            +(sl.after?'<p>'+esc(sl.after)+'</p>':'')+'</div>'
+            +'</div>'
             +'<div class="aih-nav">'+(i?'<button type="button" class="aih-btn aih-out" data-qa="ai-intro-back" onclick="aiIntroGo(-1)">'+aiT('Back','Назад')+'</button>':'')
             +'<button type="button" class="aih-btn" data-qa="'+(last?'ai-intro-done':'ai-intro-next')+'" onclick="aiIntroGo(1)">'+(last?aiT('Continue','Продолжить'):aiT('Next','Дальше'))+'</button></div></div>';
     }
@@ -9021,6 +9063,8 @@ function hoodChrome(){
     hoodRailBuild();
     jobsBadgeRefresh(false);   // case 933: the number on the Jobs icon follows the feed and the profile
     jobsBoardWarm();           // case 839: the board is ready before Jobs is pressed
+    if(typeof vdbRecentWarm==='function')vdbRecentWarm();   // case 839: so is the feed of Vessel DB
+    try{ if(typeof SkipiPortDb!=='undefined'&&SkipiPortDb.warm)SkipiPortDb.warm(); }catch(e){}   // and the list of ports of Port DB
     var ru=getUiLang()==='ru',cur=hoodTabOf(mobileView);
     document.querySelectorAll('.hood-tab').forEach(function(btn){
         var tab=btn.getAttribute('data-tab'),active=tab===cur;
@@ -11441,10 +11485,24 @@ async function mobileRunManualDispatch(mode){
     mobileDispatchManualTrack=(mode==='share')?'share':'email';
     return mobileRunDispatchWizard();
 }
+// [dispatch-first-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The first
+// screen of Mailings as it was last drawn is kept on the device (it holds no personal data: the two ways and the number of
+// agency addresses); it is on the screen the moment Mailings opens, and is painted again only if what was read differs.
+var DISPATCH_FIRST_KEY='skipi-dispatch-first-kept-v1', mobileDispatchPainted=null;
+function dispatchFirstKept(){
+    try{ var r=JSON.parse(localStorage.getItem(DISPATCH_FIRST_KEY)||'null'); return r&&typeof r.html==='string'&&r.lang===getUiLang()&&r.host===hostPlatform?r.html:null; }catch(e){ return null; }
+}
+function dispatchFirstKeep(html){ try{ localStorage.setItem(DISPATCH_FIRST_KEY,JSON.stringify({lang:getUiLang(),host:hostPlatform,html:html})); }catch(e){} }
+function dispatchFirstForget(){ mobileDispatchPainted=null; try{ localStorage.removeItem(DISPATCH_FIRST_KEY); }catch(e){} }
+// [dispatch-first-kept-839:end]
 async function renderMobileDispatch(){
     var main=document.getElementById('mobile-main');
     var hasDispatchDom=main&&main.querySelector&&main.querySelector('[data-mobile-dispatch-root="1"]');
-    if(!hasDispatchDom)mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Mailings</div><div class="mobile-card-sub">Loading mailing options...</div></div>');
+    if(!hasDispatchDom){
+        var keptFirst=(mobileDispatchStep==='choose'||(mobileDispatchStep==='method'&&mobileDispatchChooseSkipped))?dispatchFirstKept():null;
+        mobileDispatchPainted=keptFirst;
+        mobileMainHtml(keptFirst!==null?keptFirst:'<div class="mobile-card"><div class="mobile-card-title">Mailings</div><div class="mobile-card-sub">Loading mailing options...</div></div>');
+    }
     try{
         var sendGate=await dispatchSendableGate();
         if(mobileView!=='dispatch')return;
@@ -11475,10 +11533,15 @@ async function renderMobileDispatch(){
             h+=mobileDispatchReviewHtml(sendGate,pkgs);
         }
         h+='</div>';
-        mobileMainHtml(h);
+        // case 839: on the first screen the same picture is not painted twice, and while the agency database has not
+        // answered yet the kept picture (with its number of addresses) stays instead of an empty one
+        var first=mobileDispatchStep==='choose'||(mobileDispatchStep==='method'&&mobileDispatchChooseSkipped);
+        var waits=first&&mobileDispatchPainted!==null&&sendGate.ok&&!lastAgencyDbResult&&dispatchFirstKept()===mobileDispatchPainted;
+        if(!first||(h!==mobileDispatchPainted&&!waits)){ mobileMainHtml(h); mobileDispatchPainted=first?h:null; }
+        if(first&&(lastAgencyDbResult||!sendGate.ok))dispatchFirstKeep(h);
         mobileWarmDispatchData(sendGate);
     }catch(e){
-        if(mobileView==='dispatch'){
+        if(mobileView==='dispatch'&&mobileDispatchPainted===null){
             mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Mailings</div><div class="mobile-card-sub">Could not load mailing options.</div></div>');
         }
         logError('mobile_dispatch_render_v2',e);
@@ -13929,7 +13992,8 @@ function mobileHomeActionHtml(icon,title,sub,onclick){
     return '<button class="mobile-primary-action" type="button" onclick="'+onclick+'"><span class="mobile-action-icon">'+icon+'</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileEsc(title)+'</span><span class="mobile-action-sub">'+mobileEsc(sub)+'</span></span></button>';
 }
 // Cases 990, 991 (owner 24.12.2026): «Recommend Skipi» — on a phone only, the home of a seafarer. A tap opens the share sheet
-// of the phone with a short text, the site and both store links whatever the phone of the sender is; no code, no counter.
+// of the phone with a short text, the site and the store links; no code, no counter. Owner 24.12.2026 (answer 990-play-link):
+// from an iPhone the message carries the App Store and skipi.app only — no link to Google Play; from Android — both stores.
 var RECOMMEND_ICON='<circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="M8.3 10.7l6.9-3.9M8.3 13.3l6.9 3.9"/>';
 var RECOMMEND_LINKS={site:'https://skipi.app',play:'https://play.google.com/store/apps/details?id=app.skipi.seafarer',appstore:'https://apps.apple.com/app/skipi-seafarer/id6782521461'};
 var recommendBusy=false;
@@ -13937,7 +14001,7 @@ function recommendShown(){ try{return platformCanShareNatively()&&isSeafarerVaul
 function recommendText(){
     var ru=getUiLang()==='ru';
     return (ru?'Skipi — документы, CV, вакансии и своё судно в одном приложении.':'Skipi — documents, CV, jobs and your ship in one app.')+'\n'+RECOMMEND_LINKS.site
-        +'\n\nAndroid — Google Play: '+RECOMMEND_LINKS.play+'\niPhone — App Store: '+RECOMMEND_LINKS.appstore;
+        +(hostPlatform==='ios'?'\n\nApp Store: '+RECOMMEND_LINKS.appstore:'\n\nAndroid — Google Play: '+RECOMMEND_LINKS.play+'\niPhone — App Store: '+RECOMMEND_LINKS.appstore);
 }
 async function recommendSkipi(){
     if(!recommendShown()||recommendBusy)return;
@@ -18354,6 +18418,9 @@ async function appLogoutToGate(){
     if(typeof closeUnifiedSettings==='function')closeUnifiedSettings();
     try{ await invoke('app_logout'); }catch(e){}
     try{ jobsBoardForget(); }catch(e){}   // case 839: the board kept on the device leaves with the account
+    try{ dispatchFirstForget(); }catch(e){}
+    try{ if(typeof SkipiPortDb!=='undefined'&&SkipiPortDb.forget)SkipiPortDb.forget(); }catch(e){}
+    try{ if(typeof vdbRecentForget==='function')vdbRecentForget(); }catch(e){}
     try{ academyForget(); }catch(e){}
     try{ skipiProjectsForget(); }catch(e){}
     // Token is cleared. Logout MUST always end at the login gate, even if the

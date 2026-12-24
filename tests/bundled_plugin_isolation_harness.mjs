@@ -8507,6 +8507,49 @@ async function s1Boot(map, consent, opts) {
       '973: «Trust rating» is a screen of the Home grid; the Profile tab is lit only for the seafarer\'s profile');
     s.hoodRail = keepRail;
   }
+  { // case 839, Mailings: the first screen as it was last drawn is on the screen before anything is read
+    const keep = { result: s.lastAgencyDbResult, loading: s.agencyDbLoading, stats: s.agencyDbStats, step: s.mobileDispatchStep, tab: s.dispatchTab, skipped: s.mobileDispatchChooseSkipped,
+      gate: s.dispatchSendableGate, invoke: s.invoke, main: s.mobileMainHtml, warm: s.mobileWarmDispatchData, view: s.mobileView, get: s.document.getElementById, attempted: s.mobileDispatchAgencyAttempted };
+    const painted = []; let dom = false, release = null, allowed = 3;
+    s.mobileMainHtml = (h) => { painted.push(h); dom = /data-mobile-dispatch-root/.test(h); };
+    s.document.getElementById = (id) => (id === 'mobile-main' ? { querySelector: () => (dom ? {} : null) } : keep.get.call(s.document, id));
+    s.invoke = async (cmd) => (cmd === 'get_packages' ? [] : {});
+    s.agencyDbStats = () => ({ allowed, total: allowed }); s.mobileWarmDispatchData = () => {};
+    s.dispatchSendableGate = async () => ({ ok: true, packages: [], docs: [], hasCv: true });
+    s.mobileView = 'dispatch'; s.mobileDispatchStep = 'choose'; s.lastAgencyDbResult = { ok: true }; s.agencyDbLoading = false;
+    s.dispatchFirstForget();
+    await s.renderMobileDispatch();
+    const first = painted[painted.length - 1];
+    ok(/Loading mailing options/.test(painted[0]) && /data-mobile-dispatch-root/.test(first) && s.dispatchFirstKept() === first, '839 Mailings: with nothing kept the screen opens with the indicator, and what was drawn is kept on the device');
+    dom = false; painted.length = 0; s.mobileDispatchStep = 'choose';
+    s.dispatchSendableGate = () => new Promise((res) => { release = res; });   // nothing answers yet
+    const pending = s.renderMobileDispatch();
+    ok(painted.length === 1 && painted[0] === first, '839 Mailings: the kept first screen is painted before anything is read — no «Loading» card');
+    release({ ok: true, packages: [], docs: [], hasCv: true }); await pending;
+    ok(painted.length === 1, '839 Mailings: what was read is the same — nothing is painted again');
+    dom = false; painted.length = 0; s.lastAgencyDbResult = null;     // a new session: the agency database has not answered yet
+    s.dispatchSendableGate = async () => ({ ok: true, packages: [], docs: [], hasCv: true });
+    await s.renderMobileDispatch();
+    ok(painted.length === 1 && painted[0] === first, '839 Mailings: until the agency database answers, the kept picture with its number of addresses stays');
+    s.lastAgencyDbResult = { ok: true }; allowed = 5; await s.renderMobileDispatch();
+    ok(painted.length === 2 && painted[1] !== first && s.dispatchFirstKept() === painted[1], '839 Mailings: a changed number of addresses is painted and kept');
+    dom = false; painted.length = 0; s.dispatchSendableGate = async () => { throw new Error('offline'); };
+    await s.renderMobileDispatch();
+    ok(painted.length === 1 && !/Could not load/.test(painted[0]), '839 Mailings: with no connection the kept screen stays');
+    s.dispatchSendableGate = async () => ({ ok: true, packages: [], docs: [], hasCv: true });
+    allowed = 0; s.mobileDispatchStep = 'choose'; await s.renderMobileDispatch();      // no agency addresses: the choice is skipped, the first screen is «How do we send it?»
+    const skippedFirst = painted[painted.length - 1]; dom = false; painted.length = 0;
+    await s.renderMobileDispatch();                                                       // opened again in the same session: the step is still «method»
+    ok(s.mobileDispatchStep === 'method' && s.mobileDispatchChooseSkipped === true && painted.length === 1 && painted[0] === skippedFirst, '839 Mailings: with the choice skipped the first screen is «How do we send it?» — it too opens from the kept picture');
+    s.mobileDispatchStep = 'content'; s.dispatchSendableGate = async () => ({ ok: true, packages: [], docs: [], hasCv: true }); painted.length = 0;
+    await s.renderMobileDispatch(); await s.renderMobileDispatch();
+    ok(painted.length === 2, '839 Mailings: the further steps are painted as before, every time');
+    s.dispatchFirstForget();
+    ok(s.dispatchFirstKept() === null && /try\{ dispatchFirstForget\(\); \}catch\(e\)\{\}/.test(HTML), '839 Mailings: signing out forgets the kept screen');
+    Object.assign(s, { lastAgencyDbResult: keep.result, agencyDbLoading: keep.loading, agencyDbStats: keep.stats, mobileDispatchStep: keep.step, dispatchTab: keep.tab, mobileDispatchChooseSkipped: keep.skipped,
+      dispatchSendableGate: keep.gate, invoke: keep.invoke, mobileMainHtml: keep.main, mobileWarmDispatchData: keep.warm, mobileView: keep.view, mobileDispatchAgencyAttempted: keep.attempted });
+    s.document.getElementById = keep.get;
+  }
   { // case 973, Mailings: a step with one available way out of two is not a choice - it is skipped, and the counter is honest
     const keep = { result: s.lastAgencyDbResult, loading: s.agencyDbLoading, stats: s.agencyDbStats, step: s.mobileDispatchStep, tab: s.dispatchTab, skipped: s.mobileDispatchChooseSkipped, lang: s.getUiLang };
     let allowed = 0;
@@ -11508,14 +11551,14 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   const view = () => s.aiHomeHtml();
   s.aiHomeOpen('claude'); await efSettle();
   let v = view();
-  ok(s.aiHome.id === 'claude' && s.aiHome.slide === 0 && /data-qa="ai-intro" data-slide="1"/.test(v) && /data-qa="ai-intro-step">1 \/ 3</.test(v) && /data-qa="ai-intro-title">Skipi inside Claude</.test(v) && /data-qa="ai-intro-skip"/.test(v) && /data-qa="ai-intro-next"/.test(v) && !/data-qa="ai-intro-back"/.test(v),
-    'case 989: the first tap on Claude shows the presentation from its first slide — what the Skipi connector is for — and it can be skipped');
+  ok(s.aiHome.id === 'claude' && s.aiHome.slide === 0 && /data-qa="ai-intro" data-slide="1"/.test(v) && /data-qa="ai-intro-step">1 \/ 3</.test(v) && /data-qa="ai-intro-title">Skipi inside Claude</.test(v) && /data-qa="ai-intro-chain"/.test(v) && v.indexOf('ai-intro-node-device') < v.indexOf('ai-intro-node-skipi') && v.indexOf('ai-intro-node-skipi') < v.indexOf('ai-intro-node-assistant') && />Your device</.test(v) && /data-qa="ai-intro-skip"/.test(v) && /data-qa="ai-intro-next"/.test(v) && !/data-qa="ai-intro-back"/.test(v),
+    'case 989: the first tap on Claude shows the presentation from its first slide — a picture: the device, then Skipi, then Claude — and it can be skipped');
   s.aiIntroGo(1); v = view();
   ok(/data-slide="2"/.test(v) && /data-qa="ai-intro-title">How to connect</.test(v) && /Add → Connect/.test(v) && /Allow entering and changing data/.test(v) && !/Developer mode/.test(v) && /data-qa="ai-intro-back"/.test(v),
     'case 989: the second slide says how to connect it in Claude — the steps of Claude, not of ChatGPT');
   s.aiIntroGo(1); v = view();
-  ok(/data-slide="3"/.test(v) && /data-qa="ai-intro-title">Your first question</.test(v) && /data-qa="ai-intro-question">Which of my documents expire soon\?</.test(v) && /data-qa="ai-intro-done"/.test(v) && !/data-qa="ai-intro-next"/.test(v),
-    'case 989: the third slide gives the first question to ask — «Which of my documents expire soon?»');
+  ok(/data-slide="3"/.test(v) && /data-qa="ai-intro-chat"/.test(v) && /data-qa="ai-intro-question">What is the displacement of our vessel at a draft of 7\.35 m in salt water\?</.test(v) && v.indexOf('ai-intro-question') < v.indexOf('ai-intro-think') && v.indexOf('ai-intro-think') < v.indexOf('ai-intro-answer') && /data-qa="ai-intro-note">An example\./.test(v) && /data-qa="ai-intro-done"/.test(v) && !/data-qa="ai-intro-next"/.test(v),
+    'case 989: the third slide is a chat — the question about the displacement at 7.35 m, Skipi being read, the answer — and says the figure is an example');
   ok(!s.aiIntroSeen('claude') && s.localStorage.getItem('skipi-ai-intro-seen-v1') === null, 'case 989: while it is being looked through nothing is marked');
   s.aiIntroGo(1); await efSettle(); v = view();
   ok(s.aiIntroSeen('claude') && !s.aiIntroSeen('chatgpt') && s.aiHome.slide === -1 && /data-qa="ai-home-screen" data-assistant="claude"/.test(v), 'case 989: after the last slide the usual screen of Claude is shown, and the presentation is remembered for Claude only');
@@ -11545,7 +11588,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(/data-qa="ai-home-chat"/.test(v) && /data-qa="ai-home-how"/.test(v), 'case 989: without an answer of the account the screen still stands — the chat and «How does it work?»');
   s.aiHomeClose();
   s.setLang && s.setLang('ru');
-  ok(s.aiExampleQuestion.toString().includes('Какие мои документы скоро истекают?') && HTML.includes("aiT('How does it work?','Как это работает?')") && HTML.includes("aiT('Skip','Пропустить')"), 'case 989: the presentation speaks Russian too');
+  ok(s.aiExampleQuestion.toString().includes('Какое водоизмещение нашего судна соответствует осадке 7,35 м в солёной воде?') && HTML.includes("aiT('How does it work?','Как это работает?')") && HTML.includes("aiT('Skip','Пропустить')"), 'case 989: the presentation speaks Russian too');
   ok(/id="mhb-claude" data-mview="claude" onclick="aiTileOpen\('claude'\)"/.test(HTML), 'case 989: outside the home of a seafarer the tile is what it was — one tap, the chat');
 }
 
@@ -11564,12 +11607,12 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   await s.recommendSkipi(); await efSettle();
   const PLAY = 'https://play.google.com/store/apps/details?id=app.skipi.seafarer', STORE = 'https://apps.apple.com/app/skipi-seafarer/id6782521461';
   ok(shared.length === 1 && shared[0].mode === 'share' && shared[0].attachments.length === 0 && shared[0].recipients.length === 0 && shared[0].subject === ''
-    && shared[0].body.includes('https://skipi.app\n') && shared[0].body.includes(PLAY) && shared[0].body.includes(STORE) && !/[?&](ref|utm|code)=/.test(shared[0].body),
-    'cases 990, 991: a tap opens the share sheet of the phone with a short text, skipi.app and both store links, with no code and no counter — ' + JSON.stringify(shared[0]));
+    && shared[0].body.includes('https://skipi.app\n') && !/play\.google|Google Play|Android/.test(shared[0].body) && shared[0].body.endsWith('App Store: ' + STORE) && !/[?&](ref|utm|code)=/.test(shared[0].body),
+    'cases 990, 991: a tap opens the share sheet of the phone with a short text and skipi.app, with no code and no counter; owner 24.12.2026: from an iPhone the message names the App Store only — no Google Play — ' + JSON.stringify(shared[0]));
   s.hostPlatform = 'android'; s.mobileShow('home'); await efSettle();
   await s.recommendSkipi(); await efSettle();
-  ok(/data-qa="menu-tile-recommend"/.test(home()) && shared.length === 2 && shared[1].subject === 'Skipi' && shared[1].body === shared[0].body && shared[1].body.includes(STORE),
-    'case 991: on Android the tile is there too and the message carries the same two store links');
+  ok(/data-qa="menu-tile-recommend"/.test(home()) && shared.length === 2 && shared[1].subject === 'Skipi' && shared[1].body.includes(PLAY) && shared[1].body.includes(STORE) && shared[1].body.includes('https://skipi.app\n'),
+    'case 991: on Android the tile is there too and the message carries both store links');
   const toasts = []; s.showToast = (m, k) => toasts.push([m, k]);
   await s.recommendSkipi(); await efSettle();
   ok(shared.length === 3 && toasts.length === 1 && toasts[0][1] === 'error' && /Could not open Share: no sheet/.test(toasts[0][0]), 'case 990: a sheet that did not open is said, not passed over');
