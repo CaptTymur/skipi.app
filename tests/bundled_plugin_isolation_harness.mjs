@@ -5813,6 +5813,27 @@ const CV_DL = '/sdcard/Download/';
     await cvSettle();
     ok(app.sandbox.mobileCvLayout() === 'full' && mobileHtml(app.doc).includes('<div class="mobile-cv-paper">'), '882 web/desktop shell: a stored choice does not change the form there');
   } catch (e) { ok(false, '882 web shell drill crashed: ' + e.message); }
+  // Case 839: the CV screen last drawn is kept — on the screen before the data is read, stays with no connection,
+  // painted again when the data differs, taken away on signing out.
+  try {
+    const app = await bootCv({ platform: 'android', data: data9() });
+    const first = app.html;
+    const rec = JSON.parse(app.sandbox.localStorage.getItem('skipi-cv-screen-kept-v1') || 'null');
+    ok(!!rec && rec.html === first && first.includes('mobile-cv-paper'), '839 CV: the screen drawn is kept on the device');
+    const raw = app.sandbox.invoke; const held = [];
+    app.sandbox.invoke = async (cmd, args) => { if (cmd === 'get_cv_data') { await new Promise((r) => { held.push(r); }); throw Error('offline'); } return raw(cmd, args); };
+    app.sandbox.mobileMainHtml('');
+    const going = app.sandbox.renderMobileCv();
+    await cvSettle();
+    ok(held.length === 1 && mobileHtml(app.doc) === first, '839 CV: the kept screen is on the screen before the data is read');
+    held.forEach((r) => r()); await going; await cvSettle();
+    ok(mobileHtml(app.doc) === first && !mobileHtml(app.doc).includes('Could not load CV.'), '839 CV: with no connection the kept screen stays');
+    app.sandbox.invoke = async (cmd, args) => (cmd === 'get_cv_data' ? { ...JSON.parse(JSON.stringify(data9())), work_history: [] } : raw(cmd, args));
+    await app.sandbox.renderMobileCv(); await cvSettle();
+    ok(mobileHtml(app.doc) !== first && JSON.parse(app.sandbox.localStorage.getItem('skipi-cv-screen-kept-v1')).html === mobileHtml(app.doc), '839 CV: data that differs is painted and kept in place of the old screen');
+    app.sandbox.cvScreenForget();
+    ok(app.sandbox.localStorage.getItem('skipi-cv-screen-kept-v1') === null && HTML.includes('try{ dispatchFirstForget(); }catch(e){}\n    try{ expFleetForget(); }catch(e){}\n    try{ packagesListForget(); }catch(e){}\n    try{ cvScreenForget(); }catch(e){}'), '839 CV: signing out takes the kept screen away');
+  } catch (e) { ok(false, '839 CV drill crashed: ' + e.message); }
   // the native side the page talks to
   ok(/pub fn export_cv_pdf\(state: State<AppState>, output_path: String, layout: Option<String>\)/.test(CVCMD_RS) && /pub fn export_cv_docx\(state: State<AppState>, output_path: String, layout: Option<String>\)/.test(CVCMD_RS), '882 native: export_cv_pdf / export_cv_docx take `layout`');
   ok(/cv_layout: Option<String>/.test(PKG_RS) && /CvLayout::parse\(cv_layout\.as_deref\(\)\)/.test(PKG_RS), '882 native: prepare_dispatch_attachments takes `cv_layout` (the page sends cvLayout)');
