@@ -7077,6 +7077,20 @@ for(const lang of ['en','ru']){
   for(const kind of ['missing','complete','empty','error']){
     try{
       const profile=kind==='empty'?{required:[],missing_ids:[],completeness_pct:0}:{required:[{id:'required-A',title:'Required fixture A',has:kind==='complete'},{id:'required-B',title:'Required fixture B',has:true}],missing_ids:kind==='missing'?['required-A']:[],completeness_pct:kind==='complete'?100:50};
+      if(kind==='complete'){   // case 839: the rating last drawn is on the screen before the rating is read
+        const k=await bootA5II(lang,async cmd=>{if(cmd==='get_profile_status')return profile;});
+        k.sandbox.trustScreenKeep('<div data-qa="kept-rating">KEPT</div>');
+        let free=null; k.sandbox.trustScoreState=async()=>{await new Promise(r=>{free=r;});throw Error('offline');};
+        k.sandbox.renderMobileProfile(); await settleVm();
+        ok(/data-qa="trust-score-card"><div data-qa="kept-rating">KEPT<\/div><\/div>/.test(k.doc.getElementById('mobile-main').innerHTML),'839 Profile: the kept rating is on the screen before the rating is read '+lang);
+        if(free)free(); await settleVm();
+        ok(k.doc.getElementById('mobile-main').innerHTML.includes('KEPT'),'839 Profile: with no connection the kept rating stays '+lang);
+        k.sandbox.trustScoreState=async()=>({demo:false,basics:false,entries:0,rated:0,rateId:'',docsPct:null,unread:true});
+        k.sandbox.renderMobileProfile(); await settleVm();
+        ok(k.doc.getElementById('mobile-main').innerHTML.includes('KEPT')&&/st\.unread=true/.test(String(k.sandbox.trustScoreState.constructor)&&HTML),'839 Profile: a rating that could not be read does not replace the kept one '+lang);
+        k.sandbox.trustScreenForget();
+        ok(k.sandbox.localStorage.getItem('skipi-trust-screen-kept-v1')===null,'839 Profile: the kept rating can be taken away '+lang);
+      }
       const app=await bootA5II(lang,async cmd=>{if(cmd==='get_profile_status'){if(kind==='error')throw Error('fixture');return profile;}});
       app.sandbox.allDocs=[{id:'wrong-allDocs',title:'Wrong allDocs fixture',file_name:null}];
       app.sandbox.renderMobileProfile();
@@ -8566,7 +8580,7 @@ async function s1Boot(map, consent, opts) {
   st = await s.trustScoreState();
   ok(st.demo === true && /data-qa="trust-score-demo"/.test(s.trustScoreCardHtml(st)) && /Demo data — an example, not your rating\./.test(s.trustScoreDetailsHtml(st)), 'trust: demo data is marked as an example');
   // Where it is shown and what a tap does.
-  ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /el\.innerHTML=trustScoreDetailsHtml\(st,true\);/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, the action inside it');
+  ok(String(s.renderMobileProfile).includes('data-qa="trust-score-card"') && String(s.renderMobileProfile).includes('trustScoreRefreshScreen()') && /var details=trustScoreDetailsHtml\(st,true\);/.test(String(s.trustScoreRefreshScreen)) && /el\.innerHTML=details;/.test(String(s.trustScoreRefreshScreen)), 'trust: the phone screen shows the whole rating at once, the action inside it');
   { // case 973: two dead ends - the CV sent a phone user to a computer, and «Trust rating» lit the Profile tab of the bar
     ok(/data-qa="mobile-cv-fill"[^>]*onclick="SeafarerPilot\.open\(\)"/.test(String(s.renderMobileCv)) && /Fill in the empty fields/.test(String(s.renderMobileCv)),
       '973: empty fields of the CV are filled from the phone - a button opens the seafarer\'s profile');
@@ -9582,6 +9596,8 @@ async function s1Boot(map, consent, opts) {
     ok(!/info\.(title|sub|icon)/.test(body) && !/mobileModuleInfo\('information'\)/.test(body) && /var h='';\n\s*h\+=salarySurveyCardHtml\(\);/.test(body),
       'case 973: «Information» on the phone has no card that introduces the section or repeats its title');
     ok(/data-qa="mobile-info-wait"><div class="mobile-card-sub">/.test(body) && /data-qa="mobile-info-failed"><div class="mobile-card-sub">/.test(body), 'case 973: loading and failure say one line, without the title');
+    // case 839: the screen last drawn is painted first; a failed read leaves it; signing out takes it away
+    ok(HTML.includes("try{ if(typeof informationScreenForget==='function')informationScreenForget(); }catch(e){}") && HTML.includes('try{ trustScreenForget(); }catch(e){}'), '839 Information and Profile: signing out takes the kept screens away');
   }
   // owner 09.12.2026 (review of build 4226): the vacancy index is not updated — hidden for now, to be returned later
   s._salarySurvey.state = EMPTY;
