@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.24.1';
+  var VERSION = '1.24.2';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1395,6 +1395,7 @@
     if (r && r.from === r.to && /\bcanc/i.test(String(text || '')) && !/onw|from|ready/i.test(String(text || ''))) r = { from: '', to: r.to };
     return r;
   }
+  function monthOnly(text) { var x = clean(text).toLowerCase().replace(/\b20\d\d\b/g, ''); return !/\d/.test(x) && !/\b(beg|mid|end)/.test(x) && /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/.test(x); }
   function parseLaycanDates(text, now) {
     var x = clean(text).toLowerCase(), today = String(now || nowLocal()).slice(0, 10), y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), mi = -1;
     function iso(yy, mm, dd) { var last = new Date(Date.UTC(yy, mm, 0)).getUTCDate(); return yy + '-' + two(mm) + '-' + two(Math.max(1, Math.min(dd, last))); }
@@ -1406,6 +1407,12 @@
     if (nd && Number(nd[2]) <= 12 && Number(nd[5]) <= 12) {
       var y1 = yearOf(Number(nd[2]), Number(nd[3] || 0));
       return { from: iso(y1, Number(nd[2]), Number(nd[1])), to: iso(yearOf(Number(nd[5]), Number(nd[6] || 0), [Number(nd[2]), y1]), Number(nd[5]), Number(nd[4])) };
+    }
+    // case 332 (Montline 24.12.2026): «26-29/12», «05-15.01 (year TBC)» — two days of one numeric month; both ends are kept
+    var dr = /(?:^|[^\d.\/])(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{2,4}))?(?![\d.\/])/.exec(' ' + x);
+    if (dr && Number(dr[3]) >= 1 && Number(dr[3]) <= 12 && Number(dr[1]) <= 31 && Number(dr[2]) <= 31) {
+      var yr = yearOf(Number(dr[3]), Number(dr[4] || 0));
+      return { from: iso(yr, Number(dr[3]), Number(dr[1])), to: iso(yr, Number(dr[3]), Number(dr[2])) };
     }
     var n1 = /(?:^|[^\d.\/])(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{2,4}))?(?![\d.\/])/.exec(' ' + x);
     if (n1 && Number(n1[2]) <= 12 && !/[a-z]{3}/.test(x.replace(/\b(onw\w*|from|ready|as|canc\w*)\b/g, ''))) {
@@ -1967,6 +1974,9 @@
   // the narrowed selection (case 905).
   function suitHtml(rows, rowFn, kind, every) {
     var own = suitAsk(rows, kind, every), g = suitGroups(rows), ok = g.ok, ask = g.ask, out = g.out;
+    // case 332 (Montline 24.12.2026): a laycan given in words only is stated, though not as dates — the note names the words
+    var c0 = kind === 'fleet' ? state.cargo : null, lw = c0 && !(c0.laycan_from || c0.laycan_to) ? clean(c0.laycan_note) : '';
+    if (lw) own = own.map(function (w) { return w === gapWord('c', 'dates') ? t('laycan dates (as written: «' + lw + '» — to compare by hand)', 'даты лейкана (как в источнике: «' + lw + '» — сверить вручную)') : w; });
     var h = (own.length ? '<div class="scm-note" data-qa="suit-own-gap-' + kind + '">' + esc((kind === 'fleet' ? t('Not stated for this cargo: ', 'У этого груза не указано: ') : t('Not stated for this ship: ', 'У этого судна не указано: ')) + own.join(', ')
       + t(' — not compared; the list is checked on the rest.', ' — не сравнивалось; список проверен по остальному.')) + '</div>' : '') + (ok.length ? ok.map(rowFn).join('') : '<div class="scm-note" data-qa="suit-none-' + kind + '">' + esc(rows.length
       ? (kind === 'fleet' ? t('No ship passed the checks. See below what is to confirm and why the others are excluded.', 'Ни одно судно не прошло проверку. Ниже — что уточнить и почему остальные исключены.')
@@ -2902,6 +2912,8 @@
       // case 332: dates the words gave leave with the words; a date changed by hand since then stays
       var given = state.wordsDates; state.wordsDates = null;
       if (!words && given && state.form.laycan_from === given.from && state.form.laycan_to === given.to) { state.form.laycan_from = ''; state.form.laycan_to = ''; }
+      // case 332 (Montline 24.12.2026): the month alone is a stated laycan without dates — its ends are not invented
+      if (!r && monthOnly(words)) { toast(t('Only the month is given — the dates are left empty and the words stay with the cargo. In the match the month is to be compared by hand.', 'Указан только месяц — даты оставлены пустыми, слова сохранены при грузе. В подборе месяц сверяется вручную.'), 'info'); rerender(); return; }
       if (!r) { if (words) toast(t('Could not read the dates — the words are kept with the cargo. Write like «mid Dec», «10 Dec onwards», «spot».', 'Не удалось прочитать даты — слова сохранены при грузе. Напишите как «mid Dec», «10 Dec onwards», «spot».'), 'warn'); rerender(); return; }
       state.form.laycan_from = r.from; state.form.laycan_to = r.to; state.wordsDates = { from: r.from, to: r.to };
       if (!r.from) toast(t('Only the cancelling date is known — the start is left empty.', 'Известна только дата канцеллинга — начало оставлено пустым.'), 'info');
