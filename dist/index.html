@@ -3138,6 +3138,7 @@ function oneAccountSyncInstall(){
         if(command==='get_work_files'&&Array.isArray(result))result.forEach(function(r){oneAccountCapture('experience_file',r,false);});
         // case 839: a change of the sea service takes the list kept for the Experience screen away
         if(/^(add_work_history|update_work_history|delete_work_entry|attach_work_file|delete_work_file)$/.test(command)&&typeof expFleetForget==='function')expFleetForget();
+        if(/^(create_package|delete_package)$/.test(command)&&typeof packagesListForget==='function')packagesListForget();
         if(command==='get_seafarer_personal')oneAccountCapture('profile',result,false);
         if(command==='add_custom_doc'||command==='add_catalog_doc')oneAccountCapture('document',result,true);
         // Acknowledgement belongs to the exact form version sent. An editor
@@ -15331,12 +15332,25 @@ async function mobileSharePackage(id){
         mobilePackagesBusy=false;
     }
 }
+// [packages-list-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The list of
+// packages as it was last drawn is kept on the device; Packages paints it the moment it opens, reads the packages behind
+// it and paints again only if the list differs. With no connection the kept list stays. A new or a deleted package and
+// signing out take the kept list away.
+var PACKAGES_LIST_KEY='skipi-packages-list-kept-v1';
+function packagesListKept(){
+    try{ var r=JSON.parse(localStorage.getItem(PACKAGES_LIST_KEY)||'null'); return r&&typeof r.html==='string'&&r.lang===getUiLang()&&r.host===hostPlatform?r.html:null; }catch(e){ return null; }
+}
+function packagesListKeep(html){ try{ localStorage.setItem(PACKAGES_LIST_KEY,JSON.stringify({lang:getUiLang(),host:hostPlatform,html:html})); }catch(e){} }
+function packagesListForget(){ try{ localStorage.removeItem(PACKAGES_LIST_KEY); }catch(e){} }
+// [packages-list-kept-839:end]
 async function renderMobilePackages(){
     if(mobilePackagesStep==='create')return mobileRenderPackagesPicker();
     var L=mobilePackagesL10n();
     var main=document.getElementById('mobile-main');
-    var hasRoot=!!(main&&main.querySelector&&main.querySelector('[data-qa="seafarer-module-packages"]'));
-    if(!hasRoot)mobileMainHtml('<div data-qa="seafarer-module-packages"><div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(L.title)+'</div><div class="mobile-card-sub">'+mobileEsc(L.loading)+'</div></div></div>');
+    var hasRoot=!!main&&String(main.innerHTML||'').indexOf('data-qa="seafarer-module-packages"')>=0;
+    var painted=hasRoot?null:packagesListKept();
+    if(painted!==null)mobileMainHtml(painted);
+    else if(!hasRoot)mobileMainHtml('<div data-qa="seafarer-module-packages"><div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(L.title)+'</div><div class="mobile-card-sub">'+mobileEsc(L.loading)+'</div></div></div>');
     var pkgs=[],failed=false;
     try{pkgs=(await invoke('get_packages'))||[];}catch(e){failed=true;logError('mobile_get_packages',e);}
     if(mobileView!=='packages'||mobilePackagesStep!=='list')return;
@@ -15375,6 +15389,9 @@ async function renderMobilePackages(){
     if(!failed&&!docs.length)h+='<button class="btn btn-outline" type="button" data-qa="mobile-pkg-docs" onclick="mobileShow(\'docs\')">'+mobileEsc(L.openDocs)+'</button>';
     h+='<button class="btn btn-accent" type="button" data-qa="mobile-pkg-create" onclick="mobileStartPackage()">'+mobileEsc(L.create)+'</button>';
     h+='</div></div>';
+    if(failed&&painted!==null)return;   // case 839: the packages could not be read - the kept list stays
+    if(!failed&&!buildFail)packagesListKeep(h);
+    if(h===painted)return;
     mobileMainHtml(h);
 }
 function mobileRenderPackagesPicker(){
@@ -18446,6 +18463,7 @@ async function appLogoutToGate(){
     try{ jobsBoardForget(); }catch(e){}   // case 839: the board kept on the device leaves with the account
     try{ dispatchFirstForget(); }catch(e){}
     try{ expFleetForget(); }catch(e){}
+    try{ packagesListForget(); }catch(e){}
     try{ if(typeof SkipiPortDb!=='undefined'&&SkipiPortDb.forget)SkipiPortDb.forget(); }catch(e){}
     try{ if(typeof vdbRecentForget==='function')vdbRecentForget(); }catch(e){}
     try{ academyForget(); }catch(e){}
