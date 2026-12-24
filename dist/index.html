@@ -4207,14 +4207,14 @@ function trustScoreBandLabel(key){
 async function trustScoreState(){
     var st={demo:false,basics:false,entries:0,rated:0,rateId:'',docsPct:null};
     try{ st.demo=await trustContributionDemoModeEnabled(); }catch(e){}
-    try{ var p=await invoke('get_seafarer_personal')||{}; st.basics=fpStartKeys().every(function(k){ return !!String(p[k]||'').trim(); }); }catch(e){}
+    try{ var p=await invoke('get_seafarer_personal')||{}; st.basics=fpStartKeys().every(function(k){ return !!String(p[k]||'').trim(); }); }catch(e){ st.unread=true; }
     try{
         var wh=(await invoke('get_work_history'))||[]; st.entries=wh.length;
         var seen={};
         wh.forEach(function(e){ var imo=e&&normalizeImo(e.imo); if(imo&&vesselReviewHasLocal(e)&&!seen[imo]){ seen[imo]=1; st.rated+=1; } });
         var rate=wh.filter(function(e){ var imo=e&&normalizeImo(e.imo); return imo&&!seen[imo]; })[0]; if(rate)st.rateId=String(rate.id);
-    }catch(e){}
-    try{ var ps=await invoke('get_profile_status'); if(ps&&ps.stcw_level&&ps.position)st.docsPct=Math.round(ps.completeness_pct||0); }catch(e){}
+    }catch(e){ st.unread=true; }
+    try{ var ps=await invoke('get_profile_status'); if(ps&&ps.stcw_level&&ps.position)st.docsPct=Math.round(ps.completeness_pct||0); }catch(e){ st.unread=true; }   // case 839: what could not be read is not an empty profile
     return st;
 }
 // A profile whose rating is not defined yet (a company, case 503) says «Not enough data yet» with an empty
@@ -15703,7 +15703,8 @@ function renderMobileProfile(){
     // Settings and Sign out live behind the gear, completeness is shown inside the rating itself.
     // The hidden hosts stay for the code and the checks that look them up.
     var h='<div id="mobile-identity-trust" hidden></div><div id="mobile-profile-missing" hidden></div>';
-    h+='<div class="mobile-card" id="trust-score-card" data-qa="trust-score-card">'+trustScoreCardHtml({demo:false,band:'provisional',confirmed:0})+'</div>';
+    trustScreenPainted=trustScreenKept();   // case 839: the rating last drawn is on the screen at once
+    h+='<div class="mobile-card" id="trust-score-card" data-qa="trust-score-card">'+(trustScreenPainted!==null?trustScreenPainted:trustScoreCardHtml({demo:false,band:'provisional',confirmed:0}))+'</div>';
     if(trustContributionEnabled()){
         h+='<button class="mobile-primary-action" type="button" data-qa="my-contribution-mobile-entry" onclick="mobileShow(\'contribution\')"><span class="mobile-action-icon">&#10003;</span><span class="mobile-action-copy"><span class="mobile-action-title">'+mobileEsc(getUiLang()==='ru'?'Мой вклад':'My contribution')+'</span></span></button>';
     }
@@ -15711,11 +15712,26 @@ function renderMobileProfile(){
     trustScoreRefreshScreen();
 }
 // The whole rating is on the screen at once: status, the one available action, and the two folded rows.
+// [trust-screen-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The trust
+// rating as it was last drawn is kept on the device (for the language and the platform); Profile paints it the moment it
+// opens and paints again only if the rating read differs. Signing out takes it away.
+var TRUST_SCREEN_KEY='skipi-trust-screen-kept-v1', trustScreenPainted=null;
+function trustScreenKept(){
+    try{ var r=JSON.parse(localStorage.getItem(TRUST_SCREEN_KEY)||'null'); return r&&typeof r.html==='string'&&r.lang===getUiLang()&&r.host===hostPlatform?r.html:null; }catch(e){ return null; }
+}
+function trustScreenKeep(html){ try{ localStorage.setItem(TRUST_SCREEN_KEY,JSON.stringify({lang:getUiLang(),host:hostPlatform,html:html})); }catch(e){} }
+function trustScreenForget(){ trustScreenPainted=null; try{ localStorage.removeItem(TRUST_SCREEN_KEY); }catch(e){} }
+// [trust-screen-kept-839:end]
 async function trustScoreRefreshScreen(){
     try{
         var st=await trustScoreState(), el=document.getElementById('trust-score-card');
         if(!el)return;
-        el.innerHTML=trustScoreDetailsHtml(st,true);
+        if(st.unread&&trustScreenPainted!==null)return;   // the rating could not be read - the kept one stays
+        var details=trustScoreDetailsHtml(st,true);
+        if(!st.unread)trustScreenKeep(details);
+        if(details===trustScreenPainted)return;
+        trustScreenPainted=details;
+        el.innerHTML=details;
     }catch(e){ logError('trust_score_screen',e); }
 }
 async function mobileRefreshProfileSummary(){
@@ -18483,6 +18499,8 @@ async function appLogoutToGate(){
     try{ expFleetForget(); }catch(e){}
     try{ packagesListForget(); }catch(e){}
     try{ cvScreenForget(); }catch(e){}
+    try{ trustScreenForget(); }catch(e){}
+    try{ if(typeof informationScreenForget==='function')informationScreenForget(); }catch(e){}
     try{ if(typeof SkipiPortDb!=='undefined'&&SkipiPortDb.forget)SkipiPortDb.forget(); }catch(e){}
     try{ if(typeof vdbRecentForget==='function')vdbRecentForget(); }catch(e){}
     try{ academyForget(); }catch(e){}
