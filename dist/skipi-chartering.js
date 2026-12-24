@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.24.2';
+  var VERSION = '1.25.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -960,9 +960,19 @@
       + (bare ? '' : (gone ? '' : '<div class="scm-hint">' + esc(t('A market record is the same for everyone and cannot be changed. Copy it to your cargoes to work on it: request freight, keep the negotiation.',
         'Запись рынка одна на всех, изменить её нельзя. Скопируйте её в свои грузы, чтобы работать: запрашивать фрахт, вести торг.')) + '</div>') + (isPhone() ? '' : sharedActions(c, 'cargo'))) + '</div>';
   }
+  // Case 994 (Montline 24.12.2026): the Fleet folds one ship into one row, and the newest record is usually the market's — the
+  // account's own saved position of that ship (with its notes) was reachable only by its number. The card of the market
+  // record names it and opens it; nothing is copied.
+  function ownTwinsHtml(p) {
+    var k = guest() ? '' : shipKey(p);
+    return !k ? '' : state.positions.filter(function (o) { return !o.shared && shipKey(o) === k; }).map(function (o) {
+      return '<div class="scm-note" data-qa="shared-own-pos">' + esc(t('Already in your positions: ', 'Уже есть в ваших позициях: ') + (clean(o.ref) || posTitle(o)))
+        + ' <button type="button" class="scm-link" data-qa="shared-own-open-' + esc(o.id) + '" onclick="SkipiChartering.openPos(' + idArg(o) + ')">' + esc(t('Open my position', 'Открыть мою позицию')) + '</button></div>';
+    }).join('');
+  }
   function sharedPosHtml(p, bare) {
     // case 889: on a phone the actions stand right under the title — a long original text does not push them off the screen
-    return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (isPhone() && !bare ? sharedActions(p, 'pos') : '') + shipBox(p) + shipCardLine(p)
+    return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (bare ? '' : ownTwinsHtml(p)) + (isPhone() && !bare ? sharedActions(p, 'pos') : '') + shipBox(p) + shipCardLine(p)
       + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line('DWCC', num(p.dwcc) ? thousands(num(p.dwcc)) + ' mt' : '') + intakeLine(p)
       + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(p.supplier) || 'Skipi') + publisherLine(p) + addrLine(p)
@@ -1913,6 +1923,8 @@
     list.forEach(function (p) {
       // case 872: `repeats` — how many times the market itself received this ship from this publisher at this port
       var k = shipKey(p), at = String(p.listed_at || p.created_at || ''), times = Math.max(1, Math.floor(num(p.repeats)) || 1);
+      // case 994: «came N times» is the history of the market — the account's own saved position of the ship is not one of its arrivals
+      if (k && !p.shared && list.some(function (o) { return o.shared && shipKey(o) === k; })) times = 0;
       if (!k) { out.push({ x: p, n: times }); return; }
       if (!by[k]) { by[k] = { x: p, n: times, at: at }; out.push(by[k]); return; }
       by[k].n += times;
