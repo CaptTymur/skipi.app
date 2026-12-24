@@ -12535,7 +12535,8 @@ async function reviewPost(payload,entry){
     return apiFetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},15000);
 }
 // [contract-review-970:begin] Case 970 (owner 22.12.2026: «беремся», «отлично. принимаю. берем.»): the review after a contract.
-// One way for a phone, a computer and the browser - a window of a phone's width: eight scores out of 10 on two screens
+// One way for a phone, a computer and the browser - a window of a phone's width: eight scores out of 5 on two screens
+// (case 986, owner 23.12.2026: five, like the ports; the server takes them as given - modes score5 / items5)
 // (higher is better, the word beside the number says what the number means), at least three of them; the ten marks
 // (a pair of opposites is never chosen together, the two about food leave once food has a score); a word to the reliever,
 // optional; «Send without my name»; then the ports, each on its own; then how many reviews the vessel has now.
@@ -12564,20 +12565,20 @@ var CRV_RUST=['M60,-6l9,-1l4,4l-7,3l-7,-2Z','M104,-8l8,1l1,4l-9,1Z','M132,-5l7,-
 var crvState=null, crvAnim={raf:0,t:0,a:5,energy:0,last:0};
 function crvT(en,ru){return getUiLang()==='ru'?ru:en;}
 function crvScored(score){return CRV_SCORES.filter(function(s){return crvScoreOf(score,s.id)>0;});}
-function crvScoreOf(score,id){var n=Number(score&&score[id]);return isFinite(n)&&n>=1&&n<=10&&n===Math.floor(n)?n:0;}
-// The average of what was scored, out of 10 (0 - nothing scored yet), and the same on the scale of the stars.
-function crvAverage10(score){
+function crvScoreOf(score,id){var n=Number(score&&score[id]);return isFinite(n)&&n>=1&&n<=5&&n===Math.floor(n)?n:0;}
+// The average of what was scored, out of 5 (0 - nothing scored yet).
+function crvAverage(score){
     var v=crvScored(score).map(function(s){return crvScoreOf(score,s.id);});
     return v.length?v.reduce(function(a,b){return a+b;},0)/v.length:0;
 }
-function crvOverall5(score){var a=crvAverage10(score);return a?Math.max(1,Math.min(5,Math.round(a/2*100)/100)):0;}
-function crvMark(score){var a=crvAverage10(score);return a?Math.max(1,Math.min(5,Math.round(a/2))):0;}   // the picture's step, 0 - no score yet
+function crvOverall5(score){var a=crvAverage(score);return a?Math.max(1,Math.min(5,Math.round(a*100)/100)):0;}
+function crvMark(score){var a=crvAverage(score);return a?Math.max(1,Math.min(5,Math.round(a))):0;}   // the picture's step, 0 - no score yet
 function crvWord(s,n){
     if(!n)return crvT('slide','сдвиньте');
-    return (getUiLang()==='ru'?s.w_ru:s.w_en)[n<4?0:n<8?1:2];
+    return (getUiLang()==='ru'?s.w_ru:s.w_en)[n<3?0:n<4?1:2];
 }
 function crvSetScore(state,id,value){
-    var n=Math.max(1,Math.min(10,Math.round(Number(value))||5));
+    var n=Math.max(1,Math.min(5,Math.round(Number(value))||3));
     if(!state.score)state.score={};
     if(state.score[id]===n)return false;
     state.score[id]=n;
@@ -12606,8 +12607,8 @@ function crvPayload(state,schema,pubkey,leh){
     var known=Object.keys(allowed).length>0;
     crvScored(state.score).forEach(function(s){
         var n=crvScoreOf(state.score,s.id);
-        if(s.item){sections.push({section_id:s.section,rating_mode:'items10'});items.push({section_id:s.section,item_id:s.item,score10:n});}
-        else sections.push({section_id:s.section,rating_mode:'score10',score10:n});
+        if(s.item){sections.push({section_id:s.section,rating_mode:'items5'});items.push({section_id:s.section,item_id:s.item,rating:n});}
+        else sections.push({section_id:s.section,rating_mode:'score5',section_rating:n});
     });
     var tags=quickTagsByIds(state.tags||[]), text=String(state.text||'').trim().slice(0,CRV_TEXT_MAX);
     return {
@@ -12625,7 +12626,7 @@ function crvPayload(state,schema,pubkey,leh){
 function crvSummary(state,schema){
     return {
         schema_version:(schema&&schema.version_id)||null, kind:'contract_review', overall_rating:crvOverall5(state.score),
-        scores10:crvScored(state.score).map(function(s){return {id:s.section,item:s.item||null,title:s.en,score10:crvScoreOf(state.score,s.id)};}),
+        scores5:crvScored(state.score).map(function(s){return {id:s.section,item:s.item||null,title:s.en,score5:crvScoreOf(state.score,s.id)};}),
         quick_tags:quickTagsByIds(state.tags||[]).map(function(t){return {id:t.id,title:quickTagLabel(t),kind:t.kind||'note'};}),
         advice:String(state.text||'').trim()||null
     };
@@ -12635,17 +12636,23 @@ function crvDraftLoad(workId){
     try{
         var d=JSON.parse(localStorage.getItem(crvDraftKey(workId))||'null');
         if(!d||typeof d!=='object')return null;
-        var score={};CRV_SCORES.forEach(function(s){var n=crvScoreOf(d.score,s.id);if(n)score[s.id]=n;});
+        // case 986: a draft begun on the screen out of 10 (it names no scale) is halved here, once
+        var was=d.scale===5?d.score:crvDraftHalved(d.score);
+        var score={};CRV_SCORES.forEach(function(s){var n=crvScoreOf(was,s.id);if(n)score[s.id]=n;});
         var ids={};QUICK_REVIEW_TAGS.forEach(function(t){ids[t.id]=true;});
         return {score:score,tags:(Array.isArray(d.tags)?d.tags:[]).filter(function(x){return ids[x];}),text:String(d.text||'').slice(0,CRV_TEXT_MAX),
             step:['score','crew','tags','word'].indexOf(d.step)>=0?d.step:'score'};
     }catch(e){return null;}
 }
+function crvDraftHalved(score){
+    var out={};Object.keys(score&&typeof score==='object'?score:{}).forEach(function(k){var n=Number(score[k]);if(isFinite(n)&&n>=1&&n<=10)out[k]=Math.max(1,Math.round(n/2));});
+    return out;
+}
 function crvDraftSave(){
     var s=crvState;if(!s||!s.entry||s.sent)return;
     var first=0;   // slice D: the reminder counts three days from the first save, not from the last one
     try{var was=JSON.parse(localStorage.getItem(crvDraftKey(s.entry.id))||'null');first=was&&typeof was==='object'?Number(was._first_at||was._saved_at)||0:0;}catch(e){first=0;}
-    try{localStorage.setItem(crvDraftKey(s.entry.id),JSON.stringify({score:s.score,tags:s.tags,text:s.text,step:s.step==='later'?s.from:s.step,_saved_at:Date.now(),_first_at:first||Date.now()}));}catch(e){}
+    try{localStorage.setItem(crvDraftKey(s.entry.id),JSON.stringify({score:s.score,scale:5,tags:s.tags,text:s.text,step:s.step==='later'?s.from:s.step,_saved_at:Date.now(),_first_at:first||Date.now()}));}catch(e){}
 }
 function crvDraftClear(workId){try{localStorage.removeItem(crvDraftKey(workId));}catch(e){}}
 function crvHasDraft(workId){try{return !!localStorage.getItem(crvDraftKey(workId));}catch(e){return false;}}
@@ -12737,7 +12744,7 @@ function crvScoreInput(id,value,ev){
     var def=CRV_SCORES.filter(function(x){return x.id===id;})[0], n=crvScoreOf(s.score,id), el=function(p){return document.getElementById('crv-'+p+'-'+id);};
     if(el('num'))el('num').textContent=String(n);
     if(el('word'))el('word').textContent=crvWord(def,n);
-    if(el('in')){el('in').classList.remove('off');el('in').setAttribute('aria-valuetext',n+crvT(' out of 10, ',' из 10, ')+crvWord(def,n));}
+    if(el('in')){el('in').classList.remove('off');el('in').setAttribute('aria-valuetext',n+crvT(' out of 5, ',' из 5, ')+crvWord(def,n));}
     crvScoreButton();crvPaintScene();
 }
 function crvScoreButton(){
@@ -12947,11 +12954,11 @@ function crvTopHtml(s){
 function crvScoresHtml(s){
     var crew=s.step==='crew', part=crew?CRV_SCORES.slice(4):CRV_SCORES.slice(0,4), ru=getUiLang()==='ru';
     var h='<div class="crv-sheet" data-qa="crv-step-'+s.step+'"><h1>'+esc(crew?crvT('And the people?','А с людьми?'):crvT('How was the ship?','Как было на судне?'))+'</h1>'
-        +'<p class="crv-sub">'+esc(crvT('Scores out of 10, higher is better','Оценки из 10, больше — лучше'))+'</p><div class="crv-list">';
+        +'<p class="crv-sub">'+esc(crvT('Scores out of 5, higher is better','Оценки из 5, больше — лучше'))+'</p><div class="crv-list">';
     part.forEach(function(d){
         var n=crvScoreOf(s.score,d.id), word=crvWord(d,n), full=ru?(d.full_ru||d.ru):(d.full_en||d.en);
         h+='<div class="crv-score"><div class="crv-score-head"><span class="crv-score-name">'+esc(ru?d.ru:d.en)+'</span><span class="crv-score-word" id="crv-word-'+d.id+'">'+esc(word)+'</span><strong id="crv-num-'+d.id+'">'+(n?n:'–')+'</strong></div>'
-            +'<input id="crv-in-'+d.id+'" class="crv-range'+(n?'':' off')+'" data-qa="crv-score-'+d.id+'" type="range" min="1" max="10" step="1" value="'+(n||5)+'" oninput="crvScoreInput(\''+d.id+'\',this.value,event)" onclick="crvScoreInput(\''+d.id+'\',this.value,event)" onkeyup="crvScoreInput(\''+d.id+'\',this.value,event)" aria-label="'+esc(full+crvT(', from 1 to 10',', от 1 до 10'))+'" aria-valuetext="'+esc(n?n+crvT(' out of 10, ',' из 10, ')+word:crvT('not scored','не оценено'))+'"></div>';
+            +'<input id="crv-in-'+d.id+'" class="crv-range'+(n?'':' off')+'" data-qa="crv-score-'+d.id+'" type="range" min="1" max="5" step="1" value="'+(n||3)+'" oninput="crvScoreInput(\''+d.id+'\',this.value,event)" onclick="crvScoreInput(\''+d.id+'\',this.value,event)" onkeyup="crvScoreInput(\''+d.id+'\',this.value,event)" aria-label="'+esc(full+crvT(', from 1 to 5',', от 1 до 5'))+'" aria-valuetext="'+esc(n?n+crvT(' out of 5, ',' из 5, ')+word:crvT('not scored','не оценено'))+'"></div>';
     });
     return h+'</div><button type="button" class="crv-main" id="crv-score-next" data-qa="crv-next" onclick="crvScoreNext()"></button></div>';
 }

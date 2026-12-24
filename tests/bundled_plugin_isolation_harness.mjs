@@ -8783,7 +8783,7 @@ async function s1Boot(map, consent, opts) {
           'case 315: the app command posts {review, entry} to /api/app/reviews of the accounts server');
       }
       // case 970 (owner 22.12.2026: «беремся», «отлично. принимаю. берем.»; 23.12.2026: «старые формы удалить»): the review after
-      // a contract is the one form - scores out of 10 as given (at least three), the marks in two lists, a word to the reliever.
+      // a contract is the one form - scores out of 5 as given (case 986, owner 23.12.2026: five, like the ports; at least three), the marks in two lists, a word to the reliever.
       // Case 971 stays true in it: the app writes no words, copies no score, sends nothing that names the seafarer.
       {
         const saved = { invoke: s.invoke, host: s.hostPlatform, schema: s.fetchReviewSchema, state: s.crvState };
@@ -8804,13 +8804,13 @@ async function s1Boot(map, consent, opts) {
         const APP_WORDS = /Overall experience (was|needs)|No critical issue marked|acceptable parts of the contract|Some parts of the contract were acceptable|Общее впечатление|Критичных проблем не отмечено|Были отдельные нормальные/;
         const state = (more) => Object.assign({ entry, entries: [entry], step: 'word', from: 'word', score: {}, tags: [], text: '', sent: false, sending: false, error: '', count: 0, ports: [], port: -1, adding: true, query: '', note: '', portsSaved: 0 }, more || {});
         // what goes to the server
-        let st = state({ score: { condition: 7, food: 5, office: 9, shore: 8 }, tags: ['salary_on_time', 'bullying_harassment', 'bad_internet'], text: '  Bring your own router.  ' });
+        let st = state({ score: { condition: 4, food: 3, office: 5, shore: 4 }, tags: ['salary_on_time', 'bullying_harassment', 'bad_internet'], text: '  Bring your own router.  ' });
         let rv = JSON.parse(JSON.stringify(s.crvPayload(st, schema, 'key', 'leh')));
-        ok(eq970(rv.section_ratings, [{ section_id: 'technical_condition', rating_mode: 'score10', score10: 7 }, { section_id: 'food_galley', rating_mode: 'score10', score10: 5 },
-          { section_id: 'company_attitude', rating_mode: 'score10', score10: 9 }, { section_id: 'shore_leave_welfare', rating_mode: 'items10' }]),
-          '970: every score goes out of 10 as he gave it, in its own section of the schema - and only the sections he scored (got ' + JSON.stringify(rv.section_ratings) + ')');
-        ok(eq970(rv.item_ratings, [{ section_id: 'shore_leave_welfare', item_id: 'shore_leave_access', score10: 8 }]), '970: shore leave is the one item of its section - the rest of that section is not filled');
-        ok(!('overall_rating' in rv) && rv.section_ratings.every((x) => !('section_rating' in x)), '970: no overall rating and no stars go with it - the server counts the average of what was scored');
+        ok(eq970(rv.section_ratings, [{ section_id: 'technical_condition', rating_mode: 'score5', section_rating: 4 }, { section_id: 'food_galley', rating_mode: 'score5', section_rating: 3 },
+          { section_id: 'company_attitude', rating_mode: 'score5', section_rating: 5 }, { section_id: 'shore_leave_welfare', rating_mode: 'items5' }]),
+          '970 / 986: every score goes out of 5 as he gave it, in its own section of the schema - and only the sections he scored (got ' + JSON.stringify(rv.section_ratings) + ')');
+        ok(eq970(rv.item_ratings, [{ section_id: 'shore_leave_welfare', item_id: 'shore_leave_access', rating: 4 }]), '970: shore leave is the one item of its section - the rest of that section is not filled');
+        ok(!('overall_rating' in rv) && rv.section_ratings.concat(rv.item_ratings).every((x) => !('score10' in x)), '970 / 986: no overall rating goes with it - the server counts the average of what was scored; nothing out of 10 is sent');
         ok(eq970(rv.good_flags, ['salary_on_time']) && eq970(rv.warning_flags, ['bullying_harassment']),
           '970: the good marks and the problems go in two lists; a problem the schema does not know (bad internet) is not sent as a warning (got ' + JSON.stringify([rv.good_flags, rv.warning_flags]) + ')');
         ok(rv.advice === 'Bring your own router.' && rv.best_thing === null && rv.worst_thing === null, '970: his word to the reliever goes as advice, once; the other fields stay empty');
@@ -8819,39 +8819,43 @@ async function s1Boot(map, consent, opts) {
         rv = JSON.parse(JSON.stringify(s.crvPayload(state({ score: { load: 3, climate: 4, living: 2 } }), schema, 'key', 'leh')));
         ok(rv.advice === null && eq970(rv.good_flags, []) && eq970(rv.warning_flags, []), '971: nothing written and nothing marked - no words and no marks are sent');
         // the average only moves the picture
-        ok(s.crvAverage10({ condition: 7, food: 5, office: 9, shore: 8 }) === 7.25 && s.crvOverall5({ condition: 7, food: 5, office: 9, shore: 8 }) === 3.63 && s.crvMark({ condition: 7, food: 5, office: 9, shore: 8 }) === 4,
-          '970: the overall is the average of what he scored - 7.25 out of 10 is 3.63 on the scale of the stars');
-        ok(s.crvAverage10({}) === 0 && s.crvMark({}) === 0 && s.crvMark({ load: 1 }) === 1 && s.crvMark({ load: 10 }) === 5 && s.crvScoreOf({ load: 11 }, 'load') === 0 && s.crvScoreOf({ load: 2.5 }, 'load') === 0,
-          '970: nothing scored - no mark; a number that is not a whole 1..10 is not a score');
+        ok(s.crvAverage({ condition: 4, food: 3, office: 5, shore: 3 }) === 3.75 && s.crvOverall5({ condition: 4, food: 3, office: 5, shore: 3 }) === 3.75 && s.crvMark({ condition: 4, food: 3, office: 5, shore: 3 }) === 4,
+          '970 / 986: the overall is the average of what he scored, out of 5 - nothing is halved');
+        ok(s.crvAverage({}) === 0 && s.crvMark({}) === 0 && s.crvMark({ load: 1 }) === 1 && s.crvMark({ load: 5 }) === 5 && s.crvScoreOf({ load: 6 }, 'load') === 0 && s.crvScoreOf({ load: 2.5 }, 'load') === 0,
+          '970 / 986: nothing scored - no mark; a number that is not a whole 1..5 is not a score');
+        ok(eq970(s.crvDraftHalved({ condition: 8, food: 5, load: 1, shore: 10, office: 'x' }), { condition: 4, food: 3, load: 1, shore: 5 }),
+          '986: a draft begun out of 10 is halved once when it is opened (got ' + JSON.stringify(s.crvDraftHalved({ condition: 8, food: 5, load: 1, shore: 10, office: 'x' })) + ')');
+        ok(s.crvWord(s.CRV_SCORES[0], 1) === 'neglected' && s.crvWord(s.CRV_SCORES[0], 2) === 'neglected' && s.crvWord(s.CRV_SCORES[0], 3) === 'bearable' && s.crvWord(s.CRV_SCORES[0], 4) === 'in good order' && s.crvWord(s.CRV_SCORES[0], 5) === 'in good order',
+          '986: the word beside the number says what it means on the scale of five');
         // the rules of the screen
         st = state({ tags: ['good_food', 'salary_on_time'] });
-        s.crvSetScore(st, 'food', 6);
+        s.crvSetScore(st, 'food', 3);
         ok(eq970(st.tags, ['salary_on_time']) && s.crvTagsShown(st).every((x) => x.id !== 'good_food' && x.id !== 'poor_food') && s.crvTagsShown(st).length === 8,
           '970: once food has a score, the two marks about food leave - they would only repeat it');
         s.crvToggleTag(st, 'salary_delays');
         ok(eq970(st.tags, ['salary_delays']), '970: a pair of opposites is never chosen together - the new one takes the place of the old');
         s.crvToggleTag(st, 'salary_delays');
         ok(eq970(st.tags, []), '970: a second tap takes the mark off');
-        ok(s.crvSetScore(st, 'load', 14) === true && st.score.load === 10 && s.crvSetScore(st, 'load', 10) === false, '970: a score stays within 1..10');
+        ok(s.crvSetScore(st, 'load', 14) === true && st.score.load === 5 && s.crvSetScore(st, 'load', 5) === false, '970 / 986: a score stays within 1..5');
         ok(s.CRV_SCORES.length === 8 && s.CRV_NEED === 3 && s.crvScored({ load: 1, food: 2 }).length === 2, '970: eight scores, at least three of them');
         ok(s.crvSerious({ tags: ['bullying_harassment'] }) && s.crvSerious({ tags: ['unsafe_condition'] }) && !s.crvSerious({ tags: ['salary_delays'] }), '970: bullying or unsafe work marked - the closing screen offers SeafarerHelp');
         // sending
-        s.crvState = state({ score: { condition: 7, food: 5, office: 9 }, text: 'Fair master.' });
+        s.crvState = state({ score: { condition: 4, food: 2, office: 5 }, text: 'Fair master.' });
         await s.crvSend();
         rv = sent[sent.length - 1];
-        ok(sent.length === 1 && rv.review.section_ratings.length === 3 && rv.review.advice === 'Fair master.' && rv.entry.id === 'w1' && rv.entry.overall_rating === 3.5 && rv.entry.summary.kind === 'contract_review',
+        ok(sent.length === 1 && rv.review.section_ratings.length === 3 && rv.review.advice === 'Fair master.' && rv.entry.id === 'w1' && rv.entry.overall_rating === 3.67 && rv.entry.summary.kind === 'contract_review',
           '970: «Send without my name» posts the review through the account, with his own copy of it');
         ok(s.crvState.sent === true && s.crvState.step === 'ports' && s.crvState.count === 3, '970: sent - the ports come next, and the closing screen knows how many reviews the vessel has now');
-        ok(local.length === 1 && local[0].overallRating === 3.5 && local[0].workHistoryId === 'w1' && local[0].summaryJson.scores10.length === 3, '970: the review is kept with the contract on the device');
+        ok(local.length === 1 && local[0].overallRating === 3.67 && local[0].workHistoryId === 'w1' && local[0].summaryJson.scores5.length === 3, '970: the review is kept with the contract on the device');
         ok(!asked.includes('get_matchable_profile'), '971: the profile is not even read for a review');
         await s.crvSend();
         ok(sent.length === 1, '970: a review that is sent is not sent again');
-        s.crvState = state({ score: { condition: 7, food: 5 } });
+        s.crvState = state({ score: { condition: 4, food: 3 } });
         await s.crvSend();
         ok(sent.length === 1 && s.crvState.step === 'crew' && s.crvState.sent === false, '970: fewer than three scores - nothing is sent, the screen of the scores opens');
         s.invoke = async (cmd) => { if (cmd === 'vessel_review_via_account') throw new Error('offline'); if (cmd === 'get_or_create_review_pubkey') return 'k'; if (cmd === 'compute_local_experience_hash') return 'h'; return null; };
         const savedFetch = s.apiFetch; s.apiFetch = async () => { throw new Error('offline'); };
-        s.crvState = state({ score: { condition: 7, food: 5, office: 9 } });
+        s.crvState = state({ score: { condition: 4, food: 3, office: 5 } });
         await s.crvSend();
         ok(s.crvState.sent === false && s.crvState.step === 'word' && /draft|черновик/i.test(s.crvState.error) && local.length === 1, '970: no connection - the screen says it is not sent and keeps the draft; nothing is recorded as a review');
         s.apiFetch = savedFetch;
@@ -11039,11 +11043,11 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   n = await s.notifRefresh();
   ok(crvOf(n).length === 1 && s.notifKey(crvOf(n)[0]) === key970 && crvOf(n)[0].at === at970, '970 D: the next sign-in does not double the row or move it');
   // «once»: a draft edited again keeps the day it was first put off, so the same row stands and a read row stays read
-  s.crvState = { entry: work[0], score: { technical_condition: 9 }, tags: [], text: '', step: 'later', from: 'crew', sent: false };
+  s.crvState = { entry: work[0], score: { technical_condition: 5 }, tags: [], text: '', step: 'later', from: 'crew', sent: false };
   s.crvDraftSave(); s.crvState = null;
   const kept = JSON.parse(s.localStorage.getItem(key));
   n = await s.notifRefresh();
-  ok(kept.score.technical_condition === 9 && crvOf(n).length === 1 && s.notifKey(crvOf(n)[0]) === key970, '970 D: saving the draft again does not start the three days anew — the row is the same one');
+  ok(kept.score.technical_condition === 5 && kept.scale === 5 && crvOf(n).length === 1 && s.notifKey(crvOf(n)[0]) === key970, '970 D: saving the draft again does not start the three days anew — the row is the same one');
   const set = s.notifReadSet(); set[key970] = 1; s.notifReadKeep(set);
   n = await s.notifRefresh();
   ok(crvOf(n).length === 1 && n.unread === 0, '970 D: a row that was tapped is not raised a second time');
