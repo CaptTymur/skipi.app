@@ -155,39 +155,48 @@ async function renderMobileVessels(){
         return;
     }
     _mobileVesselDbOpen=false;   // case 859: the screen is drawn anew — no vessel is open on it yet
-    mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Vessel DB</div><div class="mobile-card-sub">Loading vessel database...</div></div>');
+    // Case 839 (owner 23.12.2026, canon 4): the screen is drawn at once — the search, the feed (from its kept copy) and the
+    // vessels of his own sea service as they were last read; the sea service is then read and painted only if it changed.
+    var ownKept=vdbOwnKept();
+    // Case 858 (owner 17.12.2026): no introductory card — the IMO search stands right under the top bar, the room goes to the results.
+    // Case 859 (owner 17.12.2026): an opened vessel takes the screen with «Back to Vessel DB» above it; one tap returns
+    // to the search with the same IMO in the field and the lists as they were (they are hidden, not drawn again).
+    var h='<button class="btn btn-outline" type="button" id="mobile-vdb-back" data-qa="mobile-vdb-back" onclick="mobileVesselDbBack()" style="display:none;width:100%;min-height:44px;margin-bottom:12px;align-items:center;justify-content:flex-start;font-weight:600;">&#8249; Back to Vessel DB</button>';
+    h+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>Name or IMO number</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" maxlength="40" placeholder="Find a vessel" value="'+mobileEsc(mobileVesselPendingImo||'')+'" oninput="vdbxQuery(this.value)" onkeydown="if(event.key===\'Enter\')vdbxSearch()"><button class="btn btn-accent" type="button" onclick="vdbxSearch()">Search</button></div></div></div>';
+    h+='<div id="mobile-vdb-result"></div><div id="mobile-vdb-list">';
+    // Case 504: the phone opens on the same feed of the latest rated vessels. Case 825: as a roadstead or as a list.
+    h+='<div id="vdbx-stage" data-qa="vdbx-stage"></div>';
+    h+='<div id="vdb-recent-reviews" data-qa="mobile-vdb-recent" style="margin-bottom:12px;"></div>';
+    h+='<div class="mobile-section-title">From your Sea Service</div>';
+    h+='<div id="mobile-vdb-own" data-qa="mobile-vdb-own">'+(ownKept!==null?ownKept:'<div class="mobile-card"><div class="mobile-card-sub">Loading your vessels...</div></div>')+'</div>';
+    h+='</div>';
+    mobileMainHtml(h);
+    loadRecentVesselReviews();
+    var pending=mobileVesselPendingImo||vesselDbPendingImo;
+    if(pending)setTimeout(function(){mobileLookupSpecificVessel(pending);},80);
     try{
         var entries=await invoke('get_work_history')||[];
         if(mobileView!=='vessels')return;
-        var vessels=groupVesselsFromWorkHistory(entries);
-        // Case 858 (owner 17.12.2026): no introductory card — the IMO search stands right under the top bar, the room goes to the results.
-        // Case 859 (owner 17.12.2026): an opened vessel takes the screen with «Back to Vessel DB» above it; one tap returns
-        // to the search with the same IMO in the field and the lists as they were (they are hidden, not drawn again).
-        var h='<button class="btn btn-outline" type="button" id="mobile-vdb-back" data-qa="mobile-vdb-back" onclick="mobileVesselDbBack()" style="display:none;width:100%;min-height:44px;margin-bottom:12px;align-items:center;justify-content:flex-start;font-weight:600;">&#8249; Back to Vessel DB</button>';
-        h+='<div class="mobile-card" id="mobile-vdb-search"><div class="mobile-field"><label>Name or IMO number</label><div class="mobile-vessel-search"><input id="mobile-vdb-imo" maxlength="40" placeholder="Find a vessel" value="'+mobileEsc(mobileVesselPendingImo||'')+'" oninput="vdbxQuery(this.value)" onkeydown="if(event.key===\'Enter\')vdbxSearch()"><button class="btn btn-accent" type="button" onclick="vdbxSearch()">Search</button></div></div></div>';
-        h+='<div id="mobile-vdb-result"></div><div id="mobile-vdb-list">';
-        // Case 504: the phone opens on the same feed of the latest rated vessels. Case 825: as a roadstead or as a list.
-        h+='<div id="vdbx-stage" data-qa="vdbx-stage"></div>';
-        h+='<div id="vdb-recent-reviews" data-qa="mobile-vdb-recent" style="margin-bottom:12px;"></div>';
-        h+='<div class="mobile-section-title">From your Sea Service</div>';
+        var vessels=groupVesselsFromWorkHistory(entries), own='';
         if(!vessels.length){
-            h+='<div class="mobile-card"><div class="mobile-card-title">No vessels linked yet</div><div class="mobile-card-sub">Add sea service with a valid IMO number. Skipi Seafarer will connect the contract to the vessel database.</div></div>';
-            h+='<button class="mobile-primary-action" type="button" onclick="mobileShowExperienceForm(\'\')"><span class="mobile-action-icon">+</span><span class="mobile-action-copy"><span class="mobile-action-title">Add sea service</span><span class="mobile-action-sub">Enter vessel, IMO, rank and dates.</span></span></button>';
+            own+='<div class="mobile-card"><div class="mobile-card-title">No vessels linked yet</div><div class="mobile-card-sub">Add sea service with a valid IMO number. Skipi Seafarer will connect the contract to the vessel database.</div></div>';
+            own+='<button class="mobile-primary-action" type="button" onclick="mobileShowExperienceForm(\'\')"><span class="mobile-action-icon">+</span><span class="mobile-action-copy"><span class="mobile-action-title">Add sea service</span><span class="mobile-action-sub">Enter vessel, IMO, rank and dates.</span></span></button>';
         }else{
-            vessels.forEach(function(v){h+=mobileVesselListCard(v,mobileLatestEntryForImo(entries,v.imo));});
+            vessels.forEach(function(v){own+=mobileVesselListCard(v,mobileLatestEntryForImo(entries,v.imo));});
         }
-        h+='</div>';
-        mobileMainHtml(h);
-        loadRecentVesselReviews();
-        var pending=mobileVesselPendingImo||vesselDbPendingImo;
-        if(pending)setTimeout(function(){mobileLookupSpecificVessel(pending);},80);
+        vdbOwnKeep(own);
+        var host=document.getElementById('mobile-vdb-own');
+        if(host&&own!==ownKept)host.innerHTML=own;
     }catch(e){
-        if(mobileView==='vessels'){
-            mobileMainHtml('<div class="mobile-card"><div class="mobile-card-title">Vessel DB</div><div class="mobile-card-sub">Could not load vessel database.</div></div>');
-        }
+        var box=document.getElementById('mobile-vdb-own');
+        if(box&&ownKept===null&&mobileView==='vessels')box.innerHTML='<div class="mobile-card"><div class="mobile-card-sub">Could not load your vessels.</div></div>';
         logError('mobile_vessels_render',e);
     }
 }
+// the vessels of his sea service as the screen last showed them — kept on the device, they leave with the account
+var VDB_OWN_KEPT_KEY='skipi-vdb-own-kept-v1';
+function vdbOwnKept(){ try{ var v=localStorage.getItem(VDB_OWN_KEPT_KEY); return typeof v==='string'?v:null; }catch(e){ return null; } }
+function vdbOwnKeep(html){ try{ localStorage.setItem(VDB_OWN_KEPT_KEY,String(html)); }catch(e){} }
 
 // --- extracted from seafarer dist/index.html:11097-11103 (VESSEL_REVIEWS_API,VESSEL_REVIEWS_FALLBACK_API,VESSEL_REVIEW_CACHE_KEY,VESSEL_REVIEW_CACHE_TTL_MS,vesselReviewCache,vesselDbPendingImo,vesselDbJobContext) ---
 var VESSEL_REVIEWS_API = '/api/vessels/';
@@ -553,16 +562,55 @@ function vdbRecentTokens(){
     return out.slice(0,40);
 }
 function vdbRecentTypedReady(){ return !!(vdbRecentTyped&&vdbRecentTyped.key===vdbRecentKey()); }
-async function vdbRecentLoadTyped(){
+// `again` (case 839): the answer on the screen came from the kept copy - it is asked anew and painted only if it differs
+async function vdbRecentLoadTyped(again){
     var key=vdbRecentKey();
-    if(!key||vdbRecentTypedReady())return;
+    if(!key||(!again&&vdbRecentTypedReady()))return;
     try{
         var items=await invoke('fetch_recent_vessel_reviews',{limit:25,vesselTypes:vdbRecentTokens()});
         if(vdbRecentKey()!==key)return; // the choice changed while the answer was on its way
-        vdbRecentTyped={key:key,items:Array.isArray(items)?items:[]};
-        vdbRecentPaint();
+        var next={key:key,items:Array.isArray(items)?items:[]}, same=vdbRecentTypedReady()&&JSON.stringify(vdbRecentTyped.items)===JSON.stringify(next.items);
+        vdbRecentTyped=next;
+        if(!same)vdbRecentPaint();
     }catch(e){ logError('recent_vessel_reviews_typed',e); }
 }
+// [vdb-recent-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The feed last
+// read - the rated vessels, the vessel types of the profile, the answer for those types - is kept on the device; Vessel DB
+// paints it the moment it opens and reads the server behind it, repainting only what changed. With no network the kept
+// feed stays. It leaves with the account (vdbRecentForget) and is read in advance when the seafarer's bars are drawn.
+var VDB_RECENT_KEPT_KEY='skipi-vdb-recent-kept-v1', VDB_RECENT_WARM_EVERY=600000, vdbRecentWarmBusy=false;
+function vdbRecentForget(){ try{ localStorage.removeItem(VDB_RECENT_KEPT_KEY); localStorage.removeItem('skipi-vdb-own-kept-v1'); }catch(e){} }
+function vdbRecentKept(){
+    try{ var r=JSON.parse(localStorage.getItem(VDB_RECENT_KEPT_KEY)||'null'); return r&&Array.isArray(r.items)&&Array.isArray(r.own)?r:null; }catch(e){ return null; }
+}
+function vdbRecentKeepFeed(own,items,typed){
+    try{ localStorage.setItem(VDB_RECENT_KEPT_KEY,JSON.stringify({at:Date.now(),own:own,items:items,typed:typed&&Array.isArray(typed.items)?typed:null})); }catch(e){}
+}
+function vdbRecentOwnTypesOf(sp){
+    var own=[]; String((sp&&sp.preferred_vessel_types)||'').split(',').forEach(function(v){ var t=vdbRecentTypeLabel(v); if(t&&own.indexOf(t)<0)own.push(t); });
+    return own;
+}
+// what the screen shows by default, as one string: the same string means there is nothing to repaint
+function vdbRecentFace(){ return JSON.stringify([vdbRecentOwnTypes,vdbRecentItems]); }
+async function vdbRecentWarm(){
+    var kept=vdbRecentKept();
+    if(vdbRecentWarmBusy||(kept&&Date.now()-kept.at<VDB_RECENT_WARM_EVERY))return;
+    if(typeof document!=='undefined'&&document.getElementById&&document.getElementById('vdb-recent-reviews'))return;   // the screen is open: it reads for itself
+    vdbRecentWarmBusy=true;
+    try{
+        var own=[]; try{ own=vdbRecentOwnTypesOf(await invoke('get_seafarer_personal')); }catch(e){}
+        var items=await invoke('fetch_recent_vessel_reviews',{limit:25})||[], typed=null;
+        if(own.length){
+            var was=[vdbRecentOwnTypes,vdbRecentTypes]; vdbRecentOwnTypes=own; vdbRecentTypes=null;
+            var key=vdbRecentKey(), tokens=vdbRecentTokens(); vdbRecentOwnTypes=was[0]; vdbRecentTypes=was[1];
+            try{ var got=await invoke('fetch_recent_vessel_reviews',{limit:25,vesselTypes:tokens}); typed={key:key,items:Array.isArray(got)?got:[]}; }catch(e){}
+        }
+        vdbRecentKeepFeed(own,items,typed);
+        if(typeof vdbxAskDrawings==='function')vdbxAskDrawings(((typed&&typed.items.length?typed.items:items)||[]).slice(0,6).map(function(x){ return normalizeImo(x.imo); }));
+    }catch(e){}
+    vdbRecentWarmBusy=false;
+}
+// [vdb-recent-kept-839:end]
 function vdbRecentTypeLabel(v){
     var raw=String(v||'').trim();
     if(!raw)return '';
@@ -690,24 +738,39 @@ function renderRecentVesselReviews(items){
 async function loadRecentVesselReviews(){
     var host=document.getElementById('vdb-recent-reviews');
     if(!host)return;
-    host.innerHTML='<div class="vdb-section"><h3>Latest vessel reviews</h3><div class="vdb-row"><div class="vdb-row-title">Loading latest reviewed vessels...</div></div></div>';
     // the vessel types of his profile - every one of them, not only the first (case 985: each opening starts from them)
     vdbRecentOwnTypes=[]; vdbRecentTyped=null;
-    if(typeof vdbx!=='undefined'){ vdbx.loading=true; vdbx.q=''; vdbxStagePaint(); }
-    var staged=function(){ if(typeof vdbx!=='undefined'){ vdbx.loading=false; vdbxStagePaint(); } };
-    try{ var sp=await invoke('get_seafarer_personal'); String((sp&&sp.preferred_vessel_types)||'').split(',').forEach(function(v){ var t=vdbRecentTypeLabel(v); if(t&&vdbRecentOwnTypes.indexOf(t)<0)vdbRecentOwnTypes.push(t); }); }catch(e){}
     if(vdbRecentKeep)vdbRecentKeep=false; else vdbRecentTypes=null;
     try{ localStorage.removeItem(VDB_RECENT_TYPES_KEY); }catch(e){}
+    // case 839: the kept feed is on the screen before anything is asked
+    var kept=vdbRecentKept(), face='';
+    if(typeof vdbx!=='undefined')vdbx.q='';
+    if(kept){
+        vdbRecentOwnTypes=kept.own; vdbRecentItems=kept.items;
+        if(kept.typed&&kept.typed.key===vdbRecentKey())vdbRecentTyped=kept.typed;
+        face=vdbRecentFace();
+        if(typeof vdbx!=='undefined')vdbx.loading=false;
+        vdbRecentPaint();
+    }else{
+        host.innerHTML='<div class="vdb-section"><h3>Latest vessel reviews</h3><div class="vdb-row"><div class="vdb-row-title">Loading latest reviewed vessels...</div></div></div>';
+        if(typeof vdbx!=='undefined'){ vdbx.loading=true; vdbxStagePaint(); }
+    }
+    var staged=function(){ if(typeof vdbx!=='undefined'){ vdbx.loading=false; vdbxStagePaint(); } };
+    var own=kept?kept.own:[];
+    try{ own=vdbRecentOwnTypesOf(await invoke('get_seafarer_personal')); }catch(e){}
     try{
         var items=await invoke('fetch_recent_vessel_reviews',{limit:25});
-        vdbRecentItems=items||[];
-        host.innerHTML=renderRecentVesselReviews(vdbRecentItems);
-        staged();
-        await vdbRecentLoadTyped();
+        if(host!==document.getElementById('vdb-recent-reviews'))return;   // the screen was left while the answer was on its way
+        if(kept&&JSON.stringify(own)!==JSON.stringify(vdbRecentOwnTypes))vdbRecentTyped=null;   // the profile names other types now
+        vdbRecentOwnTypes=own; vdbRecentItems=items||[];
+        if(!kept||vdbRecentFace()!==face){ host.innerHTML=renderRecentVesselReviews(vdbRecentItems); staged(); }
+        await vdbRecentLoadTyped(!!kept);
+        if(vdbRecentTypes===null)vdbRecentKeepFeed(vdbRecentOwnTypes,vdbRecentItems,vdbRecentTypedReady()?vdbRecentTyped:null);
         return;
     }catch(e){
         logError('recent_vessel_reviews_invoke',e);
     }
+    if(kept)return;   // nothing could be read: the kept feed stays on the screen
     try{
         var r=await apiFetch('/api/vessels/recent-reviews?limit=25',{},8000);
         if(!r.ok)throw new Error('server '+r.status);
