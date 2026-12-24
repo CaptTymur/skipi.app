@@ -11794,6 +11794,19 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(store['skipi-home-theme-v1'] === 'deck' && box.shown.at(-1) === 'render' && store['skipi-home-order-v2'] === '["cv","docs"]', 'case 969: a picked theme is kept on the device and the home is built again; the order of the tiles goes with the person');
   run("homeThemePick('nonsense')");
   ok(store['skipi-home-theme-v1'] === 'deck', 'case 969: an unknown theme is not taken');
+  // case 983 (owner 24.12.2026: «I tap another theme, press Done, and nothing changes»): a device that refuses the write still gets the theme
+  {
+    const keep = box.localStorage.setItem, n = box.shown.length; box.toasts = []; box.showToast = (m, k) => box.toasts.push([m, k]);
+    box.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    run("homeThemePick('watch')");
+    box.localStorage.setItem = keep;
+    ok(run('homeTheme()') === 'watch' && box.shown.length === n + 1 && box.shown.at(-1) === 'render', 'case 983: a theme picked on a device that cannot keep it is applied all the same — ' + run('homeTheme()'));
+    ok(box.toasts.length === 1 && /сохранить выбор на устройстве не удалось/.test(box.toasts[0][0]), 'case 983: and the person is told the choice was not kept on the device — ' + JSON.stringify(box.toasts));
+    run("homeThemePick('cargo')");
+    ok(store['skipi-home-theme-v1'] === 'cargo' && run('homeTheme()') === 'cargo' && box.toasts.length === 1, 'case 983: once the device keeps the choice again, the kept one rules and nothing is said');
+    store['skipi-home-theme-v1'] = 'deck';
+    ok(run('homeTheme()') === 'deck', 'case 983: the kept choice is read as before');
+  }
   ok(!/\.ht-overlay \{[^}]*inset:0/.test(HTML) && /\.ht-overlay \{ position:fixed; left:0; right:0; bottom:0;/.test(HTML) && HTML.includes('env(safe-area-inset-bottom,0px)'), 'case 969: the choice is a sheet at the foot of the screen, clear of the home bar — not one more full-screen layer');
 }
 
