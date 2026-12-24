@@ -129,14 +129,32 @@
     s.onerror = function () { state.data = 'failed'; rerender(); };
     global.document.head.appendChild(s);
   }
+  // ---- case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once» ----
+  // The ratings of ports and the feed of reviews as they were last read are kept on the device; the screen is drawn from
+  // them before anything is asked, the server is read behind it, and the list is drawn again only if the answer differs.
+  var KEPT_KEY = 'skipi-pdb-kept-v1', keptSeeded = false;
+  function keptRead() { try { var r = JSON.parse(global.localStorage.getItem(KEPT_KEY) || 'null'); return r && typeof r === 'object' ? r : {}; } catch (e) { return {}; } }
+  function keptWrite(part) {
+    try { var r = keptRead(); Object.keys(part).forEach(function (k) { r[k] = part[k]; }); global.localStorage.setItem(KEPT_KEY, JSON.stringify(r)); } catch (e) {}
+  }
+  function keptSeed() {
+    if (keptSeeded) return;
+    keptSeeded = true;
+    var r = keptRead();
+    if (!state.ratingsAt && r.ratings && typeof r.ratings === 'object') state.ratings = r.ratings;
+    if (!feed.at && Array.isArray(r.items)) { feed.items = r.items; feed.own = typeof r.own === 'string' ? r.own : ''; }
+  }
+  function keptForget() { keptSeeded = false; state.ratings = {}; state.ratingsAt = 0; feed.items = []; feed.own = ''; feed.at = 0; try { global.localStorage.removeItem(KEPT_KEY); } catch (e) {} }
   function loadRatings() {
     if (typeof deps.invoke !== 'function' || state.ratingsBusy) return;
     if (state.ratingsAt && Date.now() - state.ratingsAt < RATINGS_TTL_MS) return;
     state.ratingsBusy = true;
     Promise.resolve().then(function () { return deps.invoke('port_ratings'); }).then(function (res) {
-      state.ratings = (res && res.ratings && typeof res.ratings === 'object') ? res.ratings : {};
+      var next = (res && res.ratings && typeof res.ratings === 'object') ? res.ratings : {}, same = JSON.stringify(next) === JSON.stringify(state.ratings);
+      state.ratings = next;
       state.ratingsAt = Date.now(); state.ratingsBusy = false;
-      if (!state.code || pm.screen === 'map') renderResults();
+      keptWrite({ ratings: next });
+      if (!same && (!state.code || pm.screen === 'map')) renderResults();
     }, function () { state.ratingsBusy = false; });
   }
   // ---- case 505 (owner 04.12.2026): the screen opens on what seafarers wrote about ports lately ----
@@ -156,12 +174,15 @@
     if (feed.at && Date.now() - feed.at < RATINGS_TTL_MS) return;
     feed.busy = true;
     try { var kept = JSON.parse(global.localStorage.getItem(FEED_KEY) || 'null'); feed.types = Array.isArray(kept) ? kept.filter(function (x) { return typeof x === 'string'; }) : null; } catch (e) { feed.types = null; }
+    var own = feed.own, face = JSON.stringify([feed.own, feed.items]);   // what the kept copy put on the screen
     Promise.resolve().then(function () { return deps.invoke('get_seafarer_personal'); }).then(function (p) {
-      feed.own = String((p && p.preferred_vessel_types) || '').split(',')[0].trim();
-    }, function () { feed.own = ''; }).then(function () { return deps.invoke('port_reviews_recent', { limit: FEED_LIMIT }); }).then(function (res) {
+      own = String((p && p.preferred_vessel_types) || '').split(',')[0].trim();
+    }, function () { own = ''; }).then(function () { return deps.invoke('port_reviews_recent', { limit: FEED_LIMIT }); }).then(function (res) {
+      feed.own = own;
       feed.items = (res && Array.isArray(res.reviews)) ? res.reviews : [];
       feed.at = Date.now(); feed.busy = false;
-      if (!state.code || pm.screen === 'map') renderResults();
+      keptWrite({ items: feed.items, own: feed.own });
+      if (JSON.stringify([feed.own, feed.items]) !== face && (!state.code || pm.screen === 'map')) renderResults();
     }, function () { feed.busy = false; });
   }
   // Case 733-30 (owner 16.12.2026): the vessel type is one pill of the filter row — «Vessel type: all ▾» — next to the
@@ -873,13 +894,17 @@
       root = container; deps = d || {};
       if (pm.landState === 'failed') pm.landState = 'idle';
       pm.key = ''; pm.pts = {};
-      ensureData(); loadRatings(); loadFeed(); rerender();
+      keptSeed(); ensureData(); loadRatings(); loadFeed(); rerender();
       if (state.code) loadPort(state.code);
     },
     search: function (q) { state.query = String(q || ''); renderResults(); },
     country: function (cc) { state.country = /^[A-Z]{2}$/.test(cc) ? cc : ''; renderResults(); },
     open: function (code) { state.code = code; state.tab = null; pm.screen = 'port'; pm.q = ''; if (state.slots[code]) state.slots[code].thanks = ''; rerender(); loadPort(code); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
     back: function () { state.code = null; loadRatings(); loadFeed(); rerender(); },
+    // case 839: what is kept on the device leaves with the account
+    forget: keptForget,
+    // the list of ports is read in advance, when the home draws its bars — the screen then opens without «Loading ports…»
+    warm: function () { try { ensureData(); } catch (e) {} },
     // case 733: the tabs and the buttons of the card
     tab: function (key) { if (!state.code) return; state.tab = String(key || ''); rerender(); },
     rate: function () {
