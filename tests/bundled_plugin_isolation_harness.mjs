@@ -9597,6 +9597,8 @@ async function s1Boot(map, consent, opts) {
       'case 973: «Information» on the phone has no card that introduces the section or repeats its title');
     ok(/data-qa="mobile-info-wait"><div class="mobile-card-sub">/.test(body) && /data-qa="mobile-info-failed"><div class="mobile-card-sub">/.test(body), 'case 973: loading and failure say one line, without the title');
     // case 839: the screen last drawn is painted first; a failed read leaves it; signing out takes it away
+    ok(/var painted=informationScreenKept\(\);\n\s*if\(painted!==null\)mobileMainHtml\(painted\);\n\s*else mobileMainHtml\('<div class="mobile-card" data-qa="mobile-info-wait">/.test(body), '839 Information: the kept screen is painted before anything is read');
+    ok(/if\(unread&&painted!==null\)return;/.test(body) && (body.match(/unread=true;/g) || []).length === 3 && /if\(!unread\)informationScreenKeep\(h\);\n\s*if\(h!==painted\)mobileMainHtml\(h\);/.test(body) && /if\(mobileView==='information'&&painted===null\)\{/.test(body), '839 Information: with no connection the kept screen stays; what was read is painted only when it differs');
     ok(HTML.includes("try{ if(typeof informationScreenForget==='function')informationScreenForget(); }catch(e){}") && HTML.includes('try{ trustScreenForget(); }catch(e){}'), '839 Information and Profile: signing out takes the kept screens away');
   }
   // owner 09.12.2026 (review of build 4226): the vacancy index is not updated — hidden for now, to be returned later

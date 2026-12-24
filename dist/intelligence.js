@@ -15,20 +15,34 @@ async function renderInformationCompassOverview(profile,sp,payload){
     return h;
 }
 
+// [information-screen-kept-839:begin] Case 839 (owner 23.12.2026, canon 4): «a module opens its screen at once». The
+// Information screen as it was last drawn is kept on the device (for the language and the platform); it is painted the
+// moment Information opens. With no connection the kept screen stays. Signing out takes it away.
+var INFORMATION_SCREEN_KEY='skipi-information-screen-kept-v1';
+function informationScreenKept(){
+    try{ var r=JSON.parse(localStorage.getItem(INFORMATION_SCREEN_KEY)||'null'); return r&&typeof r.html==='string'&&r.lang===getUiLang()&&r.host===hostPlatform?r.html:null; }catch(e){ return null; }
+}
+function informationScreenKeep(html){ try{ localStorage.setItem(INFORMATION_SCREEN_KEY,JSON.stringify({lang:getUiLang(),host:hostPlatform,html:html})); }catch(e){} }
+function informationScreenForget(){ try{ localStorage.removeItem(INFORMATION_SCREEN_KEY); }catch(e){} }
+// [information-screen-kept-839:end]
 // --- extracted from seafarer dist/index.html:4783-4810 (renderMobileInformation) ---
 async function renderMobileInformation(){
     var ru=getUiLang()==='ru';
     // Case 973 (owner 23.12.2026): the header of the phone screen already says «Information» - no card repeats the title
     // or introduces the section; the screen starts with its content.
-    mobileMainHtml('<div class="mobile-card" data-qa="mobile-info-wait"><div class="mobile-card-sub">'+mobileEsc(ru?'Загружаю индекс зарплат…':'Loading the salary index…')+'</div></div>');
+    // Case 839: the screen last drawn is on the screen at once; it is painted again only if what was read differs
+    var painted=informationScreenKept();
+    if(painted!==null)mobileMainHtml(painted);
+    else mobileMainHtml('<div class="mobile-card" data-qa="mobile-info-wait"><div class="mobile-card-sub">'+mobileEsc(ru?'Загружаю индекс зарплат…':'Loading the salary index…')+'</div></div>');
     try{
-        var sp={}, profile=null, payload=null, band=null;
-        try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};}
-        try{profile=await invoke('get_profile_status');}catch(e){profile=null;}
+        var sp={}, profile=null, payload=null, band=null, unread=false;
+        try{sp=await invoke('get_seafarer_personal');}catch(e){sp={};unread=true;}
+        try{profile=await invoke('get_profile_status');}catch(e){profile=null;unread=true;}
         try{
             payload=await loadSkipiInfoIndex();
             band=pickSkipiInfoSalaryBand(skipiInfoIndexToBands(payload),sp,profile);
         }catch(e){
+            unread=true;
             logError('mobile_information_salary_index',e);
         }
         if(mobileView!=='information')return;
@@ -38,9 +52,11 @@ async function renderMobileInformation(){
         if(!band&&payload){
             h+='<div class="mobile-card"><div class="mobile-card-title">'+mobileEsc(ru?'Что нужно для точности':'What improves accuracy')+'</div><div class="mobile-card-sub">'+mobileEsc(ru?'Укажите должность, тип судна и минимальную зарплату в профиле. Когда в индексе будет достаточно наблюдений, Скипи Моряк покажет медиану автоматически.':'Set rank, vessel type, and minimum salary in the profile. When the index has enough observations, Skipi Seafarer will show the median automatically.')+'</div></div>';
         }
-        mobileMainHtml(h);
+        if(unread&&painted!==null)return;   // case 839: something could not be read - the kept screen stays
+        if(!unread)informationScreenKeep(h);
+        if(h!==painted)mobileMainHtml(h);
     }catch(e){
-        if(mobileView==='information'){
+        if(mobileView==='information'&&painted===null){
             mobileMainHtml('<div class="mobile-card" data-qa="mobile-info-failed"><div class="mobile-card-sub">'+mobileEsc(ru?'Не удалось загрузить индекс зарплат.':'Could not load the salary index.')+'</div></div>');
         }
         logError('mobile_information_render',e);
