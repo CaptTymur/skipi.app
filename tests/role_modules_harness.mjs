@@ -295,6 +295,22 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   assert.ok(/pub\(crate\) async fn crewing_intake_attachment_page\(/.test(rs961) && /crewing_intake::crewing_intake_attachment_page,/.test(lib961) && /"pages", &page\.to_string\(\)/.test(rs961), 'the native command asks the crewing server for the page');
 }
 
+// Case 931 (owner 21.12.2026): «при выборе отклика сразу показывать полученное с ним резюме. Отвести под просмотр примерно
+// половину ширины рабочей области Crew Flow». On a wide card the CV stands in the right half from the top edge and stays in
+// sight while the left half (who, the answer, documents, contact, the rest) is read; a narrow card keeps one column.
+{
+  const at = html.indexOf('function pilotRenderCard('), body = html.slice(at, at + 9000);
+  assert.ok(/'<div class="cfa-split' \+ \(pilotCardCvAttachment\(\) \? ' has-cv' : ''\) \+ '" data-qa="crew-card-split">'/.test(body), 'the card is one split: with a CV file it has two halves');
+  assert.ok(/\+ pilotCardCvPreviewHtml\(\)[^\n]*\n\s*\+ '<div class="cfa-rest">'/.test(body), 'the CV stands between the answer and the rest - one column keeps the order of case 961');
+  const css = html.slice(html.indexOf('/* [cv-931] */'), html.indexOf('/* [cv-931:end] */'));
+  assert.ok(css.length > 100, 'the split has its styles');
+  assert.ok(/\.pilot-shell\.cfa \{ container-type:inline-size; \}/.test(css) && /@container \(min-width: 820px\)/.test(css), 'two halves only where the card itself is wide - the queue beside it is not counted');
+  assert.ok(/\.cfa-split\.has-cv \{ display:grid; grid-template-columns:minmax\(300px,5fr\) minmax\(0,8fr\);/.test(css), 'the CV takes the larger share of the card - with the queue beside it, about half of the Crew Flow area');
+  assert.ok(/\.cfa-split\.has-cv > \.cf-cv \{ grid-column:2; grid-row:1 \/ span 2; margin-top:0; position:sticky; top:0; \}/.test(css), 'from the top edge, and it stays in sight');
+  assert.ok(/\.cfa-split\.has-cv > \.cf-cv \.cf-cv-pages \{ max-height:calc\(100vh - \d+px\); padding:8px; \}/.test(css), 'all pages are read inside the half');
+  assert.ok(!/has-cv/.test(html.slice(html.indexOf('// [cv-961:begin]'), html.indexOf('// [cv-961:end]'))), 'a response without a CV file keeps one column with its note');
+}
+
 // Case 414 (owner 04.12.2026): the compliance profile is made in steps, STCW last.
 {
   const start = html.indexOf('var CP_STEPS=');
