@@ -243,6 +243,7 @@ pub fn build_cv_data(conn: &Connection) -> Result<CvData, String> {
             ),
         })
         .collect();
+    let certificates = in_cv_order(certificates);
 
     // get_work_history returns JSON values — unpack them into typed entries.
     let work_history: Vec<CvWorkEntry> = db::get_work_history(conn)
@@ -409,6 +410,32 @@ fn label_table(pairs: &[(&str, &str)]) -> String {
     out
 }
 
+/// Where a category of documents stands in the CV (case 1004, owner 26.12.2026): who the seafarer is, what the seafarer
+/// is licensed for, the mandatory training, the training by department, by type of vessel, the medical papers, then any
+/// other category by its name, and the documents the seafarer named himself last.
+fn category_place(category: &str) -> usize {
+    const ORDER: [&str; 18] = [
+        "Passport", "Seaman's Book", "Flag Seaman's Book", "Visas",
+        "Certificate of Competency", "Flag CoC Endorsement", "Ratings Certificate",
+        "STCW Mandatory", "STCW Specific",
+        "Deck Training", "Engine Training", "Catering",
+        "Tanker Training", "Tanker Specific", "Bulk Carrier Specific", "Passenger Ship Training", "Passenger Ship Specific",
+        "Medical",
+    ];
+    match category {
+        "Custom" => ORDER.len() + 1,
+        c => ORDER.iter().position(|o| *o == c).unwrap_or(ORDER.len()),
+    }
+}
+
+/// The documents in the order of the CV; inside a category the order they came in is kept.
+fn in_cv_order(mut certificates: Vec<CvCertificate>) -> Vec<CvCertificate> {
+    certificates.sort_by(|a, b| {
+        category_place(&a.category).cmp(&category_place(&b.category)).then_with(|| a.category.cmp(&b.category))
+    });
+    certificates
+}
+
 /// The contracts as a table with the heads and the cells of the PDF.
 fn contracts_table(contracts: &[&CvWorkEntry]) -> String {
     let rows: Vec<Vec<Vec<String>>> = contracts.iter().map(|w| contract_cells(w).into_iter().map(|c| vec![c]).collect()).collect();
@@ -454,10 +481,12 @@ fn build_document_xml(data: &CvData) -> String {
 
     // Certificates — one table; the name of a category runs the whole width above its rows.
     body.push_str(&heading("Certificates & qualifications"));
-    let mut by_cat: std::collections::BTreeMap<&str, Vec<&CvCertificate>> =
-        std::collections::BTreeMap::new();
+    let mut by_cat: Vec<(&str, Vec<&CvCertificate>)> = Vec::new();
     for c in &data.certificates {
-        by_cat.entry(c.category.as_str()).or_default().push(c);
+        match by_cat.iter_mut().find(|(cat, _)| *cat == c.category.as_str()) {
+            Some((_, certs)) => certs.push(c),
+            None => by_cat.push((c.category.as_str(), vec![c])),
+        }
     }
     if data.certificates.is_empty() {
         body.push_str(&para("(no certificates on file)", false, 22));
@@ -1916,6 +1945,23 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn the_documents_of_a_cv_stand_in_the_order_a_seafarer_reads_them() {
+        // Case 1004 (owner 26.12.2026): the categories went by the alphabet — Bulk Carrier Specific, Custom, Medical, Passport, …
+        let cert = |title: &str, category: &str| CvCertificate { title: title.to_string(), category: category.to_string(), doc_number: Some("1".to_string()), issued_by: None, valid_from: None, valid_to: None, is_permanent: false, regulatory_basis: None, status: "valid".to_string() };
+        let got = in_cv_order(vec![
+            cert("Bulk loading", "Bulk Carrier Specific"), cert("My paper", "Custom"), cert("Medical fitness", "Medical"), cert("Passport", "Passport"),
+            cert("AB Deck", "Ratings Certificate"), cert("BST", "STCW Mandatory"), cert("Yellow fever", "Vaccination"), cert("US visa", "Visas"),
+            cert("Seaman's Book", "Seaman's Book"), cert("CoC", "Certificate of Competency"), cert("ECDIS", "Deck Training"), cert("Advanced oil", "Tanker Training"),
+            cert("Second medical", "Medical"), cert("Class paper", "Class Certificates"),
+        ]);
+        let categories: Vec<&str> = got.iter().map(|c| c.category.as_str()).collect();
+        assert_eq!(categories, vec!["Passport", "Seaman's Book", "Visas", "Certificate of Competency", "Ratings Certificate", "STCW Mandatory", "Deck Training",
+            "Tanker Training", "Bulk Carrier Specific", "Medical", "Medical", "Class Certificates", "Vaccination", "Custom"]);
+        let medical: Vec<&str> = got.iter().filter(|c| c.category == "Medical").map(|c| c.title.as_str()).collect();
+        assert_eq!(medical, vec!["Medical fitness", "Second medical"], "inside a category the documents keep their order");
+    }
+
     /// Case 1009 (owner 25.12.2026): «the CV is saved to DOCX as text without tables». The Application Form in Word is the
     /// form of the preview and of the PDF: the personal details, the certificates and the sea service are tables.
     #[test]
@@ -1944,7 +1990,7 @@ mod tests {
         assert!(c.windows(4).any(|w| w == ["TITLE", "DOC NO", "ISSUED", "EXPIRY"]), "the heads of the certificates table");
         assert!(c.windows(4).any(|w| w == ["Basic Safety Training &lt;BST&gt; / STCW VI/1", "BST-1", "2024-01-01", "2029-01-01"]), "a certificate is one row, its basis under the title: {:?}", c);
         assert!(c.windows(4).any(|w| w == ["Medical fitness", "—", "—", "2025-01-01 [EXPIRED]"]) && c.windows(4).any(|w| w == ["Seaman&apos;s Book", "AB1", "2020-05-05", "Permanent"]));
-        in_order(&xml, &["Personal details", "Certificates &amp; qualifications", "Medical", "Medical fitness", "Passport", "STCW Mandatory", "Experience by position", "Sea-going experience", "VESSEL 000", "VESSEL 001"]);
+        in_order(&xml, &["Personal details", "Certificates &amp; qualifications", "STCW Mandatory", "Medical", "Medical fitness", "Passport", "Experience by position", "Sea-going experience", "VESSEL 000", "VESSEL 001"]);
         assert!(c.windows(6).any(|w| w == ["VESSEL", "IMO", "POSITION", "FROM", "TO", "SERVED"]) && c.windows(6).any(|w| w == ["VESSEL 000 / Bulk", "—", "2/O", "1990-01-01", "1990-06-01", "5m 1d"]), "the sea service is a table: {:?}", c);
         assert!(c.windows(2).any(|w| w == ["2/O", format_duration_days(302).as_str()]));
         let _ = fs::remove_dir_all(&dir);
