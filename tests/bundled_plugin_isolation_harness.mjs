@@ -5360,10 +5360,11 @@ const CV_DL = '/sdcard/Download/';
   try {
     const certs = [{ ...CV_CERT }, { ...CV_CERT, title: 'Medical Fitness', category: 'Medical', doc_number: 'MED-1', is_permanent: true, valid_to: '2020-01-01', status: 'valid' }, { ...CV_CERT, title: 'Old Cert', category: 'STCW', doc_number: 'OLD-1', status: 'expired', valid_to: '2020-01-01' }];
     const { html } = await bootCv({ data: cvDataFixture({ certificates: certs }) });
-    ok(html.indexOf('<div class="mobile-cv-category">Medical</div>') > 0 && html.indexOf('<div class="mobile-cv-category">Medical</div>') < html.indexOf('<div class="mobile-cv-category">STCW</div>'), '(p) categories are sorted: Medical before STCW (input order was STCW, Medical)');
+    ok(html.indexOf('<div class="mobile-cv-category">STCW</div>') > 0 && html.indexOf('<div class="mobile-cv-category">STCW</div>') < html.indexOf('<div class="mobile-cv-category">Medical</div>') && html.split('<div class="mobile-cv-category">STCW</div>').length === 2,
+      '(p) categories keep the order of the CV data, each once (case 1004: STCW, Medical — not by the alphabet)');
     const valids = cvCellValues(html, 'Valid');
-    ok(valids[0] === 'Permanent', '(q) is_permanent → Valid = «Permanent» (not the stale date)');
-    ok(!/Permanent[^<]*2020-01-01/.test(html.slice(html.indexOf('Medical Fitness'), html.indexOf('<div class="mobile-cv-category">STCW</div>'))), '(q) the permanent card does not show 2020-01-01');
+    ok(valids[2] === 'Permanent', '(q) is_permanent → Valid = «Permanent» (not the stale date)');
+    ok(html.indexOf('Medical Fitness') > 0 && !/Permanent[^<]*2020-01-01/.test(html.slice(html.indexOf('Medical Fitness'))), '(q) the permanent card does not show 2020-01-01');
     ok(/color:#c53030[^>]*>2020-01-01</.test(html), 'expired certificate: Valid cell coloured #c53030 (desktop status colour)');
     ok(/color:#1e1e1e[^>]*>2028-01-01</.test(html), 'valid certificate: Valid cell coloured #1e1e1e');
   } catch (e) { ok(false, '№260 sorted/permanent drill crashed: ' + e.message); }
@@ -5846,8 +5847,8 @@ const CV_DL = '/sdcard/Download/';
   const i = HTML.indexOf('async function showCv(){');
   const j = HTML.indexOf('function filterSt(s){');
   ok(i > 0 && j > i, 'the desktop CV region (showCv … exportCvDocx) is locatable');
-  ok(sha256Text(HTML.slice(i, j)) === '502beb858de4b18fb7cf0de4e28dda5ed6c8a29110ed9d2965d27476558b85ae',
-    '(k) desktop CV region sha256 == main 3c251284 pin 502beb85 (got ' + sha256Text(HTML.slice(i, j)).slice(0, 8) + ')');
+  ok(sha256Text(HTML.slice(i, j)) === '81c7897b6cfc9e883749c61e17d279dcfb7bc4a9ef4d51398c92ed18b9bd038c',
+    '(k) desktop CV region sha256 == pin 81c7897b — main 3c251284 with the one change of case 1004: the categories are not sorted by the alphabet (got ' + sha256Text(HTML.slice(i, j)).slice(0, 8) + ')');
   ok(/if\(!saveDlg\)\{showToast\('File dialog not available','error'\);return;\}/.test(HTML.slice(i, j)), '(k) desktop exports still start with the saveDlg guard (untouched)');
   const src = cvFnSource('mobileExportCv');
   ok(src.length > 0, 'mobileExportCv exists');
@@ -10760,6 +10761,18 @@ for (const platform of ['ios', 'linux']) {
   }
 }
 ok(!/'View document','Открыть документ'\),'original'/.test(HTML), '1008: the old pair of look-alike names is gone');
+
+// Case 1004 (owner 26.12.2026): «the order of the documents in the CV is not clear» — the preview sorted the categories by
+// the alphabet (Bulk Carrier Specific, Custom, Medical, Passport, …). The order comes with the data of the CV (identity →
+// licence → STCW → training → medical → own); the preview keeps it.
+{
+  const app = bootApp({ platform: 'ios' }); await efSettle(); const s = app.sandbox;
+  const certs = [['Passport', 'Passport'], ['CoC', 'Certificate of Competency'], ['BST', 'STCW Mandatory'], ['Medical fitness', 'Medical'], ['My paper', 'Custom'], ['Second passport', 'Passport']]
+    .map(([title, category]) => ({ title, category, doc_number: '1', status: 'valid' }));
+  const order = [...s.mobileCvCertificateRows(certs).matchAll(/class="mobile-cv-category">([^<]*)</g)].map(m => m[1]);
+  ok(JSON.stringify(order) === '["Passport","Certificate of Competency","STCW Mandatory","Medical","Custom"]', '1004 phone preview: the categories stand as the data of the CV gives them, each once — ' + JSON.stringify(order));
+}
+ok((HTML.match(/Object\.keys\(byCat\)\.sort\(\)/g) || []).length === 0, '1004: no preview of the CV sorts the categories of documents by the alphabet');
 
 // Case 732 (smoke 11.12.2026, Pixel 7): the Review step of Experience shows the note typed on step 5; Back keeps it.
 {
