@@ -278,6 +278,27 @@ pub fn fetch_jobs(
     Ok(parsed.items)
 }
 
+/// Case 1003 (owner 25.12.2026, canon 4: «a module opens its screen at once»). A command written without `async` runs on
+/// the main thread of the app, and a phone draws no frame while that thread waits for the server: Jobs stood still for
+/// as long as `fetch_published_profiles` took. The commands of this file that can reach the network are named here;
+/// `network_off_main_thread` in `lib.rs` runs a named command on a thread that may wait.
+pub const NETWORK_COMMANDS: &[&str] = &[
+    "fetch_jobs",
+    "fetch_published_profiles",
+    "fetch_vessel_projection",
+    "fetch_recent_vessel_reviews",
+    "fetch_skipi_info_index",
+    "job_apply_click",
+    "job_hide",
+    "jobs_response_endpoint",
+    "submit_profile_response",
+    "jobs_response_receipts",
+    "jobs_my_responses",
+    "seafarer_identity_of_account",
+    "seafarer_identity_entry_state",
+    "ensure_seafarer_identity",
+];
+
 /// Published crewing matching profiles — the whole feed, for every seafarer.
 ///
 /// A SEPARATE SURFACE FROM `fetch_jobs` ABOVE, ON PURPOSE. Both sides of the
