@@ -1184,7 +1184,7 @@ function bootMobile(opts) {
   // view of the mobile shell; only a computer keeps its own.
   // The same slip sat in its three neighbours: «Back», drawing and scrolling called themselves on a phone.
   ok(/const here=\(\)=>desk\?desk\.view:mobileView;/.test(HTML) && !/const here=\(\)=>[^;]*here\(\)/.test(HTML), 'tasks/101: on a phone the profile module reads the view of the mobile shell, never itself');
-  ok(/const back=\(\)=>\{if\(desk\)\{[^}]*\}else mobileNavBack\(\);\};/.test(HTML) && /const paint=html=>\{if\(desk\)\{[^}]*\}else mobileMainHtml\(html\);\};/.test(HTML)
+  ok(/const back=\(\)=>\{if\(leaving\(back\)\)return;if\(desk\)\{[^}]*\}else mobileNavBack\(\);\};/.test(HTML) && /const paint=html=>\{if\(desk\)\{[^}]*\}else mobileMainHtml\(html\);\};/.test(HTML)
     && /const top=\(\)=>\{if\(desk\)\{[^}]*\}else mobileScrollMainTop\(\);\};/.test(HTML) && /const show=v=>\{if\(desk\)\{[^}]*\}else mobileShow\(v\);\};/.test(HTML),
     'tasks/101: on a phone «Back», drawing, scrolling and opening a view of the profile go to the mobile shell, never to themselves');
   const liveNow578 = liveNow101.replace(PROFILE_TAB_101, '');
@@ -10646,6 +10646,58 @@ ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column 
   await vm.runInContext("seafarerProfileGo('personal')", d); await efSettle();
   const deskHtml = String(desk.doc.getElementById('scr-content')?.innerHTML || '');
   ok(d.currentView === 'profile' && /<form data-edit="personal"/.test(deskHtml) && /value="P\."/.test(input(deskHtml, 'middle_name')), '1006: on a computer the hint opens the Profile tab on the same form, with what was saved');
+}
+
+// Case 1007 (owner 25.12.2026): «make it plain when the changes are saved, and rule out an unnoticed loss of edits on the
+// way out». A form of Profile is saved by its button and says «Saved»; leaving it with edits that are not saved — by
+// «Back», by the bottom bar, by the back of the phone — asks first, and leaves only on the answer «Leave without saving».
+{
+  const saved = [], toasts = [], asked = []; let answer = false;
+  const app = bootApp({ platform: 'android', invokeOverride: async (cmd, args) => {
+    if (cmd === 'get_seafarer_personal') return { first_name: 'Ivan', surname: 'Petrov', rank: 'Master' };
+    if (cmd === 'set_seafarer_personal') { saved.push(args.fields); return true; }
+    if (cmd === 'get_work_history' || cmd === 'get_documents' || cmd === 'get_packages') return [];
+    if (cmd === 'get_profile_photo_data_url') return '';
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox, doc = app.doc;
+  s.currentAccountType = 'seafarer';
+  const qs = doc.querySelector.bind(doc), painted = { querySelector: () => null };
+  doc.querySelector = (sel) => sel === '[data-profile-pilot]' ? painted : qs(sel);
+  s.showToast = (m, kind) => { toasts.push([m, kind]); };
+  s.uiConfirm = (msg, opts) => { asked.push([msg, opts]); return Promise.resolve(answer); };
+  s.FormData = class { constructor(f) { this.f = f; } getAll() { return []; } [Symbol.iterator]() { return Object.entries(this.f.one)[Symbol.iterator](); } };
+  const unsaved = () => vm.runInContext('SeafarerPilot.unsaved()', s);
+  const open = async () => { await vm.runInContext("seafarerProfileGo('personal')", s); await efSettle(); };
+  const type = () => painted.oninput({ target: { closest: (sel) => sel === 'form' ? { hasAttribute: (a) => a === 'data-edit' } : null } });
+  const tapBack = async () => { await painted.onclick({ target: { closest: (sel) => sel === '[data-sp]' ? { dataset: { sp: 'back', args: '[]' } } : null } }); await efSettle(); };
+  await open();
+  ok(unsaved() === false, '1007: a form just opened has nothing to lose');
+  await tapBack();
+  ok(asked.length === 0, '1007: «Back» from an untouched form asks nothing');
+  await open(); type();
+  ok(unsaved() === true, '1007: a typed character makes the form unsaved');
+  await tapBack();
+  ok(asked.length === 1 && s.mobileView === 'seafarerProfile/edit/personal' && unsaved() === true, '1007: «Back» with unsaved edits asks first, and «Keep editing» stays on the form');
+  ok(asked[0][0] === 'Changes on this form are not saved.' && asked[0][1].confirmLabel === 'Leave without saving' && asked[0][1].cancelLabel === 'Keep editing', '1007: the question names what will be lost and both answers — ' + JSON.stringify(asked[0]));
+  s.mobileShow('home'); await efSettle();
+  ok(asked.length === 2 && s.mobileView === 'seafarerProfile/edit/personal', '1007: the bottom bar does not take the seafarer away from unsaved edits without the question');
+  ok(s.mobileInViewBack() === true && asked.length === 3 && s.mobileView === 'seafarerProfile/edit/personal', '1007: the back of the phone is answered by the same question');
+  await efSettle(); answer = true;
+  s.mobileShow('home'); await efSettle();
+  ok(asked.length === 4 && s.mobileView === 'home' && unsaved() === false && saved.length === 0, '1007: «Leave without saving» leaves, and nothing is written');
+  await open(); type();
+  await painted.onsubmit({ preventDefault() {}, target: { dataset: { edit: 'personal', index: '' }, one: { first_name: 'Ivan', middle_name: 'P.', surname: 'Petrov' }, querySelectorAll: () => [], hasAttribute: () => false } }); await efSettle();
+  ok(saved.length === 1 && saved[0].middle_name === 'P.' && toasts.some(([m, kind]) => m === 'Saved' && kind === 'success') && asked.length === 4 && unsaved() === false, '1007: «Save» writes the form, says «Saved» and leaves without a question — ' + JSON.stringify(toasts));
+  // on a computer: another tab is not opened over unsaved edits without the question
+  const desk = bootApp({ platform: 'linux', invokeOverride: async (cmd) => cmd === 'get_seafarer_personal' ? { first_name: 'Ivan' } : (cmd === 'get_profile_photo_data_url' ? '' : (['get_work_history', 'get_documents', 'get_packages'].includes(cmd) ? [] : undefined)) });
+  await efSettle(); const d = desk.sandbox; d.currentAccountType = 'seafarer';
+  const dq = desk.doc.querySelector.bind(desk.doc), deskPainted = { querySelector: () => null }; desk.doc.querySelector = (sel) => sel === '[data-profile-pilot]' ? deskPainted : dq(sel);
+  const deskAsked = []; d.uiConfirm = (msg) => { deskAsked.push(msg); return Promise.resolve(false); };
+  await vm.runInContext("seafarerProfileGo('personal')", d); await efSettle();
+  deskPainted.oninput({ target: { closest: (sel) => sel === 'form' ? { hasAttribute: (a) => a === 'data-edit' } : null } });
+  d.showView('experience'); await efSettle();
+  ok(deskAsked.length === 1 && d.currentView === 'profile', '1007: on a computer another tab waits for the answer too');
 }
 
 // Case 732 (smoke 11.12.2026, Pixel 7): the Review step of Experience shows the note typed on step 5; Back keeps it.
