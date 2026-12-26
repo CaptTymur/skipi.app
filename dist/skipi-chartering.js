@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.26.0';
+  var VERSION = '1.26.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -441,6 +441,13 @@
         : t('Nothing passes ' + on + '.', 'Ничего не проходит с ' + on + '.');
     var lift = q && n ? t('Clear the search and the filter', 'Сбросить поиск и фильтр') : q ? t('Clear the search', 'Сбросить поиск') : t('Clear the filter', 'Сбросить фильтр');
     return esc(say) + ' <button type="button" class="scm-btn scm-small" data-qa="empty-clear-' + board + '" onclick="SkipiChartering.clearSearch(\'' + board + '\')">' + esc(lift) + '</button>';
+  }
+  // Case 1011: a form the person has typed into is not dropped by a press beside it — a row of the list, another section.
+  // `state.touched` is the form object itself: a form that was closed or replaced is no longer the one that was touched.
+  function keepForm() {
+    if (!state.touched || (state.touched !== state.form && state.touched !== state.posform)) return false;
+    toast(t('This form is not saved yet — press Save or Cancel first.', 'Эта форма ещё не сохранена — сначала нажмите «Сохранить» или «Отмена».'), 'warn');
+    return true;
   }
   function freshenMarket() { if (Date.now() - state.marketAt > MARKET_FRESH) loadMarket(true); }
   function typing() {
@@ -1938,8 +1945,11 @@
       .replace(/\s*[(\[]?\s*\bex[\s.:-]+\S[^)\]]*[)\]]?\s*$/i, ''));
     // a number in the name tells ships apart («STAR 1» / «STAR 2» with one deadweight are two ships): the letters alone do not merge them
     var numerals = clean(p.ship_name).replace(/[(\[]?\s*\bex[\s.:-]+.*$/i, '').replace(/\D+/g, ' ').trim();
+    // case 1011: «TBN» is not the name of a ship — two nameless ships are two ships, each a row of its own
+    if (imo.length !== 7 && NAMELESS.test(clean(p.ship_name))) return '';
     return imo.length === 7 ? 'imo' + imo : name ? 'n' + name + '|' + numerals + '|' + num(p.dwt) : '';
   }
+  var NAMELESS = /^(?:m\s*\/?\s*v\.?\s+)?(?:tbn|tba|tbc|tbd|to be (?:nominated|named|advised|confirmed)|no name|unnamed|n\s*\/\s*a)\.?$/i;
   function oneRowPerShip(list) {
     var by = {}, out = [];
     list.forEach(function (p) {
@@ -2823,8 +2833,9 @@
         state.oform = null; compose(offerMail(c, p, f), clean(c.ref));
       }
     },
-    set: function (kind, key, v) { if (state[kind]) { state[kind][key] = String(v == null ? '' : v); delete state.errors[key]; } },
+    set: function (kind, key, v) { if (state[kind]) { state[kind][key] = String(v == null ? '' : v); delete state.errors[key]; if (kind === 'form' || kind === 'posform') state.touched = state[kind]; } },
     open: function (id) {
+      if (keepForm()) return;
       state.form = null; state.pform = null; state.posform = null; state.pos = null; state.removing = null;
       if (typeof id === 'string') { state.market.cargoes.forEach(function (c) { if (c.id === id) { state.cargo = c; state.pairs = []; } }); noteSeen(state.cargo); rerender(); return; }
       call('get', [id], take);
@@ -2848,6 +2859,7 @@
     cancel: function () { state.wiz = null; state.form = null; state.pform = null; state.posform = null; state.vpick = null; state.errors = {}; rerender(); },
     go: function (section) {
       if (section !== 'bazar' && section !== 'book' && section !== 'circ' && section !== 'settings' && KIND_ORDER.indexOf(section) < 0) return;
+      if (section !== state.section && keepForm()) return;
       state.sform = section === 'settings' ? pick(settings(), SETTINGS_FIELDS) : null;
       state.compose = null; composeThen = null; state.oform = null;
       // Case 659: an open cargo belongs to its section — «My Circulations» never shows a card opened in Bazar,
@@ -3150,6 +3162,7 @@
     fleetSearch: function (v) { state.fq = String(v || '').slice(0, 80); rerender(); var el = root && root.querySelector && root.querySelector('[data-qa="bazar-fleet-search"]'); if (el) { el.focus(); try { el.setSelectionRange(state.fq.length, state.fq.length); } catch (e) { /* not a text field */ } } },
     toggleSource: function (x) { if (x in state.src) { state.src[x] = !state.src[x]; rerender(); freshenMarket(); } },
     openPos: function (id) {
+      if (keepForm()) return;
       var every = allPositions();
       for (var i = 0; i < every.length; i++) if (every[i].id === id) { state.pos = every[i]; state.posform = null; state.removing = null; state.cargo = null; state.pairs = []; state.form = null; state.pform = null; noteSeen(state.pos); rerender(); return; }
     },
@@ -3186,9 +3199,11 @@
       if (!f.id && circ()) body.published = true;   // a position added in «My Circulations» goes to Bazar at once
       call('savePosition', [body], function (res) {
         state.positions = res.positions || state.positions; state.posform = null; state.wiz = null;
-        if (state.pos && res.position) state.pos = res.position;
+        // case 1011: a new position is opened once it is saved — the person sees its number and that it is there
+        if (res.position && (state.pos || (!f.id && !body.published))) { state.pos = res.position; if (!f.id) { state.cargo = null; state.pairs = []; } }
         if (KINDS[state.section]) toast(t('Position added to Bazar.', 'Позиция добавлена на Базар.'), 'success');
         else if (body.published) toast(t('Published to Bazar.', 'Опубликовано на Базаре.'), 'success');
+        else if (!f.id && res.position) toast(t('Position saved', 'Позиция сохранена') + (clean(res.position.ref) ? ' · ' + clean(res.position.ref) : '') + t('. Only you see it.', '. Её видите только вы.'), 'success');
         if (body.published) matchMap('pos', res.position);
       });
     },
