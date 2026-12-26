@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.27.0';
+  var VERSION = '1.27.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -3263,6 +3263,8 @@
         state.positions = res.positions || state.positions; state.posform = null; state.wiz = null;
         // case 1011: a new position is opened once it is saved — the person sees its number and that it is there
         if (res.position && (state.pos || (!f.id && !body.published))) { state.pos = res.position; if (!f.id) { state.cargo = null; state.pairs = []; } }
+        // the home's page may stand scrolled down the long form — the card that takes its place is brought into view (case 1011, live pass 26.12.2026)
+        if (!f.id && !body.published && res.position) setTimeout(function () { var el = root && root.querySelector ? root.querySelector('[data-qa="pos-card"]') : null; if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 0);
         if (KINDS[state.section]) toast(t('Position added to Bazar.', 'Позиция добавлена на Базар.'), 'success');
         else if (body.published) toast(t('Published to Bazar.', 'Опубликовано на Базаре.'), 'success');
         else if (!f.id && res.position) toast(t('Position saved', 'Позиция сохранена') + (clean(res.position.ref) ? ' · ' + clean(res.position.ref) : '') + t('. Only you see it.', '. Её видите только вы.'), 'success');
