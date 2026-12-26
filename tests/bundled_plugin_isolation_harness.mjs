@@ -10778,6 +10778,47 @@ for (const platform of ['ios', 'linux']) {
 }
 ok(!/'View document','Открыть документ'\),'original'/.test(HTML), '1008: the old pair of look-alike names is gone');
 
+// Case 980 (owner 26.12.2026, answer 980-variant = 2, «Вариант Б — список»): on a phone Experience is a list. Every vessel is
+// a row: its side view on one waterline, as long as the vessel is long; the name with the mark of repeated contracts
+// beside it; the type and the years; the rating — or what stands in its place. «Add vessel» is a button of the summary.
+{
+  const app = bootApp({ platform: 'ios' }); await efSettle(); const s = app.sandbox;
+  const DRAW = { 9855551: { v: 1, loa: 229.8, big: [[0, -7, 229.8, -8, 216, 2, 9, 2]] } };
+  s.vdbxDrawing = (imo) => DRAW[imo] || null; s.vdbxProfile = (d) => (d && d.v === 1 ? { loa: d.loa, big: d.big } : null);
+  s.vdbxLoa = (d) => (d ? d.loa : 110); s.vdbxShipSvg = (d) => '<svg class="vdbx-svg" data-own="' + (d ? 1 : 0) + '" data-loa="' + (d ? d.loa : 110) + '"></svg>';
+  const entries = [
+    { id: 'a', vessel_name: 'SEADUTY', imo: '9855551', vessel_type: 'Bulk Carrier', position: 'Master', sign_on: '2024-01-10', sign_off: '2024-06-10' },
+    { id: 'b', vessel_name: 'SEADUTY', imo: '9855551', vessel_type: 'Bulk Carrier', position: 'Master', sign_on: '2023-01-10', sign_off: '2023-06-10' },
+    { id: 'c', vessel_name: 'ALENTEJO', imo: '9626118', vessel_type: '', position: 'Master', sign_on: '2022-01-10', sign_off: '2022-06-10' },
+    { id: 'd', vessel_name: 'OLD SHIP', imo: '', vessel_type: 'Tanker', position: 'Master', sign_on: '2019-01-10', sign_off: '2019-06-10' },
+  ];
+  for (const lang of ['en', 'ru']) {
+    s.getUiLang = () => lang; const ru = lang === 'ru';
+    const html = s.expFleetHtml(entries, s.EXP_MOBILE_CALLS);
+    const rows = html.split('<button type="button" class="exp-row').slice(1).map((r) => r.slice(0, r.indexOf('</button>')));
+    ok(/<div class="exp-list" data-qa="exp-fleet">/.test(html) && rows.length === 3 && (html.match(/data-qa="exp-ship"/g) || []).length === 3 && !/exp-ship filler/.test(html) && !/class="exp-fleet"/.test(html),
+      '980 ' + lang + ': the phone shows a list — one row per vessel, no grid and no empty berths (' + rows.length + ')');
+    ok(rows.every((r) => !/exp-ship-art|#exp-ship-ghost|href="#exp-ship"/.test(r)) && /class="exp-row-ship" data-qa="exp-ship-own" data-own="1" data-vdbx-imo="9855551" style="--vdbx-loa:231.8"><svg class="vdbx-svg" data-own="1"/.test(rows[0])
+      && /data-own="0" data-vdbx-imo="9626118" style="--vdbx-loa:112"><svg class="vdbx-svg" data-own="0"/.test(rows[1]) && /class="exp-row-ship" data-qa="exp-ship-own" data-own="0" style="--vdbx-loa:112">/.test(rows[2]),
+      '980 ' + lang + ': every vessel is drawn from the side — its own drawing by its length, a neutral side outline when there is none; no bow-on icon');
+    ok(/<span class="exp-row-top"><span class="exp-ship-name" data-exp-own-name="1">SEADUTY<\/span><span class="exp-row-badge">×2<\/span><\/span>/.test(rows[0]) && !/exp-row-badge/.test(rows[1] + rows[2]) && !/exp-ship-badge/.test(html),
+      '980 ' + lang + ': «×2» stands in the row of its vessel, beside the name');
+    ok(rows.every((r) => /class="exp-row-sub"><span data-exp-ship-type>[^<]*<\/span><span class="exp-row-years">[^<]+<\/span>/.test(r) && /class="exp-row-rate"><span class="exp-ship-stars" data-exp-ship-stars data-qa="exp-ship-stars"><\/span><span class="exp-row-note" data-exp-ship-note>[^<]+<\/span>/.test(r))
+      && />Bulk Carrier<\/span><span class="exp-row-years">2023–2024</.test(rows[0]) && !/class="exp-ship-years"/.test(rows.join('')),
+      '980 ' + lang + ': the name, the type with the years and the rating stand on their own lines in every row');
+    ok(rows[0].includes('data-exp-ship-note>' + (ru ? 'Оценить судно' : 'Rate this vessel') + '<') && rows[2].includes('data-exp-ship-note>' + (ru ? 'ИМО не указан' : 'No IMO') + '<'),
+      '980 ' + lang + ': with no rating its place says what can be done — or why there is none');
+    const head = html.slice(html.indexOf('class="exp-list-head"'), html.indexOf('class="exp-list"'));
+    ok(head.length > 0 && /data-qa="exp-ship-add" onclick="mobileShowExperienceForm\(''\)"/.test(head.replace(/&#39;|\\'/g, "'")) && head.includes(ru ? 'Добавить судно' : 'Add vessel') && head.includes(ru ? '3 судна' : '3 vessels') && !rows.join('').includes('exp-ship-add'),
+      '980 ' + lang + ': «Add vessel» is a button beside the summary, not a cell among the vessels');
+    const desk = s.expFleetHtml(entries, s.EXP_DESKTOP_CALLS);
+    ok(/<div class="exp-fleet" data-qa="exp-fleet">/.test(desk) && (desk.match(/class="exp-ship" data-qa="exp-ship"/g) || []).length === 3 && !/exp-list/.test(desk), '980 ' + lang + ': the computer keeps its row of ships');
+  }
+  ok(/\.exp-row \{[^}]*min-height:92px/.test(HTML) && /\.exp-row-art \{[^}]*width:150px[^}]*align-items:flex-end[^}]*border-bottom:/.test(HTML) && /\.exp-row-ship \{[^}]*width:clamp\(90px, calc\(60px \+ var\(--vdbx-loa, 112\) \* 0\.25px\), 150px\)/.test(HTML),
+    '980: the rows are of one height, the vessels stand on one waterline, and the length of a drawing follows the length of the vessel (90 to 150 px)');
+  ok(/\.exp-row-rate \.exp-ship-stars:not\(:empty\) \+ \.exp-row-note \{ display:none; \}/.test(HTML), '980: a rating takes the place of the note, the line itself never goes');
+}
+
 // Case 1004 (owner 26.12.2026): «the order of the documents in the CV is not clear» — the preview sorted the categories by
 // the alphabet (Bulk Carrier Specific, Custom, Medical, Passport, …). The order comes with the data of the CV (identity →
 // licence → STCW → training → medical → own); the preview keeps it.
