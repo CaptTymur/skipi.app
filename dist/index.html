@@ -9463,7 +9463,10 @@ const SeafarerPilot = (() => {
         const v=records(k)[i];if(!v)return empty();
         let h='<div class="sp-panel"><h2>'+e(recordName(k,v))+'</h2><p class="sp-muted">'+e(recordSub(k,v))+'</p></div>'+dataRows(fields[k],v);
         // A document of the vault is edited, scanned and recognised on its own card in Documents.
-        if(k==='doc'&&mode==='vault')return h+(attached(v)?button(t('View document','Открыть документ'),'original',[i]):'')+(v.id?button(t('Open in Documents','Открыть в «Документах»'),'legacyDoc',[v.id]):'');
+        // Case 1008 (owner 25.12.2026): on a computer both buttons opened the same card of Documents, which shows the file too —
+        // one button stays. On a phone one shows the file and the other opens the card where the document is changed.
+        if(k==='doc'&&mode==='vault')return h+(desk?(v.id?button(t('Open in Documents','Открыть в «Документах»'),'legacyDoc',[v.id]):'')
+            :(attached(v)?button(t('View the file','Посмотреть файл'),'original',[i]):'')+(v.id?button(t('Change in Documents','Изменить в «Документах»'),'legacyDoc',[v.id]):''));
         h+=button(t('Edit','Изменить'),'go',['edit',k,i]);
         // A contract, a shore job, an education entry or a language can be taken out of the profile.
         if(['sea','shore','education','language'].includes(k))h+=button(t('Delete','Удалить'),'remove',[k,i],'sp-btn outline');
