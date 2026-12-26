@@ -9296,7 +9296,18 @@ const SeafarerPilot = (() => {
     let desk=null;
     const here=()=>desk?desk.view:mobileView;
     const show=v=>{if(desk){desk.trail.push(desk.view);desk.view=v;render();}else mobileShow(v);};
-    const back=()=>{if(desk){desk.view=desk.trail.pop()||root;render();}else mobileNavBack();};
+    // Case 1007 (owner 25.12.2026): «rule out an unnoticed loss of edits on the way out». A form that was typed in is
+    // unsaved until its button is pressed; every way out of it asks first and goes on only by «Leave without saving».
+    let dirty=false;
+    const touched=ev=>{const f=ev&&ev.target&&ev.target.closest&&ev.target.closest('form');if(f&&(f.hasAttribute('data-edit')||f.hasAttribute('data-header')))dirty=true;};
+    function leaving(next){
+        if(!dirty)return false;
+        uiConfirm(t('Changes on this form are not saved.','Изменения в этой форме не сохранены.'),{confirmLabel:t('Leave without saving','Выйти без сохранения'),cancelLabel:t('Keep editing','Продолжить'),danger:true})
+            .then(yes=>{if(yes){dirty=false;next();}});
+        return true;
+    }
+    const saved=()=>{dirty=false;showToast(t('Saved','Сохранено'),'success');};
+    const back=()=>{if(leaving(back))return;if(desk){desk.view=desk.trail.pop()||root;render();}else mobileNavBack();};
     const paint=html=>{if(desk){const el=document.getElementById('scr-content');el.innerHTML='<div class="sp-desk">'+html+'</div>';}else mobileMainHtml(html);};
     const top=()=>{if(desk){const el=document.getElementById('scr-content');if(el)el.scrollTop=0;}else mobileScrollMainTop();};
     const elsewhere=v=>{stale=true;if(desk)showView({add:'files',doc:'files',experience:'experience',packages:'packages',dispatch:'dispatch',cv:'cv'}[v]||'files');else mobileShow(v);};
@@ -9720,7 +9731,7 @@ const SeafarerPilot = (() => {
                 try{await store(k,vals);}catch(err){return failed(err);}
                 Object.assign(m.person,vals);
             }
-            back();return;
+            saved();back();return;
         }
         if(form.hasAttribute('data-header')){
             const picked=files.get(form.dataset.photoKey);
@@ -9728,7 +9739,7 @@ const SeafarerPilot = (() => {
                 try{await invoke('upload_profile_photo_bytes',{fileName:picked.file.name||'photo.jpg',dataBase64:await mobileReadFileAsBase64(picked.file)});}catch(err){return failed(err);}
             }
             try{await store('header',{status:vals.status||'',show_rank:vals.showRank?'1':'0',avatar_kind:vals.avatarKind||'',avatar_stripes:m.stripes||'',avatar_loop:vals.loop||''});}catch(err){return failed(err);}
-            Object.assign(m,{photo:files.get(form.dataset.photoKey)?.url||m.photo,status:vals.status,showRank:!!vals.showRank,avatarKind:vals.avatarKind,loop:vals.loop});back();return;
+            Object.assign(m,{photo:files.get(form.dataset.photoKey)?.url||m.photo,status:vals.status,showRank:!!vals.showRank,avatarKind:vals.avatarKind,loop:vals.loop});saved();back();return;
         }
         if(form.hasAttribute('data-scan')){
             if(form.dataset.scan==='example')m.docs.push({...scan.target,...vals});
@@ -9775,6 +9786,7 @@ const SeafarerPilot = (() => {
     }
     async function change(ev){
         if(!active())return;
+        touched(ev);
         const input=ev.target;
         if(input.closest('.sp-ships')){
             const choices=[...input.closest('.sp-ships').querySelectorAll('input')],full=choices.filter(c=>c.checked).length>=5;
@@ -9909,10 +9921,10 @@ const SeafarerPilot = (() => {
         const top=p?'<div class="sp-top">'+button('‹ '+t('Back','Назад'),'back')+'<h3>'+e(heading||title('docs'))+'</h3></div>':'';
         if(!desk)mobileSetSub(t('Seafarer profile','Профиль моряка'));
         paint('<section class="sp-pilot" data-profile-pilot>'+top+page(parts)+'</section>');
-        const el=document.querySelector('[data-profile-pilot]');el.onclick=click;el.onchange=change;el.onsubmit=submit;
+        const el=document.querySelector('[data-profile-pilot]');el.onclick=click;el.onchange=change;el.onsubmit=submit;el.oninput=touched;dirty=false;
         if(!p){const a=el.querySelector('[aria-selected=true]');if(a)a.parentNode.scrollLeft=a.offsetLeft-(a.parentNode.clientWidth-a.offsetWidth)/2;}
     }
-    return {render,isView,dataMode(){return mode;},open(){if(!seafarerProfileOpen())return;desk=null;stale=true;mobileShow(root);},
+    return {render,isView,dataMode(){return mode;},unsaved(){return dirty;},leaving,open(){if(!seafarerProfileOpen())return;desk=null;stale=true;mobileShow(root);},
         // Case 1006 (owner 25.12.2026): the profile of a seafarer has one place. A hint that used to open the form in Settings
         // opens the profile here — on the form of the section it is about, when it names one.
         edit(k){
@@ -10693,6 +10705,8 @@ function mobileScrollMainTop(){
     try{window.scrollTo(0,0);}catch(e){}
 }
 function mobileShow(view){
+    // Case 1007: a form of Profile with unsaved edits is not left without the question
+    if(typeof SeafarerPilot!=='undefined'&&SeafarerPilot.leaving(function(){mobileShow(view);}))return;
     mobileView=view||'home';
     // R2 (M8): leaving Apps unmounts an open plugin through the host's single
     // unmount entry — no plugin keeps running behind another module.
@@ -13995,6 +14009,7 @@ function mobileNavStepBack(isOurs){
 // history.back() then would walk out of the app).
 // The inner Back step of the open screen, if it has one: true when the step was taken.
 function mobileInViewBack(){
+    if(typeof SeafarerPilot!=='undefined'&&SeafarerPilot.leaving(function(){mobileNavBack();}))return true;   // case 1007
     if(mobileView==='experience'&&typeof mobileExperienceWizardState!=='undefined'&&mobileExperienceWizardState&&mobileExperienceWizardState.step>1){mobileExperienceBack();return true;}
     if(mobileView==='ports'&&window.SkipiPortDb&&typeof window.SkipiPortDb.current==='function'&&window.SkipiPortDb.current()){window.SkipiPortDb.back();return true;}
     return false;
@@ -29101,6 +29116,7 @@ function docStatusRank(d){
     return 1;
 }
 function showView(v, opts){
+    if(typeof SeafarerPilot!=='undefined'&&SeafarerPilot.leaving(function(){showView(v,opts);}))return;   // case 1007
     opts=opts||{};
     if(v==='vessels'&&!opts.fromJob&&!opts.fromExperience){
         vesselDbJobContext=null;
