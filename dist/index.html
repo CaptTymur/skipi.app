@@ -3677,7 +3677,7 @@ async function renderCareerCompassPanel(profile,uploadedDocs){
     h+='<div class="compass-pill accent">'+esc(compassText('private','приватно'))+'</div>';
     h+='</div>';
     h+='<div class="compass-grid">';
-    h+='<div class="compass-card action" onclick="openSettings(\'seafarer\')"><div class="compass-kicker">'+esc(compassText('Profile signal','Сигнал профиля'))+'</div><h3>'+esc(rank)+' / '+esc(vessel)+'</h3><p>'+esc(compassText('Documents, CV and application sender are connected locally. Profile quality controls how much of Skipi is available to you.','Документы, CV и рассылка связаны локально. Качество профиля определяет, сколько возможностей открывает Skipi.'))+'</p><div class="compass-row"><span>'+esc(docsCount)+' '+esc(compassText('documents','документов'))+'</span><span class="compass-pill '+(pct>=85?'ok':'warn')+'">'+pct+'%</span></div></div>';
+    h+='<div class="compass-card action" onclick="seafarerProfileGo(\'preferences\')"><div class="compass-kicker">'+esc(compassText('Profile signal','Сигнал профиля'))+'</div><h3>'+esc(rank)+' / '+esc(vessel)+'</h3><p>'+esc(compassText('Documents, CV and application sender are connected locally. Profile quality controls how much of Skipi is available to you.','Документы, CV и рассылка связаны локально. Качество профиля определяет, сколько возможностей открывает Skipi.'))+'</p><div class="compass-row"><span>'+esc(docsCount)+' '+esc(compassText('documents','документов'))+'</span><span class="compass-pill '+(pct>=85?'ok':'warn')+'">'+pct+'%</span></div></div>';
     h+='<div class="compass-card action" onclick="showView(\'experience\')"><div class="compass-kicker">'+esc(compassText('Trust layer','Trust layer'))+'</div><h3>'+esc(verifiedLabel)+'</h3><p>'+esc(compassText('Verified identity stays internal; external intelligence is aggregated and source-protected.','Проверка личности остаётся внутри; наружу выходит только агрегированный и защищённый сигнал.'))+'</p><div class="compass-row"><span>'+esc(workCount)+' '+esc(compassText('sea service entries','записей Sea Service'))+'</span><span class="compass-pill '+verifiedClass+'">'+esc(verifiedReady?'likely':'pending')+'</span></div></div>';
     h+='<div class="compass-card action" onclick="showView(\'vessels\')"><div class="compass-kicker">'+esc(compassText('Vessel context','Контекст судна'))+'</div><h3>'+esc(compassText('Entity confidence','Уверенность по сущностям'))+'</h3><p>'+esc(compassText('Vessel is the hard IMO entity. Managers, owners and fleet clusters are shown as confirmed, likely, inferred, or unknown.','Судно является жёсткой IMO-сущностью. Менеджеры, владельцы и fleet clusters показываются как confirmed, likely, inferred или unknown.'))+'</p><div class="compass-row"><span>'+esc(vesselConfidence)+'</span><span class="compass-pill accent">IMO</span></div></div>';
     h+='</div>';
@@ -5101,9 +5101,8 @@ function notifAct(el,kind,imo,name){
     }else if(kind==='vessel'){
         if(typeof isMobileMode==='function'&&isMobileMode())mobileOpenVesselFromExperience('',imo,name); else openVesselFromExperience('',imo,name);
     }else if(kind==='rank'){
-        // case 926: straight to the rank of the seafarer's profile
-        openSettings('seafarer');
-        setTimeout(function(){ try{ var f=document.getElementById('sp-rank'); if(f){ if(f.scrollIntoView)f.scrollIntoView({block:'center'}); if(f.focus)f.focus(); } }catch(e){} },250);
+        // case 926: straight to the rank of the seafarer's profile (case 1006: it is in Profile → Preferences)
+        seafarerProfileGo('preferences');
     }else if(kind==='sea'){
         // case 930: straight to Experience, where a sea-service record is added
         if(typeof isMobileMode==='function'&&isMobileMode())mobileShow('experience'); else showView('experience');
@@ -9207,10 +9206,11 @@ const PilotProfileData = (() => {
     };
     const fields = {
         personal:[
-            ['first_name','First name','Имя'],['surname','Last name','Фамилия'],['location','Current location','Местонахождение'],
+            ['first_name','First name','Имя'],['middle_name','Middle name','Отчество'],['surname','Last name','Фамилия'],['location','Current location','Местонахождение'],
             ['home_address','Address','Адрес'],['date_of_birth','Date of birth','Дата рождения','date'],
             ['place_of_birth','Place of birth','Место рождения'],['nationality','Nationality','Гражданство','nationality'],
-            ['marital_status','Family status','Семейное положение',['Single','Married','Divorced','Widowed']],['nearest_airport','Preferred airports','Предпочитаемые аэропорты','airport']
+            ['marital_status','Family status','Семейное положение',['Single','Married','Divorced','Widowed']],['children_count','Children','Дети','number'],
+            ['nearest_airport','Preferred airports','Предпочитаемые аэропорты','airport'],['nearest_intl_airport','Nearest international airport','Ближайший международный аэропорт','airport']
         ],
         // Owner 13.12.2026: the language is chosen from a list, and every level code says what it means.
         language:[['language','Language','Язык',['English','Arabic','Bengali','Bulgarian','Burmese','Chinese','Croatian','Dutch','Estonian','Filipino (Tagalog)','French','Georgian','German','Greek','Hindi','Indonesian','Italian','Japanese','Korean','Latvian','Lithuanian','Norwegian','Polish','Portuguese','Romanian','Russian','Spanish','Turkish','Ukrainian','Vietnamese']],
@@ -9229,9 +9229,11 @@ const PilotProfileData = (() => {
             ['start','Start date','Начало обучения','month'],['end','End date','Окончание обучения','month']],
         measurements:[['height_cm','Height (cm)','Рост (см)','number'],['weight_kg','Weight (kg)','Вес (кг)','number'],
             ['shoe_size_eu','Working shoes size (EU)','Размер обуви (EU)'],['coverall_size','Working clothes size','Размер спецодежды']],
-        preferences:[['preferred_vessel_types','Preferred ship types','Типы судов','ships'],['min_salary','Salary expectations (USD)','Желаемая зарплата (USD)','number'],
+        preferences:[['preferred_vessel_types','Preferred ship types','Типы судов','ships'],['min_salary','Salary expectations','Желаемая зарплата','number'],
+            ['currency','Salary currency','Валюта зарплаты',['USD','EUR','GBP','CHF','JPY','AUD','NOK','SEK','DKK']],
             ['rank','Desired position','Желаемая должность'],['available_from','Available from','Готов к посадке','date']],
-        contact:[['email','Work email','Рабочая почта','email'],['phones','Phone number','Телефон','tel']],
+        contact:[['email','Work email','Рабочая почта','email'],['phones','Phone number','Телефон','tel'],
+            ['preferred_messenger','Messenger on this number','Мессенджер на этом номере',['WhatsApp','Telegram','Viber','Signal','Other']]],
         kin:[['next_of_kin_name','Full name','Имя и фамилия'],['next_of_kin_relation','Relationship','Кем приходится'],
             ['next_of_kin_phone','Phone number','Телефон','tel'],['kin_address','Address','Адрес']],
         doc:[['title','Document type','Вид документа'],['category','Category','Категория'],['doc_number','Document number','Номер документа'],
@@ -9695,7 +9697,7 @@ const SeafarerPilot = (() => {
             return;
         }
         const sent={...vals};delete sent.email;
-        if(k==='preferences'&&sent.min_salary)sent.currency='USD';
+        if(k==='preferences'&&sent.min_salary&&!sent.currency)sent.currency='USD';
         return invoke('set_seafarer_personal',{fields:sent});
     }
     const failed=err=>showToast(t('Not saved: ','Не сохранено: ')+String(err),'error');
@@ -9911,6 +9913,14 @@ const SeafarerPilot = (() => {
         if(!p){const a=el.querySelector('[aria-selected=true]');if(a)a.parentNode.scrollLeft=a.offsetLeft-(a.parentNode.clientWidth-a.offsetWidth)/2;}
     }
     return {render,isView,dataMode(){return mode;},open(){if(!seafarerProfileOpen())return;desk=null;stale=true;mobileShow(root);},
+        // Case 1006 (owner 25.12.2026): the profile of a seafarer has one place. A hint that used to open the form in Settings
+        // opens the profile here — on the form of the section it is about, when it names one.
+        edit(k){
+            if(!seafarerProfileOpen())return;
+            const to=fields[k]&&sections[k]?[root,'edit',k].join('/'):root;
+            if(typeof isMobileMode==='function'&&isMobileMode()){desk=null;stale=true;mobileShow(to);return;}
+            showView('profile');if(desk&&to!==root)show(to);
+        },
         desktop(){if(!seafarerProfileOpen())return;desk={view:root,trail:[]};stale=true;document.getElementById('scr-content').style.display='';updateTabs(t('Seafarer profile','Профиль моряка'));render();},left(){stale=true;},openExampleCv(){if(!profilePilotAllowed)return;mode='example';go('cv');},reset(){reset();pendingDoc=null;scan=null;}};
 })();
 
@@ -10063,6 +10073,11 @@ const JobsReview=(()=>{
 // Experience, Packages and Mailing modules stay beside it. `profilePilotAllowed` now covers only what is still
 // a pilot for the named account: the Jobs feed, the review journeys and the example source of the profile.
 function seafarerProfileOpen(){return isSeafarerVault();}
+// Case 1006 (owner 25.12.2026): «the only way in for a seafarer is Profile». Every hint about the profile comes here.
+function seafarerProfileGo(section){
+    if(seafarerProfileOpen()&&typeof SeafarerPilot!=='undefined'){ SeafarerPilot.edit(section||''); return; }
+    openSettings('seafarer');
+}
 var profilePilotAllowed=false;
 // The pilot account is named by the SHA-256 of its lower-case address: the address itself never ships in the page.
 var PROFILE_PILOT_ACCOUNT='22a8b33efdc3f680e4be32d124a9b444a20e59a295eee8de9ab05a960d59fa3c';
@@ -10892,7 +10907,7 @@ function mobileInfoSalaryCard(band,sp,profile,payload){
         h+='<div class="mobile-card-title">'+mobileEsc(ru?'Salary Index пока недоступен':'Salary Index not available yet')+'</div>';
         h+='<div class="mobile-card-sub">'+mobileEsc(ru?'Skipi не нашёл достаточную агрегированную выборку для текущей должности и типа судна. Проверьте, что профиль заполнен, или откройте skipi.info.':'Skipi could not find enough aggregate observations for the current rank and vessel type. Check the profile fields or open skipi.info.')+'</div>';
         h+=mobileInfoProfileKeyHtml(sp,profile,payload);
-        h+='<div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-outline" type="button" onclick="openSettings(\'seafarer\')">'+mobileEsc(ru?'Профиль':'Profile')+'</button><button class="btn btn-outline" type="button" onclick="openInformationSource(SKIPI_INFO_SITE_URL)">skipi.info</button></div>';
+        h+='<div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-outline" type="button" onclick="seafarerProfileGo()">'+mobileEsc(ru?'Профиль':'Profile')+'</button><button class="btn btn-outline" type="button" onclick="openInformationSource(SKIPI_INFO_SITE_URL)">skipi.info</button></div>';
         h+='</div>';
         return h;
     }
@@ -11657,7 +11672,7 @@ async function renderMobileCv(){
         if(missing){
             // Case 973: the empty fields are filled right here, in the seafarer's profile - the phone no longer sends him to a computer
             if(seafarerProfileOpen()&&typeof SeafarerPilot!=='undefined')h+='<button class="btn btn-outline" type="button" data-qa="mobile-cv-fill" style="width:100%;min-height:44px;margin-bottom:10px;" onclick="SeafarerPilot.open()">'+mobileEsc(ru?'Заполнить пустые поля':'Fill in the empty fields')+'</button>';
-            else h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Часть полей заполняется на десктопе: Settings → Seafarer profile':'Some fields are filled on desktop: Settings → Seafarer profile')+'</div>';
+            else h+='<div class="mobile-cv-note">'+mobileEsc(ru?'Пустые поля заполняются в профиле: Profile':'The empty fields are filled in your profile: Profile')+'</div>';
         }
         var layout=mobileCvLayout();
         if(mobileCvLayoutsAvailable())h+=mobileCvLayoutTabsHtml(layout,ru);
@@ -14913,7 +14928,7 @@ function renderMobileMenu(){
     var ru=getUiLang()==='ru';
     var tpl=document.getElementById('mobile-home-modules-tpl');
     var hoodBar=typeof hoodTabsOn==='function'&&hoodTabsOn()?hoodRail():null;
-    var entry=seafarerProfileOpen()&&!(hoodBar&&hoodBar.indexOf('profile')>=0)?mobileHomeActionHtml('⚓',ru?'Профиль моряка':'Seafarer profile',ru?'Анкета, стаж, документы, CV и рассылка':'Personal details, sea service, documents, CV and mailing',"SeafarerPilot.open()"):'';
+    var entry='';   // case 1006: the profile has no card on Home — its one way in is Profile in the bottom bar
     if(profilePilotAllowed&&!(hoodBar&&hoodBar.indexOf('jobs')>=0))entry+=mobileHomeActionHtml('⚓',ru?'Работа · пилот':'Jobs · pilot',ru?'На конкретное судно и постоянный подбор':'Vessel openings and standing searches',"mobileShow('jobsPilot')");
     // tasks/105: Profile and Jobs standing in the bottom bar are not repeated on the Home grid.
     // Owner 14.12.2026: the two pilot tiles are one height, whatever their second line takes.
@@ -15743,7 +15758,7 @@ function mobileRenderProfileMissing(){
             h+='</ul><div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-accent mobile-grow" type="button" onclick="mobileShow(\'add\')">'+mobileSetupText('Add document','Добавить документ')+'</button></div>';
         }
     }
-    h+='<div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-outline" type="button" onclick="openSettings(\'seafarer\')">'+mobileSetupText('Profile','Профиль')+'</button><button class="btn btn-outline" type="button" onclick="mobileShow(\'docs\')">'+mobileSetupText('Documents','Документы')+'</button></div>';
+    h+='<div class="mobile-actions" style="margin-top:12px;"><button class="btn btn-outline" type="button" onclick="seafarerProfileGo()">'+mobileSetupText('Profile','Профиль')+'</button><button class="btn btn-outline" type="button" onclick="mobileShow(\'docs\')">'+mobileSetupText('Documents','Документы')+'</button></div>';
     host.innerHTML=h;
 }
 function renderMobileProfile(){
@@ -17688,13 +17703,13 @@ function closeReadyProfileRequired(){
 }
 function openReadyProfileSettings(){
     closeReadyProfileRequired();
-    openSettings('seafarer');
+    seafarerProfileGo();
 }
 function openReadinessTarget(target){
     closeReadyProfileRequired();
     if(target==='documents')showView('files');
     else if(target==='experience')showView('experience');
-    else openSettings('seafarer');
+    else seafarerProfileGo();
 }
 function readyProfileMissingListHtml(missing){
     missing=missing||[];
@@ -33347,7 +33362,7 @@ function jobsCvStepBody(pid, missing){
 var jobsCvReturnTo='';
 function jobsCvGo(place, pid){
     jobsCvReturnTo=String(pid||'');
-    if(place==='profile'){ openSettings('seafarer'); return; }
+    if(place==='profile'){ seafarerProfileGo(); return; }
     var mobile=typeof isMobileMode==='function'&&isMobileMode();
     if(place==='documents'){ if(mobile)mobileShow('docs'); else showView('files'); return; }
     if(place==='experience'){ if(mobile)mobileShow('experience'); else showView('experience'); }
@@ -36282,7 +36297,7 @@ async function showDispatch(){
         h+='<div style="border:1px solid var(--orange);border-radius:8px;padding:14px 16px;margin-bottom:14px;background:var(--bg);">';
         h+='<div style="font-weight:700;margin-bottom:6px;">'+esc(ru?'Пока нечего рассылать':'Nothing to send yet')+'</div>';
         h+='<div style="font-size:12px;color:var(--text2);line-height:1.45;">'+esc(ru?'Заполните профиль/CV или загрузите документы. После этого здесь можно будет подготовить рассылку и пакеты для крюингов.':'Complete your profile/CV or upload documents. Then this module can prepare mailings and document packages for crewings.')+'</div>';
-        h+='<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline btn-sm" onclick="openSettings(\'seafarer\')">'+esc(ru?'Профиль':'Profile')+'</button><button class="btn btn-outline btn-sm" onclick="showView(\'files\')">'+esc(ru?'Документы':'Documents')+'</button></div>';
+        h+='<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline btn-sm" onclick="seafarerProfileGo()">'+esc(ru?'Профиль':'Profile')+'</button><button class="btn btn-outline btn-sm" onclick="showView(\'files\')">'+esc(ru?'Документы':'Documents')+'</button></div>';
         h+='</div>';
     }
     if(dispatchWizardStep==='choose'){
