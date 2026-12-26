@@ -107,6 +107,43 @@ pub(crate) fn base64_encode(data: &[u8]) -> String {
     data_encoding::BASE64.encode(data)
 }
 
+/// Case 1003 (owner 25.12.2026): the commands outside `commands/jobs.rs` that can reach the network and are written
+/// without `async` - the messages and the claim of the seafarer's identity.
+const NETWORK_COMMANDS_ELSEWHERE: &[&str] = &[
+    "messaging_proof",
+    "register_my_pubkey",
+    "register_my_identity_pubkey",
+    "send_encrypted_message",
+    "apply_via_e2e",
+    "fetch_messages",
+    "upload_encrypted_attachment",
+    "download_encrypted_attachment",
+    "claim_seafarer_identity",
+];
+
+/// Case 1003 (owner 25.12.2026, canon 4): a command written without `async` runs where it was received - on the main
+/// thread, the one that draws the screen. A named command, one that waits for the server, runs on a thread that may
+/// wait instead, and answers the page from there; any other command runs as before.
+fn network_off_main_thread<F>(handler: F) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
+where
+    F: Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
+{
+    let handler = std::sync::Arc::new(handler);
+    move |invoke| {
+        let command = invoke.message.command().to_string();
+        let command = command.as_str();
+        if commands::jobs::NETWORK_COMMANDS.contains(&command) || NETWORK_COMMANDS_ELSEWHERE.contains(&command) {
+            let handler = handler.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                handler(invoke);
+            });
+            true
+        } else {
+            handler(invoke)
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use commands::{
@@ -139,7 +176,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(network_off_main_thread(tauri::generate_handler![
             // Vault lifecycle
             vault::get_vault_types,
             vault::get_last_vault,
@@ -470,7 +507,7 @@ pub fn run() {
             review::get_or_create_review_pubkey,
             review::compute_local_experience_hash,
             review::record_local_vessel_review,
-        ])
+        ]))
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -5659,6 +5659,56 @@ section('Case 839 (owner 23.12.2026): Jobs opens at once on the board kept on th
   const list = app.document.getElementById('pj-results').innerHTML;
   ok(list.includes('kept-job') && !list.includes('jobs-feed-error') && !list.includes('jobs-feed-loading'), '839-16 the tabbed Jobs shows the kept board with no network — ' + list.slice(0, 100));
 }
+// Case 1003 (owner 25.12.2026, canon 4: «a module opens its screen at once»). A command written without `async` runs on
+// the main thread of the app, and a phone draws no frame while that thread waits: Jobs stood still for as long as the
+// server took to answer `fetch_published_profiles`. So every such command that can reach the network (its own body, or
+// a function of the same file it calls) is named in a list, and the commands of the lists run off the main thread.
+{
+  const bodyFrom = (src, at) => {
+    const open = src.indexOf('{', at);
+    let depth = 0;
+    for (let i = open; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1);
+    }
+    return '';
+  };
+  const reaching = [];
+  for (const [, src] of allRustSrc) {
+    const fns = new Map();
+    const commands = [];
+    const re = /((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([a-z]+\))?\s+)?(async\s+)?fn\s+([A-Za-z0-9_]+)\s*(?:<[^>{]*>)?\s*\(/g;
+    let m;
+    while ((m = re.exec(src))) {
+      fns.set(m[3], (fns.get(m[3]) || '') + bodyFrom(src, re.lastIndex));
+      if (/tauri::command/.test(m[1]) && !m[2]) commands.push(m[3]);
+    }
+    const net = new Set([...fns].filter(([, body]) => body.includes('reqwest')).map(([name]) => name));
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [name, body] of fns) {
+        if (net.has(name)) continue;
+        if ([...net].some((n) => new RegExp('\\b' + n + '\\s*(?:::<[^>]*>)?\\(').test(body))) { net.add(name); grew = true; }
+      }
+    }
+    for (const name of new Set(commands)) if (net.has(name)) reaching.push(name);
+  }
+  const listed = new Set();
+  for (const src of [jobsRs, libRs]) {
+    const m = src.match(/const NETWORK_COMMANDS[A-Z_]*: &\[&str\] = &\[([^\]]*)\]/);
+    if (m) for (const q of m[1].match(/"[a-z0-9_]+"/g) || []) listed.add(q.slice(1, -1));
+  }
+  ok(reaching.includes('fetch_published_profiles') && reaching.includes('register_my_pubkey') && reaching.length >= 20,
+    `1003-1 the commands that wait for the network on the main thread are found (${reaching.length})`);
+  const unlisted = reaching.filter((n) => !listed.has(n));
+  ok(unlisted.length === 0, `1003-2 each of them is named to run off the main thread — not named: ${unlisted.join(', ') || 'none'}`);
+  ok(/\.invoke_handler\(network_off_main_thread\(tauri::generate_handler!\[/.test(libRs),
+    '1003-3 the handler of the app is wrapped: a named command does not run where it was received');
+  const wrap = (libRs.match(/fn network_off_main_thread[\s\S]*?\n}\n/) || [''])[0];
+  ok(/jobs::NETWORK_COMMANDS\.contains\(&command\)/.test(wrap) && /NETWORK_COMMANDS_ELSEWHERE\.contains\(&command\)/.test(wrap)
+    && /tauri::async_runtime::spawn_blocking\(move \|\| \{\s*handler\(invoke\);/.test(wrap) && /else \{\s*handler\(invoke\)\s*\}/.test(wrap),
+    '1003-4 a named command goes to a thread that may wait; any other command runs as before');
+}
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));
