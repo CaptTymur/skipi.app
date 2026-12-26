@@ -14675,6 +14675,15 @@ function homeVoyageFlag(value){
     var k=homeAboard()?'aboard':'ashore';
     if(/^\d{4}-\d\d-\d\d$/.test(String(value||'')))o[k]=value; else delete o[k];
     try{localStorage.setItem(HOME_VOYAGE_KEY,JSON.stringify(o));}catch(e){}
+    // Case 1002 (owner 25.12.2026): an iPhone sets a date the moment its calendar opens and again at every tap in it. A
+    // scene painted anew took the field — and the calendar with it — away before a date could be picked. While the field is
+    // the one in use, everything around it is painted and the field itself stays.
+    var f=document.getElementById('hv-date');
+    if(f&&document.activeElement===f){
+        var p=homeVoyageParts(),tx=document.getElementById('hv-text'),tr=document.getElementById('hv-track'),cl=document.getElementById('hv-clear');
+        if(tx)tx.innerHTML=p.text; if(tr)tr.innerHTML=p.track; if(cl)cl.innerHTML=p.clear;
+        return;
+    }
     homeScenePaint();
 }
 function homeVoyageData(){
@@ -14691,7 +14700,7 @@ function homeVoyageData(){
     return {today:today,aboard:aboard,past:past,docs:docs,flag:flag,since:since,lastOff:last&&last.b!==null?last.b:null,
         min:Math.max(today-760,past.length?past[0].a-20:today-120),max:today+400};
 }
-function homeVoyageHtml(){
+function homeVoyageParts(){
     var ru=homeRu(),v=homeVoyageData(),K=1.2,PAD=40,W=Math.round((v.max-v.min)*K+PAD*2),off=false; try{off=!!netOffline;}catch(e){}
     function x(d){ return Math.round(((d-v.min)*K+PAD)*10)/10; }
     function days(n){ return ru?n+' '+homePlural(n,'день','дня','дней'):n+(n===1?' day':' days'); }
@@ -14724,11 +14733,18 @@ function homeVoyageHtml(){
     if(v.flag!==null)g+='<path d="M'+x(v.flag)+' 96V34" stroke="#FFB454" stroke-width="2"></path><path d="M'+x(v.flag)+' 34l18 6-18 6z" fill="#FFB454"></path><text x="'+(x(v.flag)+6)+'" y="60" font-size="12" font-weight="600" fill="#FFB454">'+mobileEsc(homeDateText(v.flag))+'</text>';
     var min=new Date(v.today*864e5).toISOString().slice(0,10),max=new Date(v.max*864e5).toISOString().slice(0,10);
     var label=v.aboard?(ru?'Дата списания':'Sign-off date'):(ru?'Готов в рейс с даты':'Ready to sail from');
-    return '<div class="hv" data-qa="home-voyage"><div class="hv-head">'+homeWhereHtml('hv-where')+(off?'<span class="hv-off" role="status" data-qa="home-offline">'+mobileEsc(homeStatusText())+'</span>':'')+'</div>'
-        +'<div class="hv-text"><p class="hv-kick" data-qa="home-voyage-kick">'+mobileEsc(kick)+'</p><h2 data-qa="home-voyage-head">'+mobileEsc(head)+'</h2><p data-qa="home-voyage-line">'+mobileEsc(line)+'</p></div>'
-        +'<div class="hv-track" id="hv-track" data-today="'+x(v.today)+'" tabindex="0" role="img" aria-label="'+mobileEsc(ru?'Линия времени: контракты, сегодня, сроки документов':'The line of time: contracts, today, document validity')+'"><svg width="'+W+'" height="130" viewBox="0 0 '+W+' 130" aria-hidden="true" style="display:block">'+g+'</svg></div>'
-        +'<div class="hv-date"><label for="hv-date">'+mobileEsc(label)+'</label><input type="date" id="hv-date" data-qa="home-voyage-date" min="'+min+'" max="'+max+'" value="'+mobileEsc(homeVoyageDate())+'" onchange="homeVoyageFlag(this.value)">'
-        +(v.flag!==null?'<button type="button" class="hv-clear" data-qa="home-voyage-clear" onclick="homeVoyageFlag(\'\')">'+mobileEsc(ru?'Убрать':'Clear')+'</button>':'')+'</div></div>';
+    return {v:v,off:off,label:label,min:min,max:max,
+        text:'<p class="hv-kick" data-qa="home-voyage-kick">'+mobileEsc(kick)+'</p><h2 data-qa="home-voyage-head">'+mobileEsc(head)+'</h2><p data-qa="home-voyage-line">'+mobileEsc(line)+'</p>',
+        track:'<svg width="'+W+'" height="130" viewBox="0 0 '+W+' 130" aria-hidden="true" style="display:block">'+g+'</svg>',today:x(v.today),
+        clear:v.flag!==null?'<button type="button" class="hv-clear" data-qa="home-voyage-clear" onclick="homeVoyageFlag(\'\')">'+mobileEsc(ru?'Убрать':'Clear')+'</button>':''};
+}
+function homeVoyageHtml(){
+    var p=homeVoyageParts(),ru=homeRu();
+    return '<div class="hv" data-qa="home-voyage"><div class="hv-head">'+homeWhereHtml('hv-where')+(p.off?'<span class="hv-off" role="status" data-qa="home-offline">'+mobileEsc(homeStatusText())+'</span>':'')+'</div>'
+        +'<div class="hv-text" id="hv-text">'+p.text+'</div>'
+        +'<div class="hv-track" id="hv-track" data-today="'+p.today+'" tabindex="0" role="img" aria-label="'+mobileEsc(ru?'Линия времени: контракты, сегодня, сроки документов':'The line of time: contracts, today, document validity')+'">'+p.track+'</div>'
+        +'<div class="hv-date"><label for="hv-date">'+mobileEsc(p.label)+'</label><input type="date" id="hv-date" data-qa="home-voyage-date" min="'+p.min+'" max="'+p.max+'" value="'+mobileEsc(homeVoyageDate())+'" onchange="homeVoyageFlag(this.value)">'
+        +'<span id="hv-clear" style="display:contents">'+p.clear+'</span></div></div>';
 }
 // ---- the choice of the theme ----
 var HOME_THEME_NAMES={deck:['Deck','Палуба'],watch:['Watch','Вахта'],voyage:['Voyage','Рейс'],cargo:['Cargo','Груз']};
