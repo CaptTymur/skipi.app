@@ -8123,6 +8123,23 @@ function docIntakeEmptySlot(templateId){
 function docIntakeHasFiledSlot(templateId){
     return (allDocs||[]).some(function(d){return d&&d.template_id===templateId&&String(d.file_name||'').trim();});
 }
+// Case 1005 (owner 25.12.2026): «a certificate of the same kind loaded again appears as a separate record… give a plain
+// way to replace the document by the user's choice, without removing the original automatically». When the type already
+// has a document with a file, the check screen asks: next to it (as before, and the answer nobody has to give) or in its
+// place. The answer lives with the document being checked.
+function docIntakeFiledSlot(templateId){
+    return (allDocs||[]).find(function(d){return d&&d.template_id===templateId&&String(d.file_name||'').trim();})||null;
+}
+function docIntakeExisting(answer){ if(docIntake)docIntake.replace=answer==='replace'; docIntakeRefresh(); }
+function docIntakeExistingHtml(tpl){
+    var had=docIntakeFiledSlot(tpl.id),replace=!!(docIntake&&docIntake.replace);
+    var about=[had.doc_number?docIntakeT('No. ','№ ')+had.doc_number:'',had.valid_to?docIntakeT('valid until ','действует до ')+had.valid_to:''].filter(Boolean).join(', ');
+    var row='display:flex;gap:8px;align-items:flex-start;margin-top:8px;min-height:32px;cursor:pointer;';
+    return '<div data-qa="doc-intake-existing" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">'
+        +'<div style="color:var(--text2);">'+docIntakeT('You already have this document with a file.','Такой документ с файлом у вас уже есть.')+'</div>'
+        +'<label style="'+row+'"><input type="radio" name="doc-intake-existing" value="beside"'+(replace?'':' checked')+' onchange="docIntakeExisting(this.value)"><span>'+docIntakeT('Add next to it — the existing one stays as it is','Добавить рядом — существующий не изменится')+'</span></label>'
+        +'<label style="'+row+'"><input type="radio" name="doc-intake-existing" value="replace"'+(replace?' checked':'')+' onchange="docIntakeExisting(this.value)"><span>'+docIntakeT('Replace the existing one','Заменить существующий')+(about?' ('+esc(about)+')':'')+docIntakeT(' — its file and details give way to this document',' — его файл и данные уступят место этому документу')+'</span></label></div>';
+}
 function docIntakeValue(id){var el=document.getElementById(id);return el?String(el.value||'').trim():'';}
 function docIntakeStatementHtml(){
     var type=docIntakeValue('doc-intake-type'),tpl=docIntakeTemplate(type);
@@ -8134,7 +8151,7 @@ function docIntakeStatementHtml(){
     if(from)t+=docIntakeT(', issued ',', выдан ')+'<b>'+esc(from)+'</b>';
     if(to)t+=docIntakeT(', valid until ',', действует до ')+'<b>'+esc(to)+'</b>';
     t+='.';
-    if(tpl&&!docIntakeEmptySlot(tpl.id)&&docIntakeHasFiledSlot(tpl.id))t+='<div style="margin-top:6px;color:var(--text2);">'+docIntakeT('You already have this document with a file. This one is added next to it; the existing one stays as it is.','Такой документ с файлом у вас уже есть. Этот добавится рядом, существующий не изменится.')+'</div>';
+    if(tpl&&!docIntakeEmptySlot(tpl.id)&&docIntakeHasFiledSlot(tpl.id))t+=docIntakeExistingHtml(tpl);
     return t;
 }
 function docIntakeRefresh(){
@@ -8275,8 +8292,11 @@ async function docIntakeWrite(command,args,docId){
 }
 // One confirmed document takes its slot: the file, the confirmed fields, what was corrected.
 // Used by the «+» confirmation and by the list of several documents (case 213).
-async function docIntakeFile(intake,tpl,title,values){
+async function docIntakeFile(intake,tpl,title,values,replace){
     var target=tpl?docIntakeEmptySlot(tpl.id):null;
+    // case 1005: by the seafarer's own answer the document takes the place of the one that is there
+    var over=!target&&replace&&tpl?docIntakeFiledSlot(tpl.id):null;
+    if(over)target=over;
     if(!target){
         // No empty slot of this type: the row is created. A catalogue title makes
         // add_custom_doc create the catalogue row when the profile has none; when a
@@ -8290,7 +8310,14 @@ async function docIntakeFile(intake,tpl,title,values){
     else await docIntakeWrite('attach_file_bytes',{docId:target.id,fileName:intake.fileName,dataBase64:intake.dataBase64},target.id);
     var statuses={};try{statuses=JSON.parse(target.field_statuses||'{}')||{};}catch(e0){statuses={};}
     delete statuses.not_applicable;
-    for(var f in values){
+    if(over){
+        // nothing of the certificate that was there stays: a field this one does not have is emptied
+        for(var k=0;k<DOC_RECOGNIZED_FIELDS.length;k++){
+            var name=DOC_RECOGNIZED_FIELDS[k],value=values[name]||'';
+            await docIntakeWrite('update_doc_field',{id:target.id,field:name,value:value},target.id);
+            if(value)statuses[name]='verified'; else delete statuses[name];
+        }
+    }else for(var f in values){
         if(!values[f])continue;
         await docIntakeWrite('update_doc_field',{id:target.id,field:f,value:values[f]},target.id);
         statuses[f]='verified';
@@ -8320,7 +8347,7 @@ async function docIntakeConfirm(){
     var intake=docIntake;
     docIntakeBusy=true;
     try{
-        var target=await docIntakeFile(intake,tpl,title,values);
+        var target=await docIntakeFile(intake,tpl,title,values,!!intake.replace);
         docIntake=null;docIntakeRender();
         allDocs=await invoke('get_documents');
         selectedDocId=target.id;

@@ -6756,6 +6756,35 @@ for (const lang of ['en','ru']) {
     ok(c.app.sandbox.docIntakeStatementHtml().includes(ru?'существующий не изменится':'the existing one stays as it is'),'016B says an existing filed document stays '+lang);
     await c.app.sandbox.docIntakeConfirm();
     ok(c.sent.find(x=>x[0]==='add_custom_doc')[1].title==='Passport (Travel) — ZZ9'&&c.sent.find(x=>x[0]==='attach_file_bytes')[1].docId==='new-row','016B second document of a type goes beside, not over '+lang);
+    // 4a. Case 1005 (owner 25.12.2026): «a certificate of the same kind loaded again appears as a separate Custom record…
+    // give a plain way to replace the document by the user's choice, without removing the original automatically».
+    // The check screen asks; «next to it» stays the answer nobody has to give, «replace» puts the file and the
+    // confirmed fields into the record that is already there — and leaves no value of the old certificate behind.
+    {
+      const had={id:'old',template_id:'passport',title:'Passport (Travel)',category:'Passport',file_name:'old.pdf',doc_number:'OLD1',issued_by:'UA',valid_from:'2011-01-02',valid_to:'2021-01-02',field_statuses:'{"issued_by":"verified","doc_number":"verified"}'};
+      c=await start({template_id:'passport',doc_number:'ZZ9'},[had]);
+      Object.assign(c.values,{'doc-intake-type':'passport','doc-intake-doc_number':'ZZ9','doc-intake-valid_to':'2036-01-02'});
+      let ask=c.app.sandbox.docIntakeStatementHtml();
+      ok(/data-qa="doc-intake-existing"/.test(ask)&&/<input type="radio" name="doc-intake-existing" value="beside" checked/.test(ask)&&/<input type="radio" name="doc-intake-existing" value="replace"(?! checked)/.test(ask),'1005 the check screen asks what to do with the one already there; «next to it» is chosen '+lang);
+      ok(ask.includes(ru?'Добавить рядом — существующий не изменится':'Add next to it — the existing one stays as it is')&&ask.includes(ru?'Заменить существующий':'Replace the existing one')&&ask.includes('OLD1')&&ask.includes('2021-01-02'),'1005 both answers are in words, and the one to be replaced is named by its number and date '+lang);
+      c.app.sandbox.docIntakeExisting('replace');
+      ask=c.app.sandbox.docIntakeStatementHtml();
+      ok(/value="replace" checked/.test(ask)&&!/value="beside" checked/.test(ask),'1005 the answer is kept while the fields are being corrected '+lang);
+      await c.app.sandbox.docIntakeConfirm();
+      ok(!names(c.sent).includes('add_custom_doc')&&c.sent.find(x=>x[0]==='attach_file_bytes')[1].docId==='old','1005 «replace» puts the file into the record that is there — no new row '+lang);
+      const set=c.sent.filter(x=>x[0]==='update_doc_field').map(x=>x[1].id+':'+x[1].field+'='+x[1].value).join(',');
+      ok(set==='old:doc_number=ZZ9,old:issued_by=,old:valid_from=,old:valid_to=2036-01-02','1005 every field of the old certificate is written anew — an empty one is emptied ('+set+') '+lang);
+      const fs1005=JSON.parse(c.sent.filter(x=>x[0]==='update_field_statuses').pop()[1].statuses);
+      ok(fs1005.doc_number==='verified'&&fs1005.valid_to==='verified'&&!('issued_by' in fs1005),'1005 only what was confirmed now is marked as confirmed '+lang);
+      // the answer does not outlive the document it was given for
+      c=await start({template_id:'passport',doc_number:'ZZ10'},[had]);
+      Object.assign(c.values,{'doc-intake-type':'passport','doc-intake-doc_number':'ZZ10'});
+      ok(/value="beside" checked/.test(c.app.sandbox.docIntakeStatementHtml()),'1005 the next document starts from «next to it» again '+lang);
+      // with an empty slot of the type there is nothing to ask
+      c=await start({template_id:'passport'},[{id:'e',template_id:'passport',title:'Passport (Travel)',category:'Passport',file_name:null,field_statuses:'{}'}]);
+      Object.assign(c.values,{'doc-intake-type':'passport'});
+      ok(!c.app.sandbox.docIntakeStatementHtml().includes('doc-intake-existing'),'1005 an empty slot of the type — nothing to ask '+lang);
+    }
     // 4b. account sync moves the revision between our writes → each write names the
     // current revision, and a «changed since you opened it» refusal is retried.
     {
