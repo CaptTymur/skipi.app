@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.26.1';
+  var VERSION = '1.27.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -20,6 +20,7 @@
     'incoterms', 'hs_code', 'req_type', 'req_dwt_min', 'req_dwt_max', 'req_max_age', 'req_geared', 'status', 'starred', 'pus', 'deductible',
     'contract_form', 'tolerance', 'listed_at', 'req_capacity_min', 'req_loa_max', 'req_beam_max', 'req_draft_max', 'req_crane', 'req_ice', 'req_fit',
     'load_draft', 'load_air_draft', 'discharge_draft', 'discharge_air_draft',   // v1.5.1: what the ports allow
+    'sf', 'sf_unit', 'sf_wog',   // v1.27 (case 682): the stowage factor of the cargo, its measure, «without guarantee»
     'laycan_note',   // v1.11 (case 332): the laycan as the source wrote it, kept beside the dates
     'load_restrictions', 'discharge_restrictions', 'load_port2', 'discharge_port2',   // v1.5.2: other restrictions in words; a second port on each side
     'load_port2_mode', 'discharge_port2_mode'];   // v1.19 (case 752): the second port is «or» (either) or «then» (both, in turn)
@@ -64,7 +65,8 @@
 
   var POS_FIELDS = ['ship_name', 'imo', 'ship_type', 'dwt', 'dwcc', 'capacity', 'gear', 'built', 'flag', 'open_place', 'open_area', 'open_from', 'open_to',
     'status', 'source', 'company', 'contact_email', 'note', 'tags', 'hire_idea', 'loa', 'beam', 'draft', 'crane', 'ice_class', 'fit',
-    'intake_qty', 'intake_terms'];   // 1.18.0 (case 835): a conditional intake as the letter gave it — not DWCC, not deadweight
+    'intake_qty', 'intake_terms',   // 1.18.0 (case 835): a conditional intake as the letter gave it — not DWCC, not deadweight
+    'capacity_bale', 'capacity_unit'];   // v1.27 (case 682): the bale capacity beside the grain one, and the measure of both
   var POS_STATUS = ['open', 'on_subs', 'fixed', 'withdrawn'];
   var SOURCES = ['mine', 'received', 'market'];
   // Trading areas: Skipi's own list. NEAR lists the pairs a ship crosses in a few days.
@@ -967,7 +969,7 @@
         ? t('This listing has timed out: its laycan (' + laycanText(c) + ') has passed. It is kept for reference and is not offered as a live cargo.', 'Срок этой записи истёк: лейкан (' + laycanText(c) + ') прошёл. Запись оставлена для справки и как действующий груз не предлагается.')
         : t('This listing has timed out: it was published more than 96 hours ago. It is kept for reference and is not offered as a live cargo.', 'Срок этой записи истёк: она опубликована больше 96 часов назад. Запись оставлена для справки и как действующий груз не предлагается.')) + '</div>' : '')
       + (isPhone() && !bare ? sharedActions(c, 'cargo') : '')
-      + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', '))
+      + line(t('Reference', 'Номер'), clean(c.ref)) + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', ')) + line(t('Stowage factor', 'Удельный погрузочный объём'), sfText(c))
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), limitsText(c, 'load')].filter(Boolean).join(', ')) + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), limitsText(c, 'discharge')].filter(Boolean).join(', ')) + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
       + line(t('Published', 'Опубликовано'), utcMoment(c.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(c.supplier) || 'Skipi') + publisherLine(c) + addrLine(c)
       + (clean(c.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div>' + enquiryHtml(c, 'cargo') : '')
@@ -1140,7 +1142,7 @@
   // The fields are those of the usual forms; `ready` is the first step from which the record can go to Bazar.
   var WIZ = {
     cargo: { ready: 2, steps: [
-      [['What cargo', 'Что за груз'], ['cargo_name', 'unit', 'qty_min', 'qty_max', 'tolerance']],
+      [['What cargo', 'Что за груз'], ['cargo_name', 'unit', 'qty_min', 'qty_max', 'tolerance', 'sf', 'sf_unit', 'sf_wog']],
       [['Where and when it loads', 'Где и когда погрузка'], ['load_port', 'load_details', 'load_port2', 'load_limits', 'load_area', 'laycan_from', 'laycan_to', 'laycan_words']],
       [['Where it goes', 'Куда везти'], ['discharge_port', 'discharge_details', 'discharge_port2', 'discharge_limits', 'discharge_area']],
       [['Rates and terms', 'Нормы и условия'], ['rates', 'contract_form', 'terms', 'clause', 'incoterms', 'hs_code', 'commission', 'freight_idea', 'pus', 'deductible']],
@@ -1205,6 +1207,9 @@
       unit: field('form', 'unit', t('Measure', 'Единица'), { options: [['mt', t('metric tons', 'метрические тонны')], ['m3', t('cubic metres', 'кубические метры')]] }),
       qty_min: field('form', 'qty_min', t('Quantity from', 'Количество от'), { placeholder: '25000' }),
       qty_max: field('form', 'qty_max', t('Quantity to', 'Количество до'), { placeholder: '50000' }),
+      sf: field('form', 'sf', t('Stowage factor', 'Удельный погрузочный объём'), { placeholder: '1.5' }),
+      sf_unit: field('form', 'sf_unit', t('Stowage factor in', 'Единица объёма'), { options: [['m3', t('m3 per mt', 'м3 на тонну')], ['cbft', t('cbft per mt', 'куб. футов на тонну')]] }),
+      sf_wog: field('form', 'sf_wog', t('Stowage factor is', 'Удельный объём'), { options: [['', t('as stated', 'как указан')], ['yes', t('without guarantee (WOG)', 'без гарантии (WOG)')]] }),
       tolerance: field('form', 'tolerance', t('Quantity tolerance', 'Допуск по количеству'), { placeholder: '5% MOLCHOPT' }),
       own_ref: field('form', 'own_ref', t('Your reference', 'Ваш номер')),
       account: field('form', 'account', t('Account (whose cargo)', 'Аккаунт (чей груз)')),
@@ -1240,7 +1245,7 @@
   }
   var CARGO_FORM = [
     [['Ports and dates', 'Порты и даты'], ['load_port', 'load_details', 'load_port2', 'load_limits', 'load_area', 'discharge_area', 'laycan_from', 'laycan_to', 'laycan_words', 'discharge_port', 'discharge_details', 'discharge_port2', 'discharge_limits']],
-    [['Cargo', 'Груз'], ['cargo_name', 'unit', 'qty_min', 'qty_max', 'tolerance', 'own_ref', 'account', 'source', 'contact_email']],
+    [['Cargo', 'Груз'], ['cargo_name', 'unit', 'qty_min', 'qty_max', 'tolerance', 'sf', 'sf_unit', 'sf_wog', 'own_ref', 'account', 'source', 'contact_email']],
     [['Rates and terms', 'Нормы и условия'], ['rates', 'contract_form', 'terms', 'clause', 'incoterms', 'hs_code', 'commission', 'freight_idea', 'status', 'pus', 'deductible']],
     [['Ship requirements', 'Требования к судну'], ['req_type', 'req_geared', 'req_dwt_min', 'req_dwt_max', 'req_max_age', 'req_capacity_min', 'req_crane', 'req_loa_max', 'req_beam_max', 'req_draft_max', 'req_ice', 'req_fit']],
     [['Enquiry text', 'Текст запроса'], ['enquiry', 'note', 'tags']]
@@ -1345,7 +1350,7 @@
       + line(t('Loading', 'Погрузка'), [portsText(c, 'load'), clean(c.load_details), limitsText(c, 'load')].filter(Boolean).join(', '))
       + line(t('Laycan', 'Лейкан'), laycanText(c)) + (clean(c.laycan_note) ? line(t('As written', 'Как в источнике'), clean(c.laycan_note)) : '')
       + line(t('Discharging', 'Выгрузка'), [portsText(c, 'discharge'), clean(c.discharge_details), limitsText(c, 'discharge')].filter(Boolean).join(', '))
-      + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', '))
+      + line(t('Cargo', 'Груз'), [clean(c.cargo_name), qtyText(c)].filter(Boolean).join(', ')) + line(t('Stowage factor', 'Удельный погрузочный объём'), sfText(c))
       + line(t('Rates', 'Нормы'), clean(c.rates)) + line(t('Terms', 'Условия'), clean(c.terms))
       + line(t('Commission', 'Комиссия'), clean(c.commission) ? clean(c.commission) + ' %' : '')
       + line(t('Quantity tolerance', 'Допуск по количеству'), clean(c.tolerance)) + line(t('Contract form', 'Проформа'), formName(c.contract_form))
@@ -1709,6 +1714,17 @@
     var m = clean(p.ship_type).match(/gearless|ungeared|non[- ]?geared|geared|без\s+кранов|с\s+кранами/i);
     return m ? m[0] : '';
   }
+  // Case 682: a stowage factor or a hold capacity that stands only in the text of a record, as the sender wrote it.
+  function sfSaid(c) {
+    if (!c || num(c.sf)) return '';
+    var m = [c.enquiry, c.note].map(function (v) { return String(v || ''); }).join('\n').match(/\bs\.?\s?f\.?\s*(?:abt\.?|about|approx\.?)?\s*:?\s*\d+(?:[.,]\d+)?(?:\s*(?:cbft|cuft|cft|m3|cbm)(?:\s*\/\s*(?:mt|t)\b)?)?(?:\s*wog)?/i);
+    return m ? clean(m[0]) : '';
+  }
+  function capSaid(p) {
+    if (!p || num(p.capacity) || num(p.capacity_bale)) return '';
+    var m = [p.enquiry, p.note].map(function (v) { return String(v || ''); }).join('\n').match(/\b(?:grain|bale)\b[^\n\d]{0,24}\d[\d.,' ]*\s*(?:cbft|cuft|cft|cbm|m3)/i);
+    return m ? clean(m[0]) : '';
+  }
   function gearLine(p) {
     var said = gearSaid(p), v = clean(p.gear) || (said ? t('not filled in — the ship type says «' + said + '», which is not taken as confirmed', 'не заполнено — в типе судна написано «' + said + '», это не считается подтверждением') : '');
     return v ? '<div class="scm-line" data-qa="shared-gear"><span class="scm-line-k">' + esc(t('Gear', 'Грузовое устройство')) + '</span><span class="scm-line-v">' + esc(v) + '</span></div>' : '';
@@ -1892,8 +1908,39 @@
       if (!gearState(p.gear)) gap('p', 'gear');
       else if (gearState(p.gear) === 'yes') { fit = false; why.push(t('a gearless ship is required', 'нужно судно без кранов')); }
     }
-    var cap = num(p.capacity), vol = c.unit === 'm3' ? (num(c.qty_min) || num(c.qty_max)) : 0;
+    // Case 682 (Montline 10–25.12.2026): a cargo that fits by weight may not fit by volume. The stowage factor of the cargo
+    // times its least quantity is the space it needs; the grain capacity of the ship (the bale one for a cargo that is not
+    // poured) is the space there is. A shortage on stated figures excludes the pair and is named; a stowage factor without
+    // guarantee, a capacity that is not stated, a figure that stands only in the text — the volume is to confirm, and what
+    // the weight showed is said to be by weight.
+    var CBFT = 35.3147, inCbft = p.capacity_unit === 'cbft', capOwn = num(p.capacity), baleOwn = num(p.capacity_bale);
+    var cap = inCbft ? capOwn / CBFT : capOwn, bale = inCbft ? baleOwn / CBFT : baleOwn, vol = c.unit === 'm3' ? (num(c.qty_min) || num(c.qty_max)) : 0;
     if (cap && vol && cap < vol * 0.95) { fit = false; why.push(t('capacity too small', 'мало вместимости')); }
+    var sf = num(c.sf), mass = c.unit === 'm3' ? 0 : (num(c.qty_min) || num(c.qty_max)), volAsk = false;
+    if (sf && mass) {
+      var both = c.sf_unit === 'cbft' && inCbft, u = both ? 'cbft' : 'm3', uRu = both ? 'куб. футов' : 'м3';
+      var needV = Math.round(mass * (both || c.sf_unit !== 'cbft' ? sf : sf / CBFT)), grainV = Math.round(both ? capOwn : cap), baleV = Math.round(both ? baleOwn : bale), most = Math.max(grainV, baleV);
+      if (!most) { gap('p', 'volume'); volAsk = true; }
+      else if (most < needV) {
+        if (c.sf_wog === 'yes') {
+          why.push(t('volume to confirm: about ' + thousands(needV) + ' ' + u + ' needed, ' + thousands(most) + ' ' + u + ' stated — the stowage factor is without guarantee',
+            'объём уточнить: нужно около ' + thousands(needV) + ' ' + uRu + ', указано ' + thousands(most) + ' ' + uRu + ' — удельный погрузочный объём без гарантии'));
+          gap('c', 'volume'); volAsk = true;
+        } else {
+          fit = false;
+          why.push(t('short of ' + thousands(needV - most) + ' ' + u + ' of capacity: ' + thousands(needV) + ' ' + u + ' needed, ' + thousands(most) + ' ' + u + ' stated',
+            'не хватает ' + thousands(needV - most) + ' ' + uRu + ' вместимости: нужно ' + thousands(needV) + ' ' + uRu + ', указано ' + thousands(most) + ' ' + uRu));
+        }
+      } else if (grainV && baleV && baleV < needV) {
+        why.push(t('fits the grain capacity only (bale ' + thousands(baleV) + ' ' + u + ', ' + thousands(needV) + ' ' + u + ' needed) — check how the cargo is stowed',
+          'проходит только по зерновой вместимости (киповая ' + thousands(baleV) + ' ' + uRu + ', нужно ' + thousands(needV) + ' ' + uRu + ') — проверьте, как грузится груз'));
+        gap('p', 'volume'); volAsk = true;
+      }
+    } else if (mass && !sf && sfSaid(c)) { gap('c', 'volume'); volAsk = true; }
+    if (volAsk) why = why.map(function (w) {
+      return w === t('takes the minimum quantity', 'берёт минимум партии') ? t('takes the minimum quantity by weight', 'берёт минимум партии по массе')
+        : w === t('right size', 'по размеру подходит') ? t('right size by weight', 'по массе подходит') : w;
+    });
     if (cap && num(c.req_capacity_min) && cap < num(c.req_capacity_min)) { fit = false; why.push(t('below the required capacity', 'вместимость ниже требуемой')); }
     if (num(c.req_loa_max) && num(p.loa) > num(c.req_loa_max)) { fit = false; why.push(t('longer than allowed', 'длиннее допустимого')); }
     if (num(c.req_beam_max) && num(p.beam) > num(c.req_beam_max)) { fit = false; why.push(t('wider than allowed', 'шире допустимого')); }
@@ -1965,10 +2012,18 @@
     return out;
   }
   // Case 677: by default only what passed the checks; «To confirm» (with what is missing) and «Excluded» (with the reason) apart.
+  function capacityText(p) {
+    var u = p.capacity_unit === 'cbft' ? ' cbft' : ' m3', g = num(p.capacity), b = num(p.capacity_bale);
+    if (!b) return g ? thousands(g) + u : '';   // one figure reads as before
+    return [g ? t('grain ', 'зерновая ') + thousands(g) + u : '', t('bale ', 'киповая ') + thousands(b) + u].filter(Boolean).join(' / ');
+  }
+  function sfText(c) {
+    return num(c.sf) ? clean(c.sf) + (c.sf_unit === 'cbft' ? ' cbft/mt' : ' m3/mt') + (c.sf_wog === 'yes' ? t(', without guarantee', ', без гарантии') : '') : '';
+  }
   function gapWord(side, key) {
     if (key.indexOf('fit:') === 0) return fitNames(key.slice(4));
     return ({ size: side === 'c' ? t('quantity', 'количество') : t('size', 'размер'), dwcc: 'DWCC', intake: t('intake conditions', 'условия загрузки'), type: t('ship type', 'тип судна'),
-      gear: t('gear', 'краны'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
+      gear: t('gear', 'краны'), volume: t('volume', 'объём'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
   }
   function askOf(m) { return m.ask || m.check || []; }
   // v1.13 (case 830, owner 17.12.2026): a record kept only in the account is a trial — the list under it is an estimate
@@ -2028,6 +2083,11 @@
     if (lw) own = own.map(function (w) { return w === gapWord('c', 'dates') ? t('laycan dates (as written: «' + lw + '» — to compare by hand)', 'даты лейкана (как в источнике: «' + lw + '» — сверить вручную)') : w; });
     // case 1000: the type of the opened ship names its gear in words while the Gear field is empty — the note says which it is
     var gs = kind === 'cargo' ? gearSaid(state.pos) : '';
+    var ss = kind === 'fleet' ? sfSaid(state.cargo) : '', cs = kind === 'cargo' ? capSaid(state.pos) : '';
+    if (ss) own = own.map(function (w) { return w === gapWord('c', 'volume') ? t('volume (the text gives «' + ss + '», but the Stowage factor field is empty — free text is not taken as confirmed; to check by hand)',
+      'объём (в тексте стоит «' + ss + '», но поле «Удельный погрузочный объём» пусто — свободный текст не считается подтверждением; сверить вручную)') : w; });
+    if (cs) own = own.map(function (w) { return w === gapWord('p', 'volume') ? t('volume (the text gives «' + cs + '», but the Capacity field is empty — free text is not taken as confirmed; to check by hand)',
+      'объём (в тексте стоит «' + cs + '», но поле «Вместимость» пусто — свободный текст не считается подтверждением; сверить вручную)') : w; });
     if (gs) own = own.map(function (w) { return w === gapWord('p', 'gear') ? t('gear (the ship type says «' + gs + '», but the Gear field is empty — free text is not taken as confirmed; to check by hand)',
       'краны (в типе судна написано «' + gs + '», но поле «Грузовое устройство» пусто — свободный текст не считается подтверждением; сверить вручную)') : w; });
     var h = (own.length ? '<div class="scm-note" data-qa="suit-own-gap-' + kind + '">' + esc((kind === 'fleet' ? t('Not stated for this cargo: ', 'У этого груза не указано: ') : t('Not stated for this ship: ', 'У этого судна не указано: ')) + own.join(', ')
@@ -2194,7 +2254,9 @@
       dwt: field('posform', 'dwt', t('Deadweight, mt', 'Дедвейт, т')),
       // 1.9.0, case 775: what the ship takes is its own figure, not the deadweight
       dwcc: field('posform', 'dwcc', t('DWCC (cargo it takes), mt', 'DWCC (сколько груза берёт), т')),
-      capacity: field('posform', 'capacity', t('Capacity, m3', 'Вместимость, м3')),
+      capacity: field('posform', 'capacity', t('Grain capacity', 'Зерновая вместимость')),
+      capacity_bale: field('posform', 'capacity_bale', t('Bale capacity', 'Киповая вместимость')),
+      capacity_unit: field('posform', 'capacity_unit', t('Capacity in', 'Вместимость в'), { options: [['', 'm3'], ['cbft', t('cubic feet', 'куб. футах')]] }),
       gear: field('posform', 'gear', t('Gear', 'Грузовое устройство'), { placeholder: t('e.g. 4 x 30 t, or gearless', 'например, 4 x 30 т, или без кранов') }),
       built: field('posform', 'built', t('Year built', 'Год постройки')),
       flag: field('posform', 'flag', t('Flag', 'Флаг')),
@@ -2217,7 +2279,7 @@
       tags: field('posform', 'tags', t('Tags (comma separated)', 'Теги (через запятую)'), { wide: true })
     };
   }
-  var POS_FORM = ['ship_name', 'imo', 'ship_type', 'dwt', 'dwcc', 'capacity', 'gear', 'built', 'flag', 'open_place', 'open_area', 'open_from', 'open_to', 'status', 'source', 'company', 'contact_email', 'hire_idea', 'loa', 'beam', 'draft', 'crane', 'ice_class', 'fit', 'note', 'tags'];
+  var POS_FORM = ['ship_name', 'imo', 'ship_type', 'dwt', 'dwcc', 'capacity', 'capacity_bale', 'capacity_unit', 'gear', 'built', 'flag', 'open_place', 'open_area', 'open_from', 'open_to', 'status', 'source', 'company', 'contact_email', 'hire_idea', 'loa', 'beam', 'draft', 'crane', 'ice_class', 'fit', 'note', 'tags'];
   function posFormHtml() {
     if (state.wiz) return wizardHtml();
     var isNew = !state.posform.id;
@@ -2231,7 +2293,7 @@
       + '<span class="scm-step">' + esc(posStatusName(p.status || 'open')) + '</span></div>' + shipBox(p) + shipCardLine(p)
       + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / '))
-      + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line('DWCC', num(p.dwcc) ? thousands(num(p.dwcc)) + ' mt' : '') + intakeLine(p) + line(t('Capacity', 'Вместимость'), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '')
+      + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line('DWCC', num(p.dwcc) ? thousands(num(p.dwcc)) + ' mt' : '') + intakeLine(p) + line(t('Capacity', 'Вместимость'), capacityText(p))
       + line(t('Gear', 'Краны'), clean(p.gear)) + line(t('Built / flag', 'Год / флаг'), [clean(p.built), clean(p.flag)].filter(Boolean).join(' / '))
       + line(t('Published by', 'Кто дал'), [clean(p.company), clean(p.contact_email)].filter(Boolean).join(' · ')) + line(t('Source', 'Источник'), sourceName(p.source || 'mine')) + line(t('Hire idea', 'Идея ставки найма'), clean(p.hire_idea))
       + line(t('Length / beam / draft, m', 'Длина / ширина / осадка, м'), [clean(p.loa), clean(p.beam), clean(p.draft)].some(Boolean) ? [clean(p.loa) || '—', clean(p.beam) || '—', clean(p.draft) || '—'].join(' / ') : '')
