@@ -1615,13 +1615,19 @@ function vdbxPaneCrew(data){
     return h+'</div></div>';
 }
 // the scene of the opened ship: its drawing on the sea, the sky by its rating - a picture, no words
+// Case 993 (owner 24.12.2026: «виден сразу, с пометкой „от экипажа“»): a silhouette the crew of the ship drew through the
+// assistant, not checked against a photo, says so next to the drawing.
+function vdbxByCrew(data,cls){
+    var p=data&&data.profile;
+    return p&&p.by==='crew'&&vdbxProfile(p)?'<span class="vdbx-by-crew'+(cls?' '+cls:'')+'" data-qa="vdbx-by-crew">'+esc(rvText('Силуэт от экипажа','Silhouette by the crew'))+'</span>':'';
+}
 function vdbxCardScene(data){
     var mood=vdbxMood(data.average_overall), loa=vdbxLoa(data.profile);
     return '<div class="vdbx-scene vdbx-scene-one" data-qa="vdbx-card-scene" data-amp="'+VDBX_AMP[mood]+'" style="background:'+VDBX_SKY[mood]+'">'+vdbxSeaHtml(false)
-        +'<div class="vdbx-one"><span class="vdbx-ship vdbx-ship-big" data-ship="1" data-mood="'+(mood||4)+'" style="width:'+Math.round(28+loa*0.2)+'%">'+vdbxShipSvg(data.profile)+'</span></div>'+vdbxSeaHtml(true)+'</div>';
+        +'<div class="vdbx-one"><span class="vdbx-ship vdbx-ship-big" data-ship="1" data-mood="'+(mood||4)+'" style="width:'+Math.round(28+loa*0.2)+'%">'+vdbxShipSvg(data.profile)+'</span></div>'+vdbxSeaHtml(true)+vdbxByCrew(data,'vdbx-by-crew-scene')+'</div>';
 }
 function vdbxHeadShip(data){
-    return vdbxProfile(data.profile)?'<span class="vdbx-ship vdbx-ship-head" data-qa="vdbx-head-ship" style="--vdbx-loa:'+(vdbxLoa(data.profile)+2)+'">'+vdbxShipSvg(data.profile)+'</span>':'';
+    return vdbxProfile(data.profile)?'<span class="vdbx-ship vdbx-ship-head" data-qa="vdbx-head-ship" style="--vdbx-loa:'+(vdbxLoa(data.profile)+2)+'">'+vdbxShipSvg(data.profile)+'</span>'+vdbxByCrew(data,'vdbx-by-crew-head'):'';
 }
 // [raid-cabin-825:end]
 

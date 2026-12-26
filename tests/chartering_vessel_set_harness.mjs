@@ -549,6 +549,18 @@ ok(calls.some((c) => c[0] === 'mobile-lookup' && c[1] === '9855552'), 'and a shi
     '825: the calm card shows the ship\'s own drawing in the head, built from the numbers of its card; no sea outside the roadstead');
   ok(box.vdbxShipSvg({ v: 1, loa: 100, big: [[0, 0, '<img>', 1]] }).includes('data-own="0"') && box.vdbxShipSvg(null).includes('stroke-dasharray') && box.vdbxShipSvg({ v: 1, loa: 100, big: [[0, -5, 900, 2]] }).includes('data-own="0"'),
     '825: a drawing of another form is not drawn at all — the ship gets the dashed outline');
+  // case 993 (owner 24.12.2026): a silhouette drawn by the crew of the ship is shown at once and says so; a checked one says nothing
+  ok(!h.includes('data-qa="vdbx-by-crew"'), '993: a silhouette checked by Skipi carries no mark');
+  {
+    const crew = open({ ...DATA, profile: { ...DATA.profile, by: 'crew' } }, history);
+    ok(/data-qa="vdbx-head-ship"[^>]*><svg class="vdbx-svg" data-own="1"[\s\S]*?<\/svg><\/span><span class="vdbx-by-crew vdbx-by-crew-head" data-qa="vdbx-by-crew">Силуэт от экипажа<\/span>/.test(crew),
+      '993: the crew\'s own silhouette is drawn like any other and marked «Силуэт от экипажа» next to it');
+    ok(box.vdbxCardScene({ ...DATA, profile: { ...DATA.profile, by: 'crew' } }).includes('<span class="vdbx-by-crew vdbx-by-crew-scene" data-qa="vdbx-by-crew">Силуэт от экипажа</span>') && !box.vdbxCardScene(DATA).includes('vdbx-by-crew'),
+      '993: on the roadstead the mark stands in the scene of the opened ship');
+    ok(box.vdbxByCrew({ profile: { v: 1, loa: 100, big: [[0, 0, '<img>', 1]], by: 'crew' } }) === '' && box.vdbxByCrew({ profile: { ...DATA.profile, by: '<b>crew</b>' } }) === '' && box.vdbxByCrew({}) === '',
+      '993: no mark without a drawing that can be drawn, and nothing but the exact word «crew» makes one');
+    h = open(DATA, history);
+  }
   ok(!h.includes('data-qa="vdb-tiles"') && /data-qa="vdbx-main"><div data-qa="vdbx-main-technical_condition"><strong>4,55<\/strong><span class="vdbx-main-name">Состояние судна<\/span><span class="vdbx-main-sub">по словам экипажа<\/span><\/div><div data-qa="vdbx-main-company_attitude"><strong>4,2<\/strong><span class="vdbx-main-name">Компания<\/span><span class="vdbx-main-sub">отношение к людям</.test(h),
     '825: «Состояние судна» and «Компания» stand first and large, out of 5 (case 986: a mark the server sends out of 10 is halved once), under the current manager; the tiles are gone');
   ok(/data-qa="vdb-actions"[\s\S]*?data-qa="vdb-assess" onclick="mobileStartAssessment\('w1'\)">Рассказать о своём контракте<[\s\S]*?data-qa="vdb-copy"[^>]*>Скопировать ИМО</.test(h), '733: with the vessel in his Sea Service the first button assesses that contract; the second copies the IMO');
