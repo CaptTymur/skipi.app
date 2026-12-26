@@ -5079,12 +5079,12 @@ async function adSectionHtml(app, host, mode) {
   const legacy = String((app.doc.getElementById('settings-body') || {}).innerHTML || '');
   ok(legacy.includes('data-qa="settings-account"') && legacy.includes('data-qa="account-delete-open"'),
     'DEL1 (legacy fallback tab): the same account block is on the About tab');
-  ok(/\['vaults','seafarer','appearance','about'\]/.test(HTML),
-    'and «about» is one of the four tabs the MOBILE legacy nav offers, so the fallback is reachable on a phone too');
+  ok(/\['vaults','appearance','about'\]/.test(HTML),
+    'and «about» is one of the three tabs the MOBILE legacy nav offers (case 1006: no «Profile» among them), so the fallback is reachable on a phone too');
   // negatives
-  const noSection = HTML.replace(/(appSpecificSections:\s*\[[^\]]*),\s*accountSection\(\)/, '$1');
+  const noSection = HTML.replace(/(appSpecificSections:\s*\[)\s*accountSection\(\),/, '$1');
   ok(noSection !== HTML, 'the negative mutation really unregistered the section');
-  ok(!/accountSection\(\)\s*\]/.test(noSection),
+  ok(!/appSpecificSections:\s*\[[^\]]*accountSection\(\)/.test(noSection) && /appSpecificSections:\s*\[[^\]]*accountSection\(\)/.test(HTML),
     'NEGATIVE: dropping the account section from the unified adapter turns DEL1 red — that is 5.1.1(v) coming back');
   const noLegacy = HTML.replace('        h += accountDeleteSectionHtml();\n', '');
   ok(noLegacy !== HTML && !/h \+= accountDeleteSectionHtml\(\);/.test(noLegacy),
@@ -7220,11 +7220,14 @@ for(const lang of ['en','ru']){
   }
 }
 {
-  section('193 account journey — account controls live beside the profile in both settings shells');
+  // Case 1006 (owner 26.12.2026): the profile form of the settings is gone; the account controls stay in «Skipi account».
+  section('193 account journey — account controls live in the account section of the settings');
+  ok(/id: 'account',[\s\S]{0,600}?renderHtml: function\(\)\{[^}]*return appAccountControlsHtml\(\)\+/.test(HTML)||/renderHtml: function\(\)\{[^}]*return appAccountControlsHtml\(\)\+charteringTermRowHtml\(\)\+accountPageRowHtml\(\)\+accountDeleteSectionHtml\(\)/.test(HTML),'193: the account section of the settings draws the account controls');
   for(const lang of ['en','ru']){
     const app=await efBoot({});app.sandbox.getUiLang=()=>lang;
-    const form=app.sandbox.seafarerProfileFormHtml();
-    ok(form.includes('appLogoutToGate()'),'193 '+lang+': shared profile form offers sign-out');
+    ok(typeof app.sandbox.seafarerProfileFormHtml==='undefined','1006 '+lang+': the settings have no profile form');
+    const form=app.sandbox.appAccountControlsHtml();
+    ok(form.includes('appLogoutToGate()'),'193 '+lang+': the account controls offer sign-out');
     ok(form.includes(lang==='ru'?'Аккаунт':'Account'),'193 '+lang+': account label is localized');
   }
 }
@@ -7235,7 +7238,6 @@ for(const lang of ['en','ru']){
   for(const lang of ['en','ru']){
     for(const platform of ['android','ios','linux']){
       const app=bootApp({platform,withSettings:true});await efSettle();const {sandbox:s,doc}=app;s.getUiLang=()=>lang;
-      ok(!s.seafarerProfileFormHtml().includes('id="one-account-sync"'),'802 '+platform+' '+lang+': profile form has no sync panel');
       s.openUnifiedSettings();await efSettle();
       const root=String(doc.getElementById('settings-root')?.innerHTML||'');
       ok(root.length>0&&!root.includes('account-sync')&&!/>\s*(Sync|Синхронизация)\s*</.test(root)&&!root.includes('one-account-sync'),'802 '+platform+' '+lang+': unified settings list no Sync section');
@@ -7252,7 +7254,7 @@ for(const lang of ['en','ru']){
   section('193 account navigation — leaving unified settings consumes its owned history and unmounts');
   for(const action of ['logout','profile','login']){
     const app=bootApp({platform:'android',withSettings:true});await efSettle();const {sandbox:s,doc}=app;
-    s.openUnifiedSettings('seafarer-profile');await efSettle();s.history.calls.length=0;
+    s.openUnifiedSettings();await efSettle();s.history.calls.length=0;
     s.invoke=efInvoke({get_account_sync_status:{enabled:false,profile_open:action==='login',logged_in:action!=='login',conflicts:[]}});
     const queued=[];s.history.back=function(){this.calls.push(['back']);queued.push(()=>{for(const fn of app.listeners.popstate||[])fn({state:null});});};
     if(action==='logout')await s.appLogoutToGate();else await s.oneAccountSyncEnable();
@@ -7260,7 +7262,7 @@ for(const lang of ['en','ru']){
     ok(s.history.calls.filter(c=>c[0]==='back').length===1,'193 '+action+': exactly one owned settings history entry is consumed');
     while(queued.length)queued.shift()();await efSettle();
     ok(action==='login'?efGateShown(doc):action==='logout'?efForkShown(doc):doc.getElementById('scr-welcome').style.display!=='none','193 '+action+': delayed settings popstate preserves the destination screen');
-    s.openUnifiedSettings('seafarer-profile');await efSettle();
+    s.openUnifiedSettings();await efSettle();
     ok(s.history.calls.filter(c=>c[0]==='pushState').length===1,'193 '+action+': reopening creates a fresh history entry');
     s.history.back();queued.shift()();await efSettle();
     ok(!doc.getElementById('skipi-settings-overlay').classList.contains('open')&&queued.length===0,'193 '+action+': one later Back closes the reopened settings without a second pop');
@@ -10656,6 +10658,7 @@ ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column 
   ok(/<select name="currency">[\s\S]*?<option value="EUR" selected>EUR<\/option>/.test(html) && !/Salary expectations \(USD\)/.test(html) && />Salary expectations<input name="min_salary" type="number" value="9000">/.test(html), '1006: the currency of the salary is chosen — it is not said to be dollars');
   s.FormData = class { constructor(f) { this.f = f; } getAll(k) { return this.f.all[k] || []; } [Symbol.iterator]() { return Object.entries(this.f.one)[Symbol.iterator](); } };
   const send = (edit, one, all = {}) => painted.onsubmit({ preventDefault() {}, target: { dataset: { edit, index: '' }, one, all, querySelectorAll: () => [], hasAttribute: () => false } });
+  const after = { docs: 0, notice: 0, rank: 0 }; s.refreshDocsAfterFrameworkChange = async () => { after.docs++; }; s.showRequirementChangeNotice = () => { after.notice++; }; s.notifRankSync = () => { after.rank++; };
   await send('preferences', { min_salary: '9500', currency: 'EUR', rank: 'Master', available_from: '' }, { preferred_vessel_types: ['Bulk Carrier'] }); await efSettle();
   ok(saved.length === 1 && saved[0].currency === 'EUR' && saved[0].min_salary === '9500' && saved[0].preferred_vessel_types === 'Bulk Carrier', '1006: the chosen currency is saved as chosen — ' + JSON.stringify(saved[0]));
   await send('preferences', { min_salary: '9500', currency: '', rank: 'Master', available_from: '' }); await efSettle();
@@ -10664,10 +10667,23 @@ ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column 
   ok(saved[2].middle_name === 'P.' && saved[2].children_count === '3' && saved[2].nearest_intl_airport === 'Batumi (BUS)', '1006: the moved fields are saved by the form of Profile');
   await vm.runInContext('seafarerProfileGo()', s); await efSettle();
   ok(s.mobileView === 'seafarerProfile' && /Professional profile/.test(screen()), '1006: a hint that names no section opens Profile itself');
+  // Part 2 (owner 26.12.2026, answer 1006-route): the settings have no «Seafarer profile»; Profile does what «Save» of that form did.
+  ok(after.docs === 3 && after.notice === 3 && after.rank === 3, '1006: every save in Profile brings the documents in line with the rank and says what changed in the requirements, as «Save» of the form of Settings did — ' + JSON.stringify(after));
+  s.mobileView = 'home'; await vm.runInContext("openSettings('seafarer')", s); await efSettle();
+  ok(s.mobileView === 'seafarerProfile', '1006: an old link to the profile of the settings opens Profile — ' + s.mobileView);
+  for (const lang of ['en', 'ru']) for (const platform of ['android', 'ios', 'linux']) {
+    const st = bootApp({ platform, withSettings: true }); await efSettle(); st.sandbox.getUiLang = () => lang; st.sandbox.currentAccountType = 'seafarer';
+    st.sandbox.renderSettingsNav();
+    const nav = String(st.doc.getElementById('settings-nav')?.innerHTML || '');
+    st.sandbox.openUnifiedSettings(); await efSettle();
+    const root = String(st.doc.getElementById('settings-root')?.innerHTML || '');
+    ok(nav.length > 0 && !nav.includes("openSettings('seafarer')") && root.length > 0 && !/Seafarer profile|Профиль моряка/.test(root + nav), '1006 ' + platform + ' ' + lang + ': neither settings menu has the item of the profile');
+  }
+  ok(!/function seafarerProfileFormHtml\(|function seafarerSection\(|async function spSave\(/.test(HTML), '1006: the separate form of the settings is gone from the page');
   let opened = ''; const keepOpen = s.openSettings; s.openSettings = (tab) => { opened = tab; };
   for (const call of ['openReadyProfileSettings()', "openReadinessTarget('profile')", "jobsCvGo('profile','p1')"]) { s.mobileView = 'home'; vm.runInContext(call, s); await efSettle(); ok(opened === '' && s.mobileView === 'seafarerProfile', '1006: ' + call + ' leads to Profile, not to Settings'); }
   s.openSettings = keepOpen;
-  ok(!/onclick="openSettings\(\\'seafarer\\'\)">'\+(?:mobileSetupText|mobileEsc|esc)\((?:ru\?)?'(?:Profile|Профиль)'/.test(HTML) && (HTML.match(/onclick="seafarerProfileGo\(\)">/g) || []).length === 3 && /compass-card action" onclick="seafarerProfileGo\(\\'preferences\\'\)"/.test(HTML), '1006: the «Profile» buttons of Trust rating, of the readiness card and of the desktop lead to Profile');
+  ok(!/onclick="openSettings\(\\'seafarer\\'\)">'\+(?:mobileSetupText|mobileEsc|esc)\((?:ru\?)?'(?:Profile|Профиль)'/.test(HTML) && (HTML.match(/onclick="seafarerProfileGo\(\)">/g) || []).length === 4 && /compass-card action" onclick="seafarerProfileGo\(\\'preferences\\'\)"/.test(HTML), '1006: the «Profile» buttons of Trust rating, of the readiness card and of the desktop lead to Profile');
   ok(!/Settings → Seafarer profile/.test(HTML) && !/mobileHomeActionHtml\('⚓',ru\?'Профиль моряка'/.test(HTML), '1006: no hint names the form of Settings, and Home has no card of the profile');
   // the desktop: the same hint opens the Profile tab on the same form
   const desk = bootApp({ platform: 'linux', invokeOverride: async (cmd) => cmd === 'get_seafarer_personal' ? personal : (cmd === 'get_profile_photo_data_url' ? '' : (['get_work_history', 'get_documents', 'get_packages'].includes(cmd) ? [] : undefined)) });
@@ -10928,7 +10944,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     return undefined;
   } });
   await efSettle(); const s = app.sandbox;
-  ok(/appSpecificSections: \[ seafarerSection\(\), accountSection\(\), aiAssistantsSection\(\), bottomBarSection\(\), feedbackSection\(\) \]\.filter\(Boolean\)/.test(HTML)
+  ok(/appSpecificSections: \[ accountSection\(\), aiAssistantsSection\(\), bottomBarSection\(\), feedbackSection\(\) \]\.filter\(Boolean\)/.test(HTML)
     && /sec\.id!=='ai-assistants' \|\| currentAccountType==='broker'/.test(HTML), '105: the section stands in Settings; a crewing account does not get it (the connector does not serve crewing yet)');
   await s.aiAssistantsRefresh();
   let html = s.aiAssistantsBodyHtml();
@@ -11291,8 +11307,9 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   personal.rank = 'Master';
   s.closeUnifiedSettings(); await efSettle();
   ok(rankOf(s._notif).length === 0 && s._notif.unread === 0, '926: closing the real Settings (the unified shell) after the rank is saved takes the notice out');
-  ok(/var result=await invoke\('set_seafarer_personal',\{fields:fields\}\);\s*try\{ if\(typeof notifRankSync==='function'\)notifRankSync\(\); \}catch\(e\)\{\}/.test(HTML),
-    '926: «Save» of the profile form checks the rank at once');
+  ok(/const result=await invoke\('set_seafarer_personal',\{fields:sent\}\);\s*seafarerProfileSaved\(result\);/.test(HTML)
+    && /async function seafarerProfileSaved\(result\)\{\s*try\{ if\(typeof notifRankSync==='function'\)notifRankSync\(\); \}catch\(e\)\{\}/.test(HTML),
+    '926: «Save» of Profile checks the rank at once (case 1006: the form of Settings is gone, Profile does what its Save did)');
   personal.rank = ''; await s.notifRefresh();
   ok(/concat\(own,supportBellItems\(\)\)\.concat\(rankBellItems\(\),seaBellItems\(\)\)/.test(HTML) && /if\(typeof notifRankSync==='function'\)notifRankSync\(\);/.test(HTML), '926: the notice is a row of the bell, and closing Settings checks the rank again');
 }

@@ -547,115 +547,55 @@ async function assertEscapeAndBackdropCloseRemain() {
     'backdrop click-to-close handler still present on the overlay element');
 }
 
-// ---- (g)+(h) seafarer section: FULL profile editor embedded (OWNER PRODUCT-GO 2026-07-29) ----
+// ---- (g)+(h) case 1006 (owner 26.12.2026): the settings have no «Seafarer profile» ----
 //
-// The unified 'seafarer-profile' section must render the complete existing
-// profile editor directly (same markup as the legacy screen, via the shared
-// seafarerProfileFormHtml builder) instead of a 4-row summary with an
-// "Open full seafarer profile" hand-off button, and openSettings('seafarer')
-// deep-links must land in the unified shell, not the legacy editor.
+// «Remove the item Seafarer profile and the separate form from the settings. The only way in for a seafarer is Profile.»
+// The unified shell registers no 'seafarer-profile' section, the form builder and its loader are gone, and an old
+// openSettings('seafarer') deep-link of a seafarer closes the settings and opens Profile; of any other account it falls
+// through to the legacy guard, which lands on the first tab.
 
 const escapeHtmlStub = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-// Module stub that emulates the real draw() contract for app-specific sections:
-// renderHtml(ctx) is called synchronously and its string return is the DOM markup.
+// Module stub that records the host the house builds.
 const renderingModule = (state) => ({
   mount(_sel, host, opts) {
     state.mountCalls++;
     state.host = host;
     state.mountOptions = opts || {};
-    const sections = (host && host.appSpecificSections) || [];
-    const sec = sections.find((s) => s && s.id === 'seafarer-profile') || null;
-    state.section = sec;
-    if (sec) {
-      state.renderedHtml = String(sec.renderHtml({
-        language: 'en', theme: 'light', mode: 'desktop',
-        escapeHtml: escapeHtmlStub, escapeAttr: escapeHtmlStub,
-      }));
-    }
     return { unmount() {}, ready: Promise.resolve() };
   },
 });
 
-function extractSeafarerFormFns() {
-  return [
-    extractFunction('function spField(id,label,type)'),
-    // seafarerProfileFormHtml()'s FIRST statement has been
-    // `var h = appAccountControlsHtml();` since PR #112 (5240c473, 2026-09-14,
-    // №193 account path). Extracting the form builder without that dependency
-    // makes renderHtml throw ReferenceError inside the module mount, the
-    // product's own fail-closed branch swallows it and opens the legacy screen
-    // — which is exactly what this file asserts must NOT happen. The twelve
-    // reds that followed were one missing sandbox symbol, not twelve defects.
-    extractFunction('function appAccountControlsHtml()'),
-    extractFunction('function seafarerProfileFormHtml()'),
-  ].join('\n');
-}
-
-async function assertSeafarerSectionEmbedsFullEditor() {
-  section('seafarer section: renderHtml IS the full profile editor, summary hop removed');
-  let formFns = null;
-  try { formFns = extractSeafarerFormFns(); } catch (e) { /* pre-fix dist: builder absent */ }
-  ok(!!formFns, 'shared form builder seafarerProfileFormHtml (+spField) present in dist/index.html');
-
-  // A stale LEGACY seafarer form (same sp-* ids, earlier in the document) —
-  // closeSettings() never clears #settings-body, only drops the .open class.
-  const legacyBody = makeOverlayElement('settings-body');
-  legacyBody.innerHTML = '<div class="settings-section"><input id="sp-surname"><div id="sp-photo-box"></div></div>';
-  const legacyOverlay = makeOverlayElement('settings-overlay'); // closed: no .open class
-
-  const sb = makeSandbox({
-    module: renderingModule,
-    queuedTimers: true,
-    extraElements: { 'settings-body': legacyBody, 'settings-overlay': legacyOverlay },
-  });
-  const { sandbox, state, rootEl } = sb;
-  if (formFns) vm.runInContext(formFns, sandbox, { filename: 'dist/index.html#seafarer-form-fns' });
-  const spLoadCalls = [];
-  sandbox.spLoad = () => { spLoadCalls.push(1); };
-
+async function assertNoSeafarerSectionInSettings() {
+  section('case 1006: the settings have no «Seafarer profile» section and no profile form');
+  for (const gone of ['function seafarerProfileFormHtml(', 'function spField(', 'async function spSave(', 'async function spLoad(', 'function seafarerSection(', 'function scheduleSeafarerFormLoad(', "openSettings(\\'seafarer\\')"]) {
+    ok(html.indexOf(gone) === -1, `dist/index.html no longer carries ${gone}`);
+  }
+  const sb = makeSandbox({ module: renderingModule, queuedTimers: true });
+  const { sandbox, state } = sb;
   sandbox.openSettings(); // bare gear entry -> unified shell
   await settle();
   ok(state.mountCalls === 1, `unified shell mounted (got ${state.mountCalls})`);
-  const htmlOut = String(state.renderedHtml || '');
-  for (const marker of ['id="sp-photo-box"', 'id="sp-surname"', 'id="sp-rank"', 'id="sp-nearest_airport"', 'id="sp-min_salary"', 'onclick="spSave()"']) {
-    ok(htmlOut.indexOf(marker) !== -1, `renderHtml contains full-editor marker ${marker}`);
-  }
-  ok(htmlOut.indexOf('data-settings-action="open-seafarer-editor"') === -1,
-    'NEGATIVE: renderHtml has NO open-seafarer-editor hand-off button');
-  ok(htmlOut.indexOf('Open full seafarer profile') === -1,
-    'NEGATIVE: renderHtml has NO "Open full seafarer profile" text');
-
-  // Population side effect: only after the markup is committed to the DOM may
-  // the scheduled loop clear the stale legacy sp-* copy and call spLoad().
-  ok(spLoadCalls.length === 0, 'spLoad NOT called before the form reaches the DOM');
-  rootEl.innerHTML = htmlOut; // the real module assigns renderHtml -> innerHTML itself
-  const ran = sb.flushTimers();
-  ok(ran > 0, `renderHtml scheduled a DOM-commit wait loop (flushed ${ran} timer callbacks)`);
-  ok(spLoadCalls.length === 1, `spLoad() called exactly once after the form reached the DOM (got ${spLoadCalls.length})`);
-  ok(legacyBody.innerHTML === '', 'stale legacy seafarer form (duplicate sp-* ids earlier in the document) cleared before spLoad');
+  const ids = ((state.host && state.host.appSpecificSections) || []).map((s2) => s2 && s2.id);
+  ok(ids.length > 0 && ids.indexOf('seafarer-profile') === -1, `no seafarer-profile section among ${JSON.stringify(ids)}`);
+  ok(ids.indexOf('skipi-account') !== -1, 'the account section (sign-out, deletion) stays');
 }
 
-async function assertSeafarerDeepLinkRoutesUnified() {
-  section("deep-link: openSettings('seafarer') opens the unified seafarer-profile section, not the legacy editor");
-  let formFns = null;
-  try { formFns = extractSeafarerFormFns(); } catch (e) {}
-
+async function assertSeafarerDeepLinkOpensProfile() {
+  section("case 1006: openSettings('seafarer') of a seafarer opens Profile, not a settings screen");
   const sb = makeSandbox({ module: renderingModule, queuedTimers: true });
   const { sandbox, state, overlayEl } = sb;
-  if (formFns) vm.runInContext(formFns, sandbox, { filename: 'dist/index.html#seafarer-form-fns' });
-  sandbox.spLoad = () => {};
+  const edits = [];
+  sandbox.SeafarerPilot = { edit: (k) => { edits.push(k); } };
+  sandbox.isSeafarerVault = () => true;
 
   sandbox.openSettings('seafarer');
   await settle();
-  ok(state.legacyCalls.length === 0, `legacy editor NOT called for the seafarer deep-link (got ${state.legacyCalls.length} legacy calls)`);
-  ok(state.mountCalls === 1, `unified shell mounted for the deep-link (got ${state.mountCalls})`);
-  ok(overlayEl.classList.contains('open'), 'unified overlay is open');
-  ok(!!(state.mountOptions && state.mountOptions.initialSection === 'seafarer-profile'),
-    `mount lands on the seafarer-profile section via initialSection (got ${state.mountOptions && state.mountOptions.initialSection})`);
-  ok(!!(state.mountOptions && state.mountOptions.mobileInitialView === 'section'),
-    'mobile widths land on the section page, not the list (mobileInitialView=section)');
+  ok(edits.length === 1 && edits[0] === '', `Profile is opened once (got ${JSON.stringify(edits)})`);
+  ok(state.legacyCalls.length === 0, `the legacy editor is NOT called (got ${state.legacyCalls.length} legacy calls)`);
+  ok(state.mountCalls === 0 && !overlayEl.classList.contains('open'), 'the unified shell is NOT mounted or left open');
+  ok(state.closeSettingsCalls === 1, 'an open legacy settings screen is closed on the way');
 
   // Other deep-links stay legacy; the bare entry stays unified without a pinned section.
   sandbox.openSettings('email');
@@ -664,133 +604,20 @@ async function assertSeafarerDeepLinkRoutesUnified() {
     `openSettings('email') still routes to the legacy editor (got ${JSON.stringify(state.legacyCalls)})`);
   sandbox.openSettings();
   await settle();
-  ok(state.mountCalls === 2 && !(state.mountOptions && state.mountOptions.initialSection),
+  ok(state.mountCalls === 1 && !(state.mountOptions && state.mountOptions.initialSection),
     'bare openSettings() still mounts unified WITHOUT a pinned initial section');
 
-  // Non-seafarer vault: the legacy guard (redirect to General) must keep working.
+  // Not a seafarer vault: the deep-link falls through to the legacy guard (which lands on the first tab).
   const sb2 = makeSandbox({ module: renderingModule, queuedTimers: true });
-  if (formFns) vm.runInContext(formFns, sb2.sandbox, { filename: 'dist/index.html#seafarer-form-fns' });
-  sb2.sandbox.spLoad = () => {};
+  const edits2 = [];
+  sb2.sandbox.SeafarerPilot = { edit: (k) => { edits2.push(k); } };
   sb2.sandbox.isSeafarerVault = () => false;
   sb2.sandbox.openSettings('seafarer');
   await settle();
-  ok(sb2.state.mountCalls === 0 && sb2.state.legacyCalls.length === 1,
-    'non-seafarer vault: seafarer deep-link falls through to the legacy guard path');
-}
-
-// ---- (i) photo replacement preserves unsaved seafarer fields ----
-//
-// Both desktop and mobile upload paths used to call spLoad() after writing the
-// photo. That re-populated the complete form from saved vault bytes and erased
-// any edits the user had not saved yet. Exercise the real upload functions and
-// model the destructive spLoad side effect with three unsaved fields.
-
-function extractSeafarerPhotoUploadFns() {
-  const fragments = [];
-  if (html.indexOf('async function spLoadPhoto()') !== -1) {
-    fragments.push(extractFunction('async function spLoadPhoto()'));
-  }
-  fragments.push(extractFunction('function spUploadPhotoMobile()'));
-  fragments.push(extractFunction('async function spUploadPhoto()'));
-  return fragments.join('\n');
-}
-
-const unsavedPhotoDraft = {
-  'sp-surname': 'Draft-Surname-UNSAVED',
-  'sp-email': 'draft-unsaved@example.test',
-  'sp-nearest_airport': 'Draft Airport UNSAVED',
-};
-
-function makeSeafarerPhotoSandbox(mobile) {
-  const stored = {
-    'sp-surname': 'Stored-Surname',
-    'sp-email': 'stored@example.test',
-    'sp-nearest_airport': 'Stored Airport',
-  };
-  const elements = Object.fromEntries(
-    Object.entries(unsavedPhotoDraft).map(([id, value]) => [id, { id, value }]),
-  );
-  elements['sp-photo-box'] = { id: 'sp-photo-box', innerHTML: 'Old photo' };
-  const state = { invokes: [], reloads: 0, input: null };
-
-  const sandbox = {
-    console: { log() {}, warn() {}, error() {} },
-    document: {
-      getElementById: (id) => elements[id] || null,
-      createElement: (tag) => {
-        if (tag !== 'input') throw new Error(`unexpected createElement(${tag})`);
-        const input = { files: [], style: {}, parentNode: null, click() {} };
-        state.input = input;
-        return input;
-      },
-      body: {
-        appendChild: (node) => {
-          node.parentNode = { removeChild: () => { node.parentNode = null; } };
-        },
-      },
-    },
-    invoke: async (command, args) => {
-      state.invokes.push({ command, args });
-      if (command === 'get_profile_photo_data_url') {
-        return 'data:image/png;base64,NEW_PHOTO_BYTES';
-      }
-      return {};
-    },
-    open: async () => '/tmp/new-profile-photo.png',
-    isMobileMode: () => mobile,
-    hostPlatform: mobile ? 'android' : 'linux',
-    mobileReadFileAsBase64: async () => 'TkVXX1BIT1RPX0JZVEVT',
-    showToast() {},
-    logError() {},
-    spLoad: async () => {
-      state.reloads++;
-      for (const [id, value] of Object.entries(stored)) elements[id].value = value;
-      elements['sp-photo-box'].innerHTML = '<img src="data:image/png;base64,NEW_PHOTO_BYTES">';
-    },
-  };
-  sandbox.window = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(extractSeafarerPhotoUploadFns(), sandbox, {
-    filename: 'dist/index.html#seafarer-photo-upload',
-  });
-  return { sandbox, state, elements };
-}
-
-function assertUnsavedPhotoDraft(elements, platform) {
-  for (const [id, value] of Object.entries(unsavedPhotoDraft)) {
-    ok(elements[id].value === value,
-      `${platform}: unsaved ${id} survives photo replacement (got ${JSON.stringify(elements[id].value)})`);
-  }
-}
-
-async function assertPhotoUploadPreservesUnsavedFields() {
-  section('seafarer photo upload: desktop + mobile preserve three unsaved fields');
-
-  const desktop = makeSeafarerPhotoSandbox(false);
-  await desktop.sandbox.spUploadPhoto();
-  ok(desktop.state.invokes.some((entry) => entry.command === 'upload_profile_photo'),
-    'desktop keeps the existing upload_profile_photo command');
-  ok(desktop.state.reloads === 0,
-    `desktop does not reload the complete profile after upload (got ${desktop.state.reloads})`);
-  ok(desktop.state.invokes.some((entry) => entry.command === 'get_profile_photo_data_url'),
-    'desktop refreshes only the photo preview from the vault');
-  ok(desktop.elements['sp-photo-box'].innerHTML.indexOf('NEW_PHOTO_BYTES') !== -1,
-    'desktop displays the replacement photo');
-  assertUnsavedPhotoDraft(desktop.elements, 'desktop');
-
-  const mobile = makeSeafarerPhotoSandbox(true);
-  mobile.sandbox.spUploadPhotoMobile();
-  mobile.state.input.files = [{ name: 'mobile-photo.png', size: 1024 }];
-  await mobile.state.input.onchange();
-  ok(mobile.state.invokes.some((entry) => entry.command === 'upload_profile_photo_bytes'),
-    'mobile keeps the existing upload_profile_photo_bytes command');
-  ok(mobile.state.reloads === 0,
-    `mobile does not reload the complete profile after upload (got ${mobile.state.reloads})`);
-  ok(mobile.state.invokes.some((entry) => entry.command === 'get_profile_photo_data_url'),
-    'mobile refreshes only the photo preview from the vault');
-  ok(mobile.elements['sp-photo-box'].innerHTML.indexOf('NEW_PHOTO_BYTES') !== -1,
-    'mobile displays the replacement photo');
-  assertUnsavedPhotoDraft(mobile.elements, 'mobile');
+  ok(sb2.state.mountCalls === 0 && sb2.state.legacyCalls.length === 1 && edits2.length === 0,
+    'non-seafarer vault: the deep-link falls through to the legacy guard path, Profile is not opened');
+  ok(/if\(settingsTab==='seafarer'\)\{\s*settingsTab=isMobileMode\(\)\?'vaults':'general';\s*\}/.test(html),
+    'the legacy guard sends a stale «seafarer» tab to the first tab — for every account');
 }
 
 await assertModuleLoadFailFallsBackOnce();
@@ -800,8 +627,8 @@ await assertExportContract();
 await assertImportContract();
 await assertSystemBackClosesOverlay();
 await assertEscapeAndBackdropCloseRemain();
-await assertSeafarerSectionEmbedsFullEditor();
-await assertSeafarerDeepLinkRoutesUnified();
+await assertNoSeafarerSectionInSettings();
+await assertSeafarerDeepLinkOpensProfile();
 // №929 / 0.3.3 adoption — Account first, captions off, generic Profile off,
 // and the LOCAL STORAGE group REMOVED together with the backup export, on the
 // owner's answer to ops-20261104-019 (2026-11-16, DECISIONS (1990)).
@@ -851,12 +678,8 @@ async function assertSettings033AccountFirstNoCaptions() {
     `0.3.3: ACCOUNT_ORDER ${accountOrder && accountOrder[1]} sorts strictly before every generic section (${genericOrders.join(',')}) — that is what puts Account FIRST`);
 
   // --- the host this house actually builds.
-  let formFns = null;
-  try { formFns = extractSeafarerFormFns(); } catch (e) { /* reported by its own check elsewhere */ }
   const sb = makeSandbox({ module: renderingModule, queuedTimers: true });
   const { sandbox, state } = sb;
-  if (formFns) vm.runInContext(formFns, sandbox, { filename: 'dist/index.html#seafarer-form-fns' });
-  sandbox.spLoad = () => {};
   sandbox.openSettings();
   await settle();
   ok(state.mountCalls === 1, `0.3.3: the unified shell mounted (got ${state.mountCalls})`);
@@ -934,7 +757,6 @@ async function assertSettings033AccountFirstNoCaptions() {
     '0.3.3 NEGATIVE: a falsy-but-not-false value (0) does NOT satisfy the probe — matching the module, which needs a strict false');
 }
 
-await assertPhotoUploadPreservesUnsavedFields();
 await assertSettings033AccountFirstNoCaptions();
 
 // №740-a / №756 — the vendored settings bytes must match the sha256 that SETTINGS_VERSION declares.

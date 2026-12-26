@@ -2254,8 +2254,8 @@ ok(!missingStep.includes('Surname'),
   'I16c and not the ones that are filled in');
 ok(!missingStep.includes('data-qa="jobs-identity-btn"'),
   'I16d the button that could only earn a 422 is not offered');
-ok(missingStep.includes('openSettings('),
-  'I16e and there is a way to the profile from here');
+ok(missingStep.includes('onclick="seafarerProfileGo()"') && !missingStep.includes('openSettings('),
+  'I16e and there is a way to the profile from here — to Profile, not to the settings (case 1006)');
 ok(String(fnBody(html, 'jobsBoardRead') || '').includes('jobsIdentityMissingProfileFields(sp)') && /await jobsBoardRead\(sp,pilot\)/.test(fnBody(html, 'loadJobsProfiles') || ''),
   'I16f the loader is what fills that list, from the profile it already holds');
 

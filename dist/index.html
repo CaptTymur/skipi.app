@@ -9739,7 +9739,9 @@ const SeafarerPilot = (() => {
         }
         const sent={...vals};delete sent.email;
         if(k==='preferences'&&sent.min_salary&&!sent.currency)sent.currency='USD';
-        return invoke('set_seafarer_personal',{fields:sent});
+        const result=await invoke('set_seafarer_personal',{fields:sent});
+        seafarerProfileSaved(result);
+        return result;
     }
     const failed=err=>showToast(t('Not saved: ','Не сохранено: ')+String(err),'error');
     async function submit(ev){
@@ -10119,6 +10121,12 @@ function seafarerProfileOpen(){return isSeafarerVault();}
 function seafarerProfileGo(section){
     if(seafarerProfileOpen()&&typeof SeafarerPilot!=='undefined'){ SeafarerPilot.edit(section||''); return; }
     openSettings('seafarer');
+}
+// Case 1006: what «Save» of the form of Settings did after the profile was written now follows a save in Profile — the notice
+// about the rank leaves the bell (case 926), the documents follow a new rank or vessel type, and the change of the requirements is said.
+async function seafarerProfileSaved(result){
+    try{ if(typeof notifRankSync==='function')notifRankSync(); }catch(e){}
+    try{ await refreshDocsAfterFrameworkChange(); showRequirementChangeNotice(result); }catch(e){ logError('seafarerProfileSaved',e); }
 }
 var profilePilotAllowed=false;
 // The pilot account is named by the SHA-256 of its lower-case address: the address itself never ships in the page.
@@ -17583,9 +17591,6 @@ function setOfferFieldsEnabled(prefix,on){
 }
 function fpToggleReady(on){
     setOfferFieldsEnabled('fp',on);
-}
-function spToggleReady(on){
-    setOfferFieldsEnabled('sp',on);
 }
 function fpRequiredKeys(includeOfferFields){
     // Case 708 (owner 10.12.2026): the profile has no e-mail of its own — Skipi uses the address of the account.
@@ -33485,7 +33490,7 @@ function jobsIdentityStepBody(pid, identity, endpoint){
         missing.forEach(function(k){ h+='<li>'+esc(tr(LABEL[k]||k))+'</li>'; });
         h+='</ul>';
         h+='<button type="button" class="btn btn-outline btn-sm" data-qa="jobs-identity-profile-btn"'
-          +' onclick="openSettings(\'seafarer\')">'+esc(tr('jobs.profiles.identity_open_profile'))+'</button>';
+          +' onclick="seafarerProfileGo()">'+esc(tr('jobs.profiles.identity_open_profile'))+'</button>';
     }else{
         h+='<button type="button" class="btn btn-accent btn-sm" data-qa="jobs-identity-btn"'
           +' id="jobs-identity-btn-'+escAttr(pid)+'"'
@@ -36738,9 +36743,9 @@ function openSettings(tab){
         if(!tab) settingsTab = 'vaults';
         if(settingsTab==='general' || settingsTab==='email') settingsTab = 'vaults';
     }
-    // Guard: Seafarer tab only makes sense for seafarer vaults
-    if(settingsTab==='seafarer' && !isSeafarerVault()){
-        settingsTab='general';
+    // Case 1006 (owner 26.12.2026): the settings have no «Seafarer profile» — the profile lives in Profile; an old link lands on the first tab.
+    if(settingsTab==='seafarer'){
+        settingsTab=isMobileMode()?'vaults':'general';
     }
     // AI Recognition is hidden for now — redirect any stale links to General.
     if(settingsTab==='ai'){
@@ -36767,12 +36772,9 @@ function closeSettings(){
 function renderSettingsNav(){
     var h = '';
     if(isMobileMode()){
-        if(['vaults','seafarer','appearance','about'].indexOf(settingsTab)<0) settingsTab='vaults';
+        if(['vaults','appearance','about'].indexOf(settingsTab)<0) settingsTab='vaults';
         h += '<div class="settings-nav-title">'+tr('settings.nav_title')+'</div>';
         h += '<div class="settings-nav-item'+(settingsTab==='vaults'?' active':'')+'" onclick="openSettings(\'vaults\')"><span class="nav-icon">&#128451;</span> Vault</div>';
-        if(isSeafarerVault()){
-            h += '<div class="settings-nav-item'+(settingsTab==='seafarer'?' active':'')+'" onclick="openSettings(\'seafarer\')"><span class="nav-icon">&#128100;</span> Profile</div>';
-        }
         h += '<div class="settings-nav-item'+(settingsTab==='appearance'?' active':'')+'" onclick="openSettings(\'appearance\')"><span class="nav-icon">&#127912;</span> Look</div>';
         h += '<div class="settings-nav-item'+(settingsTab==='about'?' active':'')+'" onclick="openSettings(\'about\')"><span class="nav-icon">&#9432;</span> About</div>';
         document.getElementById('settings-nav').innerHTML = h;
@@ -36784,9 +36786,6 @@ function renderSettingsNav(){
     }
     h += '<div class="settings-nav-item'+(settingsTab==='general'?' active':'')+'" onclick="openSettings(\'general\')"><span class="nav-icon">&#9881;</span> '+tr('settings.general')+'</div>';
     h += '<div class="settings-nav-item'+(settingsTab==='vaults'?' active':'')+'" onclick="openSettings(\'vaults\')"><span class="nav-icon">&#128451;</span> '+tr('settings.vaults')+'</div>';
-    if(isSeafarerVault()){
-        h += '<div class="settings-nav-item'+(settingsTab==='seafarer'?' active':'')+'" onclick="openSettings(\'seafarer\')"><span class="nav-icon">&#128100;</span> '+tr('settings.seafarer_profile')+'</div>';
-    }
     h += '<div class="settings-nav-item'+(settingsTab==='email'?' active':'')+'" onclick="openSettings(\'email\')"><span class="nav-icon">&#9993;</span> '+tr('settings.email')+'</div>';
     h += '<div class="settings-nav-item'+(settingsTab==='appearance'?' active':'')+'" onclick="openSettings(\'appearance\')"><span class="nav-icon">&#127912;</span> '+tr('settings.appearance')+'</div>';
     // AI Recognition tab intentionally hidden — users shouldn't see AI provider/key config yet.
@@ -36845,13 +36844,6 @@ async function mobileSettingsDeleteVaultPath(path){
     await mobileDeleteVaultPath(path);
 }
 
-// Full seafarer profile form markup (photo panel + all fields + Save/Reload).
-// Shared VERBATIM by the legacy settings screen (renderSettingsBody 'seafarer'
-// tab, which wraps it in its .settings-section header) and by the unified
-// Settings shell (seafarerSection renderHtml). All handlers are inline
-// (onclick/onchange/oninput), so the same string works wherever it is inserted
-// via innerHTML; population and save go through the existing global
-// spLoad()/spSave() by sp-* element ids.
 function accountSyncSectionHtml(){
     return '<div class="settings-section"><section id="one-account-sync" style="padding:12px 0;">'+(getUiLang()==='ru'?'Проверяю состояние…':'Checking status…')+'</section></div>';
 }
@@ -36947,45 +36939,6 @@ async function refreshAppAccountControls(){
         document.querySelectorAll('[data-account-logout]').forEach(function(el){el.style.display=status.logged_in?'':'none';});
     }catch(e){logError('account_status',e);}
 }
-function seafarerProfileFormHtml(){
-    var h = appAccountControlsHtml();
-    h += '<div style="display:flex;gap:20px;align-items:flex-start;">';
-    // Photo panel
-    h += '<div style="flex:0 0 120px;">';
-    h += '<div id="sp-photo-box" style="width:120px;height:160px;border:1px dashed var(--border);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--text2);font-size:11px;text-align:center;padding:6px;background:var(--bg);overflow:hidden;">No photo</div>';
-    h += '<button class="btn btn-outline btn-sm" style="margin-top:8px;width:120px;" onclick="spUploadPhoto()">Upload photo…</button>';
-    h += '<button class="btn btn-outline btn-sm btn-red" style="margin-top:4px;width:120px;" onclick="spRemovePhoto()">Remove</button>';
-    h += '</div>';
-    // Form panel
-    h += '<div style="flex:1;min-width:0;">';
-    h += '<div class="field-grid">';
-    // Rank + Vessel Type are the most load-bearing seafarer attributes —
-    // surface them at the top so the user can see/adjust them without
-    // scrolling past personal details first.
-    h += '<div class="field"><label>Rank</label><select id="sp-rank" onchange="syncRankCustom(\'sp\',true)"></select><input id="sp-rank_custom" placeholder="Type your rank" style="display:none;margin-top:6px;"></div>';
-    h += '<div class="field"><label>Vessel type</label><select id="sp-preferred_vessel_type"></select></div>';
-    h += spField('sp-surname','Surname');
-    h += spField('sp-first_name','First name');
-    h += spField('sp-middle_name','Middle name');
-    h += spField('sp-date_of_birth','Date of birth','date');
-    h += spField('sp-place_of_birth','Place of birth');
-    h += '<div class="field"><label>Citizenship</label><select id="sp-nationality"></select></div>';
-    h += '<div class="field"><label>Phones</label><div style="display:flex;gap:6px;"><input id="sp-phones" style="flex:1;min-width:0;"><select id="sp-preferred_messenger" style="width:110px;flex:0 0 110px;"><option value="WhatsApp">WhatsApp</option><option value="Telegram">Telegram</option><option value="Viber">Viber</option><option value="Signal">Signal</option><option value="Other">Other</option></select></div></div>';
-    h += '<div class="field"><label>Marital status</label><select id="sp-marital_status"><option value="">-- Select --</option><option value="Single">Single</option><option value="Married">Married</option><option value="Divorced">Divorced</option><option value="Widowed">Widowed</option></select></div>';
-    h += '<div class="field"><label>Children</label><input id="sp-children_count" type="number" min="0" step="1" placeholder="0"></div>';
-    h += '<div class="field"><label>English level</label><select id="sp-english_level"><option value="">-- Select --</option><option value="Basic">Basic</option><option value="Intermediate">Intermediate</option><option value="Advanced">Advanced</option><option value="Fluent">Fluent</option><option value="Native">Native</option></select></div>';
-    h += '<div class="field"><label>Nearest airport</label><input id="sp-nearest_airport" placeholder="Start typing…"></div>';
-    h += '<div class="field"><label>Nearest intl airport</label><input id="sp-nearest_intl_airport" placeholder="Start typing…"></div>';
-    h += spField('sp-available_from','Available for joining','date');
-    h += '<div class="field"><label>Minimum salary per month</label><div style="display:flex;gap:6px;"><input id="sp-min_salary" type="number" min="0" style="flex:1;min-width:0;"><select id="sp-min_salary_currency" style="width:80px;flex:0 0 80px;"></select></div></div>';
-    h += '</div>';
-    h += '<div class="field"><label>Home address</label><input id="sp-home_address" placeholder="Street, city, country, ZIP"></div>';
-    h += '<div style="margin-top:16px;display:flex;gap:8px;"><button class="btn btn-accent btn-sm" onclick="spSave()">Save</button><button class="btn btn-outline btn-sm" onclick="spLoad()">Reload</button></div>';
-    h += '</div>';
-    h += '</div>';
-    return h;
-}
-
 function renderSettingsBody(){
     var cur = document.documentElement.getAttribute('data-theme')||'light';
     var h = '';
@@ -37048,12 +37001,6 @@ function renderSettingsBody(){
         h += '<div class="setting-control"><button class="btn btn-outline btn-sm" onclick="importVaultBackup()">Import&hellip;</button></div></div>';
         h += '<div class="setting-row"><div class="setting-info"><div class="setting-label">Forget last vault</div><div class="setting-desc">Stop auto-opening the last vault on startup. The vault files on disk are not touched.</div></div>';
         h += '<div class="setting-control"><button class="btn btn-outline btn-sm" onclick="closeCurrentVault(true)">Forget</button></div></div>';
-        h += '</div>';
-    }
-
-    if(settingsTab === 'seafarer'){
-        h += '<div class="settings-section"><h3>Seafarer Profile</h3><div class="section-desc">Personal details used to generate your CV/Application Form PDF. Stored inside this vault on disk. Shared with your account after you enable account sync.</div>';
-        h += seafarerProfileFormHtml();
         h += '</div>';
     }
 
@@ -37229,7 +37176,6 @@ function renderSettingsBody(){
         var active=function(){return settingsTab==='sync'&&panel&&body.querySelector('#one-account-sync')===panel;};
         invoke('get_account_sync_status').then(function(status){if(active())oneAccountSyncRender(status,panel);}).catch(function(e){if(active())oneAccountSyncRender({state:'error',error:String(e),conflicts:[]},panel);});
     }
-    if(settingsTab === 'seafarer'){ spLoad(); }
     if(settingsTab === 'email'){ smtpLoad(); populateMailClientsHint(); }
     if(settingsTab === 'ai'){
         invoke('get_api_key').then(function(k){var el=document.getElementById('set-key');if(el)el.value=k;}).catch(function(){});
@@ -37386,67 +37332,7 @@ async function copyVaultRecoveryKey(){
     }
 }
 
-// ========== Seafarer profile (Settings → Seafarer) ==========
-function spField(id,label,type){
-    type = type||'text';
-    if(type==='date'){
-        // Manual-entry date field: plain text with digit-only inputmode and
-        // auto-dashing on input. Preserves YYYY-MM-DD storage format while
-        // letting the user type digits without fighting native date pickers.
-        return '<div class="field"><label>'+label+'</label><input id="'+id+'" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" oninput="autoFormatDate(this)"></div>';
-    }
-    return '<div class="field"><label>'+label+'</label><input id="'+id+'" type="'+type+'"></div>';
-}
-async function spLoadPhoto(){
-    var box=document.getElementById('sp-photo-box');
-    if(!box)return;
-    try{
-        var durl=await invoke('get_profile_photo_data_url');
-        if(durl){
-            box.innerHTML='<img src="'+durl+'" style="width:100%;height:100%;object-fit:cover;border-radius:5px;">';
-        } else {
-            box.innerHTML='No photo';
-        }
-    }catch(e){box.innerHTML='No photo';logError('load profile photo',e);}
-}
-async function spLoad(){
-    refreshAppAccountControls();
-    try{
-        var data=await invoke('get_seafarer_personal');
-        oneAccountCapture('profile',data,true);
-        // Populate dropdowns before assigning values
-        populateNationalitySelect(document.getElementById('sp-nationality'),data.nationality||'');
-        populateRankControl('sp',data.rank||'','-- Select rank --');
-        // Vessel type — grouped by root (Dry Cargo / Tanker / …). We only
-        // store one primary type in the profile even though the Rust field
-        // is a csv list, so we use the first token on load.
-        var vt=document.getElementById('sp-preferred_vessel_type');
-        if(vt){
-            try{await populateVesselTypeSelect(vt,data.preferred_vessel_types||'','-- Select vessel type --');}
-            catch(e){logError('spLoad:vessel_type',e);}
-        }
-        populateSelect(document.getElementById('sp-min_salary_currency'),CURRENCIES,data.currency||localStorage.getItem('skipi-sp-min_salary_currency')||'USD','');
-        // Citizenship + rank are populated above; the loop below handles
-        // free-text / date / simple-select fields. Select elements (marital
-        // status, english level) accept assignment to `.value` the same way
-        // as inputs, so they share this loop.
-        var keys=['surname','first_name','middle_name','date_of_birth','place_of_birth','phones','nearest_airport','nearest_intl_airport','available_from','home_address','marital_status','children_count','english_level'];
-        keys.forEach(function(k){
-            var el=document.getElementById('sp-'+k);
-            if(el)el.value=data[k]||'';
-        });
-        populateAirportDatalist();
-        var ms=document.getElementById('sp-min_salary');
-        if(ms)ms.value=String(data.min_salary||localStorage.getItem('skipi-sp-min_salary')||'');
-        // Messenger + ready toggle
-        var msgr=document.getElementById('sp-preferred_messenger');
-        if(msgr)msgr.value=data.preferred_messenger||'WhatsApp';
-        spToggleReady(true);
-        // Photo — fetched as a data URL so we don't depend on the asset
-        // protocol (which would need an extra capability + vault scope).
-        await spLoadPhoto();
-    }catch(e){showToast('Load error: '+e,'error');logError('Load error',e);}
-}
+// ========== Documents after a change of rank or vessel type ==========
 async function refreshDocsAfterFrameworkChange(){
     await loadConditionalTemplateIds();
     await loadActiveTemplateIds();
@@ -37505,108 +37391,6 @@ function showRequirementChangeNotice(result){
     h+='</div></div>';
     document.body.insertAdjacentHTML('beforeend',h);
 }
-async function spSave(){
-    var keys=['surname','first_name','middle_name','date_of_birth','place_of_birth','nationality','phones','rank','nearest_airport','nearest_intl_airport','available_from','home_address','marital_status','children_count','english_level'];
-    var fields={};
-    keys.forEach(function(k){
-        var el=document.getElementById('sp-'+k);
-        fields[k]=el?el.value:'';
-    });
-    fields.rank=rankValueFromControl('sp');
-    var msgr=document.getElementById('sp-preferred_messenger');
-    if(msgr)fields.preferred_messenger=msgr.value;
-    var vt=document.getElementById('sp-preferred_vessel_type');
-    if(vt)fields.preferred_vessel_types=vt.value||'';
-    var ms=document.getElementById('sp-min_salary');
-    if(ms)fields.min_salary=ms.value.trim();
-    var cs=document.getElementById('sp-min_salary_currency');
-    if(cs&&cs.value)fields.currency=cs.value;
-    try{
-        var result=await invoke('set_seafarer_personal',{fields:fields});
-        try{ if(typeof notifRankSync==='function')notifRankSync(); }catch(e){}   // case 926: the rank is checked as soon as the profile is saved
-        if(ms)localStorage.setItem('skipi-sp-min_salary',ms.value.trim());
-        if(cs&&cs.value)localStorage.setItem('skipi-sp-min_salary_currency',cs.value);
-        await refreshDocsAfterFrameworkChange();
-        showRequirementChangeNotice(result);
-        var added=result&&result.docs_added?parseInt(result.docs_added,10):0;
-        var changed=result&&result.framework_changed;
-        showToast(changed?'Saved - requirements updated'+(added>0?' (+'+added+' slots)':''):'Saved','success');
-    }catch(e){showToast('Save error: '+e,'error');logError('Save error',e);}
-}
-function spUploadPhotoMobile(){
-    // Android/iOS pickers give a content:// URI with no filesystem path, so the
-    // desktop path-copy command fails ("Source photo does not exist"). Read the
-    // image bytes from a WebView File instead and write them into the vault.
-    var input=document.createElement('input');
-    input.type='file';
-    input.accept='image/*';
-    input.style.display='none';
-    document.body.appendChild(input);
-    input.onchange=async function(){
-        var file=input.files&&input.files[0];
-        if(input.parentNode)input.parentNode.removeChild(input);
-        if(!file)return;
-        if(file.size>12*1024*1024){showToast('Photo is too large (12 MB max).','error');return;}
-        try{
-            showToast('Uploading photo...','info');
-            var b64=await mobileReadFileAsBase64(file);
-            await invoke('upload_profile_photo_bytes',{fileName:file.name||'photo.jpg',dataBase64:b64});
-            showToast('Photo uploaded','success');
-            try{await spLoadPhoto();}catch(e){logError('spUploadPhoto:reload',e);}
-        }catch(e){
-            showToast('Upload failed: '+(e&&e.message?e.message:e),'error');
-            logError('spUploadPhotoMobile',e);
-        }
-    };
-    input.click();
-}
-async function spUploadPhoto(){
-    if(isMobileMode()||hostPlatform==='android'||hostPlatform==='ios'){
-        return spUploadPhotoMobile();
-    }
-    if(typeof open!=='function'){
-        showToast('Dialog not available — reload the app','error');
-        return;
-    }
-    var f;
-    try{
-        f=await open({multiple:false,title:'Select photo',filters:[{name:'Images',extensions:['jpg','jpeg','png','webp']}]});
-    }catch(e){
-        showToast('Picker error: '+(e&&e.message?e.message:e),'error');
-        logError('spUploadPhoto:picker',e);
-        return;
-    }
-    if(!f)return;
-    // Dialog may return an array if multiple was true elsewhere — coerce to string.
-    if(Array.isArray(f))f=f[0];
-    if(typeof f!=='string'){
-        showToast('Unexpected picker result','error');
-        logError('spUploadPhoto:picker-result',JSON.stringify(f));
-        return;
-    }
-    try{
-        await invoke('upload_profile_photo',{sourcePath:f});
-        showToast('Photo uploaded','success');
-    }catch(e){
-        showToast('Upload failed: '+(e&&e.message?e.message:e),'error');
-        logError('spUploadPhoto:upload',e);
-        return;
-    }
-    try{
-        await spLoadPhoto();
-    }catch(e){
-        showToast('Reload failed: '+(e&&e.message?e.message:e),'error');
-        logError('spUploadPhoto:reload',e);
-    }
-}
-async function spRemovePhoto(){
-    if(!await uiConfirm('Remove current photo?', {confirmLabel:'Remove', danger:true}))return;
-    try{
-        await invoke('clear_profile_photo');
-        await spLoad();
-    }catch(e){showToast('Remove error: '+e,'error');logError('Remove error',e);}
-}
-
 // ========== SMTP (Settings → Email sending) ==========
 // Direct SMTP send replaces the old "open mail client with attachments"
 // dance, which was fragile on snap Thunderbird and flat-out impossible on
@@ -38423,96 +38207,6 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
             });
     }
 
-    // ---- App-specific section: «Профиль моряка» — FULL profile editor ----
-    // renderHtml MUST be synchronous; the module assigns the returned string to
-    // innerHTML as-is (trusted in-home boundary). The section embeds the SAME
-    // full profile form the legacy screen renders (shared builder
-    // seafarerProfileFormHtml) so the unified shell shows the complete editor
-    // directly — no read-only summary, no hand-off hop to the legacy screen
-    // (OWNER PRODUCT-GO 2026-07-29 «Seafarer Full Profile Restoration»).
-    //
-    // Population (spLoad) cannot run inside renderHtml itself: the vendored
-    // module offers NO post-render hook for app-specific sections, and the
-    // markup is not in the DOM until the module commits it. So renderHtml
-    // schedules a bounded wait-for-DOM loop as a side effect; the single
-    // timer handle re-arms on every render, which also guards against
-    // parallel loaders when the section re-renders in quick succession.
-    var _spEmbedTimer = null;
-    var _spEmbedRequest = 0;
-    function scheduleSeafarerFormLoad(){
-        var request = ++_spEmbedRequest;
-        try{ if(_spEmbedTimer !== null){ clearTimeout(_spEmbedTimer); } }catch(e){}
-        _spEmbedTimer = null;
-        var attempts = 0;
-        function tick(){
-            _spEmbedTimer = null;
-            var root = document.getElementById('settings-root');
-            var profile = root && root.querySelector && root.querySelector('#sp-photo-box');
-            var present = profile || (root && root.querySelector && root.querySelector('#one-account-sync'));
-            if(!present){
-                attempts += 1;
-                // ~2s at 50ms: the section was closed/navigated away — stop silently.
-                if(attempts > 40){ return; }
-                _spEmbedTimer = setTimeout(tick, 50);
-                return;
-            }
-            // Stale-copy guard: legacy closeSettings() only removes the .open
-            // class and never clears #settings-body, so an old seafarer form
-            // with the SAME sp-* ids can sit earlier in the document. Global
-            // getElementById would then hit that stale legacy copy and
-            // spLoad/spSave would silently read/write invisible fields. The
-            // legacy screen always re-renders its body on open, so dropping
-            // the stale copy (only while the legacy overlay is closed) is safe.
-            try{
-                var legacyBody = document.getElementById('settings-body');
-                var legacyOverlay = document.getElementById('settings-overlay');
-                var legacyOpen = !!(legacyOverlay && legacyOverlay.classList && legacyOverlay.classList.contains('open'));
-                if(!legacyOpen && legacyBody && legacyBody.innerHTML && (legacyBody.innerHTML.indexOf('id="sp-') !== -1 || legacyBody.innerHTML.indexOf('id="one-account-sync"') !== -1)){
-                    legacyBody.innerHTML = '';
-                }
-            }catch(e){}
-            try{ if(profile)spLoad(); }catch(err){ try{ logError('unified seafarer spLoad', err); }catch(e){} }
-            var panel = root.querySelector('#one-account-sync');
-            function currentSyncPanel(){
-                var overlay = document.getElementById('skipi-settings-overlay');
-                return request === _spEmbedRequest && root.isConnected && panel && panel.isConnected
-                    && document.getElementById('settings-root') === root
-                    && root.querySelector('#one-account-sync') === panel
-                    && overlay && overlay.classList.contains('open');
-            }
-            if(currentSyncPanel()){
-                Promise.resolve().then(function(){ return invoke('get_account_sync_status'); }).then(function(status){
-                    if(currentSyncPanel())oneAccountSyncRender(status,panel);
-                }).catch(function(error){
-                    if(currentSyncPanel())oneAccountSyncRender({state:'error',error:String(error),conflicts:[]},panel);
-                });
-            }
-        }
-        _spEmbedTimer = setTimeout(tick, 0);
-    }
-    function seafarerSection(){
-        return {
-            id: 'seafarer-profile',
-            order: 450,
-            label: (getUiLang()==='ru' ? 'Профиль моряка' : 'Seafarer profile'),
-            icon: '⚓', // anchor
-            renderHtml: function(ctx){
-                var ru = ctx.language === 'ru';
-                var e = ctx.escapeHtml;
-                var h = '';
-                h += '<div class="section-desc" style="margin-bottom:12px;">'
-                    + e(ru ? 'Личные данные для генерации CV/Application Form PDF. Хранятся в этом хранилище и передаются в аккаунт после включения синхронизации или по команде ручного переноса.'
-                          : 'Personal details used to generate your CV/Application Form PDF. Stored inside this vault on disk. Shared with your account after you enable account sync.')
-                    + '</div>';
-                h += seafarerProfileFormHtml();
-                // Side effect by necessity (see scheduleSeafarerFormLoad above):
-                // data population must wait for this very markup to hit the DOM.
-                scheduleSeafarerFormLoad();
-                return h;
-            }
-        };
-    }
-
     // ---- App-specific section: «Skipi account» — in-app account deletion ----
     // App Store Guideline 5.1.1(v). The gear opens THIS shell on desktop and on
     // mobile, so the deletion path has to be a section here — the legacy About tab
@@ -38627,15 +38321,14 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
             captions: { enabled: false },
             profile: { enabled: false },
             storage: { enabled: false },
-            appSpecificSections: [ seafarerSection(), accountSection(), aiAssistantsSection(), bottomBarSection(), feedbackSection() ].filter(Boolean),
+            appSpecificSections: [ accountSection(), aiAssistantsSection(), bottomBarSection(), feedbackSection() ].filter(Boolean),
 
             onError: function(err, context){ try{ logError('settings:'+context,err); }catch(e){} }
         };
-        // tasks/018: the seafarer profile editor and the seafarer profile sync are not
-        // sections of a crewing / broker account.
+        // tasks/018: the assistants of a seafarer are not a section of a crewing account.
         if(typeof roleModules==='function' && roleModules()){
             host.appSpecificSections=host.appSpecificSections.filter(function(sec){
-                return sec.id!=='seafarer-profile' && (sec.id!=='ai-assistants' || currentAccountType==='broker');
+                return sec.id!=='ai-assistants' || currentAccountType==='broker';
             });
             if(currentAccountType==='broker'&&typeof charteringHomeRail==='function'&&charteringHomeRail())host.appSpecificSections.push(charteringSection());
         }
@@ -38651,7 +38344,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
     // fail-closed fallbacks so a deep-link still lands on the right legacy tab
     // when the module is unavailable.
     function legacyTabForSection(sectionId){
-        return sectionId === 'seafarer-profile' ? 'seafarer' : undefined;
+        return undefined;
     }
     window.openUnifiedSettings = function(initialSectionId){
         // Fail-closed if the module did not load.
@@ -38758,24 +38451,21 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
     // ---- Route existing entry points to the unified shell ----
     // Preserve the legacy openSettings under a private name for the fail-closed
     // fallbacks. A bare openSettings() (the top-level gear entry) opens the
-    // unified shell; openSettings('seafarer') deep-links now ALSO open the
-    // unified shell directly on the embedded full profile editor (OWNER
-    // PRODUCT-GO 2026-07-29); every other openSettings('<tab>') deep-link
-    // still uses the legacy editor (retained until full visual parity).
+    // unified shell; every openSettings('<tab>') deep-link still uses the legacy
+    // editor (retained until full visual parity). Case 1006 (owner 26.12.2026):
+    // the settings have no «Seafarer profile» — openSettings('seafarer') of a
+    // seafarer closes the settings and opens Profile, the one way in.
     if(typeof window.openSettings === 'function' && !window._legacyOpenSettings){
         window._legacyOpenSettings = window.openSettings;
         window.openSettings = function(tab){
             if(!tab){ return window.openUnifiedSettings(); }
             if(tab === 'seafarer'){
-                // Non-seafarer vaults keep the legacy guard behavior
-                // (redirect to General) by falling through to the legacy path.
-                var seafarerVault = true;
-                try{ seafarerVault = (typeof isSeafarerVault !== 'function') || !!isSeafarerVault(); }catch(e){ seafarerVault = false; }
+                var seafarerVault = false;
+                try{ seafarerVault = typeof isSeafarerVault === 'function' && !!isSeafarerVault() && typeof SeafarerPilot !== 'undefined'; }catch(e){ seafarerVault = false; }
                 if(seafarerVault){
-                    // The legacy overlay may be open (its own nav deep-links
-                    // here); close it so two settings screens never stack.
                     try{ if(typeof closeSettings === 'function'){ closeSettings(); } }catch(e){}
-                    return window.openUnifiedSettings('seafarer-profile');
+                    try{ closeUnifiedSettings(); }catch(e){}
+                    return SeafarerPilot.edit('');
                 }
             }
             return window._legacyOpenSettings(tab);
