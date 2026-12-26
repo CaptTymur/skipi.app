@@ -42,8 +42,9 @@ console.log('# Account profile sync contract');
 // ── Privacy copy: honest, and no manual transfer any more.
 ok(!html.includes('Stored only inside this vault on disk.'),
   'stale absolute promise "Stored only inside this vault on disk." is gone');
-ok(count(html, 'Shared with your account after you enable account sync') >= 2,
-  'opt-in sync privacy description is present in both profile sections');
+// Case 1006 (owner 26.12.2026): both profile sections of the settings are gone, and their description with them.
+ok(count(html, 'Shared with your account after you enable account sync') === 0 && !html.includes('function seafarerProfileFormHtml('),
+  'the profile sections of the settings and their description are gone — the profile lives in Profile');
 ok(!html.includes('Хранятся только в этом хранилище на диске.'),
   'stale RU absolute promise is gone');
 ok(!/manual transfer/i.test(html),
