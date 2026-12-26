@@ -1060,6 +1060,32 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-ship-badge { position:absolute; top:0; right:calc(50% - 46px); background:var(--orange); color:#fff; font-size:11px; font-weight:800; border-radius:10px; padding:1px 6px; }
 .exp-ship.pending .exp-ship-badge { background:var(--yellow); }
 .exp-ship.focus .exp-ship-art { filter:drop-shadow(0 0 6px var(--accent-bg2)); }
+/* Case 980 (owner 26.12.2026, «Вариант Б — список»): on a phone Experience is a list of rows of one height. */
+.exp-list-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:2px 2px 12px; }
+.exp-list-count { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.exp-list-count b { font-size:17px; font-weight:800; }
+.exp-list-count span { font-size:13px; color:var(--text2); }
+.exp-list-add { flex:none; min-height:44px; padding:0 16px; border-radius:22px; border:1.5px solid var(--accent); background:transparent; color:var(--accent); font:inherit; font-size:15px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.exp-list { display:flex; flex-direction:column; border:1px solid var(--border); border-radius:14px; overflow:hidden; background:var(--bg2); }
+.exp-row { display:flex; align-items:center; gap:14px; min-height:92px; box-sizing:border-box; padding:8px 14px; border:0; border-bottom:1px solid var(--border); background:none; color:var(--text); font:inherit; text-align:left; cursor:pointer; min-width:0; }
+.exp-row:last-child { border-bottom:0; }
+.exp-row:active { background:var(--accent-bg2); }
+.exp-row-art { width:150px; height:44px; flex:none; display:flex; align-items:flex-end; border-bottom:1.5px solid var(--border); }
+.exp-row-ship { width:clamp(90px, calc(60px + var(--vdbx-loa, 112) * 0.25px), 150px); display:block; color:#3a9cc4; }
+[data-theme="light"] .exp-row-ship { color:var(--accent); }
+.exp-row-ship .vdbx-svg { display:block; width:100%; height:auto; overflow:visible; }
+.exp-row-ship .vdbx-svg[data-own="0"] { color:var(--text2); }
+.exp-row.pending .exp-row-ship { color:var(--yellow); }
+.exp-row-text { flex:1; min-width:0; display:flex; flex-direction:column; }
+.exp-row-top { display:flex; align-items:center; gap:8px; min-width:0; }
+.exp-row .exp-ship-name { margin:0; font-size:15px; font-weight:700; line-height:20px; }
+.exp-row-badge { flex:none; height:20px; padding:0 7px; border-radius:10px; background:var(--orange); color:#fff; font-size:12px; font-weight:800; line-height:20px; }
+.exp-row-sub { font-size:12px; line-height:18px; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.exp-row-sub [data-exp-ship-type]:not(:empty)::after { content:" · "; }
+.exp-row-rate { margin-top:2px; min-height:20px; line-height:20px; }
+.exp-row .exp-ship-stars { display:inline; margin:0; font-size:15px; line-height:20px; letter-spacing:2px; }
+.exp-row-note { font-size:13px; color:var(--text2); }
+.exp-row-rate .exp-ship-stars:not(:empty) + .exp-row-note { display:none; }
 .exp-fleet-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:48px 16px; }
 .exp-fleet-empty .exp-ship-art { width:170px; height:170px; }
 .exp-fleet-empty-title { font-size:17px; font-weight:800; margin-top:8px; }
@@ -12432,6 +12458,33 @@ function expShipTile(g,o){
     h+='<span class="exp-ship-years">'+esc(expShipYears(g))+'</span>';
     return h+'</button>';
 }
+// Case 980 (owner 26.12.2026, answer 980-variant = 2): the row of a vessel in the list of a phone. The vessel is drawn from
+// the side: its own drawing from the Vessel DB, or the neutral side outline of the same base when it has none — never the
+// bow-on icon. The width of the drawing follows the length of the vessel (--vdbx-loa); the drawing that arrives later
+// takes the same place (vdbxPutDrawing). The name, the type with the years and the rating keep their lines in every row:
+// with no rating the line says what can be done, or — once the base has answered — that the vessel is being checked.
+function expRowArt(imo){
+    if(typeof vdbxShipSvg!=='function'||typeof vdbxLoa!=='function')return expShipArt('ship','','',imo);
+    var d=imo&&typeof vdbxDrawing==='function'?vdbxDrawing(imo):null,own=d&&typeof vdbxProfile==='function'&&vdbxProfile(d)?d:null;
+    return '<span class="exp-row-ship" data-qa="exp-ship-own" data-own="'+(own?1:0)+'"'+(imo?' data-vdbx-imo="'+escAttr(imo)+'"':'')+' style="--vdbx-loa:'+(vdbxLoa(own)+2)+'">'+vdbxShipSvg(own)+'</span>';
+}
+function expShipRow(g,o){
+    var n=g.entries.length,type=String((g.entries[0]||{}).vessel_type||'').trim();
+    var h='<button type="button" class="exp-row" data-qa="exp-ship" data-exp-ship-key="'+escAttr(g.key)+'"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+' onclick="'+o.open+'(\''+jsString(g.key)+'\')">';
+    h+='<span class="exp-row-art">'+expRowArt(g.imo)+'</span><span class="exp-row-text">';
+    h+='<span class="exp-row-top"><span class="exp-ship-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>'+(n>1?'<span class="exp-row-badge">×'+n+'</span>':'')+'</span>';
+    h+='<span class="exp-row-sub"><span data-exp-ship-type>'+esc(type)+'</span><span class="exp-row-years">'+esc(expShipYears(g)||expT('No dates','Без дат'))+'</span></span>';
+    h+='<span class="exp-row-rate"><span class="exp-ship-stars" data-exp-ship-stars data-qa="exp-ship-stars"></span><span class="exp-row-note" data-exp-ship-note>'+(g.imo?expT('Rate this vessel','Оценить судно'):expT('No IMO','ИМО не указан'))+'</span></span>';
+    return h+'</span></button>';
+}
+function expFleetListHtml(groups,o){
+    var sum=expFleetSummary(groups).split(' · ');
+    var h='<div class="exp-list-head"><div class="exp-list-count"><b>'+esc(sum[0])+'</b>'+(sum[1]?'<span>'+expT('Sea service ','Стаж ')+esc(sum[1])+'</span>':'')+'</div>'
+        +'<button type="button" class="exp-list-add" data-qa="exp-ship-add" onclick="'+o.add+'">+ '+expT('Add vessel','Добавить судно')+'</button></div>';
+    h+='<div class="exp-list" data-qa="exp-fleet">';
+    groups.forEach(function(g){h+=expShipRow(g,o);});
+    return h+'</div>';
+}
 // Issue 6 (agents-cases, owner 08.12.2026): a tile shows the vessel's rating in Vessel DB as stars, from its
 // first review, so the seafarer sees how his ships are rated without opening the card. No rating - no stars.
 function expShipPaintStars(host,rating){
@@ -12453,6 +12506,7 @@ function expFleetHtml(entries,o){
         h+='<button type="button" class="btn btn-accent" onclick="'+o.add+'">+ '+expT('Add vessel','Добавить судно')+'</button></div>';
         return h;
     }
+    if(o.plain)return h+expFleetListHtml(groups,o);   // case 980: a phone shows the vessels as a list
     // Case 973: on a phone the header already says «Experience» (o.plain) - only the summary is left here
     h+='<div class="exp-fleet-head"'+(o.plain?' style="justify-content:flex-end;"':'')+'>'+(o.plain?'':'<div class="exp-fleet-title">'+expT('Experience','Опыт')+'</div>')+'<div class="exp-fleet-sum">'+esc(expFleetSummary(groups))+'</div></div>';
     h+='<div class="exp-fleet" data-qa="exp-fleet">';
