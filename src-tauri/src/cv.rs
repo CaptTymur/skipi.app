@@ -338,89 +338,159 @@ fn heading(text: &str) -> String {
     para(text, true, 28)
 }
 
+/// Case 1009 (owner 25.12.2026): «the CV is saved to DOCX as text without tables». The text width of the page in
+/// twentieths of a point: the widths of the columns of every table add up to it.
+const DOCX_TEXT_WIDTH: u32 = 9360;
+
+/// One cell of a Word table: its lines, each a paragraph; the first may be bold; a head cell is shaded.
+fn table_cell(width: u32, lines: &[&str], bold: bool, shaded: bool, span: usize) -> String {
+    let mut out = format!(
+        "<w:tc><w:tcPr><w:tcW w:w=\"{}\" w:type=\"dxa\"/>{}{}</w:tcPr>",
+        width,
+        if span > 1 { format!("<w:gridSpan w:val=\"{}\"/>", span) } else { String::new() },
+        if shaded { "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"D9E0F0\"/>" } else { "" },
+    );
+    for (i, line) in lines.iter().enumerate() {
+        out.push_str(&para(line, bold && i == 0, if i == 0 { 20 } else { 16 }));
+    }
+    if lines.is_empty() {
+        out.push_str(spacer());
+    }
+    out.push_str("</w:tc>");
+    out
+}
+
+/// A Word table with borders: an optional shaded head row, then the rows. A row is its cells; a cell is its lines.
+/// A row of one cell in a table of several columns runs the whole width — the name of a group.
+fn table(widths: &[u32], heads: &[&str], rows: &[Vec<Vec<String>>]) -> String {
+    let border = |side: &str| format!("<w:{} w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"9AA5BD\"/>", side);
+    let mut out = format!(
+        "<w:tbl><w:tblPr><w:tblW w:w=\"{}\" w:type=\"dxa\"/><w:tblBorders>{}</w:tblBorders><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>{}</w:tblGrid>",
+        widths.iter().sum::<u32>(),
+        ["top", "left", "bottom", "right", "insideH", "insideV"].iter().map(|s| border(s)).collect::<String>(),
+        widths.iter().map(|w| format!("<w:gridCol w:w=\"{}\"/>", w)).collect::<String>(),
+    );
+    if !heads.is_empty() {
+        out.push_str("<w:tr><w:trPr><w:tblHeader/></w:trPr>");
+        for (i, h) in heads.iter().enumerate() {
+            out.push_str(&table_cell(widths[i], &[h], true, true, 1));
+        }
+        out.push_str("</w:tr>");
+    }
+    for row in rows {
+        out.push_str("<w:tr>");
+        if row.len() == 1 && widths.len() > 1 {
+            let lines: Vec<&str> = row[0].iter().map(String::as_str).collect();
+            out.push_str(&table_cell(widths.iter().sum(), &lines, true, true, widths.len()));
+        } else {
+            for (i, cell) in row.iter().enumerate() {
+                let lines: Vec<&str> = cell.iter().map(String::as_str).collect();
+                out.push_str(&table_cell(widths[i], &lines, false, false, 1));
+            }
+        }
+        out.push_str("</w:tr>");
+    }
+    out.push_str("</w:tbl>");
+    out
+}
+
+/// A table of labels and values: the label bold in the first column.
+fn label_table(pairs: &[(&str, &str)]) -> String {
+    let widths = [2800, DOCX_TEXT_WIDTH - 2800];
+    let mut out = table(&widths, &[], &[]);
+    out.truncate(out.len() - "</w:tbl>".len());
+    for (label, value) in pairs {
+        out.push_str("<w:tr>");
+        out.push_str(&table_cell(widths[0], &[label], true, false, 1));
+        out.push_str(&table_cell(widths[1], &[value], false, false, 1));
+        out.push_str("</w:tr>");
+    }
+    out.push_str("</w:tbl>");
+    out
+}
+
+/// The contracts as a table with the heads and the cells of the PDF.
+fn contracts_table(contracts: &[&CvWorkEntry]) -> String {
+    let rows: Vec<Vec<Vec<String>>> = contracts.iter().map(|w| contract_cells(w).into_iter().map(|c| vec![c]).collect()).collect();
+    table(&[1700, 2660, 1500, 1200, 1200, 1100], &CONTRACT_HEADS, &rows)
+}
+
 /// Generate the word/document.xml body XML from CvData.
 fn build_document_xml(data: &CvData) -> String {
     let mut body = String::new();
+    let p = &data.personal;
 
     // Title
-    body.push_str(&para(&data.personal.name, true, 40));
+    body.push_str(&para(&p.name, true, 40));
     body.push_str(&para("Seafarer CV", false, 22));
     body.push_str(spacer());
 
-    // Personal info
+    // Personal details — the fields of the form of the PDF, label and value.
     body.push_str(&heading("Personal details"));
-    if let Some(ref r) = data.personal.rank {
-        body.push_str(&para(&format!("Rank: {}", r), false, 22));
+    let sea_time = if data.total_sea_days > 0 { format!("{} days", data.total_sea_days) } else { "—".to_string() };
+    let mut personal: Vec<(&str, &str)> = vec![
+        ("Rank", blank(&p.rank)),
+        ("Available from", blank(&p.available_from)),
+        ("Surname", blank(&p.surname)),
+        ("First name", blank(&p.first_name)),
+        ("Date of birth", blank(&p.date_of_birth)),
+        ("Place of birth", blank(&p.place_of_birth)),
+        ("Citizenship", blank(&p.nationality)),
+        ("Phones", blank(&p.phones)),
+        ("Email", blank(&p.email)),
+        ("Nearest airport", blank(&p.nearest_airport)),
+        ("Nearest intl airport", blank(&p.nearest_intl_airport)),
+        ("Home address", blank(&p.home_address)),
+    ];
+    if p.stcw_level.as_deref().is_some_and(|v| !v.is_empty()) {
+        personal.push(("STCW level", blank(&p.stcw_level)));
     }
-    if let Some(ref l) = data.personal.stcw_level {
-        body.push_str(&para(&format!("STCW level: {}", l), false, 22));
+    if p.vessel_type.as_deref().is_some_and(|v| !v.is_empty()) {
+        personal.push(("Vessel experience", blank(&p.vessel_type)));
     }
-    if let Some(ref v) = data.personal.vessel_type {
-        body.push_str(&para(&format!("Vessel experience: {}", v), false, 22));
-    }
-    if data.total_sea_days > 0 {
-        body.push_str(&para(
-            &format!("Total recorded sea time: {} days", data.total_sea_days),
-            false,
-            22,
-        ));
-    }
+    personal.push(("Total recorded sea time", &sea_time));
+    body.push_str(&label_table(&personal));
     body.push_str(spacer());
 
-    // Certificates — grouped by category for readability.
+    // Certificates — one table; the name of a category runs the whole width above its rows.
     body.push_str(&heading("Certificates & qualifications"));
     let mut by_cat: std::collections::BTreeMap<&str, Vec<&CvCertificate>> =
         std::collections::BTreeMap::new();
     for c in &data.certificates {
         by_cat.entry(c.category.as_str()).or_default().push(c);
     }
-    for (cat, certs) in &by_cat {
-        body.push_str(&para(cat, true, 24));
-        for c in certs {
-            let mut line = c.title.clone();
-            if let Some(ref n) = c.doc_number {
-                if !n.is_empty() {
-                    line.push_str(&format!(" — №{}", n));
-                }
-            }
-            if c.is_permanent {
-                line.push_str(" (permanent)");
-            } else if let Some(ref to) = c.valid_to {
-                if !to.is_empty() {
-                    line.push_str(&format!(" (valid until {})", to));
-                }
-            }
-            let status_suffix = match c.status.as_str() {
-                "expired" => "  [EXPIRED]",
-                "warning" => "  [EXPIRING SOON]",
-                _ => "",
-            };
-            if !status_suffix.is_empty() {
-                line.push_str(status_suffix);
-            }
-            body.push_str(&para(&format!("  • {}", line), false, 22));
-            if let Some(ref reg) = c.regulatory_basis {
-                if !reg.is_empty() {
-                    body.push_str(&para(&format!("      {}", reg), false, 18));
-                }
-            }
-        }
-    }
     if data.certificates.is_empty() {
         body.push_str(&para("(no certificates on file)", false, 22));
+    } else {
+        let mut rows: Vec<Vec<Vec<String>>> = Vec::new();
+        for (cat, certs) in &by_cat {
+            rows.push(vec![vec![cat.to_string()]]);
+            for c in certs {
+                let mut title = vec![c.title.clone()];
+                if let Some(reg) = c.regulatory_basis.as_deref().filter(|r| !r.is_empty()) {
+                    title.push(reg.to_string());
+                }
+                let expiry = format!(
+                    "{}{}",
+                    certificate_expiry_text(c),
+                    match c.status.as_str() {
+                        "expired" => " [EXPIRED]",
+                        "warning" => " [EXPIRING SOON]",
+                        _ => "",
+                    }
+                );
+                rows.push(vec![title, vec![blank(&c.doc_number).to_string()], vec![blank(&c.valid_from).to_string()], vec![expiry]]);
+            }
+        }
+        body.push_str(&table(&[4560, 1700, 1400, 1700], &["TITLE", "DOC NO", "ISSUED", "EXPIRY"], &rows));
     }
     body.push_str(spacer());
 
     // Experience by position — total time served in each rank.
     if !data.experience_by_position.is_empty() {
         body.push_str(&heading("Experience by position"));
-        for (pos, days) in &data.experience_by_position {
-            body.push_str(&para(
-                &format!("{} — {}", pos, format_duration_days(*days)),
-                false,
-                22,
-            ));
-        }
+        let rows: Vec<Vec<Vec<String>>> = data.experience_by_position.iter().map(|(pos, days)| vec![vec![pos.clone()], vec![format_duration_days(*days)]]).collect();
+        body.push_str(&table(&[2800, DOCX_TEXT_WIDTH - 2800], &["POSITION", "TIME SERVED"], &rows));
         body.push_str(spacer());
     }
 
@@ -429,46 +499,22 @@ fn build_document_xml(data: &CvData) -> String {
     if data.work_history.is_empty() {
         body.push_str(&para("(no work history recorded)", false, 22));
     } else {
-        for w in &data.work_history {
-            let entry_days = work_entry_days(w);
-            let period = match (&w.sign_on, &w.sign_off) {
-                (Some(on), Some(off)) => format!("{} — {}", on, off),
-                (Some(on), None) => format!("{} — present", on),
-                _ => "dates unknown".to_string(),
-            };
-            let period = if entry_days > 0 {
-                format!("{}  ({})", period, format_duration_days(entry_days))
-            } else {
-                period
-            };
-            body.push_str(&para(
-                &format!("{} — {}", w.vessel_name, w.position),
-                true,
-                22,
-            ));
-            let mut line2 = period;
-            if let Some(ref t) = w.vessel_type {
-                if !t.is_empty() {
-                    line2.push_str(&format!("  ·  {}", t));
-                }
+        let rows: Vec<Vec<Vec<String>>> = data.work_history.iter().map(|w| {
+            let mut vessel = vec![w.vessel_name.clone()];
+            let about: Vec<String> = [
+                w.vessel_type.as_deref().filter(|t| !t.is_empty()).map(str::to_string),
+                w.flag.as_deref().filter(|f| !f.is_empty()).map(|f| format!("flag {}", f)),
+            ].into_iter().flatten().collect();
+            if !about.is_empty() {
+                vessel.push(about.join(" · "));
             }
-            if let Some(ref f) = w.flag {
-                if !f.is_empty() {
-                    line2.push_str(&format!("  ·  flag {}", f));
-                }
+            if let Some(c) = w.company.as_deref().filter(|c| !c.is_empty()) {
+                vessel.push(c.to_string());
             }
-            if let Some(ref imo) = w.imo {
-                if !imo.is_empty() {
-                    line2.push_str(&format!("  ·  IMO {}", imo));
-                }
-            }
-            body.push_str(&para(&line2, false, 20));
-            if let Some(ref c) = w.company {
-                if !c.is_empty() {
-                    body.push_str(&para(&format!("  {}", c), false, 20));
-                }
-            }
-        }
+            let cells = contract_cells(w);
+            vec![vessel, vec![blank(&w.imo).to_string()], vec![w.position.clone()], vec![cells[3].clone()], vec![cells[4].clone()], vec![cells[5].clone()]]
+        }).collect();
+        body.push_str(&table(&[2900, 1100, 1800, 1230, 1230, 1100], &["VESSEL", "IMO", "POSITION", "FROM", "TO", "SERVED"], &rows));
     }
     body.push_str(spacer());
 
@@ -1569,12 +1615,7 @@ pub fn render_cv_pdf_layout(data: &CvData, path: &Path, photo_abs_path: Option<&
     }
 }
 
-fn contract_line(w: &CvWorkEntry) -> String {
-    let c = contract_cells(w);
-    format!("{} · {} · {} · {} — {} · {}", c[0], c[1], c[2], c[3], c[4], c[5])
-}
-
-/// Body of the brief and the sea-service layouts as Word paragraphs, in the order of the PDF.
+/// Body of the brief and the sea-service layouts for Word, in the order of the PDF; the contacts and the contracts are tables.
 fn build_layout_document_xml(data: &CvData, layout: CvLayout) -> String {
     let mut body = String::new();
     body.push_str(&para(&person_name(&data.personal), true, 40));
@@ -1584,14 +1625,12 @@ fn build_layout_document_xml(data: &CvData, layout: CvLayout) -> String {
     let sections = layout_sections(layout);
     if layout == CvLayout::Brief {
         body.push_str(&heading(sections[0]));
-        for (label, value) in [
+        body.push_str(&label_table(&[
             ("Position", blank(&data.personal.rank)),
             ("Readiness", blank(&data.personal.available_from)),
             ("Phone", blank(&data.personal.phones)),
             ("Email", blank(&data.personal.email)),
-        ] {
-            body.push_str(&para(&format!("{}: {}", label, value), false, 22));
-        }
+        ]));
         body.push_str(spacer());
         body.push_str(&heading(sections[1]));
     } else {
@@ -1602,8 +1641,9 @@ fn build_layout_document_xml(data: &CvData, layout: CvLayout) -> String {
         body.push_str(&para("(no work history recorded)", false, 22));
     }
     let shown = if layout == CvLayout::Brief { BRIEF_CONTRACTS } else { contracts.len() };
-    for w in contracts.iter().take(shown) {
-        body.push_str(&para(&contract_line(w), false, 20));
+    if !contracts.is_empty() {
+        body.push_str(&contracts_table(&contracts[..shown.min(contracts.len())]));
+        body.push_str(spacer());
     }
     if layout == CvLayout::Brief && !contracts.is_empty() {
         body.push_str(&para(&brief_total_line(data, contracts.len()), false, 20));
@@ -1820,23 +1860,43 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// Each needle is looked for after the one before it: the order of the file.
+    fn in_order(xml: &str, needles: &[&str]) {
+        let mut from = 0;
+        for n in needles {
+            match xml[from..].find(n) {
+                Some(i) => from += i + n.len(),
+                None => panic!("missing after byte {}: {}", from, n),
+            }
+        }
+    }
+
+    fn cells(xml: &str) -> Vec<String> {
+        xml.split("<w:tc>").skip(1).map(|c| {
+            let cell = c.split("</w:tc>").next().unwrap();
+            cell.split("<w:t xml:space=\"preserve\">").skip(1).map(|t| t.split("</w:t>").next().unwrap()).collect::<Vec<_>>().join(" / ")
+        }).collect()
+    }
+
     #[test]
     fn the_brief_file_follows_the_order_of_the_preview() {
         let dir = layout_dir("brief-docx");
         let out = dir.join("brief.docx");
         render_cv_docx_layout(&layout_data(many_contracts(9)), &out, CvLayout::Brief).unwrap();
         let xml = docx_text(&out);
-        let at = |needle: &str| xml.find(needle).unwrap_or_else(|| panic!("missing: {}", needle));
         // name, rank, Contacts (Position, Readiness, Phone, Email), Last contracts (latest first), total
-        let order = [
-            "Seafarer Test", "Contacts", "Position: 2nd Officer", "Readiness: 2026-10-01", "Phone: +380 00 000 0000",
-            "Email: test.seafarer@example.com", "Last contracts", "VESSEL 008", "VESSEL 007", "VESSEL 003",
+        in_order(&xml, &[
+            "Seafarer Test", "Contacts", "Position", "2nd Officer", "Readiness", "2026-10-01", "Phone", "+380 00 000 0000",
+            "Email", "test.seafarer@example.com", "Last contracts", "VESSEL 008", "VESSEL 007", "VESSEL 003",
             "Contracts in total: 9",
-        ];
-        let places: Vec<usize> = order.iter().map(|n| at(n)).collect();
-        assert!(places.windows(2).all(|w| w[0] < w[1]), "order of the brief file: {:?}", places);
+        ]);
         assert!(!xml.contains("VESSEL 002"), "the brief layout carries the last {} contracts only", BRIEF_CONTRACTS);
         assert!(!xml.contains("Certificates"), "the brief layout has no certificates");
+        // Case 1009 (owner 25.12.2026): the contacts and the contracts are tables, as in the preview and the PDF.
+        assert_eq!(xml.matches("<w:tbl>").count(), 2, "contacts and contracts are two tables");
+        let c = cells(&xml);
+        assert_eq!(&c[..2], ["Position", "2nd Officer"]);
+        assert!(c.windows(6).any(|w| w == ["RANK", "VESSEL", "TYPE", "FROM", "TILL", "SERVED"]), "the contract table has the heads of the PDF: {:?}", c);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1846,12 +1906,47 @@ mod tests {
         let out = dir.join("sea.docx");
         render_cv_docx_layout(&layout_data(many_contracts(9)), &out, CvLayout::SeaService).unwrap();
         let xml = docx_text(&out);
-        let at = |needle: &str| xml.find(needle).unwrap_or_else(|| panic!("missing: {}", needle));
-        assert!(at("Sea service") < at("Contracts in total: 9") && at("Contracts in total: 9") < at("VESSEL 008"));
-        let places: Vec<usize> = (0..9).rev().map(|i| at(&format!("VESSEL {:03}", i))).collect();
-        assert!(places.windows(2).all(|w| w[0] < w[1]), "contracts latest first: {:?}", places);
-        assert!(xml.contains("2/O · VESSEL 008 · Bulk · 1998-01-01 — 1998-06-01 · 5m 1d"), "rank, vessel, type, period, length");
-        assert!(!xml.contains("Phone:") && !xml.contains("Contacts"), "the sea-service layout carries no contacts block");
+        in_order(&xml, &["Sea service", "Contracts in total: 9", "VESSEL 008"]);
+        let names: Vec<String> = (0..9).rev().map(|i| format!("VESSEL {:03}", i)).collect();
+        in_order(&xml, &names.iter().map(String::as_str).collect::<Vec<_>>());
+        let c = cells(&xml);
+        assert!(c.windows(6).any(|w| w == ["2/O", "VESSEL 008", "Bulk", "1998-01-01", "1998-06-01", "5m 1d"]), "rank, vessel, type, period, length — one cell each: {:?}", c);
+        assert_eq!(xml.matches("<w:tbl>").count(), 1, "the contracts are one table");
+        assert!(!xml.contains("Phone") && !xml.contains("Contacts"), "the sea-service layout carries no contacts block");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Case 1009 (owner 25.12.2026): «the CV is saved to DOCX as text without tables». The Application Form in Word is the
+    /// form of the preview and of the PDF: the personal details, the certificates and the sea service are tables.
+    #[test]
+    fn the_application_form_in_word_is_made_of_tables() {
+        let dir = layout_dir("full-tables");
+        let mut data = layout_data(many_contracts(2));
+        data.personal.date_of_birth = Some("1990-01-01".to_string());
+        data.personal.nationality = Some("Ukrainian".to_string());
+        data.certificates = vec![
+            CvCertificate { title: "Basic Safety Training <BST>".to_string(), category: "STCW Mandatory".to_string(), doc_number: Some("BST-1".to_string()), issued_by: Some("Academy".to_string()), valid_from: Some("2024-01-01".to_string()), valid_to: Some("2029-01-01".to_string()), is_permanent: false, regulatory_basis: Some("STCW VI/1".to_string()), status: "valid".to_string() },
+            CvCertificate { title: "Medical fitness".to_string(), category: "Medical".to_string(), doc_number: None, issued_by: None, valid_from: None, valid_to: Some("2025-01-01".to_string()), is_permanent: false, regulatory_basis: None, status: "expired".to_string() },
+            CvCertificate { title: "Seaman's Book".to_string(), category: "Passport".to_string(), doc_number: Some("AB1".to_string()), issued_by: None, valid_from: Some("2020-05-05".to_string()), valid_to: None, is_permanent: true, regulatory_basis: None, status: "valid".to_string() },
+        ];
+        data.experience_by_position = vec![("2/O".to_string(), 302)];
+        let out = dir.join("full.docx");
+        render_cv_docx(&data, &out).unwrap();
+        let xml = docx_text(&out);
+        assert_eq!(xml.matches("<w:tbl>").count(), 4, "personal details, certificates, experience by position, sea service");
+        assert_eq!(xml.matches("<w:tbl>").count(), xml.matches("</w:tbl>").count());
+        assert!(xml.contains("<w:tblBorders>") && xml.contains("<w:tblGrid>"), "the tables have borders and a grid of columns");
+        let c = cells(&xml);
+        let pair = |label: &str, value: &str| c.windows(2).any(|w| w[0] == label && w[1] == value);
+        assert!(pair("Rank", "2nd Officer") && pair("Surname", "Seafarer") && pair("First name", "Test") && pair("Date of birth", "1990-01-01")
+            && pair("Citizenship", "Ukrainian") && pair("Place of birth", "—") && pair("Phones", "+380 00 000 0000")
+            && pair("Email", "test.seafarer@example.com") && pair("Available from", "2026-10-01"), "the personal details are label and value, an empty one is a dash: {:?}", c);
+        assert!(c.windows(4).any(|w| w == ["TITLE", "DOC NO", "ISSUED", "EXPIRY"]), "the heads of the certificates table");
+        assert!(c.windows(4).any(|w| w == ["Basic Safety Training &lt;BST&gt; / STCW VI/1", "BST-1", "2024-01-01", "2029-01-01"]), "a certificate is one row, its basis under the title: {:?}", c);
+        assert!(c.windows(4).any(|w| w == ["Medical fitness", "—", "—", "2025-01-01 [EXPIRED]"]) && c.windows(4).any(|w| w == ["Seaman&apos;s Book", "AB1", "2020-05-05", "Permanent"]));
+        in_order(&xml, &["Personal details", "Certificates &amp; qualifications", "Medical", "Medical fitness", "Passport", "STCW Mandatory", "Experience by position", "Sea-going experience", "VESSEL 000", "VESSEL 001"]);
+        assert!(c.windows(6).any(|w| w == ["VESSEL", "IMO", "POSITION", "FROM", "TO", "SERVED"]) && c.windows(6).any(|w| w == ["VESSEL 000 / Bulk", "—", "2/O", "1990-01-01", "1990-06-01", "5m 1d"]), "the sea service is a table: {:?}", c);
+        assert!(c.windows(2).any(|w| w == ["2/O", format_duration_days(302).as_str()]));
         let _ = fs::remove_dir_all(&dir);
     }
 
