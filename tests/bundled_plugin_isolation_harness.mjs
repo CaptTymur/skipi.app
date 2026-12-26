@@ -10700,6 +10700,38 @@ ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column 
   ok(deskAsked.length === 1 && d.currentView === 'profile', '1007: on a computer another tab waits for the answer too');
 }
 
+// Case 1008 (owner 25.12.2026): «the buttons "View document" and "Open in Documents" do the same. If the purpose is one,
+// leave one button; if the actions differ, make the result of each plain». On a computer both opened the card of the
+// document in Documents — one button stays. On a phone one shows the file and the other opens the card where the
+// document is changed — each says so.
+for (const platform of ['ios', 'linux']) {
+  const app = bootApp({ platform, invokeOverride: async (cmd) => {
+    if (cmd === 'get_seafarer_personal') return { first_name: 'Ivan', surname: 'Petrov', rank: 'Master' };
+    if (cmd === 'get_documents') return [{ id: 'd1', title: 'Passport', category: 'Passport', file_name: 'passport.pdf' }];
+    if (cmd === 'get_work_history' || cmd === 'get_packages') return [];
+    if (cmd === 'get_profile_photo_data_url') return '';
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox, doc = app.doc, phone = platform === 'ios';
+  s.currentAccountType = 'seafarer';
+  const qs = doc.querySelector.bind(doc), painted = { querySelector: () => null };
+  doc.querySelector = (sel) => sel === '[data-profile-pilot]' ? painted : qs(sel);
+  const tap = async (sp, args) => { await painted.onclick({ target: { closest: (sel) => sel === '[data-sp]' ? { dataset: { sp, args: JSON.stringify(args) } } : null } }); await efSettle(); };
+  await vm.runInContext('seafarerProfileGo()', s); await efSettle();
+  await tap('go', ['detail', 'doc', 0]);
+  const html = String(doc.getElementById(phone ? 'mobile-main' : 'scr-content')?.innerHTML || '');
+  const buttons = [...html.matchAll(/<button type="button" class="sp-btn" data-sp="(original|legacyDoc)"[^>]*>([^<]*)<\/button>/g)].map((m) => m[1] + ':' + m[2]);
+  if (phone) {
+    ok(JSON.stringify(buttons) === '["original:View the file","legacyDoc:Change in Documents"]', '1008 phone: one button shows the file, the other opens the card where the document is changed — each says so (' + buttons.join(', ') + ')');
+    const went = []; s.mobileOpenDocumentInApp = async (id) => { went.push('file:' + id); }; s.mobileOpenDoc = (id) => { went.push('card:' + id); };
+    await tap('original', [0]); await tap('legacyDoc', ['d1']);
+    ok(JSON.stringify(went) === '["file:d1","card:d1"]', '1008 phone: the two buttons do two different things — ' + JSON.stringify(went));
+  } else {
+    ok(JSON.stringify(buttons) === '["legacyDoc:Open in Documents"]', '1008 computer: both led to the same card of Documents — one button stays (' + buttons.join(', ') + ')');
+  }
+}
+ok(!/'View document','Открыть документ'\),'original'/.test(HTML), '1008: the old pair of look-alike names is gone');
+
 // Case 732 (smoke 11.12.2026, Pixel 7): the Review step of Experience shows the note typed on step 5; Back keeps it.
 {
   const app = bootApp({ platform: 'android' }); await efSettle(); const s = app.sandbox, doc = app.doc;
