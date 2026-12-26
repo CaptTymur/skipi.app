@@ -11944,6 +11944,22 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   scene = run('homeSceneHtml()');
   ok(/data-qa="home-voyage-kick">Дома 38 дней</.test(scene) && /data-qa="home-voyage-head">Готов в рейс с \d+ [а-я]+ \d{4}</.test(scene) && scene.includes('До этой даты документы в порядке. 5 вакансий подходят вашему профилю.') && />MV Last</.test(scene) && /<label for="hv-date">Готов в рейс с даты</.test(scene), 'case 969 «Рейс»: ashore — the days at home, the date of readiness (kept apart from the sign-off date), the last contract on the line and the jobs that fit');
   ok(JSON.parse(store['skipi-home-voyage-date-v1']).ashore === iso(20) && !('aboard' in JSON.parse(store['skipi-home-voyage-date-v1'])), 'case 969 «Рейс»: the dates are kept on the device');
+  // Case 1002 (owner 25.12.2026): an iPhone sets a date in the field the moment its calendar opens, and again at every tap
+  // in it. A scene painted anew took the field away, and the calendar closed before a date could be picked. While the
+  // field is the one in use, the date is kept and everything around the field is painted — the field itself stays.
+  {
+    const nodes = { 'hm-scene': { innerHTML: 'SCENE' }, 'hv-date': { value: '' }, 'hv-text': { innerHTML: '' }, 'hv-track': { innerHTML: '' }, 'hv-clear': { innerHTML: '' } };
+    const plain = box.document;
+    box.document = { getElementById: (id) => nodes[id] || null, hidden: false, activeElement: nodes['hv-date'] };
+    run("homeVoyageFlag('" + iso(30) + "')");
+    ok(nodes['hm-scene'].innerHTML === 'SCENE' && JSON.parse(store['skipi-home-voyage-date-v1']).ashore === iso(30), 'case 1002: with the calendar open the date is kept and the scene is not painted anew — the field stays where it is');
+    ok(/data-qa="home-voyage-head">Готов в рейс с \d+ [а-я]+ \d{4}</.test(nodes['hv-text'].innerHTML) && /^<svg [\s\S]*fill="#FFB454"[\s\S]*<\/svg>$/.test(nodes['hv-track'].innerHTML) && nodes['hv-clear'].innerHTML.includes('data-qa="home-voyage-clear"'), 'case 1002: the words, the line of time and «Убрать» around the field follow the date at once');
+    run("homeVoyageFlag('')");
+    ok(nodes['hm-scene'].innerHTML === 'SCENE' && /Когда готовы в рейс\?/.test(nodes['hv-text'].innerHTML) && nodes['hv-clear'].innerHTML === '' && !('ashore' in JSON.parse(store['skipi-home-voyage-date-v1'])), 'case 1002: a date reset inside the calendar clears it the same way');
+    box.document = plain;
+    scene = run("homeVoyageFlag('" + iso(20) + "'); homeSceneHtml()");
+    ok(/<div class="hv-text" id="hv-text">/.test(scene) && /<span id="hv-clear" style="display:contents"><button type="button" class="hv-clear" data-qa="home-voyage-clear"/.test(scene) && /id="hv-track"[^>]*>(<svg [\s\S]*?<\/svg>)<\/div>/.test(scene), 'case 1002: the scene carries the three places that are painted around the field');
+  }
   // the choice
   let sheet = run('homeThemeSheetHtml()');
   ok(/role="dialog" aria-modal="true" aria-label="Тема главного экрана"/.test(sheet) && (sheet.match(/class="ht-pick"/g) || []).length === 4 && /data-qa="home-theme-voyage" aria-pressed="true"/.test(sheet) && />Палуба<[\s\S]*?>Вахта<[\s\S]*?>Груз<[\s\S]*?>Рейс</.test(sheet), 'case 969: the sheet offers the four themes by name and marks the one in use');
