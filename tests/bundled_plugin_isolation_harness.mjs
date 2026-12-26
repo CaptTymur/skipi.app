@@ -10595,6 +10595,59 @@ ok(/const source=profilePilotAllowed\?'<label class="sp-input">'\+t\('Profile da
   && /return source\+'<form data-header>/.test(HTML), '805: the pilot still switches to the Pixel example — in the ✎ form');
 ok(/\.sp-identity-side \{[^}]*max-width:34%/.test(HTML), '805: the title column never squeezes the name on a narrow screen');
 
+// Case 1006 (owner 25.12.2026): «the only way in for a seafarer is Profile in the bottom bar. Check the fields of the
+// former forms and move the missing ones into Profile, Middle name among them. Keep what was typed.» The fields the form
+// of Settings had and Profile had not stand in Profile now, with the values the vault already holds; the hints that led
+// to the form of Settings lead to Profile; the card of the profile is gone from Home.
+{
+  const saved = [];
+  const personal = { first_name: 'Ivan', middle_name: 'Petrovich', surname: 'Petrov', rank: 'Master', children_count: '2', nearest_intl_airport: 'Tbilisi (TBS)', phones: '+995 555', preferred_messenger: 'Telegram', min_salary: '9000', currency: 'EUR' };
+  const app = bootApp({ platform: 'ios', invokeOverride: async (cmd, args) => {
+    if (cmd === 'get_seafarer_personal') return personal;
+    if (cmd === 'set_seafarer_personal') { saved.push(args.fields); return true; }
+    if (cmd === 'get_work_history' || cmd === 'get_documents' || cmd === 'get_packages') return [];
+    if (cmd === 'get_profile_photo_data_url') return '';
+    return undefined;
+  } });
+  await efSettle(); const s = app.sandbox, doc = app.doc;
+  s.currentAccountType = 'seafarer';
+  const qs = doc.querySelector.bind(doc), painted = { querySelector: () => null };
+  doc.querySelector = (sel) => sel === '[data-profile-pilot]' ? painted : qs(sel);
+  const screen = () => String(doc.getElementById('mobile-main')?.innerHTML || '');
+  const input = (html, name) => (html.match(new RegExp('<input name="' + name + '"[^>]*>')) || [''])[0];
+  await vm.runInContext("seafarerProfileGo('personal')", s); await efSettle();
+  let html = screen();
+  ok(s.mobileView === 'seafarerProfile/edit/personal' && /<form data-edit="personal"/.test(html), '1006: a hint about the personal details opens Profile on their form');
+  ok(/value="Petrovich"/.test(input(html, 'middle_name')) && html.indexOf('name="first_name"') < html.indexOf('name="middle_name"') && html.indexOf('name="middle_name"') < html.indexOf('name="surname"'), '1006: Middle name stands between the first and the last name, with the value the vault holds');
+  ok(/type="number"/.test(input(html, 'children_count')) && /value="2"/.test(input(html, 'children_count')) && /data-sp-airport/.test(input(html, 'nearest_intl_airport')) && /value="Tbilisi \(TBS\)"/.test(input(html, 'nearest_intl_airport')), '1006: Children and the nearest international airport came over with their values');
+  await vm.runInContext("seafarerProfileGo('contact')", s); await efSettle(); html = screen();
+  ok(/<select name="preferred_messenger">[\s\S]*?<option value="Telegram" selected>Telegram<\/option>/.test(html) && ['WhatsApp', 'Viber', 'Signal', 'Other'].every((m) => html.includes('<option value="' + m + '" ')), '1006: the messenger of the phone number is chosen in Contact info');
+  await vm.runInContext("seafarerProfileGo('preferences')", s); await efSettle(); html = screen();
+  ok(/<select name="currency">[\s\S]*?<option value="EUR" selected>EUR<\/option>/.test(html) && !/Salary expectations \(USD\)/.test(html) && />Salary expectations<input name="min_salary" type="number" value="9000">/.test(html), '1006: the currency of the salary is chosen — it is not said to be dollars');
+  s.FormData = class { constructor(f) { this.f = f; } getAll(k) { return this.f.all[k] || []; } [Symbol.iterator]() { return Object.entries(this.f.one)[Symbol.iterator](); } };
+  const send = (edit, one, all = {}) => painted.onsubmit({ preventDefault() {}, target: { dataset: { edit, index: '' }, one, all, querySelectorAll: () => [], hasAttribute: () => false } });
+  await send('preferences', { min_salary: '9500', currency: 'EUR', rank: 'Master', available_from: '' }, { preferred_vessel_types: ['Bulk Carrier'] }); await efSettle();
+  ok(saved.length === 1 && saved[0].currency === 'EUR' && saved[0].min_salary === '9500' && saved[0].preferred_vessel_types === 'Bulk Carrier', '1006: the chosen currency is saved as chosen — ' + JSON.stringify(saved[0]));
+  await send('preferences', { min_salary: '9500', currency: '', rank: 'Master', available_from: '' }); await efSettle();
+  ok(saved[1].currency === 'USD', '1006: a salary with no currency chosen is in dollars, as before');
+  await send('personal', { first_name: 'Ivan', middle_name: 'P.', surname: 'Petrov', children_count: '3', nearest_intl_airport: 'Batumi (BUS)' }); await efSettle();
+  ok(saved[2].middle_name === 'P.' && saved[2].children_count === '3' && saved[2].nearest_intl_airport === 'Batumi (BUS)', '1006: the moved fields are saved by the form of Profile');
+  await vm.runInContext('seafarerProfileGo()', s); await efSettle();
+  ok(s.mobileView === 'seafarerProfile' && /Professional profile/.test(screen()), '1006: a hint that names no section opens Profile itself');
+  let opened = ''; const keepOpen = s.openSettings; s.openSettings = (tab) => { opened = tab; };
+  for (const call of ['openReadyProfileSettings()', "openReadinessTarget('profile')", "jobsCvGo('profile','p1')"]) { s.mobileView = 'home'; vm.runInContext(call, s); await efSettle(); ok(opened === '' && s.mobileView === 'seafarerProfile', '1006: ' + call + ' leads to Profile, not to Settings'); }
+  s.openSettings = keepOpen;
+  ok(!/onclick="openSettings\(\\'seafarer\\'\)">'\+(?:mobileSetupText|mobileEsc|esc)\((?:ru\?)?'(?:Profile|Профиль)'/.test(HTML) && (HTML.match(/onclick="seafarerProfileGo\(\)">/g) || []).length === 3 && /compass-card action" onclick="seafarerProfileGo\(\\'preferences\\'\)"/.test(HTML), '1006: the «Profile» buttons of Trust rating, of the readiness card and of the desktop lead to Profile');
+  ok(!/Settings → Seafarer profile/.test(HTML) && !/mobileHomeActionHtml\('⚓',ru\?'Профиль моряка'/.test(HTML), '1006: no hint names the form of Settings, and Home has no card of the profile');
+  // the desktop: the same hint opens the Profile tab on the same form
+  const desk = bootApp({ platform: 'linux', invokeOverride: async (cmd) => cmd === 'get_seafarer_personal' ? personal : (cmd === 'get_profile_photo_data_url' ? '' : (['get_work_history', 'get_documents', 'get_packages'].includes(cmd) ? [] : undefined)) });
+  await efSettle(); const d = desk.sandbox; d.currentAccountType = 'seafarer';
+  const dq = desk.doc.querySelector.bind(desk.doc); desk.doc.querySelector = (sel) => sel === '[data-profile-pilot]' ? { querySelector: () => null } : dq(sel);
+  await vm.runInContext("seafarerProfileGo('personal')", d); await efSettle();
+  const deskHtml = String(desk.doc.getElementById('scr-content')?.innerHTML || '');
+  ok(d.currentView === 'profile' && /<form data-edit="personal"/.test(deskHtml) && /value="P\."/.test(input(deskHtml, 'middle_name')), '1006: on a computer the hint opens the Profile tab on the same form, with what was saved');
+}
+
 // Case 732 (smoke 11.12.2026, Pixel 7): the Review step of Experience shows the note typed on step 5; Back keeps it.
 {
   const app = bootApp({ platform: 'android' }); await efSettle(); const s = app.sandbox, doc = app.doc;
@@ -11084,13 +11137,13 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   const ru926 = s.notifItemHtml(rankOf(n)[0], n.seen_at);
   ok(ru926.includes('Укажите должность в профиле, чтобы получать предложения о работе по вашей специальности') && />Указать должность</.test(ru926), '926: the same in Russian');
   s.getUiLang = keepLang;
-  let opened = '', focused = ''; const keepOpen = s.openSettings, keepTimeout = s.setTimeout, keepGet = s.document.getElementById;
+  // Case 1006 (owner 25.12.2026): the rank is asked in Profile → Preferences, not in a form of Settings.
+  let opened = ''; const keepOpen = s.openSettings;
   s.openSettings = (tab) => { opened = tab; };
-  s.setTimeout = (fn) => { fn(); return 0; };
-  s.document.getElementById = (id) => (id === 'sp-rank' ? { scrollIntoView() {}, focus() { focused = id; } } : keepGet.call(s.document, id));
+  vm.runInContext("var keepEdit1006=SeafarerPilot.edit, went1006=null; SeafarerPilot.edit=function(k){ went1006=k; };", s);
   s.notifAct(null, 'rank', '', '');
-  ok(opened === 'seafarer' && focused === 'sp-rank', '926: «Add rank» opens the profile of the seafarer at the rank');
-  s.openSettings = keepOpen; s.setTimeout = keepTimeout; s.document.getElementById = keepGet;
+  ok(opened === '' && vm.runInContext('went1006', s) === 'preferences', '926 / 1006: «Add rank» opens Profile on the form that holds the rank — Settings stay shut');
+  s.openSettings = keepOpen; vm.runInContext('SeafarerPilot.edit=keepEdit1006;', s);
   ok(s.notifRead(null, key926) === true && s._notif.unread === 0 && rankOf(s._notif).length === 1, '926: a tap reads the notice; it stays in the list while the rank is empty');
   personal.rank = 'Chief Officer';
   const asked = calls.filter((c) => c === 'notifications_list').length;
