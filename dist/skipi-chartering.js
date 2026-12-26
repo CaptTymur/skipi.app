@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.25.2';
+  var VERSION = '1.26.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -928,9 +928,16 @@
     });
     return { parts: parts, sure: parts.length === 1 };
   }
+  // Case 1001 (Montline 25.12.2026): the original text of a market record ended inside a word with nothing to tell that it
+  // was not the end. A long message is cut on its way to Skipi; the record carries `enquiry_cut` then, and the screen says
+  // under the text that it is not whole and that the rest is not kept.
+  function cutNote(x) {
+    return x && x.enquiry_cut ? '<div class="scm-note scm-cut" data-qa="shared-text-cut">' + esc(t('The text above is not the whole message: it was longer than Skipi keeps and was cut at this point. What followed is not in Skipi — ask the sender for the full text.',
+      'Текст выше — не всё сообщение: оно длиннее, чем хранит Skipi, и обрезано в этом месте. Продолжения в Skipi нет — запросите полный текст у отправителя.')) + '</div>' : '';
+  }
   function enquiryHtml(x, kind) {
     var text = String(x.enquiry || ''), f = fragmentOf(text, x, kind), h = '', at = 0;
-    if (!f.parts.length) return '<div class="scm-enquiry" data-qa="shared-text">' + esc(text) + '</div>';
+    if (!f.parts.length) return '<div class="scm-enquiry" data-qa="shared-text">' + esc(text) + '</div>' + cutNote(x);
     f.parts.forEach(function (b) {
       h += esc(text.slice(at, b.start)) + '<mark class="scm-frag' + (f.sure ? '' : ' scm-frag-ask') + '" data-qa="shared-frag">' + esc(text.slice(b.start, b.end)) + '</mark>';
       at = b.end;
@@ -938,7 +945,7 @@
     return '<div class="scm-frag-note" data-qa="shared-frag-note">' + esc(f.sure
       ? t('The part of the text about this record is highlighted.', 'Часть текста об этой записи выделена.')
       : t(f.parts.length + ' similar parts of the text are highlighted - check which one is this record.', 'Выделено ' + f.parts.length + ' похожих части текста — проверьте, какая относится к этой записи.')) + '</div>'
-      + '<div class="scm-enquiry" data-qa="shared-text" data-scm-frag="1">' + h + esc(text.slice(at)) + '</div>';
+      + '<div class="scm-enquiry" data-qa="shared-text" data-scm-frag="1">' + h + esc(text.slice(at)) + '</div>' + cutNote(x);
   }
   // After the page is drawn: the box of the original text opens on the highlighted part.
   function placeFragment() {
@@ -973,7 +980,7 @@
   function sharedPosHtml(p, bare) {
     // case 889: on a phone the actions stand right under the title — a long original text does not push them off the screen
     return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (bare ? '' : ownTwinsHtml(p)) + (isPhone() && !bare ? sharedActions(p, 'pos') : '') + shipBox(p) + shipCardLine(p)
-      + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line('DWCC', num(p.dwcc) ? thousands(num(p.dwcc)) + ' mt' : '') + intakeLine(p)
+      + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + gearLine(p) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line('DWCC', num(p.dwcc) ? thousands(num(p.dwcc)) + ' mt' : '') + intakeLine(p)
       + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + line(t('Supplied by', 'Поставщик сигнала'), clean(p.supplier) || 'Skipi') + publisherLine(p) + addrLine(p)
       + (clean(p.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div>' + enquiryHtml(p, 'pos') : '')
@@ -1687,6 +1694,18 @@
     var yes = /geared|cranes?|derricks?|кран|стрел|\d\s*[x×х]\s*\d/.test(rest);
     return no && yes ? '' : no ? 'no' : yes ? 'yes' : '';
   }
+  // Case 1000 (Montline 25.12.2026): the card of a market ship read «General cargo, gearless» while its match said «Not
+  // stated for this ship: gear — not compared». The match checks the Gear field alone; a word in the type of the ship is the
+  // sender's free text, not a checked field. What that word is, when the field itself is empty — so that the screen can say it.
+  function gearSaid(p) {
+    if (!p || clean(p.gear)) return '';
+    var m = clean(p.ship_type).match(/gearless|ungeared|non[- ]?geared|geared|без\s+кранов|с\s+кранами/i);
+    return m ? m[0] : '';
+  }
+  function gearLine(p) {
+    var said = gearSaid(p), v = clean(p.gear) || (said ? t('not filled in — the ship type says «' + said + '», which is not taken as confirmed', 'не заполнено — в типе судна написано «' + said + '», это не считается подтверждением') : '');
+    return v ? '<div class="scm-line" data-qa="shared-gear"><span class="scm-line-k">' + esc(t('Gear', 'Грузовое устройство')) + '</span><span class="scm-line-v">' + esc(v) + '</span></div>' : '';
+  }
   function passPos(p, f) {
     if (f.area && p.open_area !== f.area) return false;
     if (num(f.min) && num(p.dwt) < num(f.min)) return false;
@@ -1997,6 +2016,10 @@
     // case 332 (Montline 24.12.2026): a laycan given in words only is stated, though not as dates — the note names the words
     var c0 = kind === 'fleet' ? state.cargo : null, lw = c0 && !(c0.laycan_from || c0.laycan_to) ? clean(c0.laycan_note) : '';
     if (lw) own = own.map(function (w) { return w === gapWord('c', 'dates') ? t('laycan dates (as written: «' + lw + '» — to compare by hand)', 'даты лейкана (как в источнике: «' + lw + '» — сверить вручную)') : w; });
+    // case 1000: the type of the opened ship names its gear in words while the Gear field is empty — the note says which it is
+    var gs = kind === 'cargo' ? gearSaid(state.pos) : '';
+    if (gs) own = own.map(function (w) { return w === gapWord('p', 'gear') ? t('gear (the ship type says «' + gs + '», but the Gear field is empty — free text is not taken as confirmed; to check by hand)',
+      'краны (в типе судна написано «' + gs + '», но поле «Грузовое устройство» пусто — свободный текст не считается подтверждением; сверить вручную)') : w; });
     var h = (own.length ? '<div class="scm-note" data-qa="suit-own-gap-' + kind + '">' + esc((kind === 'fleet' ? t('Not stated for this cargo: ', 'У этого груза не указано: ') : t('Not stated for this ship: ', 'У этого судна не указано: ')) + own.join(', ')
       + t(' — not compared; the list is checked on the rest.', ' — не сравнивалось; список проверен по остальному.')) + '</div>' : '') + (ok.length ? ok.map(rowFn).join('') : '<div class="scm-note" data-qa="suit-none-' + kind + '">' + esc(rows.length
       ? (kind === 'fleet' ? t('No ship passed the checks. See below what is to confirm and why the others are excluded.', 'Ни одно судно не прошло проверку. Ниже — что уточнить и почему остальные исключены.')
