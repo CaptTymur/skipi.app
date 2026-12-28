@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.27.1';
+  var VERSION = '1.28.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -40,7 +40,8 @@
   var CARGO_STATUS = [['rfq', 'Enquiry', 'Запрос'], ['firm', 'Firm', 'Твёрдый'], ['tender', 'Tender', 'Тендер'], ['hot', 'Urgent', 'Срочный'], ['subs', 'On subjects', 'На сабжектах'],
     ['fixed', 'Fixed', 'Зафиксирован'], ['pc', 'Private and confidential', 'Конфиденциально'], ['canceled', 'Cancelled', 'Отменён'], ['delayed', 'Delayed', 'Отложен'],
     ['coa', 'Contract of affreightment', 'Контракт на объём'], ['duplicate', 'Duplicate', 'Дубликат'], ['gone', 'Gone', 'Ушёл']];
-  var SETTINGS_FIELDS = ['name', 'email', 'phone', 'address', 'cc', 'bcc', 'signature', 'blacklist', 'autotags'];
+  // 1.28.0 (case 425, owner 28.12.2026): the company's website stands with its contacts and goes out with its listings
+  var SETTINGS_FIELDS = ['name', 'email', 'phone', 'website', 'address', 'cc', 'bcc', 'signature', 'blacklist', 'autotags'];
   var OFFER_FIELDS = ['freight', 'load_rate', 'discharge_rate', 'demurrage', 'detention', 'commission', 'hire', 'delivery', 'redelivery', 'duration', 'valid_until', 'subjects', 'subjects_until', 'terms', 'nomination'];
   // Standard clauses in Skipi's own wording; blanks are filled by the user.
   var CLAUSES = ['Notice of readiness to be tendered by e-mail, whether in berth or not.',
@@ -829,6 +830,12 @@
   function posType(p) { return clean(p.ship_name) || !guest() ? clean(p.ship_type) : ''; }
   // Case 891 (owner 19.12.2026): a market cargo whose listing has timed out is still read by a direct link (from a letter,
   // from a selection). It says so and is not offered as live: no way to the publisher, no ships matched to it.
+  // Case 425: a website is shown and opened only as a plain http(s) address of a host — nothing else becomes a link.
+  function siteUrl(v) {
+    var s = clean(v); if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+    return /^https?:\/\/[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,24}(?:[\/?#][^\s<>"']*)?$/.test(s) && s.length <= 200 ? s : '';
+  }
   function sharedGone(x) { return x && x.shared && x === state.cargo ? timedOut(x) : ''; }
   function sharedActions(x, what) {
     var tel = clean(x.contact_phone).replace(/[^0-9+]/g, '');
@@ -837,6 +844,7 @@
     return '<div class="scm-actions">' + (validEmail(clean(x.contact_email)) ? btn(t('Write to the publisher', 'Написать публикатору'), 'writeShared()', { primary: true, qa: 'shared-write' })
       : guest() && tel.length < 6 ? btn(t('Contact the publisher', 'Связаться с публикатором'), 'contactShared()', { primary: true, qa: 'shared-contact' }) : '')
       + (tel.length >= 6 ? '<a class="scm-btn" data-qa="shared-call" href="tel:' + esc(tel) + '">' + esc(t('Call', 'Позвонить')) + '</a>' : '')
+      + (siteUrl(x.contact_website) ? '<a class="scm-btn" data-qa="shared-site" target="_blank" rel="noopener noreferrer" href="' + esc(siteUrl(x.contact_website)) + '">' + esc(t('Website', 'Сайт')) + '</a>' : '')
       + btn(what === 'cargo' ? t('Copy to my cargoes', 'Скопировать в мои грузы') : t('Copy to my positions', 'Скопировать в мои позиции'), 'copyShared()', { qa: 'shared-copy' })
       + btn(t('Close', 'Закрыть'), what === 'cargo' ? 'close()' : 'closePos()', { qa: 'shared-close' }) + '</div>';
   }
@@ -2515,7 +2523,8 @@
   function settingsHtml() {
     var left = '<div class="scm-pane scm-card" data-qa="settings-form"><div class="scm-title">' + esc(t('Company and letters', 'Компания и письма')) + '</div><div class="scm-grid">'
       + field('sform', 'name', t('Company', 'Компания'), { required: true }) + field('sform', 'email', t('Your e-mail', 'Ваша почта'), { type: 'email' })
-      + field('sform', 'phone', t('Phone', 'Телефон')) + field('sform', 'address', t('Address', 'Адрес'))
+      + field('sform', 'phone', t('Phone', 'Телефон')) + field('sform', 'website', t('Website', 'Сайт'), { placeholder: 'https://' })
+      + field('sform', 'address', t('Address', 'Адрес'))
       + field('sform', 'cc', t('Always copy to', 'Всегда ставить в копию'), {}) + field('sform', 'bcc', t('Always blind copy to', 'Всегда ставить в скрытую копию'), {})
       + field('sform', 'signature', t('Signature under every letter', 'Подпись под каждым письмом'), { wide: true, area: true, rows: 4 })
       + field('sform', 'blacklist', t('Black list: companies hidden from Bazar (comma separated)', 'Чёрный список: компании, скрытые с Базара (через запятую)'), { wide: true, area: true, rows: 2 })
@@ -3197,6 +3206,8 @@
       var e = {};
       if (!clean(f.name)) e.name = t('Required.', 'Обязательное поле.');
       if (clean(f.email) && !validEmail(clean(f.email))) e.email = t('Check the address.', 'Проверьте адрес.');
+      if (clean(f.website) && !siteUrl(f.website)) e.website = t('Check the website address — for example, https://example.com', 'Проверьте адрес сайта — например, https://example.com');
+      else if (clean(f.website)) f.website = siteUrl(f.website);
       state.errors = e;
       if (Object.keys(e).length) { rerender(); return; }
       var body = pick(f, SETTINGS_FIELDS); if (settings().id) body.id = settings().id;
