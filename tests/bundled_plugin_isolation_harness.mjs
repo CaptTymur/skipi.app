@@ -9326,6 +9326,33 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('case 1012 — a phone shows «A new version of Skipi is available · Update» when its store has a newer release');
+  // Owner 27.12.2026: the strip of the desktop on iOS and Android; the button opens the store; no strip on the latest
+  // version; a release the list does not name (only on the other platform) raises nothing; the check rides the bell.
+  const app = bootApp({ invokeOverride: async () => undefined });
+  await efSettle(); const s = app.sandbox;
+  const mk = () => ({ style: { display: 'none' }, textContent: '', disabled: true, onclick: null });
+  const banner = mk(), msg = mk(), act = mk(), close = mk(); banner.querySelector = (q) => (q === '.ub-close' ? close : null);
+  const keepGet = s.document.getElementById;
+  s.document.getElementById = (id) => ({ 'update-banner': banner, 'ub-msg': msg, 'ub-action': act }[id] || keepGet.call(s.document, id));
+  const opened = []; s.openExternalUrlSafe = (u) => opened.push(u);
+  const cur = s.APP_VERSION, newer = '99.0.0', rel = (v) => ({ kind: 'release', version: v });
+  s.hostPlatform = 'ios';
+  ok(s.mobileUpdateOffer([rel(cur), rel(newer), rel('0.0.1')]) === newer && s.mobileUpdateOffer([rel(cur)]) === '' && s.mobileUpdateOffer([]) === '',
+    'case 1012: the offer is the newest release of the list, and only when it is newer than the running version');
+  ok(s.mobileUpdateBanner([rel(newer)]) === newer && banner.style.display === 'flex' && msg.textContent === 'A new version of Skipi is available' && act.textContent === 'Update' && act.disabled === false,
+    'case 1012: iPhone — the strip is up with the text and the «Update» button');
+  act.onclick(); s.hostPlatform = 'android'; s.mobileUpdateBanner([rel(newer)]); act.onclick();
+  ok(opened.length === 2 && /apps\.apple\.com/.test(opened[0]) && /play\.google\.com/.test(opened[1]), 'case 1012: «Update» opens the store of this phone');
+  ok(s.mobileUpdateBanner([rel(cur)]) === '' && banner.style.display === 'none', 'case 1012: on the latest version (and after the update) there is no strip');
+  s.mobileUpdateBanner([rel(newer)]); close.onclick();
+  ok(banner.style.display === 'none' && s.mobileUpdateBanner([rel(newer)]) === '' && banner.style.display === 'none', 'case 1012: closed by the user, the strip stays closed while the app runs');
+  s.hostPlatform = 'linux'; banner.style.display = 'none';
+  ok(s.mobileUpdateOffer([rel(newer)]) === '' && s.mobileUpdateBanner([rel(newer)]) === '' && banner.style.display === 'none', 'case 1012: a computer keeps its own updater — this path does nothing there');
+  ok(/supportKeep\(r&&r\.support\);[^\n]*\n\s*try\{ mobileUpdateBanner\(\(r&&r\.items\)\|\|\[\]\); \}catch\(e\)\{\}/.test(HTML), 'case 1012: the strip is decided from the bell\'s list — at the start, on coming back, every quarter of an hour; no request of its own');
+}
+
+{
   section('case 649 — the first start of a newer version leaves «Skipi has been updated to version N» in the bell');
   // Owner 09.12.2026: «Когда приложение Skipi обновилось и пользователь впервые открыл новую версию, показать в колокольчике
   // уведомление „Skipi обновлён до версии {номер версии}“. Использовать номер фактически запущенной версии и обычный

@@ -2589,6 +2589,9 @@ body.mobile-mode .mobile-shell { display:flex; }
 body.mobile-mode .skipi-toast-container { top:auto; left:12px; right:12px; bottom:calc(118px + env(safe-area-inset-bottom,0px)); align-items:stretch; }
 body.mobile-mode .skipi-toast-container > div { max-width:none !important; }
 body.mobile-mode .update-banner { top:calc(56px + env(safe-area-inset-top,0px)); left:8px; right:8px; border-radius:8px; }
+body.mobile-mode .update-banner { font-size:14px; padding:6px 6px 6px 14px; box-shadow:0 4px 14px rgba(0,0,0,.28); }
+body.mobile-mode .update-banner button { min-height:44px; padding:0 16px; font-size:15px; font-weight:600; border-radius:8px; }
+body.mobile-mode .update-banner .ub-close { min-width:44px; min-height:44px; display:flex; align-items:center; justify-content:center; font-size:18px; opacity:.85; }
 body.mobile-mode #err { top:calc(56px + env(safe-area-inset-top,0px)) !important; left:8px !important; right:8px !important; border-radius:8px; }
 body.mobile-mode .settings-overlay { align-items:stretch; justify-content:stretch; padding:calc(56px + env(safe-area-inset-top,0px)) 0 0; box-sizing:border-box; overflow:hidden; }
 body.mobile-mode .settings-modal { width:100vw; height:calc(100dvh - 56px - env(safe-area-inset-top,0px)); max-height:none; border-radius:0; flex-direction:column; }
@@ -4743,6 +4746,28 @@ function notifPaint(){
         el.style.display=_notif.unread>0?'':'none';
     });
 }
+// Case 1012 (owner 27.12.2026): a phone shows the same strip as a computer — «A new version of Skipi is available» and
+// «Update», which opens this phone's store. The newest release is the one the bell's list names: it is written there
+// when both stores really have it, so a release that exists only on the other platform never raises the strip. It is
+// read with the bell (at the start, on coming back to the app, every quarter of an hour) and costs no request of its own.
+function mobileUpdateOffer(items){
+    if(!NOTIF_STORE[hostPlatform])return '';
+    var last='';
+    (items||[]).forEach(function(x){ if(x&&x.kind==='release'&&x.version&&(!last||notifVersionNewer(x.version,last)))last=String(x.version); });
+    return (last&&notifVersionNewer(last,APP_VERSION))?last:'';
+}
+var _mobileUpdateClosed='';
+function mobileUpdateBanner(items){
+    var b=document.getElementById('update-banner'); if(!b||!NOTIF_STORE[hostPlatform])return '';
+    var v=mobileUpdateOffer(items);
+    if(!v||v===_mobileUpdateClosed){ b.style.display='none'; return ''; }
+    var ru=getUiLang()==='ru', m=document.getElementById('ub-msg'), a=document.getElementById('ub-action'), c=b.querySelector?b.querySelector('.ub-close'):null;
+    if(m)m.textContent=ru?'Доступна новая версия Skipi':'A new version of Skipi is available';
+    if(a){ a.textContent=ru?'Обновить':'Update'; a.disabled=false; a.onclick=function(){ openExternalUrlSafe(NOTIF_STORE[hostPlatform]); }; }
+    if(c)c.onclick=function(){ _mobileUpdateClosed=v; b.style.display='none'; };
+    b.style.display='flex';
+    return v;
+}
 async function notifRefresh(){
     try{ notifUpdatedCheck(); }catch(e){}
     try{ await notifRankCheck(); }catch(e){}
@@ -4754,6 +4779,7 @@ async function notifRefresh(){
         var r=await invoke('notifications_list');
         netStateSet(false);
         supportKeep(r&&r.support);   // case 489: the term of app versions comes with the list
+        try{ mobileUpdateBanner((r&&r.items)||[]); }catch(e){}   // case 1012
         var seen=String((r&&r.seen_at)||'');
         var items=notifWithUpdated(notifDropOwn((r&&r.items)||[]));
         // tasks/084: to whom his documents are open - read with the list; an older server or no network keeps what was known
