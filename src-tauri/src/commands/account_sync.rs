@@ -604,8 +604,10 @@ pub mod vault_sync {
     type BlobStamp = (u64, i128, i128);
     type BlobSeen = HashMap<PathBuf, (BlobStamp, Value)>;
     static BLOB_SEEN: OnceLock<Mutex<BlobSeen>> = OnceLock::new();
-    // Vaults whose kept answers are loaded, and whether there is anything new to keep.
-    static BLOB_KEPT: OnceLock<Mutex<(BTreeSet<PathBuf>, bool)>> = OnceLock::new();
+    // Vaults whose kept answers are loaded, and the files hashed since their vault's answers were last
+    // written. The second used to be one flag for the whole process (case 1010): a pass over another
+    // vault cleared it, and this vault's answers were never written.
+    static BLOB_KEPT: OnceLock<Mutex<(BTreeSet<PathBuf>, BTreeSet<PathBuf>)>> = OnceLock::new();
     // How many times this thread really read a file: what the tests of the rule above count.
     thread_local! { static BLOB_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
     fn blob_stamp(path: &Path, limit: usize) -> Option<BlobStamp> {
@@ -646,7 +648,7 @@ pub mod vault_sync {
             seen.lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(path.to_path_buf(), (stamp, v.clone()));
-            BLOB_KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).1 = true;
+            BLOB_KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).1.insert(path.to_path_buf());
         }
         Ok(v)
     }
@@ -690,10 +692,11 @@ pub mod vault_sync {
     fn blob_kept_save(root: &Path) {
         {
             let mut kept = BLOB_KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-            if !kept.1 {
+            let before = kept.1.len();
+            kept.1.retain(|path| !path.starts_with(root));
+            if kept.1.len() == before {
                 return;
             }
-            kept.1 = false;
         }
         let mut rows = Map::new();
         {
@@ -3155,6 +3158,24 @@ pub mod vault_sync {
             fs::remove_file(&file).unwrap();
             assert!(blob(&file, MAX_BLOB).is_err());
             fs::remove_dir_all(dir).unwrap();
+        }
+        #[test]
+        fn another_vault_finishing_first_does_not_lose_this_vaults_kept_answers() {
+            // Case 1010: «there is something new to keep» was one flag for the process. A pass over
+            // another vault that ended first cleared it, and this vault's hashes were never written —
+            // so the next launch read every document again.
+            let (mine, _conn) = fixture();
+            let (other, _other_conn) = fixture();
+            blob_kept_load(&mine);
+            blob_kept_load(&other);
+            fs::create_dir_all(mine.join("docs")).unwrap();
+            let file = mine.join("docs/coc.pdf");
+            fs::write(&file, b"content").unwrap();
+            blob(&file, MAX_BLOB).unwrap();
+            blob_kept_save(&other); // the other vault's pass ends first
+            blob_kept_save(&mine);
+            let kept = fs::read_to_string(mine.join("_sync/blob-seen.json")).expect("this vault's answers are written");
+            assert!(kept.contains("docs/coc.pdf"), "{kept}");
         }
         #[test]
         fn a_new_launch_does_not_read_unchanged_documents_again() {
