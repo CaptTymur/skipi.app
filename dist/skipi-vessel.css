@@ -87,3 +87,19 @@ button.svm-trust{min-height:36px;padding:4px 10px;border:1px solid var(--border)
 .svm-field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text2);}
 .svm-rights{display:flex;flex-direction:column;gap:4px;}
 .svm-more summary{cursor:pointer;font-size:12px;color:var(--accent);}
+/* 0.2.8, case 1014 — the scene of the home, the vessel's name under it and four tiles with counters */
+.svm-hero{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;min-width:0;}
+.svm-scene{position:relative;overflow:hidden;line-height:0;}
+.svm-hero-text{padding:12px 16px 14px;display:flex;flex-direction:column;gap:6px;min-width:0;}
+.svm-leave{font-size:14px;min-height:44px;padding:0;color:var(--accent);font-weight:600;}
+.svm-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.svm-tile{font:inherit;color:var(--text);text-align:left;min-height:104px;border:1px solid var(--border);border-radius:16px;background:var(--hover,var(--bg));padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;cursor:pointer;min-width:0;}
+.svm-tile:focus-visible,.svm-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+.svm-tile-icon{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.svm-tile-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0;}
+.svm-tile-name{font-size:16px;font-weight:600;}
+.svm-tile-count{font-size:14px;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.svm-back{align-self:flex-start;font:inherit;font-size:15px;font-weight:600;color:var(--accent);background:none;border:0;padding:0;min-height:44px;cursor:pointer;overflow-wrap:anywhere;text-align:left;}
+.svm-crew-figs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:5px;min-height:28px;color:var(--text);}
+.svm-fig{width:14px;height:24px;fill:currentColor;flex:none;}
+.svm-fig-more{font-size:13px;font-weight:700;line-height:24px;color:var(--text2);}

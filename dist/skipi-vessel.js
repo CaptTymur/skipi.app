@@ -13,6 +13,11 @@
 // Tank capacities, Certificates …) stands in Documents under its own heading. Acceptance: a hold capacity table uploaded
 // here answers «how many tonnes will my holds take at 0.9 t/m³» in Claude or ChatGPT through the Skipi connector.
 //
+// 0.2.8 (case 1014, owner 28.12.2026: «интерфейс похож на сайт, слишком много текста, скучно … визуализировать судно и
+// человечков над ним», variant A of the mock-up): the vessel opens on a scene the home draws (deps.scene — its sea and the
+// vessel's own drawing, one figure per person checked in) and four tiles with counters — Crew · Cases · Files · Board.
+// A tile opens its section; the rail of the four stays inside a section, with a way back to the vessel. No explaining text.
+//
 // Owner, 27.11.2026 (case 265): «моряк может зачекиниться на судне. и судно становится общим
 // пространством для тех кто на нем зачекинен … если ты зачекинен на судне то ты виден остальным»;
 // «судно будет только одно по имо номеру. и один моряк будет зарегистрирован на одном судне»;
@@ -24,7 +29,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.2.7';
+  var VERSION = '0.2.8';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
   var CASE_TEXT_MAX = 4000;
@@ -46,7 +51,7 @@
     imo: '', imoError: '', found: null, name: '',
     space: null, text: '', leaving: false, reported: {}, extra: [], more: false,
     // 0.2.0: tabs, cases, files
-    tab: 'crew', cases: null, current: null, composer: null, update: null,
+    tab: 'home', cases: null, current: null, composer: null, update: null,
     files: null, fileTab: 'drawings', staged: null, stageFor: null, rights: false, uploading: '', uploadExtra: null,
     rating: null, confirm: null, reportedItems: {}
   };
@@ -78,6 +83,12 @@
       return d.toLocaleString(ru() ? 'ru' : 'en', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     } catch (e) { return s.slice(0, 10); }
   }
+  // 0.2.8: under the scene the day is enough — «you since 28 Nov 2026»; the hour stays in the crew list
+  function dayText(iso) {
+    var d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(String(iso)) ? iso : String(iso) + 'Z');
+    if (isNaN(d.getTime())) return String(iso || '').slice(0, 10);
+    try { return d.toLocaleDateString(ru() ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return String(iso).slice(0, 10); }
+  }
   function who(x) { return (x && x.name) ? String(x.name) : t('Skipi seafarer', 'Моряк Skipi'); }
 
   // ---- requests -----------------------------------------------------------
@@ -96,10 +107,11 @@
       // another vessel (or none): nothing of the previous one stays on the screen
       state.cases = null; state.current = null; state.composer = null; state.update = null;
       state.files = null; state.staged = null; state.stageFor = null; state.rating = null; state.confirm = null;
-      if (!state.space) state.tab = 'crew';
+      if (!state.space) state.tab = 'home';
     }
-    if (state.space && state.tab === 'cases' && state.cases === null) loadCases();
-    if (state.space && state.tab === 'files' && state.files === null) loadFiles();
+    // 0.2.8: the tiles show how many cases are open and how many files the vessel has — both are asked once per vessel
+    if (state.space && state.cases === null) loadCases();
+    if (state.space && state.files === null) loadFiles();
   }
   function loadCases() {
     api('cases').then(function (res) { state.cases = (res && res.cases) || []; rerender(); }, function (err) { state.cases = []; fail(err); rerender(); });
@@ -468,23 +480,81 @@
     state.cases.forEach(function (c) { h += caseRowHtml(c); });
     return h + '</div>';
   }
-  function inHtml() {
-    var sp = state.space, v = sp.vessel;
-    var h = '<div class="svm-card" data-qa="vessel-space"><div class="svm-head"><div class="svm-title">' + esc(v.name || 'IMO ' + v.imo) + '</div>'
-      + '<span class="svm-pill">' + esc(t('I am active crew member', 'Я в действующем экипаже')) + '</span></div>'
-      + '<div class="svm-vessel-meta">IMO ' + esc(v.imo) + (sp.since ? ' · ' + esc(t('since ', 'с ') + whenText(sp.since)) : '') + ' · ' + esc(t('aboard: ', 'на борту: ') + (sp.crew || []).length) + '</div>'
-      + '<div class="svm-actions">';
+  // ---- 0.2.8: the scene and the tiles --------------------------------------
+  var TILE_ICON = {
+    crew: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 13.6c2.6.2 4.5 2 4.5 4.6"/>',
+    cases: '<path d="M5 4h10l4 4v12H5z"/><path d="M9 11h6M9 15h6"/>',
+    files: '<path d="M3 7h7l2 2h9v10H3z"/>',
+    board: '<path d="M4 5h16v11H9l-5 4z"/>'
+  };
+  // The home draws the scene (its sea, the vessel's drawing, the figures) and answers with its own markup; a home without
+  // deps.scene — or one that throws — simply has no scene, and the vessel still opens.
+  function sceneHtml(sp) {
+    var h = '';
+    try {
+      if (typeof deps.scene === 'function') {
+        var crew = sp.crew || [], me = -1;
+        crew.forEach(function (c, i) { if (c && c.me && me < 0) me = i; });
+        h = String(deps.scene({ imo: String(sp.vessel.imo || ''), name: String(sp.vessel.name || ''), crew: crew.length, me: me }) || '');
+      }
+    } catch (e) { h = ''; }
+    return h ? '<div class="svm-scene" data-qa="vessel-scene">' + h + '</div>' : '';
+  }
+  function tileCount(id, sp) {
+    if (id === 'crew') return String((sp.crew || []).length);
+    if (id === 'cases') {
+      if (state.cases === null) return '';
+      var open = state.cases.filter(function (c) { return c && !c.closed_at && c.status !== 'closed'; }).length;
+      return open ? t(open + ' open', 'открыто: ' + open) : String(state.cases.length);
+    }
+    if (id === 'files') return state.files === null ? '' : String(state.files.length);
+    var n = (sp.notices || []).length + state.extra.length;
+    return n ? String(n) + (state.more ? '+' : '') : '0';
+  }
+  // Owner 28.12.2026: «экипаж чёрных человечков показывать в этой области» — the Crew tile holds one figure per person
+  // checked in (up to CREW_FIGURES; beyond that the last place says how many more).
+  var CREW_FIGURES = 8;
+  function crewFiguresHtml(n) {
+    var shown = n > CREW_FIGURES ? CREW_FIGURES - 1 : n, h = '<span class="svm-crew-figs" data-qa="vessel-crew-figures" data-n="' + n + '" aria-hidden="true">';
+    for (var i = 0; i < shown; i++) h += '<svg class="svm-fig" viewBox="0 0 14 24"><circle cx="7" cy="5" r="4.2"/><path d="M1.5 23v-7.5a5.5 5.5 0 0 1 11 0V23z"/></svg>';
+    if (n > shown) h += '<span class="svm-fig-more">+' + (n - shown) + '</span>';
+    return h + '</span>';
+  }
+  function tilesHtml(sp) {
+    return '<div class="svm-tiles" data-qa="vessel-tiles">' + TABS.map(function (id) {
+      return '<button type="button" class="svm-tile" data-qa="vessel-tile-' + id + '" onclick="SkipiVessel.tab(\'' + id + '\')">'
+        + (id === 'crew' && (sp.crew || []).length ? crewFiguresHtml(sp.crew.length)
+          : '<svg class="svm-tile-icon" viewBox="0 0 24 24" aria-hidden="true">' + TILE_ICON[id] + '</svg>')
+        + '<span class="svm-tile-row"><span class="svm-tile-name">' + esc(tabLabel(id)) + '</span>'
+        + '<span class="svm-tile-count" data-qa="vessel-tile-count-' + id + '">' + esc(tileCount(id, sp)) + '</span></span></button>';
+    }).join('') + '</div>';
+  }
+  function leaveHtml() {
+    var h = '<div class="svm-actions">';
     h += state.leaving
       ? btn(t('Yes, I signed off', 'Да, списался'), 'leave()', { primary: true, qa: 'vessel-leave-yes' }) + btn(t('Stay', 'Остаться'), 'askLeave(false)', { qa: 'vessel-leave-no' })
-      : btn(t('I signed off', 'Я списался'), 'askLeave(true)', { qa: 'vessel-leave' });
+      : '<button type="button" class="svm-link svm-leave" data-qa="vessel-leave"' + (state.busy ? ' disabled' : '') + ' onclick="SkipiVessel.askLeave(true)">' + esc(t('I signed off', 'Я списался')) + '</button>';
     h += '</div>';
     if (state.leaving) h += '<div class="svm-hint">' + esc(t('After leaving you no longer see the crew, the board, the cases and the files. What you left stays with the vessel.', 'Сойдя с судна, вы перестанете видеть экипаж, доску, кейсы и файлы. То, что вы оставили, остаётся судну.')) + '</div>';
-    h += '</div>' + tabsHtml();
-    if (state.tab === 'files') h += fileTabsHtml();
-    if (state.tab === 'cases') h += casesHtml();
-    else if (state.tab === 'files') h += filesHtml();
-    else if (state.tab === 'board') h += boardHtml(sp);
-    else h += crewHtml(sp.crew || []);
+    return h;
+  }
+  function inHtml() {
+    var sp = state.space, v = sp.vessel, name = v.name || 'IMO ' + v.imo, h;
+    if (state.tab === 'home' || TABS.indexOf(state.tab) < 0) {
+      h = '<div class="svm-hero" data-qa="vessel-space">' + sceneHtml(sp)
+        + '<div class="svm-hero-text"><div class="svm-title">' + esc(name) + '</div>'
+        + '<div class="svm-vessel-meta">IMO ' + esc(v.imo) + ' · ' + esc(t('aboard: ', 'на борту: ') + (sp.crew || []).length)
+        + (sp.since ? ' · ' + esc(t('you since ', 'вы с ') + dayText(sp.since)) : '') + '</div>' + leaveHtml() + '</div></div>'
+        + tilesHtml(sp);
+    } else {
+      h = '<button type="button" class="svm-back" data-qa="vessel-back" onclick="SkipiVessel.tab(\'home\')"><span aria-hidden="true">‹</span> ' + esc(name) + '</button>'
+        + '<div data-qa="vessel-space">' + tabsHtml() + '</div>';
+      if (state.tab === 'files') h += fileTabsHtml();
+      if (state.tab === 'cases') h += casesHtml();
+      else if (state.tab === 'files') h += filesHtml();
+      else if (state.tab === 'board') h += boardHtml(sp);
+      else h += crewHtml(sp.crew || []);
+    }
     return h + '<input type="file" id="svm-file-input" multiple accept="' + ACCEPT + '" style="display:none" onchange="SkipiVessel.picked(this)">';
   }
   function html() {
@@ -566,10 +636,11 @@
     },
     // ---- 0.2.0 -------------------------------------------------------------
     tab: function (id) {
-      if (TABS.indexOf(id) < 0) return;
-      state.tab = id; state.rating = null; state.confirm = null;
-      if (id === 'cases' && state.cases === null) loadCases();
-      if (id === 'files' && state.files === null) loadFiles();
+      if (id !== 'home' && TABS.indexOf(id) < 0) return;
+      state.tab = id; state.rating = null; state.confirm = null; state.leaving = false;
+      // 0.2.8: the lists were read once for the tiles; opening a section reads its list again — what stands there is fresh
+      if (id === 'cases') loadCases();
+      if (id === 'files') loadFiles();
       rerender();
     },
     // 0.2.5: Drawings · Manuals · Documents; files picked and not yet uploaded go with the tab
