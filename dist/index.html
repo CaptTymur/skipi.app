@@ -2305,11 +2305,12 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .hv-clear { height:44px; padding:0 14px; border:0; background:none; color:#FFB454; font:inherit; font-size:14px; font-weight:600; text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
 .hv button:focus-visible, .hv input:focus-visible, .hv-track:focus-visible, .hw button:focus-visible { outline:3px solid #FFB454 !important; outline-offset:2px; }
 .ht-overlay { position:fixed; left:0; right:0; bottom:0; z-index:140; font-family:inherit; color:#0B2530; }
-.aih { position:fixed; inset:0; z-index:141; box-sizing:border-box; padding:calc(14px + env(safe-area-inset-top,0px)) calc(20px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) calc(20px + env(safe-area-inset-left,0px)); background:#fff; color:#0B2530; font-family:inherit; overflow:auto; }
-.aih-card { box-sizing:border-box; min-height:100%; max-width:520px; margin:0 auto; display:flex; flex-direction:column; }
+.aih { position:fixed; inset:0; z-index:141; box-sizing:border-box; padding:calc(14px + env(safe-area-inset-top,0px)) calc(20px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) calc(20px + env(safe-area-inset-left,0px)); background:#fff; color:#0B2530; font-family:inherit; overflow:hidden; }
+/* case 1013: the body scrolls, not the whole screen — a long help text no longer runs under the status bar */
+.aih-card { box-sizing:border-box; height:100%; max-width:520px; margin:0 auto; display:flex; flex-direction:column; }
 .aih-top { display:flex; align-items:center; justify-content:space-between; min-height:44px; font-size:14px; color:#4A5B64; }
 .aih-link { min-height:44px; padding:0 4px; border:0; background:none; color:#004564; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
-.aih-body { flex:1 1 auto; padding:18px 0; }
+.aih-body { flex:1 1 auto; min-height:0; overflow:auto; padding:18px 0; }
 .aih-icon { display:flex; align-items:center; justify-content:center; width:64px; height:64px; border-radius:18px; background:#E6EFF2; color:#004564; margin-bottom:18px; }
 .aih-icon svg { width:34px; height:34px; }
 .aih-body h2 { margin:0 0 12px; font-size:26px; line-height:30px; font-weight:800; letter-spacing:-.02em; color:#0B2530; }
@@ -2345,6 +2346,44 @@ body.mobile-mode .apps-launcher-grid { grid-template-columns:repeat(4,minmax(0,1
 .aih-nav.aih-col { flex-direction:column; }
 .aih-btn { flex:1 1 0; min-height:50px; padding:0 16px; border:1.5px solid #004564; border-radius:25px; background:#004564; color:#fff; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
 .aih-btn.aih-out { background:none; color:#004564; }
+.aih-res { border:1.5px solid #B9C7CE; border-radius:12px; padding:10px 14px; }
+.aih-res[data-link="ok"] { border-color:#1E7A4C; color:#1E7A4C; }
+.aih-res[data-link="ok"] strong { color:#1E7A4C; }
+.aih-res[data-link="no"], .aih-res[data-link="unknown"] { border-color:#B5651D; }
+.aih-help { border-top:1px solid #D6DFE3; margin-top:14px; padding-top:14px; }
+.aih-x { width:44px; height:44px; border:0; background:none; padding:0; cursor:pointer; }
+.aih-x svg { width:22px; height:22px; fill:none; stroke:#004564; stroke-width:2.2; stroke-linecap:round; }
+.aih2-stage { display:flex; align-items:flex-start; justify-content:space-between; padding:22px 18px 16px; border-radius:24px; background:#EEF3F5; }
+.aih2-stage[data-link="ok"] { background:#E4F3EA; } .aih2-stage[data-link="unknown"] { background:#FFF3DE; }
+.aih2-node { flex:0 0 84px; display:flex; flex-direction:column; align-items:center; gap:8px; font-size:13px; line-height:16px; font-weight:700; color:#0B2530; }
+.aih2-node i { display:flex; align-items:center; justify-content:center; width:76px; height:76px; border-radius:50%; background:#fff; border:3px solid #0B2530; box-sizing:border-box; color:#0B2530; }
+.aih2-node i svg { width:38px; height:38px; }
+.aih2-node i.aih-skipi { border:0; background:#0d3b70 var(--skipi-logo) center/cover no-repeat; }
+.aih2-line { flex:1 1 auto; height:76px; position:relative; display:flex; align-items:center; justify-content:center; }
+.aih2-line::before { content:''; position:absolute; left:4px; right:4px; top:35px; height:6px; border-radius:3px; background:repeating-linear-gradient(90deg,#9FB1BA 0 10px,transparent 10px 24px); }
+.aih2-stage[data-link="ok"] .aih2-line::before { background:#1E7A4C; }
+.aih2-stage[data-link="unknown"] .aih2-line::before { background:repeating-linear-gradient(90deg,#F0A531 0 5px,transparent 5px 16px); }
+.aih2-line b { position:relative; width:44px; height:44px; border-radius:50%; background:#7C8E97; display:flex; align-items:center; justify-content:center; }
+.aih2-stage[data-link="ok"] .aih2-line b { background:#1E7A4C; } .aih2-stage[data-link="unknown"] .aih2-line b { background:#C97A00; }
+.aih2-line b svg { width:24px; height:24px; fill:none; stroke:#fff; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+.aih-body h2.aih2-big { margin:22px 0 2px; font-size:28px; line-height:34px; font-weight:800; color:#0B2530; }
+.aih-body h2.aih2-big[data-link="ok"] { color:#17603C; } .aih-body h2.aih2-big[data-link="unknown"] { color:#8A5200; }
+.aih-body p.aih2-sub { margin:0; font-size:14px; line-height:20px; color:#4A5B64; min-height:20px; }
+.aih-body p.aih2-warn { margin:10px 0 0; font-size:14px; line-height:20px; font-weight:600; color:#8A5200; }
+.aih2-chat { margin-top:20px; display:flex; flex-direction:column; gap:8px; }
+.aih-body p.aih2-q { align-self:flex-end; max-width:86%; margin:0; padding:11px 14px; border-radius:18px 18px 4px 18px; background:#004564; color:#fff; font-size:15px; line-height:20px; }
+.aih-body p.aih2-a { align-self:flex-start; margin:0; display:flex; align-items:center; gap:8px; padding:10px 14px; border-radius:18px 18px 18px 4px; background:#E6EFF2; font-size:14px; line-height:20px; color:#0B2530; }
+.aih2-a i { width:10px; height:10px; border-radius:50%; background:#7C8E97; flex:none; }
+.aih2-a[data-link="ok"] i { background:#1E7A4C; } .aih2-a[data-link="unknown"] i { background:#C97A00; }
+.aih-body p.aih2-step { display:flex; align-items:center; gap:12px; margin:0 0 10px; font-size:15px; line-height:20px; font-weight:600; }
+.aih2-step b { width:32px; height:32px; border-radius:50%; background:#004564; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; flex:none; }
+.aih-body p.aih2-ask { margin:4px 0 0; font-size:13px; line-height:18px; color:#4A5B64; }
+.aih2-row { display:flex; gap:10px; align-items:center; }
+.aih2-row .aih-btn { min-height:54px; border-radius:27px; font-size:17px; font-weight:700; }
+.aih2-round { width:54px; height:54px; flex:none; border:2px solid #004564; border-radius:50%; background:none; color:#004564; padding:0; font:inherit; font-size:22px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.aih2-round svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.aih2-round.aih2-on { background:#004564; color:#fff; }
+.aih-nav .aih-link { align-self:center; }
 .aih button:focus-visible { outline:3px solid #E08A1E; outline-offset:2px; }
 .ht-sheet { box-sizing:border-box; padding:20px 16px calc(22px + env(safe-area-inset-bottom,0px)); border-radius:22px 22px 0 0; background:#fff; box-shadow:0 -8px 40px #0B253066; animation:ht-up .28s cubic-bezier(.2,.9,.3,1); }
 .ht-sheet h2 { margin:0 4px 16px; font-size:20px; line-height:24px; font-weight:800; letter-spacing:-.02em; color:#0B2530; }
@@ -6292,7 +6331,41 @@ async function aiTileOpen(id){
 // skipped, it is remembered for that assistant alone; from then on the tile opens the usual screen of the assistant — its
 // state for this account, the chat, Connect — with «How does it work?» in sight, which shows the slides again from the first.
 var AI_INTRO_KEY='skipi-ai-intro-seen-v1';
-var aiHome={id:'',slide:-1};   // slide: 0..2 — the presentation; -1 — the usual screen
+var aiHome={id:'',slide:-1,link:'',went:'',failed:'',help:false};   // slide: 0..2 — the presentation; -1 — the usual screen
+// ── Case 1013 (owner 27.12.2026) with the observation of case 714 (a broker on a phone tapped ChatGPT and saw neither a
+// connection, nor a reason, nor a next step): the screen of the assistant is the same in every profile, it stays while the
+// person is away in the assistant, and on the way back Skipi asks the account whether THIS profile is connected. Following
+// the link confirms nothing — only the account's own list does. link: '' not asked · asking · ok · no · unknown (no answer).
+function aiLinkText(id){
+    var a=aiAssistant(id),n=a?a.name:'';
+    return {asking:aiT('Checking the connection…','Проверяю подключение…'),
+        ok:aiT(n+' is connected',n+' подключён'),
+        no:aiT(n+' is not connected',n+' не подключён'),
+        unknown:aiT('Could not confirm that '+n+' is connected','Не удалось подтвердить подключение '+n)}[aiHome.link]||'';
+}
+// The example is a question of this profile's own work; it is an example and is said to be one.
+function aiAskExample(){
+    var t=typeof currentAccountType==='string'?currentAccountType:'';
+    if(t==='broker')return aiT('Find open ships of 3–10 thousand tons near Izmail','Найди открытые суда 3–10 тысяч тонн у Измаила');
+    if(t==='crewing')return aiT('Which applications came in today?','Какие отклики пришли сегодня?');
+    return aiT('Which of my documents expire soon?','Какие мои документы скоро истекают?');
+}
+// «Could not connect?» — what is known for certain, without guessing what the person's account allows: where the connection is
+// made in that service, with which Skipi account, and whom to ask when the service does not show the option.
+function aiHelpHtml(id){
+    var steps=id==='claude'
+        ?[aiT('Press “Connect” — Claude opens with Skipi filled in','Нажмите «Подключить» — Claude откроется с уже вписанным Skipi'),
+          aiT('In Claude: Add → Connect','В Claude: Add → Connect'),
+          aiT('Sign in to Skipi with this account','Войдите в Skipi этим аккаунтом')]
+        :[aiT('chatgpt.com in a browser, not the phone app','chatgpt.com в браузере, не в приложении на телефоне'),
+          aiT('Settings → Apps → Developer mode → Create app','Settings → Apps → Developer mode → Create app'),
+          aiT('Sign in to Skipi with this account','Войдите в Skipi этим аккаунтом')];
+    var ask=id==='claude'
+        ?aiT('No “Add custom connector”? Sign in to Claude; in a work account its administrator switches connectors on.','Нет «Add custom connector»? Войдите в Claude; в рабочем аккаунте коннекторы включает администратор.')
+        :aiT('No “Developer mode”? Your ChatGPT account does not offer it — check its settings or ask the administrator of your workspace.','Нет «Developer mode»? Ваш аккаунт ChatGPT его не предлагает — проверьте настройки или спросите администратора рабочего пространства.');
+    return '<div class="aih-help" data-qa="ai-home-help-text">'+steps.map(function(t,n){return '<p class="aih2-step"><b aria-hidden="true">'+(n+1)+'</b>'+esc(t)+'</p>';}).join('')
+        +'<p class="aih2-ask">'+esc(ask)+'</p></div>';
+}
 function aiIntroSeenAll(){ try{var o=JSON.parse(localStorage.getItem(AI_INTRO_KEY)||'{}');return o&&typeof o==='object'?o:{};}catch(e){return {};} }
 function aiIntroSeen(id){ return !!aiIntroSeenAll()[id]; }
 function aiIntroMark(id){ var o=aiIntroSeenAll(); o[id]=1; try{localStorage.setItem(AI_INTRO_KEY,JSON.stringify(o));}catch(e){} }
@@ -6349,15 +6422,38 @@ function aiHomeHtml(){
             +'<div class="aih-nav">'+(i?'<button type="button" class="aih-btn aih-out" data-qa="ai-intro-back" onclick="aiIntroGo(-1)">'+aiT('Back','Назад')+'</button>':'')
             +'<button type="button" class="aih-btn" data-qa="'+(last?'ai-intro-done':'ai-intro-next')+'" onclick="aiIntroGo(1)">'+(last?aiT('Continue','Продолжить'):aiT('Next','Дальше'))+'</button></div></div>';
     }
+    // Owner 28.12.2026 on the first build of case 1013: «меньше текста, больше визуального языка» — the mock-up of the day in
+    // Claude Design. The state is the line between Skipi and the assistant: whole and green with a tick — connected; grey
+    // and broken — not connected; amber with a question — the account did not answer. One big word, the example as a line
+    // of a chat, one main button, two round ones (check again · the steps).
     var known=!!aiSettings.data,on=known&&!!aiServiceState(id);
+    var link=aiHome.link||(known?(on?'ok':'no'):'asking'),was=aiHome.link; aiHome.link=link;
+    var big=aiLinkText(id); aiHome.link=was;
+    var mark={ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',no:'<path d="M6 12h12"/>',unknown:'<path d="M9 9a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.6M12 17.6v.2"/>',asking:'<path d="M6 12h.2M12 12h.2M18 12h.2"/>'}[link];
+    var reply={ok:aiT('Skipi answers in this chat','Skipi отвечает в этом чате'),no:aiT('Skipi is not in this chat yet','Skipi пока нет в этом чате'),
+        unknown:aiT('Skipi could not ask your account','Skipi не смог спросить ваш аккаунт'),asking:'…'}[link];
+    var state=typeof hoodChatStateText==='function'?hoodChatStateText(id):'';
     return '<div class="aih-card" role="dialog" aria-modal="true" aria-label="'+esc(a.name)+'" data-qa="ai-home-screen" data-assistant="'+id+'">'
-        +'<div class="aih-top"><span></span><button type="button" class="aih-link" data-qa="ai-home-close" onclick="aiHomeClose()">'+aiT('Close','Закрыть')+'</button></div>'
-        +'<div class="aih-body">'+icon+'<h2>'+esc(a.name)+'</h2><p data-qa="ai-home-state">'+esc(typeof hoodChatStateText==='function'?hoodChatStateText(id):'')+'</p>'
-        +'<p>'+esc(aiT('The chat opens on the question “'+aiFirstQuestion(id)+'” — press Send, and Skipi answers.','Чат откроется с вопросом «'+aiFirstQuestion(id)+'» — нажмите «Отправить», и Skipi ответит.'))+'</p></div>'
+        +'<div class="aih-top"><span></span><button type="button" class="aih-x" data-qa="ai-home-close" aria-label="'+aiT('Close','Закрыть')+'" onclick="aiHomeClose()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>'
+        +'<div class="aih-body"><div class="aih2-stage" data-link="'+link+'" aria-hidden="true"><span class="aih2-node"><i class="aih-skipi"></i>Skipi</span>'
+        +'<span class="aih2-line"><b><svg viewBox="0 0 24 24">'+mark+'</svg></b></span>'
+        +'<span class="aih2-node"><i>'+aiIconHtml(id)+'</i>'+esc(a.name)+'</span></div>'
+        +'<h2 class="aih2-big" data-qa="ai-home-link" data-link="'+link+'" role="status">'+esc(big)+'</h2>'
+        +'<p class="aih2-sub" data-qa="ai-home-state">'+esc(state)+'</p>'
+        +(aiHome.failed?'<p class="aih2-warn" data-qa="ai-home-failed">'+esc(aiT('Could not open '+a.name+' — the link is copied.','Не удалось открыть '+a.name+' — ссылка скопирована.'))+'</p>':'')
+        +'<div class="aih2-chat"><p class="aih2-q" data-qa="ai-home-example">'+esc(aiAskExample())+'</p><p class="aih2-a" data-link="'+link+'"><i aria-hidden="true"></i>'+esc(reply)+'</p></div>'
+        +(aiHome.help?aiHelpHtml(id):'')+'</div>'
         +'<div class="aih-nav aih-col">'
-        +(on?'':'<button type="button" class="aih-btn" data-qa="ai-home-connect" onclick="aiHomeGo(\'connect\')">'+aiT('Connect','Подключить')+'</button>')
-        +'<button type="button" class="aih-btn'+(on?'':' aih-out')+'" data-qa="ai-home-chat" onclick="aiHomeGo(\'chat\')">'+aiT('Open chat','Открыть чат')+'</button>'
-        +'<button type="button" class="aih-btn aih-out" data-qa="ai-home-how" onclick="aiIntroAgain()">'+aiT('How does it work?','Как это работает?')+'</button></div></div>';
+        +(aiHome.failed?'<button type="button" class="aih-btn" data-qa="ai-home-browser" onclick="aiHomeGo(\''+aiHome.failed+'\')">'+aiT('Open in a browser','Открыть в браузере')+'</button>'
+            +'<button type="button" class="aih-btn aih-out" data-qa="ai-home-stay" onclick="aiHomeClose()">'+aiT('Continue in Skipi','Продолжить в Skipi')+'</button>':'')
+        +'<div class="aih2-row">'
+        +(on?'':'<button type="button" class="aih-btn'+(aiHome.failed?' aih-out':'')+'" data-qa="ai-home-connect" onclick="aiHomeGo(\'connect\')">'+aiT('Connect','Подключить')+'</button>')
+        +(on?'<button type="button" class="aih-btn'+(aiHome.failed?' aih-out':'')+'" data-qa="ai-home-chat" onclick="aiHomeGo(\'chat\')">'+aiT('Open '+a.name,'Открыть '+a.name)+'</button>':'')
+        +'<button type="button" class="aih2-round" data-qa="ai-home-check" aria-label="'+aiT('Check again','Проверить ещё раз')+'" onclick="aiHomeCheck()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>'
+        +'<button type="button" class="aih2-round'+(aiHome.help?' aih2-on':'')+'" data-qa="ai-home-help" aria-label="'+aiT('Could not connect?','Не удалось подключиться?')+'" aria-expanded="'+(aiHome.help?'true':'false')+'" onclick="aiHomeHelp()">?</button></div>'
+        +(on?'':'<button type="button" class="aih-link" data-qa="ai-home-chat" onclick="aiHomeGo(\'chat\')">'+aiT('Open '+a.name,'Открыть '+a.name)+'</button>')
+        +(aiIntroFor()?'<button type="button" class="aih-link" data-qa="ai-home-how" onclick="aiIntroAgain()">'+aiT('How does it work?','Как это работает?')+'</button>':'')
+        +'</div></div>';
 }
 function aiHomePaint(){
     if(typeof document.createElement!=='function'||!document.body)return;
@@ -6369,10 +6465,16 @@ function aiHomePaint(){
 }
 function aiHomeOpen(id){
     if(!aiAssistant(id))return;
-    aiHome.id=id; aiHome.slide=aiIntroSeen(id)?-1:0;
+    aiHome.id=id; aiHome.slide=(aiIntroFor()&&!aiIntroSeen(id))?0:-1;
+    aiHome.link=''; aiHome.went=''; aiHome.failed=''; aiHome.help=false;
     aiHomePaint(); aiHomeRefresh();
 }
-function aiHomeClose(){ aiHome.id=''; aiHome.slide=-1; aiHomePaint(); }
+function aiHomeClose(){ aiHome.id=''; aiHome.slide=-1; aiHome.link=''; aiHome.went=''; aiHome.failed=''; aiHome.help=false; aiHomePaint(); }
+// The presentation of case 989 tells a seafarer's story (documents, sea service, the vessel); the other profiles get the
+// screen itself, with the steps under «Could not connect?».
+function aiIntroFor(){ return typeof isSeafarerVault!=='function'||isSeafarerVault(); }
+function aiHomeHelp(){ if(!aiHome.id)return; aiHome.help=!aiHome.help; aiHomePaint(); }
+function aiHomeCheck(){ if(!aiHome.id)return; aiHome.link='asking'; aiHomePaint(); return aiHomeRefresh(); }
 function aiIntroGo(delta){
     if(!aiHome.id||aiHome.slide<0)return;
     var next=aiHome.slide+delta;
@@ -6385,14 +6487,25 @@ function aiIntroAgain(){ if(!aiHome.id)return; aiHome.slide=0; aiHomePaint(); }
 // the state for this account, asked every time the screen opens (as the quick action of the rail does, case 714)
 async function aiHomeRefresh(){
     var id=aiHome.id;
-    try{ aiSettings.data=await invoke('ai_connections_list'); aiSettings.error=''; }catch(e){ return; }
-    if(aiHome.id===id&&aiHome.slide===-1)aiHomePaint();
+    var known=true;
+    try{ aiSettings.data=await invoke('ai_connections_list'); aiSettings.error=''; }catch(e){ known=false; }
+    if(aiHome.id!==id)return;
+    aiHome.link=known?(aiServiceState(id)?'ok':'no'):'unknown';
+    if(aiHome.slide===-1)aiHomePaint();
 }
-function aiHomeGo(what){
+// The screen stays: the person goes to the assistant and comes back to an answer. A link that did not open says so.
+async function aiHomeGo(what){
     var id=aiHome.id; if(!aiAssistant(id))return;
-    aiHomeClose();
-    return what==='connect'?aiConnect(id):aiTileOpen(id);
+    aiHome.went=what; aiHome.failed=''; aiHome.link='asking'; aiHomePaint();
+    var opened=await (what==='connect'?aiConnect(id):aiTileOpen(id));
+    if(aiHome.id!==id)return;
+    if(opened===false)aiHome.failed=what;
+    return aiHomeRefresh();
 }
+// Back from the assistant: ask the account again — once per return, only while the screen stands and a step was taken.
+if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='visible'&&aiHome.id&&aiHome.went&&aiHome.slide===-1)aiHomeCheck();
+});
 // ── Settings → AI assistants (tasks/105). Owner 14.12.2026: «в пункте настроек будут способы подключить и
 // переподключить коннекторы»; case 742: see the connected assistant, the account and its rights, disconnect it and
 // connect again with the right to act; case 639: which Skipi account the assistant is connected to.
@@ -19147,11 +19260,9 @@ function roleModules(){
 var roleAiFocus='';
 async function roleAiOpen(id){
     if(!aiAssistant(id))return;
-    var known=false;
-    try{ aiSettings.data=await invoke('ai_connections_list'); aiSettings.error=''; known=true; }catch(e){}
-    if(known&&aiServiceState(id))return aiTileOpen(id);
-    roleAiFocus=id;
-    openUnifiedSettings('ai-assistants');
+    // Case 1013: not the chat at once and not Settings without a word — the screen of the assistant, which says whether this
+    // profile is connected and what the next step is.
+    return aiHomeOpen(id);
 }
 function roleModule(k){
     var mods=roleModules()||[];
