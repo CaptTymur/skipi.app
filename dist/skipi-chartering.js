@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.28.0';
+  var VERSION = '1.28.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -1864,11 +1864,26 @@
     var area = areaOfText(x);
     if (area) {
       AREAS.forEach(function (a) { if (a[0] === area) [a[1], a[2]].concat(a[1].split(' / ')).forEach(function (n) { x = x.split(n.toLowerCase()).join(' '); }); });
-      x = x.replace(/blacksea|east med|west med|eastmed|westmed|\b(wc|ec|nc|sc|west|east|north|south|coast|turkish|russian|romanian|bulgarian|georgian|ukrainian|ports?|range|area|any|safe|sea|sp|sb|aa|or|and|of)\b|[(),\/&+-]/g, ' ');
+      x = x.replace(/blacksea|east med|west med|eastmed|westmed|\b(wc|ec|nc|sc|west|east|north|south|coast|turkish|russian|romanian|bulgarian|georgian|ukrainian|ports?|range|area|any|safe|sea|sp|sb|aa|or|and|of|n|s|e|w|ne|nw|se|sw)\b|[(),.\/&+-]/g, ' ');
     }
     return clean(x.replace(/\s+/g, ' '));
   }
-  function samePort(a, b) { a = compact(a); b = compact(b); return !!a && !!b && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0); }
+  // Case 1019 (Montline 28.12.2026): «S. Adriatic» left the letter «s» as its port, and a letter is a part of any name — every
+  // cargo read «open at the loading port» with a ship one sea away («UK» stood in «Gulluk» the same way). Two places are one
+  // port when the shorter name stands in the longer as whole words («Constanta» in «Constanta, Romania»), begins one of its
+  // words by five letters or more («Novoross»), or the two are one name written apart («Portsaid»). Under three letters — never.
+  // A word of geography or the trade's name of a range is not a port either: «SEA» (South East Asia) is not «Aegean Sea»,
+  // and «ECI» on both sides is one coast, not one berth.
+  var NOT_A_PORT = ('sea ocean gulf bay coast river strait channel canal port ports range area med cont continent ukc ara eci wci ecsa wcsa ncsa nopac usg usec uswc usac prc cis '
+    + 'feast safr wafr eafr nafr bsea blsea pg ag spore japan china india turkey egypt italy spain greece russia ukraine romania bulgaria georgia brazil').split(' ');
+  function portWords(v) { return oneSpelling(v).replace(/[^a-zа-яё ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function samePort(a, b) {
+    a = portWords(a); b = portWords(b);
+    var s = a.length <= b.length ? a : b, l = s === a ? b : a, n = s.replace(/ /g, '').length;
+    if (n < 3 || s.split(' ').every(function (w) { return NOT_A_PORT.indexOf(w) >= 0; })) return false;
+    if ((' ' + l + ' ').indexOf(' ' + s + ' ') >= 0 || s.replace(/ /g, '') === l.replace(/ /g, '')) return true;
+    return n >= 5 && s.indexOf(' ') < 0 && l.split(' ').some(function (w) { return w.indexOf(s) === 0; });
+  }
   // How well an open position suits a cargo: size, dates, distance — each part scored and explained.
   // Case 752 (Montline 14–15.12.2026): a second port of a side is shown on the board and counts in the match.
   // v1.19 (case 752, owner 20.12.2026): «or» — either port («Constanta or Varna»); «then» — both, in turn («Constanta, then Varna»);
