@@ -29512,7 +29512,9 @@ function renderMobilePorts(){
 // screen (showMyVessel and the myVessel* functions around it) is no longer routed to.
 function vesselSpaceDeps(){
     // @skipi/vessel 0.2.7 (case 970): after «I signed off» the review of the contract on that vessel opens
-    return { lang: getUiLang, toast: showToast, afterLeave: function(v){ if(v&&v.imo)contractReviewFromImo(v.imo); }, api: {
+    // @skipi/vessel 0.2.8 (case 1014): the scene over the vessel's name is drawn here — the sea of the home and the vessel's
+    // own drawing from the Vessel DB
+    return { lang: getUiLang, toast: showToast, afterLeave: function(v){ if(v&&v.imo)contractReviewFromImo(v.imo); }, scene: vesselSceneHtml, api: {
         me: function(){ return invoke('vessel_space_me'); },
         lookup: function(imo){ return invoke('vessel_space_lookup', { imo: imo }); },
         checkIn: function(imo, name){ return invoke('vessel_space_checkin', { imo: imo, name: name }); },
@@ -29570,6 +29572,63 @@ async function vesselFileView(id,part){
     }
 }
 function vesselFileViewClose(){var box=document.getElementById('vessel-file-view');if(box){box.style.display='none';box.innerHTML='';}}
+// ── Case 1014 (owner 28.12.2026: «кораблик будет из нашей базы — чёрный силуэт — плюс волны как на главном экране»): the scene
+// of «My Vessel». One drawing that scales with the card: the sky and the three swells of the home's deck scene (homeSea,
+// the same colours), and on them the vessel's own drawing from the Vessel DB in the home's ink — the neutral hull where the
+// vessel has no drawing yet. The sea moves while the scene is on the screen and stands still with motion switched off.
+var vesselUi={t:0,raf:0,last:0,still:false,mq:null};
+var VESSEL_SCENE={w:390,h:150,sea:44,amp:6};
+function vesselSceneShip(imo){
+    var INK='#0B2530',d=typeof vdbxDrawing==='function'?vdbxDrawing(imo):null,own=d&&typeof vdbxProfile==='function'&&typeof vdbxPath==='function'?vdbxProfile(d):null;
+    var L=own?own.loa:HOME_HULL.own.L,body='';
+    if(own)own.big.forEach(function(sh){
+        body+=sh.length===4?'<rect x="'+sh[0]+'" y="'+sh[1]+'" width="'+sh[2]+'" height="'+sh[3]+'" fill="'+INK+'"></rect>'
+            :sh.length===5?'<line x1="'+sh[0]+'" y1="'+sh[1]+'" x2="'+sh[2]+'" y2="'+sh[3]+'" stroke="'+INK+'" stroke-width="'+sh[4]+'" stroke-linecap="round"></line>'
+            :'<path d="'+vdbxPath(sh)+'" fill="'+INK+'"></path>';
+    });
+    else body='<path d="'+HOME_HULL.own.d+'" fill="'+INK+'"></path>';
+    var W=Math.round(Math.max(200,Math.min(310,310*(L+2)/200))),k=W/(L+2);
+    return {html:body,k:k,w:W,x:Math.round((VESSEL_SCENE.w-W)/2),own:!!own};
+}
+function vesselSceneHtml(v){
+    var imo=String((v&&v.imo)||'').replace(/[^0-9]/g,''),S=VESSEL_SCENE,ship=vesselSceneShip(imo),y0=S.sea+57;
+    setTimeout(vesselSceneRun,0);
+    return '<svg id="mv-stage" data-qa="vessel-scene-stage" data-ship="'+(ship.own?'own':'neutral')+'" data-x="'+ship.x+'" data-w="'+ship.w+'" data-k="'+ship.k.toFixed(4)+'" viewBox="0 0 '+S.w+' '+S.h+'" aria-hidden="true" style="display:block;width:100%;height:auto">'
+        +'<rect width="'+S.w+'" height="'+S.h+'" fill="#DDE9E9"></rect>'
+        +'<g transform="translate(0,'+S.sea+')"><path data-far="1" d="'+homeSea(40,S.amp*0.8,320,0)+'" fill="#8FB3C0"></path><path data-mid="1" d="'+homeSea(48,S.amp*0.9,140,0)+'" fill="#3F7C93"></path></g>'
+        +'<g data-ship-g="1" transform="translate('+ship.x+','+y0+') scale('+ship.k.toFixed(4)+')">'+ship.html+'</g>'
+        +'<g transform="translate(0,'+S.sea+')"><path data-front="1" d="'+homeSea(56,S.amp,0,0)+'" fill="#004564"></path></g>'
+        +'<rect y="'+(S.sea+89)+'" width="'+S.w+'" height="'+(S.h-S.sea-89)+'" fill="#004564"></rect></svg>';
+}
+function vesselSceneDraw(){
+    var el=document.getElementById('mv-stage'); if(!el||!el.querySelector)return false;
+    var S=VESSEL_SCENE,t=vesselUi.t,a=S.amp;
+    function set(k,d){ var p=el.querySelector(k); if(p)p.setAttribute('d',d); }
+    set('[data-far]',homeSea(40,a*0.8,320,t*0.7)); set('[data-mid]',homeSea(48,a*0.9,140,t*0.85)); set('[data-front]',homeSea(56,a,0,t));
+    var g=el.querySelector('[data-ship-g]');
+    if(g){
+        var x=Number(el.getAttribute('data-x'))||0,w=Number(el.getAttribute('data-w'))||0,k=Number(el.getAttribute('data-k'))||1;
+        var h1=a*homeSwell(x+w*0.15,t),h2=a*homeSwell(x+w*0.85,t),y=(h1+h2)/2,r=Math.atan2(h2-h1,w*0.7)*50;
+        g.setAttribute('transform','translate('+x+','+(S.sea+57+y).toFixed(1)+') rotate('+r.toFixed(2)+','+(w/2).toFixed(0)+',0) scale('+k.toFixed(4)+')');
+    }
+    return true;
+}
+function vesselSceneTick(now){
+    vesselUi.raf=0;
+    if(document.hidden||vesselUi.still)return;
+    var dt=vesselUi.last?Math.min(0.05,(now-vesselUi.last)/1000):0.016; vesselUi.last=now; vesselUi.t+=dt*0.9;
+    if(!vesselSceneDraw())return;   // the scene left the screen: the sea stops with it
+    vesselUi.raf=requestAnimationFrame(vesselSceneTick);
+}
+function vesselSceneRun(){
+    if(vesselUi.raf&&typeof cancelAnimationFrame==='function'){ cancelAnimationFrame(vesselUi.raf); vesselUi.raf=0; }
+    vesselUi.last=0;
+    if(!document.getElementById('mv-stage'))return;
+    try{ if(!vesselUi.mq&&typeof window.matchMedia==='function'){ vesselUi.mq=window.matchMedia('(prefers-reduced-motion: reduce)'); if(vesselUi.mq.addEventListener)vesselUi.mq.addEventListener('change',vesselSceneRun); } vesselUi.still=!!(vesselUi.mq&&vesselUi.mq.matches); }catch(e){ vesselUi.still=false; }
+    if(vesselUi.still){ vesselSceneDraw(); return; }
+    if(!document.hidden&&typeof requestAnimationFrame==='function')vesselUi.raf=requestAnimationFrame(vesselSceneTick);
+}
+if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('visibilitychange',function(){ if(!document.hidden)vesselSceneRun(); });
 function vesselSpaceMount(){
     var el=document.getElementById('vessel-space-root');
     if(el&&window.SkipiVessel)window.SkipiVessel.mount(el, vesselSpaceDeps());

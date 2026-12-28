@@ -33,7 +33,7 @@ ok(sha('skipi-vessel.css') === pin['css-sha256'], 'dist/skipi-vessel.css matches
 ok(moduleJs.includes("var VERSION = '" + pinLines[0] + "'"), 'and the pinned version is the one the module reports (' + pinLines[0] + ')');
 ok(!/token|Authorization|fetch\(|XMLHttpRequest|invoke\(/.test(moduleJs), 'the module holds no account token, makes no network calls and knows nothing of Tauri');
 // 0.2.1 (owner 14.12.2026, tasks/105): the pill next to the vessel's name says «I am active crew member», not «Checked in»
-ok(moduleJs.includes("t('I am active crew member', 'Я в действующем экипаже')") && !moduleJs.includes("t('Checked in'"), '0.2.1: the pill says «I am active crew member»');
+ok(!moduleJs.includes("t('I am active crew member'") && !moduleJs.includes("t('Checked in'"), '0.2.8 / case 1014: the pill of 0.2.1 is gone with the rest of the explaining text');
 // 0.2.2 (owner 16.12.2026, case 743): the upload line says plainly that others do not see the uploader and Skipi knows
 ok(moduleJs.includes('Другие не видят, кто загрузил') && moduleJs.includes('Skipi знает') && !moduleJs.includes('не увидит никто'), '0.2.2: the upload line says «others do not see who uploaded, Skipi knows»');
 // 0.2.3 (owner 15–16.12.2026, case 733-33): one tab rail for every module of Skipi; the reference is the rail of the
@@ -47,17 +47,37 @@ ok(!moduleJs.includes('vessel-file-rate') && moduleJs.includes("' type=\"button\
   '0.2.4 / case 863: the «Rate» link is gone; the handshake with the trust of the file is a button that opens its rating');
 // 0.2.5 (owner 20.12.2026, for 0.4.228): Files opens a second rail right under the first — Drawings · Manuals · Documents —
 // on the same rail of Skipi; an upload goes into the chosen section, there is no free «Section» field any more
-ok(['0.2.5', '0.2.6', '0.2.7'].includes(pinLines[0]) && moduleJs.includes('class="svm-tabs svm-subtabs sk-rail" role="tablist" data-qa="vessel-file-tabs"') && moduleJs.includes("var FILE_SECTION = { drawings: 'Drawings', manuals: 'Manuals', documents: 'Documents' };")
+ok(['0.2.5', '0.2.6', '0.2.7', '0.2.8'].includes(pinLines[0]) && moduleJs.includes('class="svm-tabs svm-subtabs sk-rail" role="tablist" data-qa="vessel-file-tabs"') && moduleJs.includes("var FILE_SECTION = { drawings: 'Drawings', manuals: 'Manuals', documents: 'Documents' };")
   && moduleJs.includes("section: FILE_SECTION[state.fileTab]") && !moduleJs.includes('vessel-stage-section') && /\.svm-subtabs\{margin-top:-14px;\}/.test(moduleCss),
   '0.2.5: Files opens the second rail Drawings · Manuals · Documents; an upload goes into the chosen one');
 // 0.2.6 (owner 21.12.2026, cases 928 and 929): each picked file shows where it is — waiting, going up with the seconds,
 // saved, or not uploaded and why with «Try again»; Skipi reads no photo or scan, so nothing promises minutes of reading
-ok(['0.2.6', '0.2.7'].includes(pinLines[0]) && moduleJs.includes('data-qa="vessel-stage-state-\' + i + \'" role="status"') && moduleJs.includes('data-qa="vessel-stage-retry-\' + i + \'"')
+ok(['0.2.6', '0.2.7', '0.2.8'].includes(pinLines[0]) && moduleJs.includes('data-qa="vessel-stage-state-\' + i + \'" role="status"') && moduleJs.includes('data-qa="vessel-stage-retry-\' + i + \'"')
   && moduleJs.includes('<details class="svm-more" data-qa="vessel-rights-more">') && !moduleJs.includes('read for the assistant') && moduleJs.includes("f.text_state === 'picture'"),
   '0.2.6 / cases 928, 929: the state of each file, «Try again» for a failed one, the consent folds, no promise of reading');
+// 0.2.8 (owner 28.12.2026, case 1014): the vessel opens on a scene the home draws — the sea of the home's deck scene and the
+// vessel's own drawing from the Vessel DB in the home's ink («чёрный силуэт … волны как на главном экране») — and on four
+// tiles with counters; the crew stands in the Crew tile as figures, one per person checked in
+ok(pinLines[0] === '0.2.8' && moduleJs.includes("typeof deps.scene === 'function'") && moduleJs.includes('data-qa="vessel-tiles"') && moduleJs.includes('data-qa="vessel-crew-figures"')
+  && /scene: vesselSceneHtml, api: \{/.test(pageHtml), '0.2.8 / case 1014: the module asks the home for the scene, shows the tiles and the crew figures; the home gives the scene');
+{
+  const at = pageHtml.indexOf('function vesselSceneShip('), end = pageHtml.indexOf('function vesselSpaceMount(){');
+  const src = pageHtml.slice(pageHtml.indexOf('var vesselUi='), end).replace(/if\(typeof document!=='undefined'[^\n]*\n/, '');
+  const drawn = { loa: 120, big: [[0, -10, 120, 10], [10, -30, 14, 20]] };
+  const env = new Function('HOME_HULL', 'homeSea', 'homeSwell', 'vdbxDrawing', 'vdbxProfile', 'vdbxPath', 'setTimeout', 'document',
+    src + '; return { html: vesselSceneHtml, ship: vesselSceneShip };');
+  const sea = (b, a, o, t) => 'M0,' + b + 'A' + a.toFixed(1) + 'T' + t;
+  const make = (has) => env({ own: { L: 170, d: 'M0,0H170' } }, sea, () => 0, (imo) => (has && imo === '9074729' ? {} : null), () => drawn, () => 'M0,0', () => 0, { getElementById: () => null });
+  const own = make(true).html({ imo: '9074729', name: 'DIAMOND A', crew: 2, me: 0 }), neutral = make(false).html({ imo: '1234567' });
+  ok(at > 0 && /data-ship="own"/.test(own) && (own.match(/fill="#0B2530"/g) || []).length === 2 && /<rect x="0" y="-10" width="120" height="10" fill="#0B2530">/.test(own),
+    'case 1014: the vessel of the scene is its own drawing from the Vessel DB, in the ink of the home');
+  ok(/data-far="1"[^>]*fill="#8FB3C0"/.test(own) && /data-mid="1"[^>]*fill="#3F7C93"/.test(own) && /data-front="1"[^>]*fill="#004564"/.test(own) && own.indexOf('data-ship-g') > own.indexOf('data-mid') && own.indexOf('data-ship-g') < own.indexOf('data-front'),
+    'case 1014: the three swells of the home, and the vessel stands between the middle one and the front one');
+  ok(/data-ship="neutral"/.test(neutral) && /<path d="M0,0H170" fill="#0B2530">/.test(neutral) && !/circle/.test(own), 'case 1014: a vessel without a drawing gets the neutral hull; no figures on the scene — the crew is in its tile');
+}
 // 0.2.7 (owner 22-23.12.2026, case 970): the button that leaves the vessel reads «I signed off», and the home is told which
 // vessel was left - it opens the review of the contract on that vessel
-ok(pinLines[0] === '0.2.7' && moduleJs.includes("btn(t('I signed off', 'Я списался'), 'askLeave(true)', { qa: 'vessel-leave' })") && !moduleJs.includes('Сойти с судна')
+ok(['0.2.7', '0.2.8'].includes(pinLines[0]) && moduleJs.includes("esc(t('I signed off', 'Я списался'))") && moduleJs.includes('data-qa="vessel-leave"') && !moduleJs.includes('Сойти с судна')
   && moduleJs.includes("typeof deps.afterLeave === 'function'") && /afterLeave: function\(v\)\{ if\(v&&v\.imo\)contractReviewFromImo\(v\.imo\); \}/.test(pageHtml),
   '0.2.7 / case 970: «I signed off» - and the home opens the review of the contract on the vessel that was left');
 ok(/\.sp-tabs,\.sk-rail \{[^}]*overflow-x:auto[^}]*scrollbar-width:none/.test(pageHtml) && /\.sp-tab,\.sk-rail-tab \{[^}]*min-height:46px;padding:8px 12px;color:var\(--text2\);[^}]*font-size:14px;line-height:20px;font-weight:400/.test(pageHtml) && /\.sp-tab\[aria-selected=true\],\.sk-rail-tab\[aria-selected=true\] \{border-bottom-color:var\(--accent\);color:var\(--accent\)\}/.test(pageHtml), '733-33: the rail of the Professional profile and the rail of the modules are one set of styles in the page');
