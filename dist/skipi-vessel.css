@@ -87,3 +87,33 @@ button.svm-trust{min-height:36px;padding:4px 10px;border:1px solid var(--border)
 .svm-field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text2);}
 .svm-rights{display:flex;flex-direction:column;gap:4px;}
 .svm-more summary{cursor:pointer;font-size:12px;color:var(--accent);}
+/* 0.2.8, case 1014 — the scene of the home, the vessel's name on the deep water under it and four tiles with counters.
+   Owner 28.12.2026: «плитки плохо выделяются … больше выразительности, больше акцентов» — the palette of the home's scene:
+   deep water #004564, ink #0B2530, amber #FFB454, the tint of the home's tiles. The colours are fixed, not the theme's:
+   the block reads the same in a light and in a dark home. */
+.svm-hero{border-radius:16px;overflow:hidden;background:#004564;display:flex;flex-direction:column;min-width:0;}
+.svm-scene{position:relative;overflow:hidden;line-height:0;}
+.svm-hero-text{padding:2px 18px 14px;display:flex;flex-direction:column;gap:3px;min-width:0;color:#fff;}
+.svm-hero-imo{font-size:12px;line-height:16px;color:#B9D0DC;font-variant-numeric:tabular-nums;}
+.svm-hero .svm-title{font-size:24px;font-weight:800;letter-spacing:.01em;color:#fff;}
+.svm-hero-line{font-size:12px;line-height:18px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#FFB454;}
+.svm-hero .svm-actions{margin-top:2px;}
+.svm-hero .svm-hint{color:#D5E3EA;}
+.svm-leave{font-size:14px;min-height:44px;padding:0;color:#FFB454;font-weight:600;}
+.svm-hero .svm-btn{border-color:#fff;background:transparent;color:#fff;}
+.svm-hero .svm-btn.svm-primary{background:#FFB454;border-color:#FFB454;color:#0B2530;font-weight:700;}
+.svm-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.svm-tile{font:inherit;color:#0B2530;text-align:left;min-height:112px;border:0;border-radius:18px;background:#C6D9E0;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;cursor:pointer;min-width:0;box-shadow:0 1px 0 rgba(11,37,48,.10),0 6px 14px rgba(0,69,100,.14);}
+.svm-tile:active{transform:translateY(1px);box-shadow:0 1px 0 rgba(11,37,48,.10);}
+.svm-tile:focus-visible,.svm-back:focus-visible{outline:3px solid #FFB454;outline-offset:2px;}
+.svm-tile-chip{width:44px;height:44px;border-radius:14px;background:#004564;color:#fff;display:flex;align-items:center;justify-content:center;flex:none;}
+.svm-tile-icon{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.svm-tile-row{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;}
+.svm-tile-name{font-size:17px;font-weight:700;}
+.svm-tile-count{font-size:14px;font-weight:700;line-height:24px;min-width:24px;box-sizing:border-box;padding:0 8px;border-radius:12px;background:#0B2530;color:#fff;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.svm-tile-count:empty{display:none;}
+.svm-tile-count.svm-tile-hot{background:#FFB454;color:#0B2530;}
+.svm-back{align-self:flex-start;font:inherit;font-size:15px;font-weight:600;color:var(--accent);background:none;border:0;padding:0;min-height:44px;cursor:pointer;overflow-wrap:anywhere;text-align:left;}
+.svm-crew-figs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px;min-height:44px;color:#0B2530;}
+.svm-fig{width:20px;height:34px;fill:currentColor;flex:none;}
+.svm-fig-more{font-size:14px;font-weight:800;line-height:34px;color:#0B2530;}
