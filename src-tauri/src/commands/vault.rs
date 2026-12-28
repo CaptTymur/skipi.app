@@ -25,8 +25,38 @@ pub struct BuildInfo {
 }
 
 #[tauri::command]
-pub fn get_last_vault() -> Option<String> {
-    crate::load_last_vault()
+pub fn get_last_vault(_app: tauri::AppHandle) -> Option<String> {
+    let stored = crate::load_last_vault()?;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        use tauri::Manager;
+        if let Ok(base) = _app.path().app_data_dir() {
+            return Some(rebase_moved_vault(&stored, &base.join("vaults")));
+        }
+    }
+    Some(stored)
+}
+
+/// iOS gives the app a new data container path on every update
+/// (`…/Data/Application/<UUID>/…`), while the remembered vault path is
+/// absolute. The profile itself moves with the container, so the stored path
+/// goes stale, the vault "cannot be opened" and the user is asked to sign in
+/// again (case 1017). When the stored path is gone but a profile with the
+/// same folder name lives in the current `vaults` folder, that is the same
+/// profile — return its current path.
+#[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
+fn rebase_moved_vault(stored: &str, vaults: &Path) -> String {
+    let old = Path::new(stored);
+    if old.is_dir() {
+        return stored.to_string();
+    }
+    if let Some(name) = old.file_name() {
+        let moved = vaults.join(name);
+        if moved.join("skipi.db").is_file() {
+            return moved.to_string_lossy().to_string();
+        }
+    }
+    stored.to_string()
 }
 
 /// Returns the app version baked in at build time from Cargo.toml.
@@ -1127,6 +1157,28 @@ pub fn forget_recent_vault(path: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    // Case 1017: after an iOS update the data container gets a new path; the
+    // remembered absolute path must follow the profile into the new container.
+    #[test]
+    fn remembered_vault_follows_the_profile_into_a_new_ios_container() {
+        let tmp = std::env::temp_dir().join(format!("skipi-1017-{}", uuid::Uuid::new_v4()));
+        let old = tmp.join("OLD-UUID").join("vaults").join("account-abc");
+        let now = tmp.join("NEW-UUID").join("vaults");
+        std::fs::create_dir_all(now.join("account-abc")).unwrap();
+        std::fs::write(now.join("account-abc").join("skipi.db"), b"x").unwrap();
+        let stored = old.to_string_lossy().to_string();
+
+        let got = super::rebase_moved_vault(&stored, &now);
+        assert_eq!(got, now.join("account-abc").to_string_lossy(), "stale path is rebased onto the current container");
+
+        // A path that still exists is left alone, and an unknown profile is not invented.
+        let live = now.join("account-abc").to_string_lossy().to_string();
+        assert_eq!(super::rebase_moved_vault(&live, &now), live);
+        let gone = tmp.join("OLD-UUID").join("vaults").join("account-zzz").to_string_lossy().to_string();
+        assert_eq!(super::rebase_moved_vault(&gone, &now), gone);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
     use super::*;
     use std::collections::BTreeSet;
 
