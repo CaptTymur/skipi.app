@@ -9326,6 +9326,14 @@ async function s1Boot(map, consent, opts) {
 }
 
 {
+  section('case 980 — on a 320 dp phone the vessel name in the Experience list is not cut to «Test Sh…»');
+  ok(/\.exp-row \.exp-ship-name \{ white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; \}/.test(HTML),
+    'case 980: the name wraps to two lines instead of being cut on one');
+  const narrow = (HTML.match(/@media \(max-width:360px\)\{\n  \.exp-row \{[^}]*\}\n  \.exp-row-art \{ width:(\d+)px; \}\n  \.exp-row-ship \{ width:clamp\((\d+)px, [^;]*, (\d+)px\); \}\n\}/) || []).slice(1).map(Number);
+  ok(narrow.length === 3 && narrow[0] <= 110 && narrow[2] === narrow[0] && narrow[1] < narrow[0], 'case 980: on a narrow screen the drawing is at most 110 px wide, so the text keeps over half of a 320 dp row');
+}
+
+{
   section('case 649 — the first start of a newer version leaves «Skipi has been updated to version N» in the bell');
   // Owner 09.12.2026: «Когда приложение Skipi обновилось и пользователь впервые открыл новую версию, показать в колокольчике
   // уведомление „Skipi обновлён до версии {номер версии}“. Использовать номер фактически запущенной версии и обычный
