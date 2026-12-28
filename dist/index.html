@@ -1079,6 +1079,14 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-row-text { flex:1; min-width:0; display:flex; flex-direction:column; }
 .exp-row-top { display:flex; align-items:center; gap:8px; min-width:0; }
 .exp-row .exp-ship-name { margin:0; font-size:15px; font-weight:700; line-height:20px; }
+/* Case 980, narrow phones (320 dp): the drawing took 150 px and the name was cut to «Test Sh…». The name wraps to two lines
+   instead of being cut, and on a narrow screen the drawing gives the text its room. */
+.exp-row .exp-ship-name { white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+@media (max-width:360px){
+  .exp-row { gap:10px; padding:8px 10px; }
+  .exp-row-art { width:104px; }
+  .exp-row-ship { width:clamp(72px, calc(44px + var(--vdbx-loa, 112) * 0.2px), 104px); }
+}
 .exp-row-badge { flex:none; height:20px; padding:0 7px; border-radius:10px; background:var(--orange); color:#fff; font-size:12px; font-weight:800; line-height:20px; }
 .exp-row-sub { font-size:12px; line-height:18px; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .exp-row-sub [data-exp-ship-type]:not(:empty)::after { content:" · "; }
