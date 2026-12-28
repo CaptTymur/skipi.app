@@ -7000,19 +7000,37 @@ for (const lang of ['en','ru']) {
     sb.openUnifiedSettings=id=>{settings714.push(id);};
     const base714=sb.invoke;
     sb.invoke=async(cmd,a)=>cmd==='ai_connections_list'?JSON.parse(JSON.stringify(list714)):base714(cmd,a);
-    await sb.roleShowModule('claude');await sb.roleShowModule('chatgpt');
-    ok(opened.length===0&&J577(settings714)===J577(['ai-assistants','ai-assistants'])&&sb.roleAiFocus==='chatgpt','714 a service not connected to this account: the tap leads to Settings -> AI assistants on that service, no chat, nothing connected by itself '+lang);
-    list714.items=[{id:5,service:'claude',name:'Claude',access:'read',connected_at:'2026-12-10T10:00:00',last_used_at:null}];
-    settings714.length=0;
-    await sb.roleShowModule('claude');await sb.roleShowModule('chatgpt');
-    ok(opened.length===1&&opened[0].startsWith('https://claude.ai/new?q=')&&J577(settings714)===J577(['ai-assistants']),'714 the connected service opens its chat; the other one still leads to connecting '+lang);
-    list714.items=[];opened.length=0;settings714.length=0;
-    await sb.roleShowModule('claude');
-    ok(opened.length===0&&settings714.length===1,'714 the account is asked on every tap: a connection of the previous account is not used after a switch '+lang);
+    // Case 1013 (owner 27.12.2026) replaces the silent ways of case 714: a tap opens the screen of the assistant, the same in
+    // every profile. It says whether THIS profile is connected, opens nothing by itself, and after the person was away in the
+    // assistant it asks the account again - following the link confirms nothing.
+    const st1013=()=>{const h=sb.aiHomeHtml();return {h,link:(h.match(/data-qa="ai-home-link" data-link="([a-z]+)"/)||[])[1]||'',state:(h.match(/data-qa="ai-home-state">([^<]*)</)||[])[1]||''};};
+    await sb.roleShowModule('chatgpt');await efSettle();
+    let v1013=st1013();
+    ok(opened.length===0&&settings714.length===0&&sb.aiHome.id==='chatgpt'&&sb.aiHome.slide===-1&&/Not connected|Не подключён/.test(v1013.state)
+       &&/data-qa="ai-home-connect"/.test(v1013.h)&&/data-qa="ai-home-chat"/.test(v1013.h)&&/data-qa="ai-home-help"/.test(v1013.h)&&!/data-qa="ai-home-how"/.test(v1013.h),
+       '1013 a service not connected to this account: the screen says so and offers Connect, the chat and help - no chat on a guess, no Settings without a word, no seafarer presentation '+lang);
+    ok(/data-qa="ai-home-example">[^<]*(Izmail|Измаила)/.test(v1013.h),'1013 the example question is one of this profile\'s own work '+lang);
+    await sb.aiHomeGo('connect');await efSettle();v1013=st1013();
+    ok(opened.length===1&&opened[0]==='https://chatgpt.com/'&&sb.aiHome.id==='chatgpt'&&v1013.link==='no'&&/ChatGPT (is not connected|не подключён)/.test(v1013.h)&&/data-qa="ai-home-check"/.test(v1013.h),
+       '1013 after the step the screen stays and says «not connected» while the account does not list the connection - the link alone confirms nothing '+lang);
+    list714.items=[{id:5,service:'chatgpt',name:'ChatGPT',access:'read',connected_at:'2026-12-10T10:00:00',last_used_at:null}];
+    await sb.aiHomeCheck();await efSettle();v1013=st1013();
+    ok(v1013.link==='ok'&&/ChatGPT (is connected|подключён)/.test(v1013.h)&&!/data-qa="ai-home-connect"/.test(v1013.h),'1013 «Check again»: the account lists the connection - the screen says «connected» and offers the chat '+lang);
+    sb.aiHomeHelp();
+    ok(/data-qa="ai-home-help-text"/.test(sb.aiHomeHtml())&&/Developer mode/.test(sb.aiHomeHtml())&&!/subscri|тариф|оплат|Plus|upgrade/i.test((sb.aiHomeHtml().match(/data-qa="ai-home-help-text">[\s\S]*?<\/div>/)||[''])[0]),
+       '1013 «Could not connect?» gives the steps and whom to ask, and claims nothing about what the person pays for '+lang);
+    sb.aiHomeClose();list714.items=[];opened.length=0;
+    await sb.roleShowModule('claude');await efSettle();
+    ok(opened.length===0&&/Not connected|Не подключён/.test(st1013().state),'714 the account is asked on every tap: a connection of the previous account is not used after a switch '+lang);
+    sb.aiHomeClose();
     sb.invoke=async(cmd,a)=>{if(cmd==='ai_connections_list')throw 'sign_in';return base714(cmd,a);};
-    settings714.length=0;
-    await sb.roleShowModule('chatgpt');
-    ok(opened.length===0&&settings714.length===1,'714 no answer from the account: Settings says why, no chat is opened on a guess '+lang);
+    await sb.roleShowModule('chatgpt');await efSettle();v1013=st1013();
+    ok(opened.length===0&&v1013.link==='unknown'&&/Could not confirm|Не удалось подтвердить/.test(v1013.h)&&/data-qa="ai-home-check"/.test(v1013.h),'1013 no answer from the account: «could not confirm», with «Check again» - no chat is opened on a guess '+lang);
+    sb.invoke=async(cmd,a)=>{if(cmd==='ai_connections_list')return JSON.parse(JSON.stringify(list714));if(cmd==='open_external_url')throw 'no handler';return base714(cmd,a);};
+    sb.aiHomeClose();await sb.roleShowModule('claude');await efSettle();await sb.aiHomeGo('chat');await efSettle();
+    ok(/data-qa="ai-home-failed"/.test(sb.aiHomeHtml())&&/data-qa="ai-home-browser"/.test(sb.aiHomeHtml())&&/data-qa="ai-home-stay"/.test(sb.aiHomeHtml())&&sb.aiHome.id==='claude',
+       '1013 the link did not open: the screen says so and offers «Open in a browser» and «Continue in Skipi» '+lang);
+    sb.aiHomeClose();
     sb.invoke=base714;opened.length=0;
     sb.currentAccountType='crewing';
     // case 868 (owner 17.12.2026): crewing gets the same two quick actions, after its own modules; nothing of chartering
@@ -11936,7 +11954,8 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(s.aiHome.slide === -1 && /data-qa="ai-home-state">Connected · reads and enters data</.test(v) && /data-qa="ai-home-chat"/.test(v) && !/data-qa="ai-home-connect"/.test(v) && /data-qa="ai-home-how"/.test(v),
     'case 989: at the next visits the usual screen opens at once; a connected assistant offers the chat');
   await s.aiHomeGo('chat'); await efSettle();
-  ok(opened.length === 1 && opened[0].startsWith('https://claude.ai/new?q=') && s.aiHome.id === '', 'case 989: «Open chat» opens the chat of Claude as the tile did before, and the screen steps aside');
+  ok(opened.length === 1 && opened[0].startsWith('https://claude.ai/new?q=') && s.aiHome.id === 'claude' && /data-qa="ai-home-link" data-link="ok"/.test(view()),
+    'case 989: the button opens the chat of Claude as the tile did before; case 1013: the screen stays and says Claude is connected');
   s.aiHomeOpen('chatgpt'); await efSettle(); await s.aiHomeGo('connect'); await efSettle();
   ok(opened.length === 2 && opened[1] === 'https://chatgpt.com/', 'case 989: «Connect» leads to connecting in that assistant');
   connections = new Error('offline'); s.aiHomeOpen('claude'); await efSettle(); v = view();
