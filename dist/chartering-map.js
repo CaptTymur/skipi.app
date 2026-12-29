@@ -217,7 +217,13 @@
     var h = Math.max(0, (Date.now() - at) / HOUR);
     return h < 1 ? Math.round(h * 60) + t(' min', ' мин') : h < 24 ? Math.round(h) + t(' h', ' ч') : Math.round(h / 24) + t(' d', ' д');
   }
-  function qty(c) { var n = Number(String(c.qty_min || '').replace(/[\s,]/g, '')); return isFinite(n) && n > 0 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ' + (c.unit === 'm3' ? 'm3' : 'mt') : ''; }
+  // case 1019: a lot of 50,000 – 60,000 t read «50,000 mt» on the map — both ends are said, an upper limit alone reads «up to»
+  function qty(c) {
+    var a = tons(c.qty_min), b = tons(c.qty_max), u = c.unit === 'm3' ? 'm3' : 'mt';
+    if (a === null && b === null) return '';
+    if (a === null) return t('up to ', 'до ') + sizeNum(b) + ' ' + u;
+    return (b !== null && b !== a ? sizeNum(a) + ' – ' + sizeNum(b) : sizeNum(a)) + ' ' + u;
+  }
   function cargoTitle(c) { return [c.cargo_name || t('Cargo', 'Груз'), qty(c)].filter(Boolean).join(' · '); }
   // 1.3.3 (case 752, owner 20.12.2026): a second port of a side keeps its meaning, the same words as the board —
   // «or» (either), «then» (both, in turn), not said — «A / B»; the same port twice is named once.
@@ -561,7 +567,7 @@
 
   var watcher = null;
   window.SkipiCharteringMap = {
-    VERSION: '1.4.1',
+    VERSION: '1.4.2',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
@@ -631,6 +637,6 @@
     back: function () { if (st.focus && typeof deps.back === 'function') deps.back(st.focus.kind, st.focus.own); },
     open: function (kind, id) { if (typeof deps.open === 'function') deps.open(kind === 'cargo' ? 'cargo' : 'ship', id); },
     // for tests and for the home: the pure parts
-    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _clusters: clusters, _clusterTitle: clusterTitle, _clusterHtml: clusterHtml, _sizeOf: sizeOf, _sizeText: sizeText, _state: st
+    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _clusters: clusters, _clusterTitle: clusterTitle, _clusterHtml: clusterHtml, _sizeOf: sizeOf, _qty: qty, _sizeText: sizeText, _state: st
   };
 })();

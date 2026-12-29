@@ -211,6 +211,9 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   ok(same(Array.from(M._sizeOf('cargo', { qty_min: '3000', qty_max: '5,000' })), [3000, 5000]) && same(Array.from(M._sizeOf('cargo', { qty_max: '6000' })), [0, 6000])
     && M._sizeOf('cargo', { qty_min: '900', unit: 'm3' }) === null && M._sizeOf('ship', { dwt: '' }) === null && same(Array.from(M._sizeOf('ship', { dwt: '7200', dwcc: '6500' })), [7200, 7200]),
     '836: a cargo given as a range counts by its whole range («up to» from zero); cubic metres and an empty deadweight are «not stated»; a ship counts by deadweight only');
+  ok(M._qty({ qty_min: '50000', qty_max: '60000', unit: 'mt' }) === '50,000 – 60,000 mt' && M._qty({ qty_max: '6000', unit: 'mt' }) === 'up to 6,000 mt'
+    && M._qty({ qty_min: '3000', qty_max: '3000' }) === '3,000 mt' && M._qty({ qty_min: '900', unit: 'm3' }) === '900 m3' && M._qty({}) === '',
+    '1019: a lot given as a range reads with both its ends on the map, an upper limit alone reads «up to»');
   M.sizeReset();
   ok(text() === 'Size: any' && node('chmap-size-reset').style.display === 'none' && count().startsWith('Cargo 3 · ships 2'), '836: Reset brings everything back');
   ok(/\.chmap-size-range::-webkit-slider-thumb \{[^}]*pointer-events:auto/.test(read('dist', 'chartering-map.css')) && /\.chmap-size-range \{[^}]*pointer-events:none/.test(read('dist', 'chartering-map.css')),
@@ -225,7 +228,7 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   M.search(''); M.age(''); M.show('cargo', false); M.show('ships', true); M.sizeReset();
   ok(list().includes('Name not given · open hatch · 3500 dwt') && !/>open hatch · 3500 dwt</.test(list()), '871: a ship without a name says so, its type follows as a particular');
   ok(!list().includes('SUBS') && count().startsWith('Cargo 0 · ships 3'), '870: a ship on subjects is not among the open ships — ' + count());
-  ok(M.VERSION === '1.4.1', 'the map is 1.4.1');
+  ok(M.VERSION === '1.4.2', 'the map is 1.4.2');
   // case 752 (owner 20.12.2026): the second port of a side keeps its meaning on the map — «or» / «then»; not said — «A / B»
   const fdeps = (focus) => ({ ...deps, focus, back: () => {} });
   M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 13, cargo_name: 'Steel', qty_min: '6000', unit: 'mt', load_port: 'Constanta', load_port2: 'Varna', load_port2_mode: 'then',
