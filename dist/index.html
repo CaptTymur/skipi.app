@@ -27686,7 +27686,9 @@ function crewFlowLeave(forget){
 // ---- Cases 425 and 664 p. 4 (owner 28.12.2026; Montline 10-15.12.2026): «Organisation» of a crewing account ----
 // The name signs the letter to a customer; the site is what seafarers see on the publications of the agency; the contact
 // data and the registration stay between the agency and Skipi. One form in Settings, read and written at the workplace.
-var CREW_ORG_FIELDS=[['display_name','Organisation name','Название организации',120,true],['legal_name','Legal name','Юридическое название',200,true],
+// Owner 29.12.2026 (case 425, answer 151c-orgform): the name, the site and the phone are saved on their own; the four
+// registration fields (the last mark of a row) - all together or not at all, the server keeps the same rule.
+var CREW_ORG_FIELDS=[['display_name','Organisation name','Название организации',120,false],['legal_name','Legal name','Юридическое название',200,true],
     ['jurisdiction','Country of registration (ISO code, e.g. GE)','Страна регистрации (код ISO, например GE)',8,true],['registration_number','Registration number','Регистрационный номер',80,true],
     ['contact_email','Contact e-mail','Контактный e-mail',120,true],['contact_phone','Phone','Телефон',40,false],['website','Website','Сайт',200,false]];
 function crewOrganisationApply(p){
@@ -27706,8 +27708,11 @@ function crewOrganisationDraft(){
 }
 function crewOrganisationProblem(draft){
     var ru=getUiLang()==='ru';
-    var missing=CREW_ORG_FIELDS.filter(function(f){ return f[4]&&!draft[f[0]]; }).map(function(f){ return (ru?f[2]:f[1]).replace(/ \(.*$/,''); });
-    if(missing.length)return (ru?'Заполните: ':'Please fill in: ')+missing.join(', ');
+    var reg=CREW_ORG_FIELDS.filter(function(f){ return f[4]; }), held=(crewState.settings&&crewState.settings.profile)||{};
+    var missing=reg.filter(function(f){ return !draft[f[0]]; }).map(function(f){ return (ru?f[2]:f[1]).replace(/ \(.*$/,''); });
+    if(missing.length===reg.length)return reg.some(function(f){ return String(held[f[0]]||'').trim(); })
+        ?(ru?'Регистрационные данные нельзя стереть: измените их или оставьте как есть':'Registration details cannot be cleared: change them or leave them as they are'):'';
+    if(missing.length)return (ru?'Регистрационные данные сохраняются все вместе. Заполните: ':'Registration details are saved all together. Please fill in: ')+missing.join(', ');
     if(!/^[A-Z]{2,3}$/.test(draft.jurisdiction))return ru?'Страна регистрации — двух- или трёхбуквенный код, например GE':'Country of registration is a two- or three-letter code, e.g. GE';
     if(!/^\S+@\S+\.\S+$/.test(draft.contact_email))return ru?'Проверьте контактный e-mail':'Please check the contact e-mail';
     return '';
@@ -27717,7 +27722,8 @@ function crewOrganisationFormHtml(p){
     var hint={website:ru?'Моряки видят его в ваших публикациях.':'Seafarers see it on your publications.',
         contact_email:ru?'Морякам не показывается.':'Not shown to seafarers.',contact_phone:ru?'Морякам не показывается.':'Not shown to seafarers.'};
     var h='<div class="section-desc">'+escapeHtml(ru?'Название подписывает письма заказчикам. Сайт виден морякам в ваших публикациях; контакты и регистрация остаются между вами и Skipi.'
-        :'The name signs your letters to customers. The site is shown to seafarers on your publications; contacts and registration stay between you and Skipi.')+'</div>';
+        :'The name signs your letters to customers. The site is shown to seafarers on your publications; contacts and registration stay between you and Skipi.')
+        +' '+escapeHtml(ru?'Поля со звёздочкой — регистрационные: заполните все или оставьте все пустыми.':'Fields marked with a star are registration details: fill in all of them or leave them all empty.')+'</div>';
     CREW_ORG_FIELDS.forEach(function(f){
         h+='<label style="display:block;margin:10px 0 4px;font-size:13px;" for="crew-org-'+f[0]+'">'+escapeHtml((ru?f[2]:f[1])+(f[4]?' *':''))+'</label>'
             +'<input class="form-input" style="width:100%;max-width:460px;" id="crew-org-'+f[0]+'" data-qa="crew-org-'+f[0]+'" maxlength="'+f[3]+'" autocomplete="off" value="'+escapeAttr(String((p&&p[f[0]])||''))+'">'

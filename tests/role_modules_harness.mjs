@@ -119,9 +119,30 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   Object.assign(fields, { 'crew-org-display_name': { value: ' Blue Anchor ' }, 'crew-org-legal_name': { value: '' }, 'crew-org-jurisdiction': { value: 'ge' }, 'crew-org-registration_number': { value: 'R-1' },
     'crew-org-contact_email': { value: 'crew@blueanchor.example' }, 'crew-org-contact_phone': { value: '' }, 'crew-org-website': { value: 'blueanchor.example/crew' } });
   assert.equal(await box.crewOrganisationSave(), false);
-  assert.ok(toasts.length === 1 && /Legal name/.test(toasts[0][1]) && calls.length === 1, 'a missing required field is named and nothing is sent');
+  assert.ok(toasts.length === 1 && /saved all together/.test(toasts[0][1]) && /Legal name/.test(toasts[0][1]) && !/Organisation name|Registration number/.test(toasts[0][1]) && calls.length === 1,
+    'a registration field left empty beside filled ones is named and nothing is sent');
   fields['crew-org-legal_name'].value = 'Blue Anchor LLC';
   assert.equal(await box.crewOrganisationSave(), true);
+  { // case 425, owner 29.12.2026 (answer 151c-orgform): the name, the site and the phone are saved on their own; the four registration fields - all together or none
+    const keep = {}; for (const k of Object.keys(fields)) keep[k] = fields[k].value;
+    const sent = calls.length, said = toasts.length;
+    for (const k of ['legal_name', 'jurisdiction', 'registration_number', 'contact_email']) fields['crew-org-' + k].value = '';
+    box.crewState.settings.profile = { display_name: 'Blue Anchor' };
+    fields['crew-org-contact_phone'].value = '+995 555 000 000';
+    assert.equal(await box.crewOrganisationSave(), true, 'a site and a phone go without the registration');
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[sent][1].draft)), { display_name: 'Blue Anchor', legal_name: '', jurisdiction: '', registration_number: '', contact_email: '', contact_phone: '+995 555 000 000', website: 'blueanchor.example/crew' });
+    fields['crew-org-display_name'].value = '';
+    assert.equal(await box.crewOrganisationSave(), true, 'the site alone goes too');
+    assert.equal(calls.length, sent + 2);
+    box.crewState.settings.profile = { display_name: 'Blue Anchor', legal_name: 'Blue Anchor LLC', jurisdiction: 'GE', registration_number: 'R-1', contact_email: 'crew@blueanchor.example' };
+    assert.equal(await box.crewOrganisationSave(), false);
+    assert.ok(calls.length === sent + 2 && /cannot be cleared/.test(toasts[toasts.length - 1][1]), 'registration the agency already gave is not silently kept while the form shows it empty');
+    const form2 = box.crewOrganisationFormHtml({});
+    assert.ok(!/Organisation name \*/.test(form2) && /Legal name \*/.test(form2) && /Contact e-mail \*/.test(form2) && /all of them or leave them all empty/.test(form2), 'the star marks the registration fields and the form says they go together');
+    for (const k of Object.keys(keep)) fields[k].value = keep[k];
+    toasts.length = said; calls.length = sent;
+    box.crewState.settings.profile = Object.assign({}, calls[1][1].draft); box.crewState.settings.company_name = 'Blue Anchor';
+  }
   assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), ['save_crewing_organisation', { draft: { display_name: 'Blue Anchor', legal_name: 'Blue Anchor LLC', jurisdiction: 'GE', registration_number: 'R-1',
     contact_email: 'crew@blueanchor.example', contact_phone: '', website: 'blueanchor.example/crew' } }]);
   assert.equal(box.crewState.settings.company_name, 'Blue Anchor');
