@@ -1489,7 +1489,7 @@ const efGateMarkup = () => HTML.slice(HTML.indexOf('id="login-gate-overlay"'), H
   if (typeof sandbox.entryForkRegister === 'function') sandbox.entryForkRegister();
   await efSettle();
   const reg = efCalled(calls, 'open_external_url');
-  ok(reg.length === 1 && !!reg[0][1] && reg[0][1].url === 'https://assistant.skipi.app/register', "D9: exactly one invoke('open_external_url',{url:'https://assistant.skipi.app/register'})");
+  ok(reg.length === 1 && !!reg[0][1] && reg[0][1].url === 'https://account.skipi.app/register', "D9: exactly one invoke('open_external_url',{url:'https://account.skipi.app/register'})");
   ok(calls.length === 1, 'D9: no other command on Register');
   ok(efForkShown(doc), 'D9: the fork is still on screen (registration finishes in the browser; Sign in is the door back)');
 }
@@ -4369,7 +4369,7 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   ok(/catch\s*\(e\)\s*\{/.test(helper) && tail.length > 120, 'its catch is a real block, not catch(e){}');
   ok(/showToast\(/.test(tail) && /writeClipboardText\(/.test(tail),
     'and that block answers on screen with the address, copied to the clipboard — silence is the defect, not the error');
-  ok(/async function openRegisterPage\(\)\{[\s\S]{0,300}?openExternalUrlSafe\('https:\/\/assistant\.skipi\.app\/register'\)/.test(HTML),
+  ok(/async function openRegisterPage\(\)\{[\s\S]{0,300}?openExternalUrlSafe\('https:\/\/account\.skipi\.app\/register'\)/.test(HTML),
     'openRegisterPage routes through the helper');
   ok(!/DeveloperGroupInvite|DEVELOPER_GROUP_INVITE|t\.me\//.test(HTML), 'the Telegram group invite is gone from the app (owner 10.12.2026): no card, no popup, no link');
   // both call sites of the audit are still the same two, and both go through that one function
@@ -4380,8 +4380,8 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   const bare = HTML.replace("        await invoke('open_external_url',{url:url});", "        invoke('open_external_url',{url:url});");
   ok(!/await invoke\('open_external_url'/.test(bare.slice(bare.indexOf('async function openExternalUrlSafe('), bare.indexOf('async function openRegisterPage('))),
     'NEGATIVE: dropping the await from the helper turns this rule red');
-  const second = HTML.replace("    return openExternalUrlSafe('https://assistant.skipi.app/register');",
-    "    try{await invoke('open_external_url',{url:'https://assistant.skipi.app/register'});}catch(e){}");
+  const second = HTML.replace("    return openExternalUrlSafe('https://account.skipi.app/register');",
+    "    try{await invoke('open_external_url',{url:'https://account.skipi.app/register'});}catch(e){}");
   ok([...second.matchAll(/invoke\(\s*'open_external_url'/g)].length === 2,
     'NEGATIVE: re-introducing a second call site with its own silent catch turns this rule red (1 site before, ' + [...second.matchAll(/invoke\(\s*'open_external_url'/g)].length + ' after)');
   // and the same, one file away — the byte-for-byte body intelligence.js shipped until 06.09
@@ -4877,7 +4877,7 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
     reg.sandbox.accountFirstRegister();
     await efSettle();
     const hits = efCalled(reg.calls, 'open_external_url');
-    ok(hits.length === 1 && hits[0][1] && hits[0][1].url === 'https://assistant.skipi.app/register',
+    ok(hits.length === 1 && hits[0][1] && hits[0][1].url === 'https://account.skipi.app/register',
       "ONB2 (render): Register opens exactly the existing registration URL — one invoke('open_external_url'), no new door");
     ok(afShown(reg.doc), 'ONB2 (render): step 0 stays up behind it (registration finishes in the browser; Sign in is the way back)');
   }
@@ -7847,8 +7847,8 @@ async function s1Boot(map, consent, opts) {
   ok(nat.sandbox.mobileView === 'home', 'HA7: ‹ from the assistant still returns to the home grid');
   ok((natHome.match(/fam-app-tile/g) || []).length === 13,
     'HA8: hiding changed no count — the menu grid still renders 13 tiles (three stand in the bottom bar, tasks/105)');
-  ok(/https:\/\/assistant\.skipi\.app\/register/.test(HTML),
-    'HA8: the SaaS side is untouched — the register route still points at assistant.skipi.app');
+  ok(/https:\/\/account\.skipi\.app\/register/.test(HTML),
+    'HA8: the SaaS side is untouched — the register route points at the account site (account.skipi.app since case 403)');
   } catch (e) { ok(false, 'hide-assistant proof crashed before it could assert: ' + e.message); }
 }
 
@@ -8291,7 +8291,7 @@ async function s1Boot(map, consent, opts) {
     sandbox._lgApplyI18n();
     ok(link && link.textContent === 'Забыли пароль?', 'RU: «Забыли пароль?»');
     if (link && typeof link.onclick === 'function') { link.onclick({ preventDefault() {} }); await settleVm(); }
-    ok(opened.length === 1 && opened[0] === 'https://assistant.skipi.app/reset', 'a click opens assistant.skipi.app/reset in the system browser');
+    ok(opened.length === 1 && opened[0] === 'https://account.skipi.app/reset', 'a click opens account.skipi.app/reset in the system browser');
     ok(!/id="lg-forgot"/.test(HTML), 'the link is created in JS (the frozen gate markup is untouched)');
   } catch (e) { ok(false, 'forgot password drill crashed: ' + e.message); }
 }

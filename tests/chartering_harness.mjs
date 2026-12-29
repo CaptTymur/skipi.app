@@ -173,8 +173,8 @@ ok(['store_offer', 'store_purchase', 'store_restore'].every((c) => lib.includes(
 ok(!calls.some((c) => c[0].startsWith('store_')), 'off the iPhone the paused page never asks the store');
 sandbox.hostPlatform = 'ios'; mobile = true; offer = { product: null }; calls.length = 0;
 sandbox.charteringMount(); await tick(); await tick(); await tick();
-ok(calls.some((c) => c[0] === 'store_offer') && !el.innerHTML.includes('data-qa="chartering-store"') && el.innerHTML.includes('assistant.skipi.app'),
-  'iPhone, nothing on sale: the page stays as it was');
+ok(calls.some((c) => c[0] === 'store_offer') && !el.innerHTML.includes('data-qa="chartering-store"') && el.innerHTML.includes('account.skipi.app') && !el.innerHTML.includes('assistant.skipi.app'),
+  'iPhone, nothing on sale: the page stays as it was (the account site is named by its address, case 403)');
 offer = { product: 'p.monthly', price: '$29.99<', name: 'Skipi Chartering' };
 sandbox.charteringMount(); await tick(); await tick(); await tick();
 ok(el.innerHTML.includes('data-qa="chartering-subscribe"') && el.innerHTML.includes('data-qa="chartering-restore"') && el.innerHTML.includes('$29.99&lt; в месяц'),
