@@ -9615,7 +9615,7 @@ async function s1Boot(map, consent, opts) {
     ok(/добавило вас в шорт-лист/.test(s.notifListHtml({ items: [SL], seen_at: '' })) && /Вакансия: Second Officer · Bulk Carrier\./.test(s.notifListHtml({ items: [SL], seen_at: '' })), 'case 717: the same row in Russian');
     s.getUiLang = lang;
   }
-  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access,shortlisted,vessel_notice";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
+  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access,shortlisted,vessel_notice,vessel_check";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
     'case 339: the app names the new kind to the server — a page that does not know it is not sent it');
   const opened = []; let wentTo = '';
   s.charteringGo = (id) => { wentTo = id; };
@@ -11469,6 +11469,65 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   n = await s.notifRefresh();
   ok(crvOf(n).length === 0, '970 D: another profile type gets no such row');
   s.currentAccountType = 'seafarer'; s.localStorage.removeItem(key);
+
+  section('case 339 — a vessel of the sea service that failed the check: the row of the bell and «Needs clarification» in Experience');
+  // Owner 15.12.2026: «Проверка не пройдена. Пожалуйста, проверьте предоставленные данные»; «заметный статус „Требуется уточнение“ и
+  // уведомление в колокольчике, ведущее прямо к этой записи»; «ошибку сети не приравнивать к неудачной проверке».
+  {
+    ok(/const KINDS: &str = "\?kinds=[a-z_,]*\bvessel_check\b/.test(fs.readFileSync(path.join(DIST, '..', 'src-tauri/src/commands/notifications.rs'), 'utf8')), '339: the app asks the accounts server for the new kind');
+    let list = { items: [{ id: 'vessel-check:9175810:2026-12-29T10:00:00', kind: 'vessel_check', at: '2026-12-29T10:00:00', imo: '9175810', vessel: 'Atlantik Star', reason: 'other_vessel', suggest_imo: '9074729', suggest_name: 'ATLANTIC STAR' }],
+      seen_at: '2026-12-22T02:00:00', vessel_checks: [{ imo: '9175810', status: 'failed', reason: 'other_vessel', suggest_imo: '9074729', suggest_name: 'ATLANTIC STAR', vessel: 'Atlantik Star', at: '2026-12-29T10:00:00' }, { imo: '9321483', status: 'pending' }] };
+    let down = false;
+    const keepInvoke = s.invoke;
+    s.invoke = async (cmd) => {
+      if (cmd === 'get_seafarer_personal') return { first_name: 'Ivan', surname: 'Petrov', rank: 'Master' };
+      if (cmd === 'get_work_history') return [{ id: 7, vessel_name: 'Atlantik Star', imo: '9175810', sign_on: '2020-01-01' }, { id: 8, vessel_name: 'OTHER', imo: '9321483', sign_on: '2019-01-01' }, { id: 9, vessel_name: 'FINE', imo: '9305623' }];
+      if (cmd === 'notifications_list') { if (down) throw 'offline'; return JSON.parse(JSON.stringify(list)); }
+      if (cmd === 'document_access_list') return { items: [] };
+      return {};
+    };
+    let m = await s.notifRefresh();
+    const row = m.items.filter((x) => x.kind === 'vessel_check')[0];
+    const card = row ? s.notifItemHtml(row, m.seen_at) : '';
+    ok(card.includes('The check did not pass. Please check the details you gave.') && card.includes('Atlantik Star') && card.includes('This IMO number belongs to another vessel.')
+      && /data-qa="notif-vessel-check"[^>]*>Check the record</.test(card), '339: the row says the check did not pass, names the vessel and the reason, and leads to the record');
+    s.getUiLang = () => 'ru';
+    ok(s.notifItemHtml(row, m.seen_at).includes('Проверка не пройдена. Пожалуйста, проверьте предоставленные данные.') && s.notifItemHtml(row, m.seen_at).includes('Этот номер ИМО принадлежит другому судну.'), '339: the same in the owner\'s Russian words');
+    s.getUiLang = keepLang;
+    ok(s.vesselCheckOf('9175810').status === 'failed' && s.vesselCheckOf('9321483').status === 'pending' && s.vesselCheckOf('9305623') === null, '339: the state of each vessel of the sea service is kept for Experience');
+    if (typeof s.vesselReviewHasLocal !== 'function') s.vesselReviewHasLocal = (e) => !!(e && e.local_review);   // lives in another script of the page
+    const groups = s.expShipGroups(await s.invoke('get_work_history'));
+    const g = (imo) => groups.filter((x) => x.imo === imo)[0];
+    const calls = { plain: true, add: 'a()', open: 'o', back: 'b()', edit: 'editIt', rate: 'r', vessel: 'v', addOn: 'ao' };
+    const failed = s.expShipCardHtml(g('9175810'), calls), pending = s.expShipCardHtml(g('9321483'), calls), fine = s.expShipCardHtml(g('9305623'), calls);
+    ok(/data-qa="exp-check-failed"/.test(failed) && failed.includes('Needs clarification') && failed.includes('The check did not pass. Please check the details you gave.')
+      && failed.includes('This IMO number belongs to another vessel.') && failed.includes('Possibly IMO 9074729 (ATLANTIC STAR)') && failed.includes('Your record was not changed')
+      && /data-qa="exp-check-edit"[^>]*onclick="editIt\('7'\)"/.test(failed), '339: the card of the ship says «Needs clarification», the reason, the suggested number (the record is not changed) and opens the record');
+    ok(/data-qa="exp-check-pending"/.test(pending) && pending.includes('Being checked') && !/exp-check-failed/.test(pending), '339: a clarified record reads «Being checked»');
+    ok(!/exp-check-/.test(fine), '339: a vessel without a remark carries no plaque');
+    ok(/data-qa="exp-check-badge"[^>]*>Needs clarification</.test(s.expShipRow(g('9175810'), calls)) && /data-qa="exp-check-badge"[^>]*>Being checked</.test(s.expShipRow(g('9321483'), calls)) && !/exp-check-badge/.test(s.expShipRow(g('9305623'), calls)),
+      '339: the list of ships marks the same two states');
+    for (const [reason, word] of [['name_mismatch', 'The vessel name does not match this IMO number.'], ['not_found', 'This does not prove the vessel did not exist.'], ['bad_imo', 'The IMO number is written with a mistake'], ['', '']]) {
+      const text = s.vesselCheckReasonText({ reason });
+      ok(word ? text.includes(word) : text === '', '339: reason «' + (reason || 'not said') + '» is said in words');
+    }
+    down = true;
+    m = await s.notifRefresh();
+    ok(s.vesselCheckOf('9175810').status === 'failed' && s.vesselCheckOf('9321483').status === 'pending', '339: without a network the last known state stands - an error of the network is not a failed check');
+    down = false; list = { items: [], seen_at: '2026-12-22T02:00:00', vessel_checks: [] };
+    m = await s.notifRefresh();
+    ok(s.vesselCheckOf('9175810') === null, '339: once the server says the vessel is fine the plaque is gone');
+    list = { items: [], seen_at: '2026-12-22T02:00:00' };
+    s.vesselChecksKeep([{ imo: '9175810', status: 'failed', reason: '' }]);
+    m = await s.notifRefresh();
+    ok(s.vesselCheckOf('9175810') && s.vesselCheckOf('9175810').status === 'failed', '339: an older server that does not send the state leaves what was known');
+    s.vesselChecksKeep([]);
+    const shown = []; const keepShow = s.showWorkShip, keepMobile = s.isMobileMode;
+    s.isMobileMode = () => false; s.showView = () => {}; s.showWorkShip = async (key) => { shown.push(key); };
+    s.notifAct(null, 'vessel-check', '9175810', 'Atlantik Star'); await efSettle();
+    ok(shown.length === 1 && shown[0] === 'imo9175810', '339: «Check the record» opens that ship in Experience - ' + JSON.stringify(shown));
+    s.showWorkShip = keepShow; s.isMobileMode = keepMobile; s.invoke = keepInvoke;
+  }
 
   section('case 315 — «rate your ship»: one invitation in the bell for the last finished contract without a review');
   // Owner 28.11.2026: «модуль база судов оживёт и моряки станут активно давать обратную связь»; the note of 08.12.2026: «Не сделано:
