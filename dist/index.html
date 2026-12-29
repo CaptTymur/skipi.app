@@ -13758,8 +13758,10 @@ function pilotJobsCompanySheet(){
     var paint=function(){
         var jurisdiction=String(profile.crewing_jurisdiction||'').trim().toUpperCase(), trust=jobsProfileCrewingTrust(profile.crewing_trust_status);
         var facts=[[t('Company name','Компания'),jobsProfileRecipientName(profile)],[t('Registered in','Регистрация'),jurisdiction],[t('Status in Skipi','Статус в Skipi'),trust&&trust.label]].filter(function(x){return x[1];});
+        var site=jobsProfileWebsite(profile);   // case 425
+        var siteRow=site?'<div class="pj-fact-row"><strong><a href="#" data-company-site>'+esc(jobsProfileWebsiteHost(site))+'</a></strong><small>'+t('Website','Сайт')+'</small></div>':'';
         var body=pilotJobsCompanyTab==='overview'
-            ?'<h3>'+t('General details','Общие сведения')+'</h3>'+(facts.map(function(x){return '<div class="pj-fact-row"><strong>'+esc(x[1])+'</strong><small>'+esc(x[0])+'</small></div>';}).join('')||pilotJobsEmpty(t('The company has published no details yet','Компания пока не опубликовала сведений о себе')))
+            ?'<h3>'+t('General details','Общие сведения')+'</h3>'+(facts.map(function(x){return '<div class="pj-fact-row"><strong>'+esc(x[1])+'</strong><small>'+esc(x[0])+'</small></div>';}).join('')+siteRow||pilotJobsEmpty(t('The company has published no details yet','Компания пока не опубликовала сведений о себе')))
             :items.map(function(p){
                 return '<button type="button" class="pj-company-job" data-opening="'+escAttr(p.profile_id)+'">'+pilotJobsKindBadge(p)+'<strong>'+esc(p.rank)+'</strong><span class="pj-line">'+esc([jobsVesselTypeLabel(p.vessel_type),pilotJobsStartText(p)].filter(Boolean).join(' • '))+'</span>'+pilotJobsWageHtml(p)+'</button>';
             }).join('');
@@ -13770,6 +13772,7 @@ function pilotJobsCompanySheet(){
     pilotJobsCompanyTab='overview';paint();
     dialog.onclick=function(ev){
         var item=ev.target.closest('[data-opening]'), tab=ev.target.closest('[data-company-tab]');
+        if(ev.target.closest('[data-company-site]')){ev.preventDefault();var url=jobsProfileWebsite(profile);if(url)openExternalUrlSafe(url);return;}
         if(item){pilotJobsId=item.dataset.opening;dialog.close();pilotJobsPaintDetail();mobileScrollMainTop();}
         else if(tab){pilotJobsCompanyTab=tab.dataset.companyTab;paint();}
         else if(ev.target===dialog||ev.target.closest('[data-dismiss]'))dialog.close();
@@ -32651,6 +32654,13 @@ function jobsProfileById(pid){
     return null;
 }
 
+// Case 425 (owner 28.12.2026): the site the agency gave in its profile. Only a plain https address is a site - anything
+// else (another scheme, a space, markup) is nothing, so what is shown and what is opened are one checked string.
+function jobsProfileWebsite(p){
+    var v=p&&typeof p.crewing_website==='string'?p.crewing_website.trim():'';
+    return /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}(?::\d{2,5})?(?:[\/?#][^\s<>"'`\\]*)?$/i.test(v)&&v.length<=200?v:'';
+}
+function jobsProfileWebsiteHost(url){ return String(url||'').replace(/^https:\/\//i,'').replace(/[\/?#].*$/,'').replace(/^www\./i,''); }
 function jobsProfileCrewingHtml(p){
     var name=jobsProfileRecipientName(p);
     var jurisdiction=String((p&&p.crewing_jurisdiction)||'').trim().toUpperCase();
@@ -32662,6 +32672,8 @@ function jobsProfileCrewingHtml(p){
     var badge='';
     var trust=jobsProfileCrewingTrust(p&&p.crewing_trust_status);
     if(trust)badge='<span class="job-trust-badge'+(trust.cls?' '+trust.cls:'')+'">'+esc(trust.label)+'</span>';
+    var site=jobsProfileWebsite(p);
+    if(site)parts.push('<a href="#" data-qa="jobs-profile-site" onclick="event.preventDefault();event.stopPropagation();openExternalUrlSafe(\''+escAttr(site)+'\')">'+esc(jobsProfileWebsiteHost(site))+'</a>');
     return '<div data-qa="jobs-profile-crewing" style="font-size:11px;color:var(--text2);margin-top:8px;">'
         +esc(tr('jobs.profiles.crewing')+': ')+parts.join(' · ')+badge+'</div>';
 }

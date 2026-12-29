@@ -5709,6 +5709,31 @@ section('Case 839 (owner 23.12.2026): Jobs opens at once on the board kept on th
     && /tauri::async_runtime::spawn_blocking\(move \|\| \{\s*handler\(invoke\);/.test(wrap) && /else \{\s*handler\(invoke\)\s*\}/.test(wrap),
     '1003-4 a named command goes to a thread that may wait; any other command runs as before');
 }
+// ═══════════════════════════════════════════════════════════════════════════
+// Case 425 (owner 28.12.2026): the agency states its site in its profile and the seafarer sees it on the card of the
+// publication and in «Business profile». Only a plain https address becomes a link; the page never prints a script.
+// ═══════════════════════════════════════════════════════════════════════════
+section('425. the site of the agency on the card');
+{
+  const page = fs.readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  const jobsRs = fs.readFileSync(new URL('../src-tauri/src/commands/jobs.rs', import.meta.url), 'utf8');
+  ok(/#\[serde\(default\)\]\s*pub crewing_website: Option<String>,/.test(jobsRs), '425-1 the native answer keeps `crewing_website` (absent on an older server)');
+  const box = boot({ lang: 'en' });
+  await settle();
+  const site = box.sandbox.jobsProfileWebsite;
+  ok(typeof site === 'function' && site({ crewing_website: 'https://sitecrew.example/careers' }) === 'https://sitecrew.example/careers'
+    && site({ crewing_website: ' https://sitecrew.example ' }) === 'https://sitecrew.example',
+    '425-2 a plain https address is the site of the agency');
+  ok(typeof site === 'function' && ['javascript:alert(1)', 'http://sitecrew.example', 'https://a b.example', 'https://x.example/"><script>', 'sitecrew.example', '', null, undefined, 42]
+    .every((v) => site({ crewing_website: v }) === ''), '425-3 anything else is no site: another scheme, plain http, a space, markup, no scheme, nothing');
+  const card = String(box.sandbox.jobsProfileCrewingHtml({ crewing_name: 'Site Crew', crewing_jurisdiction: 'GE', crewing_trust_status: 'active', crewing_website: 'https://sitecrew.example/careers' }));
+  ok(/data-qa="jobs-profile-site"/.test(card) && card.includes('sitecrew.example') && /openExternalUrlSafe\(/.test(card), '425-4 the card of the publication carries the site as a link that opens outside');
+  const bare = String(box.sandbox.jobsProfileCrewingHtml({ crewing_name: 'Site Crew', crewing_trust_status: 'active', crewing_website: 'javascript:alert(1)' }));
+  ok(!/jobs-profile-site/.test(bare) && !/javascript:/.test(bare), '425-5 an address that is not a site leaves no link and no trace on the card');
+  const sheet = (page.match(/function pilotJobsCompanySheet\(\)\{[\s\S]*?\n\}\n/) || [''])[0];
+  ok(/jobsProfileWebsite\(profile\)/.test(sheet) && /data-company-site/.test(sheet) && /openExternalUrlSafe\(/.test(sheet) && /t\('Website','Сайт'\)/.test(sheet),
+    '425-6 «Business profile» names the site among the general details and opens it outside');
+}
 if (fail > 0) {
   console.error(`FAILURES (${fail}):`);
   failures.forEach((f) => console.error('  - ' + f));
