@@ -188,6 +188,10 @@ pub struct PublishedProfile {
     /// ISO country code of the agency's registration (`Crewing.jurisdiction`).
     #[serde(default)]
     pub crewing_jurisdiction: Option<String>,
+    /// Case 425 (owner 28.12.2026): the site the agency itself gave in its profile,
+    /// an `https://` address. Absent when it gave none and on a server older than the rule.
+    #[serde(default)]
+    pub crewing_website: Option<String>,
     /// The agency's raw token state — `legacy`, `active` or `trial`, the same
     /// set `published_profiles.py` will show a seafarer at all.
     ///
