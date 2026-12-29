@@ -1114,6 +1114,13 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
   .exp-row-ship { width:clamp(72px, calc(44px + var(--vdbx-loa, 112) * 0.2px), 104px); }
 }
 .exp-row-badge { flex:none; height:20px; padding:0 7px; border-radius:10px; background:var(--orange); color:#fff; font-size:12px; font-weight:800; line-height:20px; }
+.exp-check-badge { flex:none; height:20px; padding:0 8px; border-radius:10px; border:1px solid var(--border); color:var(--text2); font-size:11px; font-weight:700; line-height:18px; white-space:nowrap; }
+.exp-check-badge.warn { border-color:var(--orange); color:var(--orange); }
+.exp-check { display:grid; gap:6px; margin:10px 0; padding:12px 14px; border:1px solid var(--border); border-left:4px solid var(--border); border-radius:10px; font-size:13px; line-height:1.4; }
+.exp-check.warn { border-left-color:var(--orange); }
+.exp-check b { font-size:14px; }
+.exp-check.warn b { color:var(--orange); }
+.exp-check .btn { justify-self:start; margin-top:4px; }
 .exp-row-sub { font-size:12px; line-height:18px; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .exp-row-sub [data-exp-ship-type]:not(:empty)::after { content:" · "; }
 .exp-row-rate { margin-top:2px; min-height:20px; line-height:20px; }
@@ -4588,6 +4595,56 @@ async function notifSeaSync(){
     _notif.items=notifWithUpdated(_notif.items); _notif.unread=notifUnread(_notif.items,_notif.seen_at);
     notifCacheWrite(); notifPaint();
 }
+// Case 339 (owner 15.12.2026): a vessel of the sea service the check could not confirm. The accounts server sends, with the
+// list of the bell, the state of each such vessel - `failed` (with the reason and, when there is one, a suggested number) or
+// `pending` (the record was clarified and is being checked again). It is kept on the device: without a network the last
+// known state stands, so an error of the network is never shown as a failed check.
+var VESSEL_CHECKS_KEY='skipi-vessel-checks-v1', _vesselChecks=null;
+function vesselChecksClean(list){
+    return (Array.isArray(list)?list:[]).filter(function(c){ return c&&/^\d{7}$/.test(String(c.imo||''))&&(c.status==='failed'||c.status==='pending'); }).map(function(c){
+        return {imo:String(c.imo),status:c.status,reason:String(c.reason||''),suggest_imo:/^\d{7}$/.test(String(c.suggest_imo||''))?String(c.suggest_imo):'',suggest_name:String(c.suggest_name||'').slice(0,80)};
+    });
+}
+function vesselChecksKeep(list){ _vesselChecks=vesselChecksClean(list); try{ localStorage.setItem(VESSEL_CHECKS_KEY,JSON.stringify(_vesselChecks)); }catch(e){} }
+function vesselCheckOf(imo){
+    if(_vesselChecks===null){ try{ _vesselChecks=vesselChecksClean(JSON.parse(localStorage.getItem(VESSEL_CHECKS_KEY)||'[]')); }catch(e){ _vesselChecks=[]; } }
+    var key=String(imo||'');
+    return _vesselChecks.filter(function(c){ return c.imo===key; })[0]||null;
+}
+function vesselCheckReasonText(c){
+    var r=String((c&&c.reason)||'');
+    return r==='other_vessel'?notifT('This IMO number belongs to another vessel.','Этот номер ИМО принадлежит другому судну.')
+        :r==='name_mismatch'?notifT('The vessel name does not match this IMO number.','Название судна не совпадает с этим номером ИМО.')
+        :r==='not_found'?notifT('The vessel was not found in the sources available to us. This does not prove the vessel did not exist.','Судно не удалось найти по доступным нам источникам. Это не доказывает, что судна не было.')
+        :r==='bad_imo'?notifT('The IMO number is written with a mistake: its check digit does not match.','Номер ИМО записан с ошибкой: не сходится его контрольная цифра.'):'';
+}
+function vesselCheckSuggestText(c){
+    if(!c||!c.suggest_imo)return '';
+    return notifT('Possibly IMO ','Возможно, ИМО ')+c.suggest_imo+(c.suggest_name?' ('+c.suggest_name+')':'')+notifT('. Your record was not changed.','. Ваша запись не изменена.');
+}
+var VESSEL_CHECK_FAILED_EN='The check did not pass. Please check the details you gave.', VESSEL_CHECK_FAILED_RU='Проверка не пройдена. Пожалуйста, проверьте предоставленные данные.';
+// The plaque of the ship card in Experience; `edit` is the call that opens the record («Clarify the record»).
+function vesselCheckPlaqueHtml(imo,edit){
+    var c=vesselCheckOf(imo);
+    if(!c)return '';
+    if(c.status==='pending')return '<div class="exp-check" data-qa="exp-check-pending"><b>'+esc(notifT('Being checked','На проверке'))+'</b><span>'
+        +esc(notifT('You clarified the record - the vessel is being checked again. We will tell you the result.','Вы уточнили запись — судно проверяется заново. О результате сообщим.'))+'</span></div>';
+    var reason=vesselCheckReasonText(c), suggest=vesselCheckSuggestText(c);
+    return '<div class="exp-check warn" data-qa="exp-check-failed"><b>'+esc(notifT('Needs clarification','Требуется уточнение'))+'</b><span>'+esc(notifT(VESSEL_CHECK_FAILED_EN,VESSEL_CHECK_FAILED_RU))+'</span>'
+        +(reason?'<span>'+esc(reason)+'</span>':'')+(suggest?'<span>'+esc(suggest)+'</span>':'')
+        +'<span>'+esc(notifT('Your sea service stays as it is. After you save the corrected record it is checked again.','Ваш стаж остаётся как есть. После сохранения уточнённой записи она проверяется заново.'))+'</span>'
+        +(edit?'<button type="button" class="btn btn-outline" data-qa="exp-check-edit" onclick="'+edit+'">'+esc(notifT('Clarify the record','Уточнить запись'))+'</button>':'')+'</div>';
+}
+function vesselCheckBadgeHtml(imo){
+    var c=vesselCheckOf(imo);
+    return c?'<span class="exp-check-badge'+(c.status==='failed'?' warn':'')+'" data-qa="exp-check-badge">'+esc(c.status==='failed'?notifT('Needs clarification','Требуется уточнение'):notifT('Being checked','На проверке'))+'</span>':'';
+}
+// «Check the record» from the bell: Experience, on the card of that ship.
+function vesselCheckOpen(imo){
+    var key='imo'+String(imo||'');
+    if(typeof isMobileMode==='function'&&isMobileMode()){ mobileShow('experience'); setTimeout(function(){ mobileExperienceOpenShip(key); },0); }
+    else{ showView('experience'); showWorkShip(key); }
+}
 // Case 970, slice D (tasks/137.md: «Позже» сохраняет черновик; напоминание одно, через три дня). A review put off with «Later»
 // and still not sent three days on has one row in the bell with «Finish the review». Like the rank and sea-service rows it is
 // worked out on this device from the draft and the vault as they are now — nothing is stored on the server and no letter is
@@ -4863,6 +4920,7 @@ async function notifRefresh(){
         netStateSet(false);
         supportKeep(r&&r.support);   // case 489: the term of app versions comes with the list
         try{ mobileUpdateBanner((r&&r.items)||[]); }catch(e){}   // case 1012
+        if(r&&Array.isArray(r.vessel_checks))vesselChecksKeep(r.vessel_checks);   // case 339: an older server or no network keeps what was known
         var seen=String((r&&r.seen_at)||'');
         var items=notifWithUpdated(notifDropOwn((r&&r.items)||[]));
         // tasks/084: to whom his documents are open - read with the list; an older server or no network keeps what was known
@@ -5153,6 +5211,11 @@ function notifItemHtml(x,seen){
         title=(x.vessel||('IMO '+x.imo))+notifT(' is now in Vessel DB',' теперь в Vessel DB');
         sub=notifT('The vessel from your sea service has been checked and added.','Судно из вашего стажа сверено и добавлено в базу.');
         act=btn('notif-vessel-added','vessel',x.imo,x.vessel||'',notifT('Open the vessel','Открыть судно'));
+    }else if(x.kind==='vessel_check'){
+        // case 339 (owner 15.12.2026): the check of a vessel from the sea service did not pass - the neutral words, the reason, the way to the record
+        title=notifT(VESSEL_CHECK_FAILED_EN,VESSEL_CHECK_FAILED_RU);
+        sub=[(x.vessel||('IMO '+x.imo)),vesselCheckReasonText(x)].filter(Boolean).join(' — ');
+        act=btn('notif-vessel-check','vessel-check',x.imo,x.vessel||'',notifT('Check the record','Проверить запись'));
     }else if(x.kind==='vessel_notice'){
         // tasks/105 (owner 14.12.2026): a notice on the board of the vessel reaches everyone checked in on it
         title=notifT('Notice on ','Объявление на ')+(x.vessel||('IMO '+x.imo));
@@ -5246,6 +5309,8 @@ function notifAct(el,kind,imo,name){
     }else if(kind==='sea'){
         // case 930: straight to Experience, where a sea-service record is added
         if(typeof isMobileMode==='function'&&isMobileMode())mobileShow('experience'); else showView('experience');
+    }else if(kind==='vessel-check'){
+        vesselCheckOpen(imo);   // case 339: straight to the card of that ship in Experience
     }else if(kind==='crv'){
         crvOpenFromBell(imo);   // case 970, slice D: the id of the contract travels in the first argument
     }else if(kind==='myvessel'){
@@ -12660,7 +12725,7 @@ function expShipRow(g,o){
     var n=g.entries.length,type=String((g.entries[0]||{}).vessel_type||'').trim();
     var h='<button type="button" class="exp-row" data-qa="exp-ship" data-exp-ship-key="'+escAttr(g.key)+'"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+' onclick="'+o.open+'(\''+jsString(g.key)+'\')">';
     h+='<span class="exp-row-art">'+expRowArt(g.imo)+'</span><span class="exp-row-text">';
-    h+='<span class="exp-row-top"><span class="exp-ship-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>'+(n>1?'<span class="exp-row-badge">×'+n+'</span>':'')+'</span>';
+    h+='<span class="exp-row-top"><span class="exp-ship-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>'+(n>1?'<span class="exp-row-badge">×'+n+'</span>':'')+(g.imo?vesselCheckBadgeHtml(g.imo):'')+'</span>';
     h+='<span class="exp-row-sub"><span data-exp-ship-type>'+esc(type)+'</span><span class="exp-row-years">'+esc(expShipYears(g)||expT('No dates','Без дат'))+'</span></span>';
     h+='<span class="exp-row-rate"><span class="exp-ship-stars" data-exp-ship-stars data-qa="exp-ship-stars"></span><span class="exp-row-note" data-exp-ship-note>'+(g.imo?expT('Rate this vessel','Оценить судно'):expT('No IMO','ИМО не указан'))+'</span></span>';
     return h+'</span></button>';
@@ -12782,6 +12847,7 @@ function expShipCardHtml(g,o){
         h+='</div>';
     }
     h+='</div>';
+    if(g.imo)h+=vesselCheckPlaqueHtml(g.imo,latest.id!==undefined&&latest.id!==null?o.edit+'(\''+jsString(latest.id)+'\')':'');   // case 339
     h+='<div class="exp-card-sec">'+expT('My contracts','Мои контракты')+' · '+g.entries.length+'</div>';
     h+='<div class="exp-card-box">';
     g.entries.forEach(function(e){h+=expContractRow(e,o,g.name);});
