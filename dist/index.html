@@ -275,6 +275,31 @@ function updateTitlebar(vaultName,accountType){
     }catch(e){}
 }
 document.addEventListener('DOMContentLoaded',function(){updateTitlebar();applyI18nChrome();});
+// Case 670 (Montline 10-11.12.2026): the tiles of the side rail were plain blocks - a screen reader saw a «group», a keyboard
+// could not reach them, and on a computer the caption is hidden. Each tile is a button with a name; Enter and Space open it.
+function modTabA11y(tab){
+    if(!tab||typeof tab.setAttribute!=='function')return;
+    if(tab.getAttribute('role')!=='button'){ tab.setAttribute('role','button'); tab.setAttribute('tabindex','0'); }
+    var cap=typeof tab.querySelector==='function'?tab.querySelector('span'):null, name=String(cap&&cap.textContent||'').trim();
+    if(String(tab.title||'').trim())tab.removeAttribute('aria-label');
+    else if(name&&tab.getAttribute('aria-label')!==name)tab.setAttribute('aria-label',name);
+}
+function modTabsA11y(){
+    var bar=document.querySelector('.modules-bar');
+    if(!bar)return;
+    var all=function(){ Array.prototype.forEach.call(bar.querySelectorAll('.mod-tab'),modTabA11y); };
+    all();
+    if(bar.__a11y)return;
+    bar.__a11y=true;
+    bar.addEventListener('keydown',function(e){
+        if(e.key!=='Enter'&&e.key!==' ')return;
+        var tab=e.target&&typeof e.target.closest==='function'?e.target.closest('.mod-tab'):null;
+        if(!tab||tab!==e.target)return;
+        e.preventDefault(); tab.click();
+    });
+    if(window.MutationObserver)new window.MutationObserver(all).observe(bar,{childList:true,subtree:true,characterData:true});
+}
+document.addEventListener('DOMContentLoaded',modTabsA11y);
 // Early top-level error trap — shows a visible red bar at the top of the
 // window even before the main script block runs or if it fails to parse.
 // Without this, a script error would silently kill all onclick handlers.
@@ -27862,6 +27887,8 @@ function charteringDeps(){
         openMail: function(mail){ return invoke('chartering_open_mail', { mail: mail }); },
         // case 825 (CONTRACT v1.24): the stars of a ship in Bazar and «Vessel card» open its card in Vessel DB
         openVessel: charteringOpenVessel,
+        // case 673 (CONTRACT v1.30): the match counts the passage to the loading port - the base of ports the map asks answers here too
+        portCoords: charteringMapPortCoords,
         api: {
             list: function(){ return invoke('chartering_cargoes'); },
             get: function(id){ return invoke('chartering_cargo', { cargoId: id }); },
@@ -28909,7 +28936,7 @@ function charteringPausedHtml(offer, st){
         +(offer?charteringStoreHtml(offer)
             :p.button&&!p.done?'<div>'+kept+'</div><div data-qa="chartering-paused-offer" style="margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;">'+(p.note?'<span>'+esc(p.note)+'</span>':'')+p.button+'</div>'
             :'<div>'+(ru?'Ваши записи сохранены. Продолжить можно в аккаунте Skipi на сайте assistant.skipi.app.':'Your records are kept. You can continue from your Skipi account at assistant.skipi.app.')+'</div>')
-        +(isNativeMobile()||(p.button&&!p.done&&!offer)?'':'<div style="margin-top:18px;"><button class="btn btn-outline" data-qa="chartering-open-account" onclick="openExternalUrlSafe(\'https://assistant.skipi.app/app/account\')">'+(ru?'Открыть аккаунт Skipi':'Open Skipi account')+'</button></div>')
+        +(isNativeMobile()||(p.button&&!p.done&&!offer)?'':'<div style="margin-top:18px;"><button class="btn btn-outline" data-qa="chartering-open-account" onclick="openExternalUrlSafe(\'https://account.skipi.app/app/account\')">'+(ru?'Открыть аккаунт Skipi':'Open Skipi account')+'</button></div>')
         +'</div>';
 }
 // [app-store-offer:begin] tasks/035, owner 28.11.2026: on an iPhone the paused page sells the

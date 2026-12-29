@@ -162,7 +162,8 @@ sandbox.charteringMount(); await tick(); await tick(); await tick();
 ok(calls.length === 1 && calls[0][0] === 'chartering_access', 'access «paused»: the module is not mounted and no record is asked for');
 ok(el.innerHTML.includes('data-qa="chartering-paused"') && el.innerHTML.includes('Доступ к рабочему месту приостановлен') && el.innerHTML.includes('Ваши записи сохранены'),
   'the page says the access is paused and the records are kept');
-ok(el.innerHTML.includes("openExternalUrlSafe('https://assistant.skipi.app/app/account')"), 'on a computer a button opens the Skipi account in the browser');
+ok(el.innerHTML.includes("openExternalUrlSafe('https://account.skipi.app/app/account')") && !read('dist', 'index.html').includes('assistant.skipi.app/app/account'),
+  'case 379: on a computer a button opens the Skipi account in the browser at account.skipi.app - the old address is gone from the page');
 mobile = true; sandbox.charteringMount(); await tick(); await tick();
 ok(el.innerHTML.includes('data-qa="chartering-paused"') && !el.innerHTML.includes('openExternalUrlSafe'), 'on a phone the same words, without a link out of the app');
 mobile = false;
@@ -210,8 +211,29 @@ ok(/function portsText\(c, side\)/.test(read('dist', 'skipi-chartering.js')) && 
 // Montline 334 / 335 / 658 / 659 (module 1.10.2) 332 (1.11.0) 336 (1.11.1) 749 (1.11.2), 669 and 656 (1.11.3): rates as written, no default source, the board line, the card stays in its section
 {
   const js = read('dist', 'skipi-chartering.js');
-  ok(/var VERSION = '1\.29\.1'/.test(js) && /'website', 'address'/.test(js) && /data-qa="shared-site"/.test(js) && /function sfSaid\(/.test(js) && /'sf', 'sf_unit', 'sf_wog'/.test(js) && /function keepForm\(\)/.test(js) && /var NAMELESS = /.test(js) && /function gearSaid\(p\)/.test(js) && /data-qa="shared-gear"/.test(js) && /function cutNote\(x\)/.test(js) && /x\.enquiry_cut/.test(js) && /function port2ModeHtml\(side\)/.test(js) && /'load_port2_mode', 'discharge_port2_mode'/.test(js) && /function intakeLine\(p\)/.test(js) && /'intake_qty', 'intake_terms'/.test(js) && /function scopeNote\(side, narrow, all\)/.test(js) && /data-qa="peek"/.test(js) && /function gearState\(v\)/.test(js) && /function datesOdd\(p\)/.test(js) && /function addrOf\(to\)/.test(js) && /data-qa="compose-addr"/.test(js) && /data-qa="shared-timed-out"/.test(js) && /scm-m-pos/.test(js) && /clearSearch: function \(board\)/.test(js) && /function qtyText\(c, max\)/.test(js) && /t\('Name not given', 'Имя не указано'\)/.test(js) && /chip\(t\('Ref', 'Номер'\), p\.ref\)/.test(js) && /t\('until ', 'до '\)/.test(js) && !/Choose «Mine»/.test(js) && /subject: sharedSubject\(x, x === state\.cargo\)/.test(js) && /state\.marketRead && !mine\) return esc\(t\('Loading the market…'/.test(js) && /deps\.matchMap\(\{ kind: kind, own: own, ids: ids \}\)/.test(js) && /data-qa="indicative-note"/.test(js) && /Preliminary estimate on the market circulars/.test(js) && /within the upper limit of the cargo/.test(js) && /state\.marketFailed = true/.test(js) && /Nothing matches this search or filter/.test(js) && /newPos: function \(prefill\)/.test(js) && /gearless only/.test(js) && /giurgiuleshti/.test(js) && /'laycan_note'/.test(js) && /Stays in your account only/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
+  ok(/var VERSION = '1\.30\.0'/.test(js) && /function passageMiles\(c, p\)/.test(js) && /function capacityOne\(p\)/.test(js) && /'website', 'address'/.test(js) && /data-qa="shared-site"/.test(js) && /function sfSaid\(/.test(js) && /'sf', 'sf_unit', 'sf_wog'/.test(js) && /function keepForm\(\)/.test(js) && /var NAMELESS = /.test(js) && /function gearSaid\(p\)/.test(js) && /data-qa="shared-gear"/.test(js) && /function cutNote\(x\)/.test(js) && /x\.enquiry_cut/.test(js) && /function port2ModeHtml\(side\)/.test(js) && /'load_port2_mode', 'discharge_port2_mode'/.test(js) && /function intakeLine\(p\)/.test(js) && /'intake_qty', 'intake_terms'/.test(js) && /function scopeNote\(side, narrow, all\)/.test(js) && /data-qa="peek"/.test(js) && /function gearState\(v\)/.test(js) && /function datesOdd\(p\)/.test(js) && /function addrOf\(to\)/.test(js) && /data-qa="compose-addr"/.test(js) && /data-qa="shared-timed-out"/.test(js) && /scm-m-pos/.test(js) && /clearSearch: function \(board\)/.test(js) && /function qtyText\(c, max\)/.test(js) && /t\('Name not given', 'Имя не указано'\)/.test(js) && /chip\(t\('Ref', 'Номер'\), p\.ref\)/.test(js) && /t\('until ', 'до '\)/.test(js) && !/Choose «Mine»/.test(js) && /subject: sharedSubject\(x, x === state\.cargo\)/.test(js) && /state\.marketRead && !mine\) return esc\(t\('Loading the market…'/.test(js) && /deps\.matchMap\(\{ kind: kind, own: own, ids: ids \}\)/.test(js) && /data-qa="indicative-note"/.test(js) && /Preliminary estimate on the market circulars/.test(js) && /within the upper limit of the cargo/.test(js) && /state\.marketFailed = true/.test(js) && /Nothing matches this search or filter/.test(js) && /newPos: function \(prefill\)/.test(js) && /gearless only/.test(js) && /giurgiuleshti/.test(js) && /'laycan_note'/.test(js) && /Stays in your account only/.test(js) && /empty = not stated/.test(js) && !/empty = CQD/.test(js) && /No ships offered yet/.test(js) && /state\.opened\[state\.section\]/.test(js),
     'module 1.11.0: rates kept as written, source chosen by the person, honest board line, a card stays in its section, laycan as written (332), audience before Save (336), gearless only (749), one port one spelling (669), Danube area and spot dates (656); 1.12.0: a new position opens with the ship the home handed over (733); 1.12.1: «up to» quantity is an upper limit (820); 1.12.2: an empty board is read again and an empty list says why (818)');
+}
+// case 673 (CONTRACT v1.30): the match counts the passage to the loading port - the home answers from the same base of ports the map asks
+ok(typeof deps.portCoords === 'function' && /portCoords: charteringMapPortCoords,/.test(read('dist', 'index.html')), '673: the module gets deps.portCoords - the lookup the map already uses');
+// case 670 (Montline 10-11.12.2026): the tiles of the side rail are buttons for a keyboard and a screen reader
+{
+  const page = read('dist', 'index.html');
+  const src = (page.match(/function modTabA11y\(tab\)\{[\s\S]*?\n\}\n/) || [''])[0] + (page.match(/function modTabsA11y\(\)\{[\s\S]*?\n\}\n/) || [''])[0];
+  ok(src.length > 200 && /modTabsA11y\(\);?\s*\}\);|addEventListener\('DOMContentLoaded',modTabsA11y\)/.test(page), '670: the page carries the rail accessibility and runs it at start');
+  const mk = (title, text) => { const a = {}; const t = { title, attrs: a, clicked: 0, setAttribute: (k, v) => { a[k] = v; }, getAttribute: (k) => (k in a ? a[k] : null), removeAttribute: (k) => { delete a[k]; },
+    querySelector: () => (text == null ? null : { textContent: text }), click() { t.clicked += 1; }, closest: () => t }; return t; };
+  const tabs = [mk('Port DB', ''), mk('', 'Bazar'), mk('', null)];
+  const handlers = {}; let observed = null;
+  const bar = { querySelectorAll: () => tabs, addEventListener: (n, f) => { handlers[n] = f; } };
+  const box = { document: { querySelector: (q) => (q === '.modules-bar' ? bar : null) }, window: { MutationObserver: function (f) { observed = f; this.observe = () => {}; } } };
+  try { vm.runInNewContext(src + '\nmodTabsA11y();', box); } catch (e) { ok(false, '670: the rail accessibility runs (' + e.message + ')'); }
+  ok(tabs.every((t) => t.attrs.role === 'button' && t.attrs.tabindex === '0'), '670: every tile of the rail is a button a keyboard can reach');
+  ok(!('aria-label' in tabs[0].attrs) && tabs[1].attrs['aria-label'] === 'Bazar', '670: a tile is named by its title, or by its caption when it has no title');
+  let stopped = 0;
+  if (handlers.keydown) { handlers.keydown({ key: 'Enter', target: tabs[1], preventDefault: () => { stopped += 1; } }); handlers.keydown({ key: ' ', target: tabs[0], preventDefault: () => { stopped += 1; } }); handlers.keydown({ key: 'a', target: tabs[0], preventDefault: () => { stopped += 1; } }); }
+  ok(tabs[1].clicked === 1 && tabs[0].clicked === 1 && stopped === 2, '670: Enter and Space open the tile, other keys do nothing');
+  ok(typeof observed === 'function', '670: tiles added later (role modules, plugins) become buttons too');
 }
 // case 796: the four new methods reach the four native commands, and an id travels as the module gives it
 {
@@ -452,7 +474,7 @@ ok(!/smtp|lettre|send_mail/i.test(rust), 'Skipi itself sends nothing');
 // Owner 22.12.2026: «в Базаре внутри приложения у кораблика видно, сколько у него звёзд, и по нажатию открывается карточка
 // судна»; the brief of the vessel base: «из Базара в карточку и обратно возвращаемся к тому же списку».
 {
-  ok(/var VERSION = '1\.29\.1'/.test(moduleJs) && /deps\.openVessel\(\{ imo: clean\(every\[i\]\.imo\), name: clean\(every\[i\]\.ship_name\), id: every\[i\]\.id, card: !!card \}\)/.test(moduleJs),
+  ok(/var VERSION = '1\.30\.0'/.test(moduleJs) && /deps\.openVessel\(\{ imo: clean\(every\[i\]\.imo\), name: clean\(every\[i\]\.ship_name\), id: every\[i\]\.id, card: !!card \}\)/.test(moduleJs),
     '825: module 1.24.0 names the ship and the record the press came from');
   // case 974 (module 1.24.1): the open card of a position names DWCC on its own line
   ok(/line\('DWCC', num\(p\.dwcc\)/.test(moduleJs), '974: the shipped module shows DWCC in the open card of a position');
