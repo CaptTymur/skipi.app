@@ -429,6 +429,8 @@ pub fn run() {
             commands::crewing_intake::crewing_customer_letter_prepare,
             commands::crewing_contact::open_mailto,
             commands::crewing_compliance::fetch_compliance_profiles,
+            commands::crewing_compliance::fetch_crewing_organisation,
+            commands::crewing_compliance::save_crewing_organisation,
             commands::crewing_compliance::create_compliance_profile,
             commands::crewing_compliance::update_compliance_profile,
             commands::crewing_compliance::archive_compliance_profile,
