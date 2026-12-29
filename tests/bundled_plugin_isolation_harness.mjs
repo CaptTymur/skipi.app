@@ -54,6 +54,8 @@ const FILES = {
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.error('  ✗ ' + m); } };
+// task 149 (owner 28.12.2026: «плашку — в настройки»): the Stack label of the desktop shell does not cover the data; Settings → About names the Stack
+ok(/\.desktop-stack-label \{ display:none; \}/.test(HTML) && !/\.desktop-stack-label \{ position:absolute/.test(HTML) && HTML.includes('stackAboutSummary()'), 'task 149: on a computer the Stack label does not cover the screen — Settings About names the Stack');
 const section = (t) => console.log('\n# ' + t);
 const sha256Text = (s) => createHash('sha256').update(s).digest('hex');
 const tick = () => new Promise((r) => setTimeout(r, 0));

@@ -378,7 +378,8 @@ body.app-starting #hood-tabbar { display:none !important; }
 
 /* App layout */
 .app { display:flex; flex:1; overflow:hidden; position:relative; }
-.desktop-stack-label { position:absolute; right:10px; bottom:8px; z-index:8; max-width:calc(100% - 20px); padding:4px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text2); font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; pointer-events:none; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+/* task 149 (owner 28.12.2026: «плашку — в настройки»): the label covered the data of every desktop screen; the Stack is named in Settings → About (stackAboutSummary). The element stays in the markup for the build checks. */
+.desktop-stack-label { display:none; }
 body.mobile-mode .desktop-stack-label { display:none; }
 .modules-bar { display:flex; align-items:center; height:34px; background:var(--surface); border-bottom:1px solid var(--border); padding:0 8px; gap:2px; flex-shrink:0; }
 .modules-bar .mod-tab { display:flex; align-items:center; justify-content:center; gap:6px; height:26px; min-width:90px; padding:0 12px; border-radius:5px; cursor:pointer; color:var(--text2); font-size:12px; }
