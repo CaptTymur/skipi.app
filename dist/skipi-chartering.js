@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.29.0';
+  var VERSION = '1.29.1';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -2222,10 +2222,12 @@
   // task 149: «Status» said «Enquiry» 21 times — the column is gone, a status that differs stands beside the cargo name.
   // Its place is taken by «From» (who sent the record), shown where the pane has room for it (see the container rule in the
   // styles); a guest is not shown the publisher, so has no such column. In a match the last column is the score, as before.
+  // the unit of a table row is said once, in the head: «50,000 – 60,000 mt» did not fit its column; cubic metres keep their unit
+  function rowQty(c) { return qtyText(c, 40).replace(/^(.*?\d) mt(,|$)/, function (all, figure, rest) { return figure + rest; }); }
   function denseFrom(side) { return !guest() && !(side === 'cargo' ? state.pos : state.cargo); }
   function denseHead(side) {
     var from = denseFrom(side), match = side === 'cargo' ? state.pos : state.cargo;
-    var cols = side === 'cargo' ? [t('Loading', 'Погрузка'), t('Discharging', 'Выгрузка'), t('Cargo', 'Груз'), t('Quantity', 'Количество'), t('Laycan', 'Лейкан'), t('Age', 'Возраст')].concat(match ? [t('Match', 'Совпадение')] : from ? [t('From', 'От')] : [])
+    var cols = side === 'cargo' ? [t('Loading', 'Погрузка'), t('Discharging', 'Выгрузка'), t('Cargo', 'Груз'), t('Quantity, mt', 'Количество, т'), t('Laycan', 'Лейкан'), t('Age', 'Возраст')].concat(match ? [t('Match', 'Совпадение')] : from ? [t('From', 'От')] : [])
       : [t('Ship', 'Судно'), '', t('Open', 'Открыто'), t('Dates', 'Даты'), t('Type', 'Тип'), t('Size', 'Размер'), t('Gear', 'Краны')].concat(match ? [t('Match', 'Совпадение')] : (from ? [t('From', 'От')] : []).concat([t('Age', 'Возраст')]));   // the second column is the drawing of the ship (v1.23)
     var right = side === 'cargo' ? [3, 5] : match ? [5, 7] : [5, cols.length - 1], fromAt = match || !from ? -1 : side === 'cargo' ? 6 : 7;
     return '<div class="scm-dhead scm-d-' + side + (match ? ' scm-d-m' : '') + '" data-qa="dense-head-' + side + '"' + (side === 'fleet' ? ' style="--scm-shipw:' + shipColW + 'px"' : '') + '>'
@@ -2264,7 +2266,7 @@
       var st = (c.status || 'rfq') !== 'rfq' ? cargoStatusName(c.status) : '', gone = !!timedOut(c);   // «Timed out» stands in place of the age, as «Dates passed» of a ship does
       return denseRow({ side: 'cargo', match: !!dm, id: c.id, idArg: idArg(c), qa: 'board-cargo-' + esc(c.id), on: (state.cargo && state.cargo.id === c.id) || (m && state.peeked === c.id), dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), fresh: isFresh(c),
         click: m && state.pos ? "SkipiChartering.peek('cargo'," + idArg(c) + ')' : 'SkipiChartering.open(' + idArg(c) + ')',
-        cells: [[portsText(c, 'load'), 'scm-dc-b'], [portsText(c, 'discharge'), 'scm-dc-b'], [c.cargo_name, '', '', st ? ' <span class="scm-dc-st" data-qa="dense-status-' + esc(c.id) + '">' + esc(st) + '</span>' : ''], [qtyText(c, 40), 'scm-dc-n'], [rowSpan(c.laycan_from, c.laycan_to)], [gone ? t('Timed out', 'Срок истёк') : agoShort(c), 'scm-dc-n scm-dc-age' + (gone ? ' scm-dc-gone' : '')]],
+        cells: [[portsText(c, 'load'), 'scm-dc-b'], [portsText(c, 'discharge'), 'scm-dc-b'], [c.cargo_name, '', '', st ? ' <span class="scm-dc-st" data-qa="dense-status-' + esc(c.id) + '">' + esc(st) + '</span>' : ''], [rowQty(c), 'scm-dc-n'], [rowSpan(c.laycan_from, c.laycan_to)], [gone ? t('Timed out', 'Срок истёк') : agoShort(c), 'scm-dc-n scm-dc-age' + (gone ? ' scm-dc-gone' : '')]],
         last: dm ? dm.last : denseFrom('cargo') ? fromCell(fromName(c)) : '', under: dm ? dm.under : '',
         more: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')) + statChips(c) + chip('', countsText(c)) });
     }
