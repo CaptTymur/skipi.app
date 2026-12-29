@@ -275,6 +275,31 @@ function updateTitlebar(vaultName,accountType){
     }catch(e){}
 }
 document.addEventListener('DOMContentLoaded',function(){updateTitlebar();applyI18nChrome();});
+// Case 670 (Montline 10-11.12.2026): the tiles of the side rail were plain blocks - a screen reader saw a «group», a keyboard
+// could not reach them, and on a computer the caption is hidden. Each tile is a button with a name; Enter and Space open it.
+function modTabA11y(tab){
+    if(!tab||typeof tab.setAttribute!=='function')return;
+    if(tab.getAttribute('role')!=='button'){ tab.setAttribute('role','button'); tab.setAttribute('tabindex','0'); }
+    var cap=typeof tab.querySelector==='function'?tab.querySelector('span'):null, name=String(cap&&cap.textContent||'').trim();
+    if(String(tab.title||'').trim())tab.removeAttribute('aria-label');
+    else if(name&&tab.getAttribute('aria-label')!==name)tab.setAttribute('aria-label',name);
+}
+function modTabsA11y(){
+    var bar=document.querySelector('.modules-bar');
+    if(!bar)return;
+    var all=function(){ Array.prototype.forEach.call(bar.querySelectorAll('.mod-tab'),modTabA11y); };
+    all();
+    if(bar.__a11y)return;
+    bar.__a11y=true;
+    bar.addEventListener('keydown',function(e){
+        if(e.key!=='Enter'&&e.key!==' ')return;
+        var tab=e.target&&typeof e.target.closest==='function'?e.target.closest('.mod-tab'):null;
+        if(!tab||tab!==e.target)return;
+        e.preventDefault(); tab.click();
+    });
+    if(window.MutationObserver)new window.MutationObserver(all).observe(bar,{childList:true,subtree:true,characterData:true});
+}
+document.addEventListener('DOMContentLoaded',modTabsA11y);
 // Early top-level error trap — shows a visible red bar at the top of the
 // window even before the main script block runs or if it fails to parse.
 // Without this, a script error would silently kill all onclick handlers.
@@ -27862,6 +27887,8 @@ function charteringDeps(){
         openMail: function(mail){ return invoke('chartering_open_mail', { mail: mail }); },
         // case 825 (CONTRACT v1.24): the stars of a ship in Bazar and «Vessel card» open its card in Vessel DB
         openVessel: charteringOpenVessel,
+        // case 673 (CONTRACT v1.30): the match counts the passage to the loading port - the base of ports the map asks answers here too
+        portCoords: charteringMapPortCoords,
         api: {
             list: function(){ return invoke('chartering_cargoes'); },
             get: function(id){ return invoke('chartering_cargo', { cargoId: id }); },
@@ -28867,14 +28894,29 @@ function charteringMapMount(){
 function charteringMapPortCoords(name,country){
     var fold=function(v){ return String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); };
     var key=fold(name);
-    if(key.length<3||!window.SKIPI_PORTS_DATA||!window.SkipiPorts||typeof window.SkipiPorts.search!=='function')return null;
+    if(key.length<3)return null;
+    key=CHARTERING_PORT_ALIASES[key]||key;   // case 669: another spelling of the circulars is the same port
     var inCountry=/^[A-Za-z]{2}$/.test(String(country||''));
-    var ports=window.SkipiPorts.search(key,inCountry?{country:country,limit:50}:{limit:200}).filter(function(p){ return p.coords&&p.functions.indexOf('1')>=0; });
+    var ports=!window.SKIPI_PORTS_DATA||!window.SkipiPorts||typeof window.SkipiPorts.search!=='function'?[]
+        :window.SkipiPorts.search(key,inCountry?{country:country,limit:50}:{limit:200}).filter(function(p){ return p.coords&&p.functions.indexOf('1')>=0; });
     var exact=ports.filter(function(p){ return fold(p.nameAscii)===key; });
     var starts=ports.filter(function(p){ return fold(p.nameAscii).indexOf(key)===0; });
     var hit=inCountry?(exact.length?exact[0]:(starts.length===1?starts[0]:null)):(exact.length===1?exact[0]:null);
-    return hit?[hit.coords.lat,hit.coords.lon]:null;
+    if(hit)return [hit.coords.lat,hit.coords.lon];
+    // case 669: a port the base holds without coordinates - its place to the precision of the map
+    var extra=exact.length?null:CHARTERING_PORT_EXTRA[key];
+    return extra&&(!inCountry||String(country).toUpperCase()===extra[0])?[extra[1],extra[2]]:null;
 }
+// Case 669 (Montline 10-19.12.2026): the same tables the showcase of Skipi web keeps (webapp/bazar_public.py: PORT_ALIASES, PORT_EXTRA).
+var CHARTERING_PORT_ALIASES={'constanza':'constanta','constantza':'constanta','bourgas':'burgas','novo':'novorossiysk','giurgiuleshti':'giurgiulesti','giurguleshti':'giurgiulesti',
+    'giurgulesti':'giurgiulesti','el dekhelia':'el dekheila','dekheila':'el dekheila','vizag':'visakhapatnam','n mangalore':'new mangalore','tartus':'tartous','latakia':'lattakia',
+    'odessa':'odesa','yuzhny':'pivdennyi','illichevsk':'chornomorsk','ilyichevsk':'chornomorsk'};
+var CHARTERING_PORT_EXTRA={'poti':['GE',42.15,41.67],'batumi':['GE',41.65,41.63],'burgas':['BG',42.49,27.47],'varna':['BG',43.19,27.92],'kiliya':['UA',45.45,29.27],
+    'braila':['RO',45.27,27.96],'sulina':['RO',45.16,29.65],'bartin':['TR',41.68,32.23],'derince':['TR',40.75,29.82],'nemrut bay':['TR',38.77,26.93],'aliaga':['TR',38.80,26.95],
+    'durres':['AL',41.31,19.45],'koper':['SI',45.55,13.73],'monfalcone':['IT',45.79,13.55],'porto marghera':['IT',45.45,12.25],'ravenna':['IT',44.49,12.28],
+    'marina di carrara':['IT',44.03,10.04],'port said':['EG',31.26,32.30],'damietta':['EG',31.47,31.76],'el dekheila':['EG',31.13,29.80],'abu qir':['EG',31.32,30.07],
+    'lattakia':['SY',35.52,35.77],'tartous':['SY',34.89,35.87],'misurata':['LY',32.37,15.22],'benghazi':['LY',32.11,20.05],'sousse':['TN',35.83,10.64],'skikda':['DZ',36.88,6.90],
+    'annaba':['DZ',36.90,7.77],'bejaia':['DZ',36.75,5.08],'oran':['DZ',35.71,-0.65],'nador':['MA',35.28,-2.93],'safi':['MA',32.30,-9.25],'new mangalore':['IN',12.93,74.82]};
 // A record of the map opens on Bazar: the workplace is shown, and once it has read the market the record is opened.
 // The module is on the screen and has read its records: the root of this screen carries the drawn workplace. Right after
 // charteringGo() from another screen the root is new and empty, while the module still holds the state of its previous
@@ -28909,7 +28951,7 @@ function charteringPausedHtml(offer, st){
         +(offer?charteringStoreHtml(offer)
             :p.button&&!p.done?'<div>'+kept+'</div><div data-qa="chartering-paused-offer" style="margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;">'+(p.note?'<span>'+esc(p.note)+'</span>':'')+p.button+'</div>'
             :'<div>'+(ru?'Ваши записи сохранены. Продолжить можно в аккаунте Skipi на сайте assistant.skipi.app.':'Your records are kept. You can continue from your Skipi account at assistant.skipi.app.')+'</div>')
-        +(isNativeMobile()||(p.button&&!p.done&&!offer)?'':'<div style="margin-top:18px;"><button class="btn btn-outline" data-qa="chartering-open-account" onclick="openExternalUrlSafe(\'https://assistant.skipi.app/app/account\')">'+(ru?'Открыть аккаунт Skipi':'Open Skipi account')+'</button></div>')
+        +(isNativeMobile()||(p.button&&!p.done&&!offer)?'':'<div style="margin-top:18px;"><button class="btn btn-outline" data-qa="chartering-open-account" onclick="openExternalUrlSafe(\'https://account.skipi.app/app/account\')">'+(ru?'Открыть аккаунт Skipi':'Open Skipi account')+'</button></div>')
         +'</div>';
 }
 // [app-store-offer:begin] tasks/035, owner 28.11.2026: on an iPhone the paused page sells the

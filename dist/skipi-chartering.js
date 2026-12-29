@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.29.1';
+  var VERSION = '1.30.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -686,7 +686,7 @@
     } else {
       subject = ('MV ' + clean(x.ship_name) + ' OPEN ' + (clean(x.open_place) || '') + ' ' + span(x.open_from, x.open_to)).replace(/\s+/g, ' ').trim().toUpperCase();
       [['Ship', [clean(x.ship_name), x.imo ? 'IMO ' + x.imo : '', clean(x.ship_type)].filter(Boolean).join(', ')], ['Deadweight', num(x.dwt) ? thousands(num(x.dwt)) + ' mt' : ''],
-        ['DWCC', num(x.dwcc) ? thousands(num(x.dwcc)) + ' mt' : ''], ['Capacity', num(x.capacity) ? thousands(num(x.capacity)) + ' m3' : ''], ['Gear', clean(x.gear)], ['Built / flag', [clean(x.built), clean(x.flag)].filter(Boolean).join(' / ')],
+        ['DWCC', num(x.dwcc) ? thousands(num(x.dwcc)) + ' mt' : ''], ['Capacity', capacityText(x)], ['Gear', clean(x.gear)], ['Built / flag', [clean(x.built), clean(x.flag)].filter(Boolean).join(' / ')],
         ['Open', [clean(x.open_place), span(x.open_from, x.open_to)].filter(Boolean).join(', ')]].forEach(function (r) { if (r[1]) lines.push(r[0] + ': ' + r[1]); });
     }
     return { to: '', subject: subject, body: lines.join('\n') };
@@ -1004,7 +1004,7 @@
   function sharedPosHtml(p, bare) {
     // case 889: on a phone the actions stand right under the title — a long original text does not push them off the screen
     return '<div class="scm-pane scm-card" data-qa="shared-pos">' + sharedHead(posTitle(p)) + (bare ? '' : ownTwinsHtml(p)) + (isPhone() && !bare ? sharedActions(p, 'pos') : '') + shipBox(p) + shipCardLine(p)
-      + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + gearLine(p) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line('DWCC', num(p.dwcc) ? thousands(num(p.dwcc)) + ' mt' : '') + intakeLine(p)
+      + line(t('Reference', 'Номер'), clean(p.ref)) + line(t('IMO / type', 'ИМО / тип'), [p.imo, clean(p.ship_type)].filter(Boolean).join(' / ')) + gearLine(p) + line(t('Deadweight', 'Дедвейт'), num(p.dwt) ? thousands(num(p.dwt)) + ' mt' : '') + line('DWCC', num(p.dwcc) ? thousands(num(p.dwcc)) + ' mt' : '') + intakeLine(p) + line(t('Capacity', 'Вместимость'), capacityText(p))
       + line(t('Open', 'Открыто'), [clean(p.open_place), areaName(p.open_area), span(p.open_from, p.open_to)].filter(Boolean).join(' · '))
       + line(t('Published', 'Опубликовано'), utcMoment(p.listed_at)) + suppliedLine(p) + publisherLine(p) + addrLine(p)
       + (clean(p.enquiry) ? '<div class="scm-block">' + esc(t('Original text', 'Исходный текст')) + '</div>' + enquiryHtml(p, 'pos') : '')
@@ -1905,6 +1905,31 @@
     if (!a) return b;
     return mode === 'or' ? a + t(' or ', ' или ') + b : mode === 'then' ? a + t(', then ', ', затем ') + b : a + ' / ' + b;
   }
+  // Case 673 (Montline 10.12 and 21.12.2026): «open in time» compared two dates and never the sea between them - a ship open
+  // in Oman was «in time» for a cargo in Greece five days later. Where the home knows both ports (deps.portCoords, the base
+  // of ports of Skipi), the passage counts. A straight line is shorter than any sea route, so two figures are kept apart:
+  // what cannot be done even at PASS_FAST knots in a straight line is refused; what is not done at PASS_USUAL knots over a
+  // route PASS_ROUND times the straight line is to confirm. The opening is taken as readiness - nothing is added to it.
+  var PASS_FAST = 14, PASS_USUAL = 11, PASS_ROUND = 1.25;
+  function pointOf(place, country) {
+    var name = clean(place);
+    if (!name || typeof deps.portCoords !== 'function') return null;
+    var got = null;
+    try { got = deps.portCoords(name, clean(country)); if (!got && portOf(name) && portOf(name) !== name.toLowerCase()) got = deps.portCoords(portOf(name), clean(country)); } catch (e) { got = null; }
+    return got && got.length === 2 && isFinite(Number(got[0])) && isFinite(Number(got[1])) && (Number(got[0]) || Number(got[1])) ? { lat: Number(got[0]), lon: Number(got[1]) } : null;
+  }
+  // The distance the ship has to sail to load: to the first loading port, or to the nearer of the two when either will do.
+  function passageMiles(c, p) {
+    var from = pointOf(p.open_place, p.open_country); if (!from) return null;
+    var either = clean(c.load_port2) && clean(c.load_port2_mode) !== 'then';
+    var d = [miles(from, pointOf(c.load_port, c.load_country))].concat(either ? [miles(from, pointOf(c.load_port2, c.load_country))] : []).filter(function (n) { return n !== null; });
+    return d.length ? Math.min.apply(null, d) : null;
+  }
+  function daysApart(a, b) { var n = Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); return isNaN(n) ? null : n; }
+  // Case 835, check 10 (21.12.2026): a refusal by size names the figures - «9,300 mt against 9,800 mt, 500 mt short».
+  function shortBy(has, least) {
+    return t(': ' + thousands(has) + ' mt against ' + thousands(least) + ' mt, ' + thousands(least - has) + ' mt short', ': ' + thousands(has) + ' т против ' + thousands(least) + ' т, не хватает ' + thousands(least - has) + ' т');
+  }
   function match(c, p) {
     // 1.8.0: «check» holds what could not be compared — such a ship (or cargo) is not counted as checked and gets no points for it
     // gap(side, key): «c» — the cargo lacks it, «p» — the position lacks it (case 753: the gap of the open record is said once, above
@@ -1913,8 +1938,8 @@
     function gap(side, key) { var w = gapWord(side, key); if (check.indexOf(w) < 0) check.push(w); (side === 'c' ? gapC : gapP).push(key); }
     var need = c.unit === 'm3' ? 0 : (num(c.qty_max) || num(c.qty_min)), least = c.unit === 'm3' ? 0 : num(c.qty_min), upTo = !least && !!need, dwcc = num(p.dwcc), dwt = num(p.dwt) || dwcc, takes = intakeOf(p);   // case 820: only an upper limit — no least quantity
     if (!need || !dwt) { if (c.unit !== 'm3') { why.push(t('size not compared', 'размер не сравнивался')); if (!need) gap('c', 'size'); if (!dwt) gap('p', 'size'); } }
-    else if (dwt < least) { fit = false; why.push(t('deadweight too small', 'мало дедвейта')); }
-    else if (dwcc && dwcc < least) { fit = false; why.push(t('DWCC too small', 'мала чистая грузоподъёмность (DWCC)')); }
+    else if (dwt < least) { fit = false; why.push(t('deadweight too small', 'мало дедвейта') + shortBy(dwt, least)); }
+    else if (dwcc && dwcc < least) { fit = false; why.push(t('DWCC too small', 'мала чистая грузоподъёмность (DWCC)') + shortBy(dwcc, least)); }
     else if (!dwcc && num(p.intake_qty) && num(p.intake_qty) < least) {   // case 835: the condition may not apply to this cargo — check, do not refuse
       why.push(t('conditional intake about ' + thousands(num(p.intake_qty)) + ' mt — check it covers the minimum', 'загрузка с условием около ' + thousands(num(p.intake_qty)) + ' т — проверьте, возьмёт ли минимум'));
       gap('p', 'intake');
@@ -1997,12 +2022,23 @@
     var lf = c.laycan_from || c.laycan_to, lt = c.laycan_to || c.laycan_from, of = p.open_from || p.open_to, ot = p.open_to || p.open_from;
     // Case 656: a «spot» cargo has no dates (case 454) — it is compared with the next 10 days; a later ship ranks lower, not out.
     var spot = spotCargo(c), today = nowLocal().slice(0, 10);
+    var nm = passageMiles(c, p);   // case 673: null - the home does not know one of the two ports
     if (datesOdd(p)) { why.push(t('open dates contradict each other — to confirm', 'даты открытия противоречат друг другу — уточнить')); gap('p', 'dates'); }
     else if (spot && of) {
       if (of <= addDays(today, 10)) { score += 30; why.push(t('opens within 10 days — taken as in time for a spot cargo; the date is to be agreed', 'открывается в ближайшие 10 дней — принято как «успевает» к спотовому грузу; дату согласовать')); }
       else { score += 5; why.push(t('opens later than 10 days from today — late for a spot cargo', 'открывается позже чем через 10 дней — поздно для спотового груза')); }
     } else if (!lf || !of) { why.push(t('dates not compared', 'даты не сравнивались')); if (!lf && !spot) gap('c', 'dates'); if (!of) gap('p', 'dates'); }
     else if (c.laycan_to && of > lt) { fit = false; why.push(t('opens after the laycan', 'открывается после лейкана')); }
+    else if (c.laycan_to && nm !== null && daysApart(of, lt) !== null && nm / (PASS_FAST * 24) > daysApart(of, lt) + 1) {
+      fit = false;
+      why.push(t('cannot reach the loading port by the end of the laycan: about ' + thousands(Math.round(nm)) + ' nm, at least ' + Math.ceil(nm / (PASS_FAST * 24)) + ' days of passage',
+        'не успевает в порт погрузки к концу лейкана: около ' + thousands(Math.round(nm)) + ' миль, переход не меньше ' + Math.ceil(nm / (PASS_FAST * 24)) + ' суток'));
+    }
+    else if (c.laycan_to && nm !== null && daysApart(of, lt) !== null && nm * PASS_ROUND / (PASS_USUAL * 24) > daysApart(of, lt) + 1) {
+      score += 10; gap('p', 'passage');
+      why.push(t('opens before the laycan ends, but a passage of about ' + thousands(Math.round(nm)) + ' nm in a straight line takes about ' + Math.ceil(nm * PASS_ROUND / (PASS_USUAL * 24)) + ' days at ' + PASS_USUAL + ' knots — arrival to confirm',
+        'открывается до конца лейкана, но переход около ' + thousands(Math.round(nm)) + ' миль по прямой — это около ' + Math.ceil(nm * PASS_ROUND / (PASS_USUAL * 24)) + ' суток на ' + PASS_USUAL + ' узлах — приход уточнить'));
+    }
     else if (ot < addDays(lf, -21)) { score += 10; why.push(t('open long before the laycan', 'открыто задолго до лейкана') + betweenText(p, lf)); }
     else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану') + betweenText(p, lf)); }
     // case 774: a port counts only when both sides name a port; an area alone is «same area, port to be confirmed»
@@ -2011,6 +2047,13 @@
     var lp2 = either ? portOf(c.load_port2) : '', h2 = either ? hops(areaOfText(c.load_port2), p.open_area || areaOfText(p.open_place)) : -1;
     if (h2 >= 0 && (h < 0 || h2 < h)) h = h2;   // case 752: the nearer of the two loading ports, when either will do
     if (samePort(lp, op) || (lp2 && samePort(lp2, op))) { score += 40; why.push(t('open at the loading port', 'открыто в порту погрузки')); }
+    else if (h < 0 && nm !== null) {   // case 673: the record carries no area, but both ports are known - the distance says where the ship is
+      var n = thousands(Math.round(nm));
+      if (nm <= 300) { score += 30; why.push(t('about ' + n + ' nm from the loading port', 'около ' + n + ' миль до порта погрузки')); }
+      else if (nm <= 800) { score += 25; why.push(t('about ' + n + ' nm from the loading port', 'около ' + n + ' миль до порта погрузки')); }
+      else if (nm <= 1500) { score += 10; why.push(t('about ' + n + ' nm from the loading port', 'около ' + n + ' миль до порта погрузки')); }
+      else why.push(t('far from the loading port: about ' + n + ' nm', 'далеко от порта погрузки: около ' + n + ' миль'));
+    }
     else if (h < 0) { why.push(t('area not set', 'район не указан')); if (!(c.load_area || areaOfText(c.load_port))) gap('c', 'place'); if (!(p.open_area || areaOfText(p.open_place))) gap('p', 'place'); }
     else if (h === 0) { score += 30; why.push(lp && op ? t('same area', 'тот же район') : t('same area, port to be confirmed', 'тот же район, порт уточняется')); }
     else if (h === 1) { score += 25; why.push(t('neighbouring area', 'соседний район')); }
@@ -2046,6 +2089,9 @@
     return out;
   }
   // Case 677: by default only what passed the checks; «To confirm» (with what is missing) and «Excluded» (with the reason) apart.
+  // Case 1020 (Montline, 28.12.2026): a figure the letter gave in cubic feet was shown as cubic metres in the row of Fleet and in
+  // the circular - 35 times the ship. Every place that prints a capacity takes its measure from the record.
+  function capacityOne(p) { var g = num(p.capacity); return g ? thousands(g) + (p.capacity_unit === 'cbft' ? ' cbft' : ' m3') : ''; }
   function capacityText(p) {
     var u = p.capacity_unit === 'cbft' ? ' cbft' : ' m3', g = num(p.capacity), b = num(p.capacity_bale);
     if (!b) return g ? thousands(g) + u : '';   // one figure reads as before
@@ -2057,7 +2103,7 @@
   function gapWord(side, key) {
     if (key.indexOf('fit:') === 0) return fitNames(key.slice(4));
     return ({ size: side === 'c' ? t('quantity', 'количество') : t('size', 'размер'), dwcc: 'DWCC', intake: t('intake conditions', 'условия загрузки'), type: t('ship type', 'тип судна'),
-      gear: t('gear', 'краны'), volume: t('volume', 'объём'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
+      gear: t('gear', 'краны'), volume: t('volume', 'объём'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), passage: t('time of passage', 'время перехода'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
   }
   function askOf(m) { return m.ask || m.check || []; }
   // v1.13 (case 830, owner 17.12.2026): a record kept only in the account is a trial — the list under it is an estimate
@@ -2290,7 +2336,7 @@
           + statChips(p) + (dm ? '' : times) });
     }
     return cardRow({ qa: 'board-pos-' + esc(p.id), on: (state.pos && state.pos.id === p.id) || (m && state.peeked === p.id), dim: circ() ? pubState(p) !== 'live' : posStale(p), pub: pubState(p) === 'live', ring: ageRing(p), ago: ageText(p), fresh: isFresh(p), click: m && state.cargo ? "SkipiChartering.peek('pos'," + idArg(p) + ')' : 'SkipiChartering.openPos(' + idArg(p) + ')',
-      title: posTitle(p), icon: shipIcon(p, 'mini') + shipStars(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), sizeTxt(p), num(p.capacity) ? thousands(num(p.capacity)) + ' m3' : '', clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
+      title: posTitle(p), icon: shipIcon(p, 'mini') + shipStars(p), sub: [p.imo ? 'IMO ' + p.imo : '', posType(p), sizeTxt(p), capacityOne(p), clean(p.gear), clean(p.built)].filter(Boolean).join(' · '),
       chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip(t('Ref', 'Номер'), p.ref) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine')) + statChips(p)
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length
@@ -2464,7 +2510,11 @@
       + '<button type="button" class="scm-add" data-qa="item-add" title="' + esc(t('Add', 'Добавить')) + '" onclick="SkipiChartering.newItem()">+ ' + esc(ru() ? K.one[1] : K.one[0]) + '</button></div><div class="scm-thead scm-tr-4">';
     K.cols.forEach(function (c) { left += th(ru() ? c[1] : c[0], ru() ? c[3] : c[2]); });
     left += '</div>';
-    if (!rows.length) left += '<div class="scm-note" data-qa="items-empty">' + esc(t('Nothing here yet. Press + to add.', 'Здесь пока пусто. Нажмите +, чтобы добавить.')) + '</div>';
+    // Case 670 (Montline, 10.12.2026): an empty «Mail» read as a broken inbox - it is the record of the letters written from Skipi.
+    if (!rows.length) left += '<div class="scm-note" data-qa="items-empty">' + esc(kind === 'mails' && !q
+      ? t('Letters you write from Skipi are kept here: a letter opens in your mail program, a copy stays in this list. Incoming mail is not shown. Press + to write one.',
+        'Здесь хранятся письма, написанные из Skipi: письмо открывается в вашей почтовой программе, копия остаётся в этом списке. Входящая почта здесь не показывается. Нажмите +, чтобы написать письмо.')
+      : t('Nothing here yet. Press + to add.', 'Здесь пока пусто. Нажмите +, чтобы добавить.')) + '</div>';
     rows.forEach(function (x) { left += kindRow(kind, x, 'item-' + esc(x.id), 'SkipiChartering.openItem(' + Number(x.id) + ')', state.item && state.item.id === x.id); });
     left += '</div>';
     var right;
@@ -2857,6 +2907,7 @@
     portOf: portOf,
     calcResult: calcResult,
     recapText: recapText,
+    circularMail: circularMail,
     mount: function (container, d) {
       root = container; deps = d || {}; state.dense = denseLoad(); state.split = splitLoad(); state.suitView = suitViewLoad();
       if (state.view !== 'ready') state.view = 'loading';
