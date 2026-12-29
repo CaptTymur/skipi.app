@@ -173,6 +173,7 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   ok(/^No suitable open ships on Bazar right now\. Your cargo stays on Bazar for 96 hours/.test(fcount()) && list() === '', '827: no match is said plainly');
   // case 886 (1.4.0): inside the panel of matches — no title, no «Back» or «Whole market», the record is not called «your»
   M.mount(rootEl, { ...deps, embedded: true, focus: { kind: 'cargo', own: { id: 'm1', cargo_name: 'Wheat', load_port: 'Atlantis', discharge_port: 'Alexandria' }, ids: ['m8', 'm9'] } }); await tick();
+  ok(!rootEl.innerHTML.includes('chmap-filter-btn'), 'task 149: inside the panel of matches the map has no «List» button of its own — the panel has the switch «List / Map»');
   ok(rootEl.innerHTML.includes('data-qa="chmap-focus"') && !/Matches for your/.test(rootEl.innerHTML) && !rootEl.innerHTML.includes('chmap-focus-back') && !rootEl.innerHTML.includes('chmap-focus-all')
     && /An estimate, not confirmed offers/.test(rootEl.innerHTML), '886: inside the panel the map keeps only the count and the note');
   ok(fcount() === 'Suitable open ships: 2 · not on the map (port unknown): 1 — see the list The loading port of this cargo is not on the map.', '886: a market record is «this», not «your» — ' + fcount());
@@ -239,7 +240,7 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   M.search(''); M.age(''); M.show('cargo', false); M.show('ships', true); M.sizeReset();
   ok(list().includes('Name not given · open hatch · 3500 dwt') && !/>open hatch · 3500 dwt</.test(list()), '871: a ship without a name says so, its type follows as a particular');
   ok(!list().includes('SUBS') && count().startsWith('Cargo 0 · ships 3'), '870: a ship on subjects is not among the open ships — ' + count());
-  ok(M.VERSION === '1.4.2', 'the map is 1.4.2');
+  ok(M.VERSION === '1.4.3', 'the map is 1.4.3');
   // case 752 (owner 20.12.2026): the second port of a side keeps its meaning on the map — «or» / «then»; not said — «A / B»
   const fdeps = (focus) => ({ ...deps, focus, back: () => {} });
   M.mount(rootEl, fdeps({ kind: 'cargo', own: { id: 13, cargo_name: 'Steel', qty_min: '6000', unit: 'mt', load_port: 'Constanta', load_port2: 'Varna', load_port2_mode: 'then',

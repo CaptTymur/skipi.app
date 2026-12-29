@@ -365,7 +365,9 @@
   }
   function html() {
     if (st.state === 'failed') return '<div class="chmap-note" data-qa="chmap-failed">' + esc(t('The map could not read the market. Check the connection and open it again.', 'Карта не смогла прочитать рынок. Проверьте связь и откройте её ещё раз.')) + '</div>';
-    return (st.focus ? '<div class="chmap-col">' + focusHtml() : '') + '<div class="chmap-shell"><button type="button" class="chmap-filter-btn" data-qa="chmap-filter-btn" onclick="SkipiCharteringMap.toggleFilters()">' + esc(st.focus ? t('List', 'Список') : t('Filters', 'Фильтры')) + '</button>'
+    return (st.focus ? '<div class="chmap-col">' + focusHtml() : '') + '<div class="chmap-shell">'
+      // task 149: inside the panel of matches the panel itself has the switch «List / Map» — a second «List» on the map is not drawn
+      + (st.focus && st.embedded ? '' : '<button type="button" class="chmap-filter-btn" data-qa="chmap-filter-btn" onclick="SkipiCharteringMap.toggleFilters()">' + esc(st.focus ? t('List', 'Список') : t('Filters', 'Фильтры')) + '</button>')
       // case 919 (owner 20.12.2026): on a phone the open panel covered the map and its «Filters» button — its own close
       // button stands first in it and sticks to its top however long the list is (shown only where the panel slides in)
       + '<div class="chmap-side" id="chmap-side" data-qa="chmap-side"><button type="button" class="chmap-side-close" data-qa="chmap-side-close" aria-label="' + esc(t('Close the filters', 'Закрыть фильтры')) + '" onclick="SkipiCharteringMap.closeFilters()">'
@@ -567,7 +569,7 @@
 
   var watcher = null;
   window.SkipiCharteringMap = {
-    VERSION: '1.4.2',
+    VERSION: '1.4.3',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
