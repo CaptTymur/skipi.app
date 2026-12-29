@@ -601,6 +601,15 @@
       sizePaint(); redraw();
     },
     sizeReset: function () { st.size = [0, SIZE_STEPS.length - 1]; sizePaint(true); redraw(); },
+    // case 1019: the showcase carries the range to the List and back — in tons, 0 or empty means «no limit». A range of
+    // the List is widened to the steps of the scale: nothing the List shows is hidden on the map.
+    sizeTons: function () { var lo = SIZE_STEPS[st.size[0]], hi = SIZE_STEPS[st.size[1]]; return [lo, hi === Infinity ? 0 : hi]; },
+    sizeFromTons: function (lo, hi) {
+      var max = SIZE_STEPS.length - 1, a = 0, b = max, i; lo = tons(lo); hi = tons(hi);
+      if (lo !== null) for (i = 0; i < max; i++) if (SIZE_STEPS[i] <= lo) a = i;
+      if (hi !== null) for (i = max; i > 0; i--) if (SIZE_STEPS[i] >= hi) b = i;
+      st.size = [a, Math.max(a, b)]; sizePaint(true); redraw();
+    },
     toggleFilters: function () { var side = el('chmap-side'); if (side && side.classList) side.classList.toggle('open'); },
     // case 919: back to the map — the filters stay as they are, nothing is drawn anew
     closeFilters: function () { var side = el('chmap-side'); if (side && side.classList) side.classList.remove('open'); },

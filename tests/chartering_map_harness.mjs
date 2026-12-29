@@ -214,6 +214,17 @@ ok(/function charteringMapOpen\(kind,id\)\{[\s\S]*?charteringGo\('bazar'\);[\s\S
   ok(M._qty({ qty_min: '50000', qty_max: '60000', unit: 'mt' }) === '50,000 – 60,000 mt' && M._qty({ qty_max: '6000', unit: 'mt' }) === 'up to 6,000 mt'
     && M._qty({ qty_min: '3000', qty_max: '3000' }) === '3,000 mt' && M._qty({ qty_min: '900', unit: 'm3' }) === '900 m3' && M._qty({}) === '',
     '1019: a lot given as a range reads with both its ends on the map, an upper limit alone reads «up to»');
+  M.size(1, 22); M.size(0, 0); M.size(0, 19); M.size(1, 20);
+  ok(same(M.sizeTons(), [50000, 60000]), '1019: the range goes to the List in tons — ' + M.sizeTons());
+  M.sizeFromTons('57000', '57,000');
+  ok(same(M.sizeTons(), [50000, 60000]) && text() === 'Size: 50,000 – 60,000 t', '1019: a range from the List is widened to the steps of the scale, nothing the List shows is hidden');
+  M.sizeFromTons('', '4200');
+  ok(same(M.sizeTons(), [0, 5000]) && text() === 'Size: up to 5,000 t' && count().startsWith('Cargo 2 · ships 1'), '1019: an upper limit alone — ' + count());
+  M.sizeFromTons('100000', '');
+  ok(same(M.sizeTons(), [80000, 0]) && text() === 'Size: from 80,000 t', '1019: above the scale — its last step, no upper limit');
+  M.sizeFromTons('', '');
+  ok(same(M.sizeTons(), [0, 0]) && text() === 'Size: any' && node('chmap-size-reset').style.display === 'none', '1019: an empty range from the List clears the range of the map');
+  M.size(0, 12); M.size(1, 12);
   M.sizeReset();
   ok(text() === 'Size: any' && node('chmap-size-reset').style.display === 'none' && count().startsWith('Cargo 3 · ships 2'), '836: Reset brings everything back');
   ok(/\.chmap-size-range::-webkit-slider-thumb \{[^}]*pointer-events:auto/.test(read('dist', 'chartering-map.css')) && /\.chmap-size-range \{[^}]*pointer-events:none/.test(read('dist', 'chartering-map.css')),
