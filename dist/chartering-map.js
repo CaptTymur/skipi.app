@@ -217,7 +217,13 @@
     var h = Math.max(0, (Date.now() - at) / HOUR);
     return h < 1 ? Math.round(h * 60) + t(' min', ' мин') : h < 24 ? Math.round(h) + t(' h', ' ч') : Math.round(h / 24) + t(' d', ' д');
   }
-  function qty(c) { var n = Number(String(c.qty_min || '').replace(/[\s,]/g, '')); return isFinite(n) && n > 0 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ' + (c.unit === 'm3' ? 'm3' : 'mt') : ''; }
+  // case 1019: a lot of 50,000 – 60,000 t read «50,000 mt» on the map — both ends are said, an upper limit alone reads «up to»
+  function qty(c) {
+    var a = tons(c.qty_min), b = tons(c.qty_max), u = c.unit === 'm3' ? 'm3' : 'mt';
+    if (a === null && b === null) return '';
+    if (a === null) return t('up to ', 'до ') + sizeNum(b) + ' ' + u;
+    return (b !== null && b !== a ? sizeNum(a) + ' – ' + sizeNum(b) : sizeNum(a)) + ' ' + u;
+  }
   function cargoTitle(c) { return [c.cargo_name || t('Cargo', 'Груз'), qty(c)].filter(Boolean).join(' · '); }
   // 1.3.3 (case 752, owner 20.12.2026): a second port of a side keeps its meaning, the same words as the board —
   // «or» (either), «then» (both, in turn), not said — «A / B»; the same port twice is named once.
@@ -561,7 +567,7 @@
 
   var watcher = null;
   window.SkipiCharteringMap = {
-    VERSION: '1.4.1',
+    VERSION: '1.4.2',
     // deps: market() → Promise {cargoes, positions}; lang(); open(kind, id) — show the record on Bazar;
     // portCoords(name, country) → [lat, lon] | null — optional, for the ports the table does not know
     mount: function (container, d) {
@@ -595,6 +601,15 @@
       sizePaint(); redraw();
     },
     sizeReset: function () { st.size = [0, SIZE_STEPS.length - 1]; sizePaint(true); redraw(); },
+    // case 1019: the showcase carries the range to the List and back — in tons, 0 or empty means «no limit». A range of
+    // the List is widened to the steps of the scale: nothing the List shows is hidden on the map.
+    sizeTons: function () { var lo = SIZE_STEPS[st.size[0]], hi = SIZE_STEPS[st.size[1]]; return [lo, hi === Infinity ? 0 : hi]; },
+    sizeFromTons: function (lo, hi) {
+      var max = SIZE_STEPS.length - 1, a = 0, b = max, i; lo = tons(lo); hi = tons(hi);
+      if (lo !== null) for (i = 0; i < max; i++) if (SIZE_STEPS[i] <= lo) a = i;
+      if (hi !== null) for (i = max; i > 0; i--) if (SIZE_STEPS[i] >= hi) b = i;
+      st.size = [a, Math.max(a, b)]; sizePaint(true); redraw();
+    },
     toggleFilters: function () { var side = el('chmap-side'); if (side && side.classList) side.classList.toggle('open'); },
     // case 919: back to the map — the filters stay as they are, nothing is drawn anew
     closeFilters: function () { var side = el('chmap-side'); if (side && side.classList) side.classList.remove('open'); },
@@ -631,6 +646,6 @@
     back: function () { if (st.focus && typeof deps.back === 'function') deps.back(st.focus.kind, st.focus.own); },
     open: function (kind, id) { if (typeof deps.open === 'function') deps.open(kind === 'cargo' ? 'cargo' : 'ship', id); },
     // for tests and for the home: the pure parts
-    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _clusters: clusters, _clusterTitle: clusterTitle, _clusterHtml: clusterHtml, _sizeOf: sizeOf, _sizeText: sizeText, _state: st
+    _portCoords: portCoords, _tableCoords: tableCoords, _areaCoords: areaCoords, _flowColor: flowColor, _flows: flows, _clusters: clusters, _clusterTitle: clusterTitle, _clusterHtml: clusterHtml, _sizeOf: sizeOf, _qty: qty, _sizeText: sizeText, _state: st
   };
 })();
