@@ -1096,7 +1096,7 @@ section('hidden-but-alive: Assistant (owner 12.10, решение 1054) — the 
   ok(hb.sandbox.mobileView === 'assistant', "mobileShow('assistant') still switches the view");
   ok(html.includes('skipi-assistant-consent') && /function _showAssistantConsent\(/.test(html),
     'the consent gate and its storage key are untouched');
-  ok(/https:\/\/assistant\.skipi\.app\/register/.test(html), 'the SaaS side is untouched — the register route still points at assistant.skipi.app');
+  ok(/https:\/\/account\.skipi\.app\/register/.test(html), 'the SaaS side is untouched — the register route points at the account site (account.skipi.app since case 403)');
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + `: ${pass} passed, ${fail} failed`);

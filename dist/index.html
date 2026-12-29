@@ -18916,11 +18916,11 @@ async function openExternalUrlSafe(url){
 }
 async function openRegisterPage(){
     // Registration is reused as-is on the web — open it in the system browser.
-    return openExternalUrlSafe('https://assistant.skipi.app/register');
+    return openExternalUrlSafe('https://account.skipi.app/register');
 }
 async function openForgotPasswordPage(){
     // Password recovery is reused as-is on the web, like registration.
-    return openExternalUrlSafe('https://assistant.skipi.app/reset');
+    return openExternalUrlSafe('https://account.skipi.app/reset');
 }
 async function appLogoutToGate(){
     resetProfilePilot();
@@ -29120,7 +29120,7 @@ function charteringPausedHtml(offer, st){
     return '<div class="role-stub" data-qa="chartering-paused"><h2>'+(ru?'Доступ к рабочему месту приостановлен':'Access to the workplace is paused')+'</h2>'
         +(offer?charteringStoreHtml(offer)
             :p.button&&!p.done?'<div>'+kept+'</div><div data-qa="chartering-paused-offer" style="margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;">'+(p.note?'<span>'+esc(p.note)+'</span>':'')+p.button+'</div>'
-            :'<div>'+(ru?'Ваши записи сохранены. Продолжить можно в аккаунте Skipi на сайте assistant.skipi.app.':'Your records are kept. You can continue from your Skipi account at assistant.skipi.app.')+'</div>')
+            :'<div>'+(ru?'Ваши записи сохранены. Продолжить можно в аккаунте Skipi на сайте account.skipi.app.':'Your records are kept. You can continue from your Skipi account at account.skipi.app.')+'</div>')
         +(isNativeMobile()||(p.button&&!p.done&&!offer)?'':'<div style="margin-top:18px;"><button class="btn btn-outline" data-qa="chartering-open-account" onclick="openExternalUrlSafe(\'https://account.skipi.app/app/account\')">'+(ru?'Открыть аккаунт Skipi':'Open Skipi account')+'</button></div>')
         +'</div>';
 }

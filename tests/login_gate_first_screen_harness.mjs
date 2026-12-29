@@ -213,7 +213,12 @@ if (init !== null) {
   ok((initCode.match(/loadVault\(/g) || []).length === 2, 'G8: init() hands a vault to loadVault() from EXACTLY two sites (remembered + recent) — a third, unguarded one would bypass the fork');
   ok((initCode.match(/_efEntryHere\(\)\s*&&\s*!\s*\(\s*await\s+_hasLoginToken\(\)\s*\)/g) || []).length === 2, 'G8: BOTH loadVault() sites in init() sit behind the same no-session guard');
 }
-ok((html.match(/'https:\/\/assistant\.skipi\.app\/register'/g) || []).length === 1, 'G7: exactly one Register URL literal in dist (the fork reuses openRegisterPage)');
+ok((html.match(/'https:\/\/account\.skipi\.app\/register'/g) || []).length === 1, 'G7: exactly one Register URL literal in dist (the fork reuses openRegisterPage)');
+// case 403 (first-login walk on the 0.4.236 candidate, 29.12.2026): the site for a person is account.skipi.app (canon 13) —
+// Register, Forgot password and the paused-workplace line no longer send a new user to the old assistant.skipi.app address
+ok(!/'https:\/\/assistant\.skipi\.app\/(register|reset)'/.test(html) && (html.match(/'https:\/\/account\.skipi\.app\/reset'/g) || []).length === 1,
+  'case 403: Register and Forgot password open account.skipi.app, the old address is gone from both doors');
+ok(!/на сайте assistant\.skipi\.app|account at assistant\.skipi\.app/.test(html), 'case 403: the paused-workplace line names account.skipi.app');
 ok(/openRegisterPage\(\)/.test(fnBody(html, 'entryForkRegister') || ''), 'G7: the Register door calls openRegisterPage()');
 ok(/_efGateClosed\(\)/.test(fnBody(html, 'hideLoginGate') || ''), 'G7: hideLoginGate() hides the JS «← Back» link + consumes the fork history marker');
 ok(/history\.pushState\(\s*\{\s*skipiEntryFork\s*:\s*true\s*\}/.test(fnBody(html, 'entryForkSignIn') || ''), 'G7: the Sign in door pushes ONE distinct history marker (skipiEntryFork)');
