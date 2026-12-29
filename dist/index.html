@@ -4593,7 +4593,7 @@ async function notifSeaSync(){
 // worked out on this device from the draft and the vault as they are now — nothing is stored on the server and no letter is
 // sent. Once: the three days count from the first «Later» (saving the draft again does not start them anew), and a row that
 // was tapped is not raised again. A contract that has a review, or a draft that is gone, has no row.
-var _notifCrv=[], CRV_REMIND_MS=3*86400000;
+var _notifCrv=[], CRV_REMIND_MS=3*86400000, CRV_INVITE_MS=730*86400000;
 function crvBellItems(){ return _notifCrv.slice(); }
 async function notifCrvCheck(){
     var rows=[];
@@ -4607,6 +4607,16 @@ async function notifCrvCheck(){
                 if(!isFinite(first)||first<=0||now-first<CRV_REMIND_MS)return;
                 rows.push({id:'crv:'+e.id+':'+first,kind:'crv',at:new Date(first+CRV_REMIND_MS).toISOString().slice(0,19),work_id:String(e.id),vessel:String(e.vessel_name||'').trim(),seen:false});
             });
+            // Case 315 (owner 28.11.2026; «напоминание „оцените своё судно“ в колокольчике»): one invitation - the newest
+            // contract that is finished (signed off, not more than two years ago), has an IMO number and has no review. While a
+            // review of it is begun nothing is asked (the draft has its own reminder above). The ship the seafarer is aboard now is not asked about yet.
+            var today=new Date(now).toISOString().slice(0,10), floor=new Date(now-CRV_INVITE_MS).toISOString().slice(0,10);
+            var due=(Array.isArray(w)?w:[]).filter(function(e){
+                var off=String(e&&workDateValue(e,'sign_off')||'').slice(0,10);
+                return e&&e.id!==undefined&&e.id!==null&&/^\d{4}-\d{2}-\d{2}$/.test(off)&&off<=today&&off>=floor&&normalizeImo(e.imo)
+                    &&!(typeof vesselReviewHasLocal==='function'?vesselReviewHasLocal(e):!!e.local_review);
+            }).sort(function(a,b){ return String(workDateValue(b,'sign_off')).localeCompare(String(workDateValue(a,'sign_off'))); })[0];
+            if(due&&!crvHasDraft(due.id))rows.push({id:'rate:'+due.id,kind:'crv',invite:true,at:String(workDateValue(due,'sign_off')).slice(0,10)+'T00:00:00',work_id:String(due.id),vessel:String(due.vessel_name||'').trim(),seen:false});
         }
     }catch(e){ rows=[]; }   // the vault could not be read: nothing is said
     _notifCrv=rows;
@@ -5124,6 +5134,11 @@ function notifItemHtml(x,seen){
         // case 930: Apply needs one sea-service record
         title=notifT('Add your sea service to apply for jobs.','Добавьте стаж, чтобы откликаться на вакансии.');
         act=btn('notif-sea','sea','','',notifT('Add sea service','Добавить стаж'));
+    }else if(x.kind==='crv'&&x.invite){
+        // case 315: the last finished contract has no review yet
+        title=x.vessel?notifT('How was '+x.vessel+'? Rate your ship.','Как вам '+x.vessel+'? Оцените своё судно.'):notifT('Rate your last ship.','Оцените своё последнее судно.');
+        sub=notifT('Two minutes. Crews choosing a contract read these marks.','Две минуты. Эти оценки читают экипажи, выбирая контракт.');
+        act=btn('notif-crv','crv',x.work_id,x.vessel||'',notifT('Rate the ship','Оценить судно'));
     }else if(x.kind==='crv'){
         // case 970, slice D: a review put off three days ago and still not sent
         title=x.vessel?notifT('Your review of '+x.vessel+' is not sent yet.','Отзыв о судне '+x.vessel+' ещё не отправлен.'):notifT('Your review of the vessel is not sent yet.','Отзыв о судне ещё не отправлен.');

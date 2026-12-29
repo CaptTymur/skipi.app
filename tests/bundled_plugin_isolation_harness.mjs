@@ -11469,6 +11469,44 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   n = await s.notifRefresh();
   ok(crvOf(n).length === 0, '970 D: another profile type gets no such row');
   s.currentAccountType = 'seafarer'; s.localStorage.removeItem(key);
+
+  section('case 315 — «rate your ship»: one invitation in the bell for the last finished contract without a review');
+  // Owner 28.11.2026: «модуль база судов оживёт и моряки станут активно давать обратную связь»; the note of 08.12.2026: «Не сделано:
+  // напоминание „оцените своё судно“ в колокольчике». Worked out on the device from the vault, like the row above.
+  const iso = (ago) => new Date(Date.now() - ago * DAY).toISOString().slice(0, 10);
+  work = [{ id: 7, vessel_name: 'TRADER', imo: '9074729', sign_on: iso(200), sign_off: iso(20) }, { id: 8, vessel_name: 'OLDER', imo: '9321483', sign_on: iso(500), sign_off: iso(300) },
+    { id: 9, vessel_name: 'ABOARD NOW', imo: '9305623', sign_on: iso(10) }];
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 1 && crvOf(n)[0].invite === true && crvOf(n)[0].work_id === '7' && n.unread === 1,
+    '315: one invitation - for the newest FINISHED contract; the ship the seafarer is aboard now is not asked about yet - ' + JSON.stringify(crvOf(n).map((x) => x.work_id)));
+  const inviteCard = s.notifItemHtml(crvOf(n)[0], n.seen_at);
+  ok(inviteCard.includes('How was TRADER? Rate your ship.') && /data-qa="notif-crv"[^>]*>Rate the ship</.test(inviteCard) && !inviteCard.includes('is not sent yet'),
+    '315: the row asks about the ship by name and carries «Rate the ship»');
+  s.getUiLang = () => 'ru';
+  ok(s.notifItemHtml(crvOf(n)[0], n.seen_at).includes('Как вам TRADER? Оцените своё судно.') && />Оценить судно</.test(s.notifItemHtml(crvOf(n)[0], n.seen_at)), '315: the same in Russian');
+  s.getUiLang = keepLang;
+  const inviteKey = s.notifKey(crvOf(n)[0]);
+  const read315 = s.notifReadSet(); read315[inviteKey] = 1; s.notifReadKeep(read315);
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 1 && s.notifKey(crvOf(n)[0]) === inviteKey && n.unread === 0, '315: a row that was tapped is not raised again, and the next sign-in does not double it');
+  const opened315 = []; s.contractReviewOpen = async (id) => { opened315.push(id); };
+  s.notifAct(null, 'crv', '7', 'TRADER'); await efSettle();
+  ok(opened315.length === 1 && opened315[0] === 7, '315: «Rate the ship» opens the review of that contract');
+  s.contractReviewOpen = keepOpen;
+  draft(1 * DAY);
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 0, '315: a review that is begun is not invited to - its own reminder comes in three days');
+  s.localStorage.removeItem(key);
+  work[0].local_review = { id: 1, overall_rating: 4 };
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 1 && crvOf(n)[0].work_id === '8', '315: once the last ship is rated, the one before it is asked about');
+  work = [{ id: 7, vessel_name: 'NO NUMBER', imo: '', sign_off: iso(20) }, { id: 8, vessel_name: 'LONG AGO', imo: '9321483', sign_off: iso(800) }];
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 0, '315: a contract without an IMO number, or finished more than two years ago, is not asked about');
+  work = [{ id: 7, vessel_name: 'TRADER', imo: '9074729', sign_off: iso(20) }]; s.currentAccountType = 'crewing';
+  n = await s.notifRefresh();
+  ok(crvOf(n).length === 0, '315: another profile type gets no such row');
+  s.currentAccountType = 'seafarer';
 }
 
 {
