@@ -1116,6 +1116,8 @@ body:not(.mobile-mode) .modules-bar .mb-caret { display:none; }
 .exp-row-badge { flex:none; height:20px; padding:0 7px; border-radius:10px; background:var(--orange); color:#fff; font-size:12px; font-weight:800; line-height:20px; }
 .exp-check-badge { flex:none; height:20px; padding:0 8px; border-radius:10px; border:1px solid var(--border); color:var(--text2); font-size:11px; font-weight:700; line-height:18px; white-space:nowrap; }
 .exp-check-badge.warn { border-color:var(--orange); color:var(--orange); }
+.exp-row-check { display:block; margin:3px 0 1px; }
+.exp-row-check .exp-check-badge { display:inline-block; }
 .exp-check { display:grid; gap:6px; margin:10px 0; padding:12px 14px; border:1px solid var(--border); border-left:4px solid var(--border); border-radius:10px; font-size:13px; line-height:1.4; }
 .exp-check.warn { border-left-color:var(--orange); }
 .exp-check b { font-size:14px; }
@@ -12726,7 +12728,9 @@ function expShipRow(g,o){
     var n=g.entries.length,type=String((g.entries[0]||{}).vessel_type||'').trim();
     var h='<button type="button" class="exp-row" data-qa="exp-ship" data-exp-ship-key="'+escAttr(g.key)+'"'+(g.imo?' data-exp-ship-imo="'+g.imo+'"':'')+' onclick="'+o.open+'(\''+jsString(g.key)+'\')">';
     h+='<span class="exp-row-art">'+expRowArt(g.imo)+'</span><span class="exp-row-text">';
-    h+='<span class="exp-row-top"><span class="exp-ship-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>'+(n>1?'<span class="exp-row-badge">×'+n+'</span>':'')+(g.imo?vesselCheckBadgeHtml(g.imo):'')+'</span>';
+    h+='<span class="exp-row-top"><span class="exp-ship-name"'+(g.name?' data-exp-own-name="1"':'')+'>'+esc(g.name||(g.imo?'IMO '+g.imo:expT('Vessel','Судно')))+'</span>'+(n>1?'<span class="exp-row-badge">×'+n+'</span>':'')+'</span>';
+    var mark=g.imo?vesselCheckBadgeHtml(g.imo):'';   // case 339: on a line of its own - beside the name it left the name two letters wide on a phone
+    if(mark)h+='<span class="exp-row-check">'+mark+'</span>';
     h+='<span class="exp-row-sub"><span data-exp-ship-type>'+esc(type)+'</span><span class="exp-row-years">'+esc(expShipYears(g)||expT('No dates','Без дат'))+'</span></span>';
     h+='<span class="exp-row-rate"><span class="exp-ship-stars" data-exp-ship-stars data-qa="exp-ship-stars"></span><span class="exp-row-note" data-exp-ship-note>'+(g.imo?expT('Rate this vessel','Оценить судно'):expT('No IMO','ИМО не указан'))+'</span></span>';
     return h+'</span></button>';

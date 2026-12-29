@@ -11508,6 +11508,8 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     ok(!/exp-check-/.test(fine), '339: a vessel without a remark carries no plaque');
     ok(/data-qa="exp-check-badge"[^>]*>Needs clarification</.test(s.expShipRow(g('9175810'), calls)) && /data-qa="exp-check-badge"[^>]*>Being checked</.test(s.expShipRow(g('9321483'), calls)) && !/exp-check-badge/.test(s.expShipRow(g('9305623'), calls)),
       '339: the list of ships marks the same two states');
+    ok(/<span class="exp-row-top">(?:(?!exp-check-badge).)*<\/span><span class="exp-row-check"><span class="exp-check-badge warn"/.test(s.expShipRow(g('9175810'), calls)),
+      '339: the mark stands on a line of its own under the name - beside the name it squeezed the name to two letters on a phone (seen on the stand)');
     for (const [reason, word] of [['name_mismatch', 'The vessel name does not match this IMO number.'], ['not_found', 'This does not prove the vessel did not exist.'], ['bad_imo', 'The IMO number is written with a mistake'], ['', '']]) {
       const text = s.vesselCheckReasonText({ reason });
       ok(word ? text.includes(word) : text === '', '339: reason «' + (reason || 'not said') + '» is said in words');
