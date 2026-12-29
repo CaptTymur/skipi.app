@@ -26086,7 +26086,7 @@ var PROFILE_SHORTLIST_TEXT = {
   pl_not_stated:['не указано','not stated'],
   pl_result:['Письмо собрано и открыто в почтовом клиенте. Отправляете вы.','The letter is built and open in your mail client. You send it.'],
   pl_open_failed:['Почтовый клиент не открылся. Письмо собрано и лежит здесь:','The mail client did not open. The letter is built and waiting here:'],
-  pl_company_missing:['Название агентства не заполнено — подписи в письме не будет. Настройки → Название организации','The agency name is not set — the letter will carry no signature. Settings → Organisation name'],
+  pl_company_missing:['Название агентства не заполнено — подписи в письме не будет. Настройки → Организация','The agency name is not set — the letter will carry no signature. Settings → Organisation'],
   pl_archived:['Вакансия в архиве — проверьте, нужно ли посылать по ней подборку','This vacancy is archived — check whether a selection should go out for it'],
   pl_web_note:['В браузере письмо не собрать: файлы сохраняет только приложение','In the browser the letter cannot be built: only the app can save files'],
   pl_empty:['В подборке никого нет — письмо не из чего собрать','Nobody is in the selection — there is nothing to build a letter from'],
@@ -27103,6 +27103,7 @@ async function crewConnect(key){
         try{
             var c=await invoke('crewing_connection');
             crewState.settings={server_url:c.server_url,connection_context:c.connection_context,crewing_id:c.crewing_id,account_session:'active'};
+            crewOrganisationLoad();   // cases 425 / 664: the name of the organisation signs the letter to a customer
         }catch(e){
             crewConnecting=false;
             logError('crewing_connection',e);
@@ -27595,6 +27596,80 @@ function crewFlowLeave(forget){
     crewState.view='';
     var ed=document.querySelector('.editor.crew-host'); if(ed)ed.classList.remove('crew-host');
     if(forget){ crewState.seafarers=[]; crewState.seafarersLoaded=false; crewState.selectedSeafarer=null; crewState.settings=null; crewState.selectedCrewFlowSignal=null; crewState.complianceProfiles=[]; crewState.complianceProfilesLoaded=false; crewState.selectedComplianceProfile=null; }
+}
+// ---- Cases 425 and 664 p. 4 (owner 28.12.2026; Montline 10-15.12.2026): «Organisation» of a crewing account ----
+// The name signs the letter to a customer; the site is what seafarers see on the publications of the agency; the contact
+// data and the registration stay between the agency and Skipi. One form in Settings, read and written at the workplace.
+var CREW_ORG_FIELDS=[['display_name','Organisation name','Название организации',120,true],['legal_name','Legal name','Юридическое название',200,true],
+    ['jurisdiction','Country of registration (ISO code, e.g. GE)','Страна регистрации (код ISO, например GE)',8,true],['registration_number','Registration number','Регистрационный номер',80,true],
+    ['contact_email','Contact e-mail','Контактный e-mail',120,true],['contact_phone','Phone','Телефон',40,false],['website','Website','Сайт',200,false]];
+function crewOrganisationApply(p){
+    if(!p||!crewState.settings)return;
+    crewState.settings.company_name=String(p.display_name||'').trim();
+    crewState.settings.profile=p;
+}
+async function crewOrganisationLoad(){
+    try{ var p=await invoke('fetch_crewing_organisation'); crewOrganisationApply(p); return p; }
+    catch(e){ logError('fetch_crewing_organisation',e); return null; }
+}
+function crewOrganisationDraft(){
+    var draft={};
+    CREW_ORG_FIELDS.forEach(function(f){ var el=document.getElementById('crew-org-'+f[0]); draft[f[0]]=String(el&&el.value||'').trim(); });
+    draft.jurisdiction=draft.jurisdiction.toUpperCase();
+    return draft;
+}
+function crewOrganisationProblem(draft){
+    var ru=getUiLang()==='ru';
+    var missing=CREW_ORG_FIELDS.filter(function(f){ return f[4]&&!draft[f[0]]; }).map(function(f){ return (ru?f[2]:f[1]).replace(/ \(.*$/,''); });
+    if(missing.length)return (ru?'Заполните: ':'Please fill in: ')+missing.join(', ');
+    if(!/^[A-Z]{2,3}$/.test(draft.jurisdiction))return ru?'Страна регистрации — двух- или трёхбуквенный код, например GE':'Country of registration is a two- or three-letter code, e.g. GE';
+    if(!/^\S+@\S+\.\S+$/.test(draft.contact_email))return ru?'Проверьте контактный e-mail':'Please check the contact e-mail';
+    return '';
+}
+function crewOrganisationFormHtml(p){
+    var ru=getUiLang()==='ru';
+    var hint={website:ru?'Моряки видят его в ваших публикациях.':'Seafarers see it on your publications.',
+        contact_email:ru?'Морякам не показывается.':'Not shown to seafarers.',contact_phone:ru?'Морякам не показывается.':'Not shown to seafarers.'};
+    var h='<div class="section-desc">'+escapeHtml(ru?'Название подписывает письма заказчикам. Сайт виден морякам в ваших публикациях; контакты и регистрация остаются между вами и Skipi.'
+        :'The name signs your letters to customers. The site is shown to seafarers on your publications; contacts and registration stay between you and Skipi.')+'</div>';
+    CREW_ORG_FIELDS.forEach(function(f){
+        h+='<label style="display:block;margin:10px 0 4px;font-size:13px;" for="crew-org-'+f[0]+'">'+escapeHtml((ru?f[2]:f[1])+(f[4]?' *':''))+'</label>'
+            +'<input class="form-input" style="width:100%;max-width:460px;" id="crew-org-'+f[0]+'" data-qa="crew-org-'+f[0]+'" maxlength="'+f[3]+'" autocomplete="off" value="'+escapeAttr(String((p&&p[f[0]])||''))+'">'
+            +(hint[f[0]]?'<div style="font-size:12px;color:var(--text2);margin-top:2px;">'+escapeHtml(hint[f[0]])+'</div>':'');
+    });
+    return h+'<div style="margin-top:14px;"><button class="btn btn-primary" type="button" data-qa="crew-org-save" onclick="crewOrganisationSave()">'+escapeHtml(ru?'Сохранить':'Save')+'</button></div>';
+}
+async function crewOrganisationSave(){
+    var ru=getUiLang()==='ru', draft=crewOrganisationDraft(), problem=crewOrganisationProblem(draft);
+    if(problem){ showToast(problem,'error'); return false; }
+    try{
+        var saved=await invoke('save_crewing_organisation',{draft:draft});
+        crewOrganisationApply(Object.assign({},draft,saved&&typeof saved==='object'?{website:saved.website||'',display_name:saved.display_name||draft.display_name}:{}));
+        var site=document.getElementById('crew-org-website'); if(site&&saved&&typeof saved==='object')site.value=saved.website||'';
+        showToast(ru?'Сведения об организации сохранены':'Organisation details saved','success');
+        return true;
+    }catch(e){
+        logError('save_crewing_organisation',e);
+        var text=String((e&&e.detail)||e||'');
+        showToast(/website/i.test(text)?(ru?'Сайт — обычный адрес вида example.com':'The site is a plain address like example.com')
+            :/workspace_profile_incomplete/.test(text)?(ru?'Заполните все поля со звёздочкой':'Please fill in every field marked with a star')
+            :(ru?'Не удалось сохранить. Проверьте связь и попробуйте ещё раз.':'Could not save. Check the connection and try again.'),'error');
+        return false;
+    }
+}
+async function crewOrganisationPaint(){
+    var host=document.getElementById('crew-org-host'); if(!host)return;
+    var ru=getUiLang()==='ru', p=await crewOrganisationLoad();
+    host=document.getElementById('crew-org-host'); if(!host)return;
+    host.innerHTML=p?crewOrganisationFormHtml(p)
+        :'<div class="section-desc">'+escapeHtml(ru?'Сведения об организации сейчас недоступны. Откройте рабочее место и попробуйте ещё раз.':'Organisation details are not available right now. Open the workplace and try again.')+'</div>';
+}
+function crewOrganisationSection(){
+    var ru=getUiLang()==='ru';
+    return {id:'crew-organisation',order:55,label:ru?'Организация':'Organisation',icon:'🏢',renderHtml:function(ctx){
+        setTimeout(crewOrganisationPaint,0);
+        return '<div id="crew-org-host" data-qa="settings-crew-organisation"><div class="section-desc">'+ctx.escapeHtml(ru?'Загружаю…':'Loading…')+'</div></div>';
+    }};
 }
 // ===== CREWING PILOT MODULES END =======================================================
 // What a role module without an existing view shows: its live screen, or the honest stub.
@@ -38644,6 +38719,7 @@ try{init().catch(function(e){if(window.__earlyErr)window.__earlyErr('init() reje
                 return sec.id!=='ai-assistants' || currentAccountType==='broker';
             });
             if(currentAccountType==='broker'&&typeof charteringHomeRail==='function'&&charteringHomeRail())host.appSpecificSections.push(charteringSection());
+            if(currentAccountType==='crewing')host.appSpecificSections.push(crewOrganisationSection());   // cases 425 / 664
         }
         return host;
     }

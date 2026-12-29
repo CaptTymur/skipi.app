@@ -235,6 +235,83 @@ pub async fn fetch_compliance_profiles(
     .await
 }
 
+/// Cases 425 and 664 (owner 28.12.2026): what the agency says about itself - the «Organisation» form of Settings.
+/// The site is what seafarers see on its publications; the contact data stay with the agency and Skipi.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CrewingOrganisationDraft {
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub legal_name: Option<String>,
+    #[serde(default)]
+    pub jurisdiction: Option<String>,
+    #[serde(default)]
+    pub registration_number: Option<String>,
+    #[serde(default)]
+    pub contact_email: Option<String>,
+    #[serde(default)]
+    pub contact_phone: Option<String>,
+    #[serde(default)]
+    pub website: Option<String>,
+}
+
+/// The body of the profile update: every field the form carries, trimmed. The four the server calls required are sent
+/// only when they are not empty (it refuses an empty one); the phone and the site travel empty too - that clears them.
+fn organisation_body(draft: CrewingOrganisationDraft) -> Result<serde_json::Value, String> {
+    let mut body = serde_json::Map::new();
+    let required = [
+        ("display_name", draft.display_name, 120),
+        ("legal_name", draft.legal_name, 200),
+        ("jurisdiction", draft.jurisdiction, 8),
+        ("registration_number", draft.registration_number, 80),
+        ("contact_email", draft.contact_email, 120),
+    ];
+    for (name, value, limit) in required {
+        if let Some(text) = value.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if text.chars().count() > limit {
+                return Err(format!("{name} is too long"));
+            }
+            body.insert(name.into(), serde_json::Value::String(text.into()));
+        }
+    }
+    for (name, value, limit) in [("contact_phone", draft.contact_phone, 40), ("website", draft.website, 200)] {
+        if let Some(text) = value.as_deref().map(str::trim) {
+            if text.chars().count() > limit {
+                return Err(format!("{name} is too long"));
+            }
+            body.insert(name.into(), serde_json::Value::String(text.into()));
+        }
+    }
+    if body.is_empty() {
+        return Err("Nothing to save.".into());
+    }
+    Ok(serde_json::Value::Object(body))
+}
+
+#[tauri::command]
+pub async fn fetch_crewing_organisation(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let live = live(&state).await?;
+    off_ui(move || {
+        let path = format!("/api/crewings/{}/profile", urlenc(&live.workspace_id));
+        request(&live, Method::GET, &path, None)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_crewing_organisation(
+    draft: CrewingOrganisationDraft,
+    state: tauri::State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let body = organisation_body(draft)?;
+    let live = live(&state).await?;
+    off_ui(move || {
+        let path = format!("/api/crewings/{}/profile", urlenc(&live.workspace_id));
+        request(&live, Method::PATCH, &path, Some(body))
+    })
+    .await
+}
+
 /// The body of a create, as the pilot built it.
 fn create_body(crewing_id: &str, draft: ComplianceProfileDraft) -> Result<serde_json::Value, String> {
     let name = draft
@@ -457,6 +534,20 @@ mod tests {
                 .unwrap_err(),
             "Profile name is required."
         );
+    }
+
+    #[test]
+    fn an_organisation_sends_what_the_form_carries_and_clears_the_site_with_an_empty_one() {
+        let draft: CrewingOrganisationDraft = serde_json::from_value(serde_json::json!({
+            "display_name": " Blue Anchor ", "legal_name": "", "jurisdiction": "GE", "contact_phone": "", "website": " blueanchor.example "
+        }))
+        .unwrap();
+        let body = organisation_body(draft).unwrap();
+        assert_eq!(body, serde_json::json!({"display_name": "Blue Anchor", "jurisdiction": "GE", "contact_phone": "", "website": "blueanchor.example"}));
+        let empty: CrewingOrganisationDraft = serde_json::from_value(serde_json::json!({"display_name": "  "})).unwrap();
+        assert!(organisation_body(empty).is_err());
+        let long: CrewingOrganisationDraft = serde_json::from_value(serde_json::json!({"website": "x".repeat(201)})).unwrap();
+        assert!(organisation_body(long).is_err());
     }
 
     #[test]

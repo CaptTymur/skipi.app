@@ -84,6 +84,51 @@ for (const role of ['crewing', 'broker']) {
 }
 assert.ok(/if\(res&&res\.profile_mismatch\)\{[\s\S]{0,200}close_vault/.test(html), 'a login of another role closes the open cache');
 assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\);return;\}/.test(html), 'role accounts skip the seafarer restore');
+// Cases 425 and 664 p. 4 (owner 28.12.2026; Montline 10-15.12.2026 «название агентства некуда ввести»): a crewing account has
+// «Organisation» in Settings - name, registration, contacts and the site seafarers see on its publications.
+{
+  const comp = fs.readFileSync(new URL('../src-tauri/src/commands/crewing_compliance.rs', import.meta.url), 'utf8');
+  const lib = fs.readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  for (const c of ['fetch_crewing_organisation', 'save_crewing_organisation']) {
+    assert.ok(new RegExp('commands::crewing_compliance::' + c + ',').test(lib), `${c} is registered`);
+    assert.ok(new RegExp('pub async fn ' + c + '\\(').test(comp), `${c} keeps the HTTP call off the UI thread`);
+  }
+  assert.ok(/"\/api\/crewings\/\{\}\/profile"/.test(comp), 'the organisation is read and written at the profile of the workplace');
+  const grab = (name) => {
+    const at = html.search(new RegExp('\\n(async )?function ' + name + '\\('));
+    assert.ok(at >= 0, `${name} is present`);
+    return html.slice(at, html.indexOf('\n}\n', at) + 3);
+  };
+  const src = html.match(/var CREW_ORG_FIELDS=\[[\s\S]*?\];\n/)[0] + ['crewOrganisationApply', 'crewOrganisationDraft', 'crewOrganisationProblem', 'crewOrganisationFormHtml', 'crewOrganisationSave', 'crewOrganisationLoad'].map(grab).join('\n');
+  const calls = []; const toasts = []; const fields = {};
+  const box = {
+    crewState: { settings: { crewing_id: 'w1' } }, getUiLang: () => 'en', escapeHtml: (x) => String(x).replace(/</g, '&lt;'), escapeAttr: (x) => String(x).replace(/"/g, '&quot;'),
+    showToast: (text, kind) => toasts.push([kind, text]), logError: () => {},
+    document: { getElementById: (id) => (id in fields ? fields[id] : null) },
+    invoke: async (cmd, args) => { calls.push([cmd, args]); if (cmd === 'fetch_crewing_organisation') return { id: 'w1', display_name: 'Blue Anchor Crewing', website: 'https://blueanchor.example', contact_email: 'crew@blueanchor.example' };
+      return Object.assign({ id: 'w1' }, args.draft); },
+  };
+  vm.runInNewContext(src, box);
+  const got = await box.crewOrganisationLoad();
+  assert.equal(got.display_name, 'Blue Anchor Crewing');
+  assert.equal(box.crewState.settings.company_name, 'Blue Anchor Crewing', 'the letter to a customer is signed with the name of the organisation');
+  const form = box.crewOrganisationFormHtml(got);
+  for (const key of ['display_name', 'legal_name', 'jurisdiction', 'registration_number', 'contact_email', 'contact_phone', 'website']) assert.ok(form.includes('id="crew-org-' + key + '"'), `the form asks ${key}`);
+  assert.ok(/value="https:\/\/blueanchor\.example"/.test(form) && /Seafarers see it on your publications/.test(form) && /not shown to seafarers/i.test(form), 'the form says what seafarers see and what they do not');
+  // a save: required fields are asked before the server is, then the draft goes and the name is kept for the letter
+  Object.assign(fields, { 'crew-org-display_name': { value: ' Blue Anchor ' }, 'crew-org-legal_name': { value: '' }, 'crew-org-jurisdiction': { value: 'ge' }, 'crew-org-registration_number': { value: 'R-1' },
+    'crew-org-contact_email': { value: 'crew@blueanchor.example' }, 'crew-org-contact_phone': { value: '' }, 'crew-org-website': { value: 'blueanchor.example/crew' } });
+  assert.equal(await box.crewOrganisationSave(), false);
+  assert.ok(toasts.length === 1 && /Legal name/.test(toasts[0][1]) && calls.length === 1, 'a missing required field is named and nothing is sent');
+  fields['crew-org-legal_name'].value = 'Blue Anchor LLC';
+  assert.equal(await box.crewOrganisationSave(), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), ['save_crewing_organisation', { draft: { display_name: 'Blue Anchor', legal_name: 'Blue Anchor LLC', jurisdiction: 'GE', registration_number: 'R-1',
+    contact_email: 'crew@blueanchor.example', contact_phone: '', website: 'blueanchor.example/crew' } }]);
+  assert.equal(box.crewState.settings.company_name, 'Blue Anchor');
+  assert.ok(/crewOrganisationSection\(\)/.test(html) && /currentAccountType==='crewing'\)host\.appSpecificSections\.push\(crewOrganisationSection\(\)\)/.test(html), 'the section stands in Settings of a crewing account only');
+  assert.ok(/crewState\.settings=\{server_url:c\.server_url[^\n]*\n\s*crewOrganisationLoad\(\);/.test(html), 'the name is read at the connection - the letter does not wait for Settings to be opened');
+  assert.ok(/Settings → Organisation'\]/.test(html) && !/Settings → Organisation name/.test(html), 'the note of the letter points at the section that exists');
+}
 // Case 358 (owner, 01.12.2026): the agency name is asked for at the first publication, and
 // «published» is said only for what the seafarer feed really delivers.
 {
