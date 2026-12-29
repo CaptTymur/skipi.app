@@ -9036,7 +9036,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,crv,document_access,rank,release,sea,shortlisted,support,updated,vessel_added,vessel_notice,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,crv,document_access,rank,release,sea,shortlisted,support,updated,vessel_added,vessel_check,vessel_notice,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -11491,6 +11491,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     const card = row ? s.notifItemHtml(row, m.seen_at) : '';
     ok(card.includes('The check did not pass. Please check the details you gave.') && card.includes('Atlantik Star') && card.includes('This IMO number belongs to another vessel.')
       && /data-qa="notif-vessel-check"[^>]*>Check the record</.test(card), '339: the row says the check did not pass, names the vessel and the reason, and leads to the record');
+    ok(/data-qa="notif-icon"[^>]*><svg[^>]*><path d="M12 4l9 16H3z"\/>/.test(card), '339: the row carries its own sign (seen on the stand: the circle was empty)');
     s.getUiLang = () => 'ru';
     ok(s.notifItemHtml(row, m.seen_at).includes('Проверка не пройдена. Пожалуйста, проверьте предоставленные данные.') && s.notifItemHtml(row, m.seen_at).includes('Этот номер ИМО принадлежит другому судну.'), '339: the same in the owner\'s Russian words');
     s.getUiLang = keepLang;
