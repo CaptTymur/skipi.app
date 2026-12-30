@@ -9886,6 +9886,39 @@ async function s1Boot(map, consent, opts) {
     ok(!!later && frame.style.display === '' && note.style.display === 'none', '726: the page said «ready» — the watch leaves it alone');
     s.setTimeout = realTimeout;
   }
+  // Case 720, step 4 (the owner's acceptance of 11.12.2026 on a Pixel 7: «после полного закрытия без сети приложение не
+  // открывает „Мои курсы“»; answer 152b-720 of 30.12: Android first, the academy site keeps its own pages on the phone).
+  // Without a connection there is no code to take: «My courses» opens the page the phone kept, without a code; the page
+  // says «ready» from its copy. No copy on the phone — the same words and «Try again» as before, after a shorter wait.
+  {
+    const waits = []; const realTimeout = s.setTimeout; s.setTimeout = (fn, ms) => { waits.push({ fn, ms }); return waits.length; };
+    const ready = () => (app.listeners.message || []).forEach((fn) => fn({ origin: 'https://academy.skipi.app', data: { type: 'skipi-academy-ready', role: 'learner' }, source: frame.contentWindow }));
+    const realAttr = root.getAttribute; root.getAttribute = (n) => (n === 'data-module' ? 'learner' : null);
+    code = new Error('offline'); s._academyFrameAt = 0; calls.length = 0; frame.src = 'about:blank'; frame.style.display = 'none'; note.style.display = 'flex';
+    await s.academyFrameLoad('learner');
+    ok(calls.join() === 'academy_code' && frame.src === 'https://academy.skipi.app/account.html?lang=en&app=1#offline=1' && frame.style.display === '' && note.style.display === 'none',
+      '720: without a connection «My courses» opens the page kept on the phone — no code in the address, no error on the screen');
+    const watch = waits.filter((w) => w.ms >= 5000).pop();
+    ok(!!watch && watch.ms < 15000, '720: the wait for the kept page is shorter than for the network');
+    ready(); if (watch) watch.fn();
+    ok(frame.style.display === '' && note.style.display === 'none', '720: the kept page said «ready» — it stays on the screen');
+    waits.length = 0; s._academyFrameAt = 0;
+    await s.academyFrameLoad('learner');
+    const second = waits.filter((w) => w.ms >= 5000).pop(); if (second) second.fn();
+    ok(frame.style.display === 'none' && note.style.display === 'flex' && /did not open/.test(note.innerHTML) && /data-qa="academy-retry" onclick="academyFrameLoad\('learner'\)"/.test(note.innerHTML),
+      '720: nothing kept on the phone yet — the same words and «Try again», not an empty frame');
+    code = new Error('email_unverified'); s._academyFrameAt = 0; frame.src = 'about:blank';
+    await s.academyFrameLoad('learner');
+    ok(frame.src === 'about:blank' && /Confirm the email address/.test(note.innerHTML), '720: a refusal of the server is not a lost connection — nothing is opened from the copy');
+    code = new Error('failed'); s._academyFrameAt = 0; frame.src = 'about:blank';
+    await s.academyFrameLoad('learner');
+    ok(frame.src === 'about:blank' && /did not open/.test(note.innerHTML), '720: a server error is not a lost connection either');
+    root.getAttribute = (n) => (n === 'data-module' ? 'author' : null);
+    code = new Error('offline'); s._academyFrameAt = 0; frame.src = 'about:blank';
+    await s.academyFrameLoad('author');
+    ok(frame.src === 'about:blank' && /did not open/.test(note.innerHTML), '720: the author module is not kept on the phone — without a connection it says so as before');
+    root.getAttribute = realAttr; s.setTimeout = realTimeout; code = { code: 'fifth' }; s._academyFrameAt = 0;
+  }
   // found by the owner on his iPhone 06.12.2026: the status arrives seconds after the home screen is drawn, and the
   // tile was not there until the home was drawn again
   {
