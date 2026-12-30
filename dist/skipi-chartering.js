@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.31.0';
+  var VERSION = '1.32.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -22,6 +22,7 @@
     'load_draft', 'load_air_draft', 'discharge_draft', 'discharge_air_draft',   // v1.5.1: what the ports allow
     'sf', 'sf_unit', 'sf_wog',   // v1.27 (case 682): the stowage factor of the cargo, its measure, «without guarantee»
     'laycan_note',   // v1.11 (case 332): the laycan as the source wrote it, kept beside the dates
+    'laycan_windows',   // v1.32 (case 1023): two separate loading windows inside laycan_from … laycan_to
     'load_restrictions', 'discharge_restrictions', 'load_port2', 'discharge_port2',   // v1.5.2: other restrictions in words; a second port on each side
     'load_port2_mode', 'discharge_port2_mode'];   // v1.19 (case 752): the second port is «or» (either) or «then» (both, in turn)
   // What a ship may be fitted with or approved for; a cargo may require some of it.
@@ -286,7 +287,17 @@
   function span(a, b) { var x = day(a), y = day(b); return x && y ? x + ' – ' + y : (x || y); }
   // A laycan with a start and no end is open-ended — «28 NOV ONW» — and is said so, not shown as one day (cases 453, 454).
   // case 332: one date on the right is a cancelling date — it reads «until», the way one date on the left reads «from»
-  function laycanText(c) { c = c || {}; return c.laycan_from && !c.laycan_to ? t('from ', 'с ') + day(c.laycan_from) : !c.laycan_from && c.laycan_to ? t('until ', 'до ') + day(c.laycan_to) : span(c.laycan_from, c.laycan_to); }
+  // v1.32 (case 1023, Montline 29.12.2026): «20–22 DEC / 27–30 DEC» are two loading windows with days of no loading between
+  // them — shown as one period they read «20–30 December». `laycan_windows` = 'from/to,from/to' (ISO days) names them;
+  // laycan_from and laycan_to stay the first and the last day. Windows that are not two separate ones inside that period
+  // (an overlap, no day between, other ends) are not believed — the period is then shown as before.
+  function laycanWindows(c) {
+    var m = /^(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2}),(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})$/.exec(clean(c && c.laycan_windows));
+    if (!m || [1, 2, 3, 4].some(function (i) { var d = new Date(m[i] + 'T00:00:00Z'); return isNaN(d) || d.toISOString().slice(0, 10) !== m[i]; })) return null;   // a day that does not exist
+    if (m[1] !== c.laycan_from || m[4] !== c.laycan_to || m[2] < m[1] || m[4] < m[3] || !(addDays(m[2], 1) < m[3])) return null;
+    return [[m[1], m[2]], [m[3], m[4]]];
+  }
+  function laycanText(c) { c = c || {}; var w = laycanWindows(c); if (w) return span(w[0][0], w[0][1]) + ' / ' + span(w[1][0], w[1][1]); return c.laycan_from && !c.laycan_to ? t('from ', 'с ') + day(c.laycan_from) : !c.laycan_from && c.laycan_to ? t('until ', 'до ') + day(c.laycan_to) : span(c.laycan_from, c.laycan_to); }
   function qty(c) {
     var a = num(c.qty_min), b = num(c.qty_max), u = c.unit === 'm3' ? 'm3' : 'mt';
     if (!a && !b) return '';
@@ -681,7 +692,7 @@
       subject = [clean(x.cargo_name), qty(x), clean(x.load_port) + ' / ' + clean(x.discharge_port)].filter(Boolean).join(' ').toUpperCase();
       if (clean(x.enquiry)) lines.push(String(x.enquiry).replace(/\s+$/, ''));
       else [['Cargo', [clean(x.cargo_name), qty(x)].filter(Boolean).join(', ')], ['Loading', [clean(x.load_port), clean(x.load_details)].filter(Boolean).join(', ')],
-        ['Discharging', [clean(x.discharge_port), clean(x.discharge_details)].filter(Boolean).join(', ')], ['Laycan', span(x.laycan_from, x.laycan_to) + (clean(x.laycan_note) ? ' (as written: ' + clean(x.laycan_note) + ')' : '')],
+        ['Discharging', [clean(x.discharge_port), clean(x.discharge_details)].filter(Boolean).join(', ')], ['Laycan', (laycanWindows(x) ? laycanText(x) : span(x.laycan_from, x.laycan_to)) + (clean(x.laycan_note) ? ' (as written: ' + clean(x.laycan_note) + ')' : '')],
         ['Rates', clean(x.rates)], ['Terms', clean(x.terms)]].forEach(function (r) { if (r[1]) lines.push(r[0] + ': ' + r[1]); });
     } else {
       subject = ('MV ' + clean(x.ship_name) + ' OPEN ' + (clean(x.open_place) || '') + ' ' + span(x.open_from, x.open_to)).replace(/\s+/g, ' ').trim().toUpperCase();
@@ -2030,6 +2041,8 @@
     var lf = c.laycan_from || c.laycan_to, lt = c.laycan_to || c.laycan_from, of = p.open_from || p.open_to, ot = p.open_to || p.open_from;
     // Case 656: a «spot» cargo has no dates (case 454) — it is compared with the next 10 days; a later ship ranks lower, not out.
     var spot = spotCargo(c), today = nowLocal().slice(0, 10);
+    // v1.32 (case 1023): two loading windows; once the first has passed, the second alone is the laycan
+    var wins = laycanWindows(c); if (wins && wins[0][1] < today) { lf = wins[1][0]; wins = null; }
     var nm = passageMiles(c, p);   // case 673: null - the home does not know one of the two ports
     if (datesOdd(p)) { why.push(t('open dates contradict each other — to confirm', 'даты открытия противоречат друг другу — уточнить')); gap('p', 'dates'); }
     else if (spot && of) {
@@ -2046,6 +2059,15 @@
       score += 10; gap('p', 'passage');
       why.push(t('opens before the laycan ends, but a passage of about ' + thousands(Math.round(nm)) + ' nm in a straight line takes about ' + Math.ceil(nm * PASS_ROUND / (PASS_USUAL * 24)) + ' days at ' + PASS_USUAL + ' knots — arrival to confirm',
         'открывается до конца лейкана, но переход около ' + thousands(Math.round(nm)) + ' миль по прямой — это около ' + Math.ceil(nm * PASS_ROUND / (PASS_USUAL * 24)) + ' суток на ' + PASS_USUAL + ' узлах — приход уточнить'));
+    }
+    // v1.32 (case 1023): two loading windows. The days between them are not days of loading: a ship that is not in time for
+    // the first window is not «in time for the laycan» — which window applies is to confirm, for this pair (PAIR_GAP).
+    else if (wins && (of > wins[0][1] || (nm !== null && daysApart(of, wins[0][1]) !== null && nm * PASS_ROUND / (PASS_USUAL * 24) > daysApart(of, wins[0][1]) + 1))) {
+      score += 10; gap('c', 'window'); gap('p', 'window');
+      var w1 = span(wins[0][0], wins[0][1]), w2 = span(wins[1][0], wins[1][1]);
+      why.push(of > wins[0][1]
+        ? t('opens after the first loading window (' + w1 + '); the second is ' + w2 + ' — which window applies is to confirm', 'открывается после первого окна погрузки (' + w1 + '); второе — ' + w2 + ' — какое окно действует, уточнить')
+        : t('may not reach the loading port within the first loading window (' + w1 + '); the second is ' + w2 + ' — which window applies is to confirm', 'может не успеть в порт погрузки к первому окну (' + w1 + '); второе — ' + w2 + ' — какое окно действует, уточнить'));
     }
     else if (ot < addDays(lf, -21)) { score += 10; why.push(t('open long before the laycan', 'открыто задолго до лейкана') + betweenText(p, lf)); }
     else { score += 30; why.push(t('open in time for the laycan', 'открывается к лейкану') + betweenText(p, lf)); }
@@ -2111,20 +2133,23 @@
   function gapWord(side, key) {
     if (key.indexOf('fit:') === 0) return fitNames(key.slice(4));
     return ({ size: side === 'c' ? t('quantity', 'количество') : t('size', 'размер'), dwcc: 'DWCC', intake: t('intake conditions', 'условия загрузки'), type: t('ship type', 'тип судна'),
-      gear: t('gear', 'краны'), volume: t('volume', 'объём'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), passage: t('time of passage', 'время перехода'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
+      gear: t('gear', 'краны'), volume: t('volume', 'объём'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), passage: t('time of passage', 'время перехода'), window: t('loading window', 'окно погрузки'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
   }
   function askOf(m) { return m.ask || m.check || []; }
+  // v1.32 (case 1023): «window» is a doubt of the pair (this ship against these two windows), not something either record
+  // lacks — it stands on both sides of the match and is never taken for the opened record's own gap.
+  function ownGaps(keys) { return (keys || []).filter(function (k) { return k !== 'window'; }); }
   // v1.31 (case 938, Montline 21.12.2026): a pair «to confirm» said what was missing and offered nothing to do about it.
   // Its first action is a letter to the publisher of the candidate asking for exactly that. Letters are written in English.
   function askKeysOf(kind, base, x) {
-    var m = kind === 'pos' ? match(base, x) : match(x, base), own = (kind === 'pos' ? m.gapC : m.gapP) || [];
+    var m = kind === 'pos' ? match(base, x) : match(x, base), own = ownGaps(kind === 'pos' ? m.gapC : m.gapP);
     return m.fit ? ((kind === 'pos' ? m.gapP : m.gapC) || []).filter(function (g) { return own.indexOf(g) < 0; }) : [];
   }
   function askLine(side, key) {
     if (key.indexOf('fit:') === 0) { var have = key.slice(4).split(',').map(clean); return FIT.filter(function (f) { return have.indexOf(f[0]) >= 0; }).map(function (f) { return f[1]; }).join(', '); }
     return ({ size: side === 'c' ? 'the quantity' : 'the deadweight', dwcc: 'the DWCC', intake: 'the intake for this cargo', type: side === 'c' ? 'the type of ship required' : 'the type of the ship',
       gear: side === 'c' ? 'whether a geared ship is required' : 'whether the ship is geared (cranes, SWL)', volume: side === 'c' ? 'the stowage factor' : 'the grain / bale capacity',
-      dates: side === 'c' ? 'the laycan' : 'the open dates', passage: 'the ETA at the loading port', place: side === 'c' ? 'the loading port' : 'where the ship opens' })[key] || key;
+      dates: side === 'c' ? 'the laycan' : 'the open dates', passage: 'the ETA at the loading port', window: side === 'c' ? 'which of the two loading windows applies' : 'the ETA at the loading port for the later loading window', place: side === 'c' ? 'the loading port' : 'where the ship opens' })[key] || key;
   }
   function askCargoWords(c) { return [[clean(c.cargo_name), qty(c)].filter(Boolean).join(' '), [portsText(c, 'load'), portsText(c, 'discharge')].filter(Boolean).join(' → ')].filter(Boolean).join(', '); }
   function askShipWords(p) { return [clean(p.ship_name) ? 'M/V ' + clean(p.ship_name) : clean(p.ship_type) || 'a ship', clean(p.dwt) ? thousands(p.dwt) + ' dwt' : '', clean(p.open_place) ? 'open ' + clean(p.open_place) : ''].filter(Boolean).join(', '); }
@@ -2159,7 +2184,7 @@
   function suitAsk(rows, kind, every) {   // marks on each row what the candidate is to confirm; returns what the opened record itself lacks
     var own = [], mine = kind === 'fleet' ? 'c' : 'p', theirs = kind === 'fleet' ? 'p' : 'c';
     // 1.18.1 (case 835): a conditional intake is stated — it is to check on the candidate, never «not stated» for the opened ship
-    (every || rows).forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (k !== 'intake' && own.indexOf(k) < 0) own.push(k); }); });
+    (every || rows).forEach(function (r) { (r.m['gap' + mine.toUpperCase()] || []).forEach(function (k) { if (k !== 'intake' && k !== 'window' && own.indexOf(k) < 0) own.push(k); }); });
     rows.forEach(function (r) { r.m.ask = (r.m['gap' + theirs.toUpperCase()] || []).filter(function (k) { return own.indexOf(k) < 0; }).map(function (k) { return gapWord(theirs, k); }); });
     return own.map(function (k) { return gapWord(mine, k); });
   }
@@ -2294,6 +2319,12 @@
     var far = Math.abs(Date.parse(x.slice(0, 10)) - Date.parse(nowLocal().slice(0, 10))) > 183 * 86400000;
     return x.slice(8, 10) + '.' + x.slice(5, 7) + (far ? '.' + x.slice(2, 4) : '');
   }
+  // v1.32 (case 1023): two loading windows stand one under the other in the «Laycan» column — the column is one window wide
+  function rowLaycan(c) {
+    var w = laycanWindows(c); if (!w) return [rowSpan(c.laycan_from, c.laycan_to)];
+    var a = rowSpan(w[0][0], w[0][1]), b = rowSpan(w[1][0], w[1][1]);
+    return [a + ' / ' + b, 'scm-dc-2w', '', '', esc(a) + '<span class="scm-dc-w2">' + esc(b) + '</span>'];
+  }
   function rowSpan(a, b) { var x = rowDay(a), y = rowDay(b); return x && y ? x + '–' + y : x ? t('from ', 'с ') + x : y ? t('until ', 'до ') + y : '—'; }
   // age of a row in hours and minutes (case 913): «40 min», «5 h 07 m», «2 d 3 h»
   function agoShort(x) {
@@ -2321,7 +2352,7 @@
   function denseRow(o) {
     var open = !!(state.denseOpen && state.denseOpen[o.id]);
     return '<div class="scm-drow scm-d-' + o.side + (o.match ? ' scm-d-m' : '') + (o.on ? ' scm-on' : '') + (o.dim ? ' scm-dim' : '') + (o.fresh ? ' scm-fresh' : '') + '" data-qa="' + o.qa + '"' + (o.side === 'fleet' ? ' style="--scm-shipw:' + shipColW + 'px"' : '') + ' role="button" tabindex="0" onclick="' + o.click + '">'
-      + o.cells.map(function (c) { var v = clean(c[0]); return c[2] ? '<span class="scm-dc scm-dc-ship">' + c[2] + '</span>' : '<span class="scm-dc' + (c[1] ? ' ' + c[1] : '') + '" title="' + esc(v) + '">' + esc(v || '—') + (c[3] || '') + '</span>'; }).join('') + o.last
+      + o.cells.map(function (c) { var v = clean(c[0]); return c[2] ? '<span class="scm-dc scm-dc-ship">' + c[2] + '</span>' : '<span class="scm-dc' + (c[1] ? ' ' + c[1] : '') + '" title="' + esc(v) + '">' + (c[4] || esc(v || '—')) + (c[3] || '') + '</span>'; }).join('') + o.last
       + '<button type="button" class="scm-dmore" data-qa="dense-more-' + esc(o.id) + '" aria-expanded="' + open + '" title="' + esc(t('Reference, source and the rest', 'Номер, источник и остальное')) + '" onclick="event.stopPropagation();SkipiChartering.denseMore(' + o.idArg + ')">' + (open ? '▾' : '▸') + '</button></div>'
       + (o.under || '') + (open ? '<div class="scm-dbox" data-qa="dense-box-' + esc(o.id) + '"><span class="scm-chips">' + o.more + '</span></div>' : '');
   }
@@ -2349,7 +2380,7 @@
       var st = (c.status || 'rfq') !== 'rfq' ? cargoStatusName(c.status) : '', gone = !!timedOut(c);   // «Timed out» stands in place of the age, as «Dates passed» of a ship does
       return denseRow({ side: 'cargo', match: !!dm, id: c.id, idArg: idArg(c), qa: 'board-cargo-' + esc(c.id), on: (state.cargo && state.cargo.id === c.id) || (m && state.peeked === c.id), dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), fresh: isFresh(c),
         click: m && state.pos ? "SkipiChartering.peek('cargo'," + idArg(c) + ')' : 'SkipiChartering.open(' + idArg(c) + ')',
-        cells: [[portsText(c, 'load'), 'scm-dc-b'], [portsText(c, 'discharge'), 'scm-dc-b'], [c.cargo_name, '', '', st ? ' <span class="scm-dc-st" data-qa="dense-status-' + esc(c.id) + '">' + esc(st) + '</span>' : ''], [rowQty(c), 'scm-dc-n'], [rowSpan(c.laycan_from, c.laycan_to)], [gone ? t('Timed out', 'Срок истёк') : agoShort(c), 'scm-dc-n scm-dc-age' + (gone ? ' scm-dc-gone' : '')]],
+        cells: [[portsText(c, 'load'), 'scm-dc-b'], [portsText(c, 'discharge'), 'scm-dc-b'], [c.cargo_name, '', '', st ? ' <span class="scm-dc-st" data-qa="dense-status-' + esc(c.id) + '">' + esc(st) + '</span>' : ''], [rowQty(c), 'scm-dc-n'], rowLaycan(c), [gone ? t('Timed out', 'Срок истёк') : agoShort(c), 'scm-dc-n scm-dc-age' + (gone ? ' scm-dc-gone' : '')]],
         last: dm ? dm.last : denseFrom('cargo') ? fromCell(fromName(c)) : '', under: dm ? dm.under : '',
         more: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')) + statChips(c) + chip('', countsText(c)) });
     }
@@ -2632,7 +2663,7 @@
     if (!x || !base) return null;
     // the match reads as in the row of the list: what the opened record itself lacks is said once above the list, only
     // what the candidate lacks is «to confirm» (1.17.1: the window turned the record's own gap into «to confirm»)
-    var m = k.kind === 'pos' ? match(base, x) : match(x, base), own = (k.kind === 'pos' ? m.gapC : m.gapP) || [], side = k.kind === 'pos' ? 'p' : 'c';
+    var m = k.kind === 'pos' ? match(base, x) : match(x, base), own = ownGaps(k.kind === 'pos' ? m.gapC : m.gapP), side = k.kind === 'pos' ? 'p' : 'c';
     m.ask = ((k.kind === 'pos' ? m.gapP : m.gapC) || []).filter(function (g) { return own.indexOf(g) < 0; }).map(function (g) { return gapWord(side, g); });
     return { kind: k.kind, x: x, base: base, m: m };
   }
@@ -2744,7 +2775,7 @@
     return '<div class="scm-drow' + ((circ() ? pubState(c) !== 'live' : timedOut(c)) ? ' scm-dim' : '') + (pubState(c) === 'live' ? ' scm-pub' : '') + (isFresh(c) ? ' scm-fresh' : '') + '" data-qa="board-cargo-' + qid + '" role="button" tabindex="0" onclick="SkipiChartering.open(' + id + ')">'
       + '<div class="scm-dcol"><span class="scm-dref">' + ageRing(c) + dot(c.source) + esc(clean(c.ref) || '—') + '</span><b>' + esc(clean(c.cargo_name)) + '</b><span>' + esc(qtyText(c, 40) || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc(clean(c.freight_idea) ? t('Idea ', 'Идея ') + clean(c.freight_idea) : countsText(c)) + ageText(c) + '</span><span class="scm-tags">' + tagChips(c.tags) + statChips(c) + '</span></div>'
-      + '<div class="scm-dcol scm-dright">' + pill + '<b>' + esc(portsText(c, 'load')) + '</b><span>' + esc('→ ' + portsText(c, 'discharge')) + '</span><span>' + esc((c.laycan_from && !c.laycan_to ? t('from ', 'с ') : '') + shortSpan(c.laycan_from, c.laycan_to) || '—') + '</span>'
+      + '<div class="scm-dcol scm-dright">' + pill + '<b>' + esc(portsText(c, 'load')) + '</b><span>' + esc('→ ' + portsText(c, 'discharge')) + '</span><span>' + esc(laycanWindows(c) ? laycanWindows(c).map(function (w) { return shortSpan(w[0], w[1]); }).join(' / ') : (c.laycan_from && !c.laycan_to ? t('from ', 'с ') : '') + shortSpan(c.laycan_from, c.laycan_to) || '—') + '</span>'
       + '<span class="scm-dsoft">' + esc(timeLeft(c)) + '</span></div></div>';
   }
   function phonePosRow(p, n) {
