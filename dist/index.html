@@ -8191,7 +8191,7 @@ function docKindClass(d){
 }
 
 function docExpiryBadgeClass(d){
-    if(!d || d.is_permanent || !d.file_name || !d.has_expiry || !d.valid_to) return '';
+    if(!d || !d.file_name || !docHasTerm(d)) return '';
     var dl=Math.floor((new Date(d.valid_to)-new Date())/864e5);
     if(dl<30) return ' exp-critical';
     if(dl<90) return ' exp-warning';
@@ -8252,7 +8252,7 @@ function showDocRequirement(ev){
     var expiryText='';
     if(d.is_permanent){
         expiryText='Permanent certificate';
-    }else if(d.file_name&&d.has_expiry&&dl!==null){
+    }else if(d.file_name&&docHasTerm(d)&&dl!==null){
         if(dl<0)expiryText='Expired '+Math.abs(dl)+' day(s) ago';
         else if(dl===0)expiryText='Expires today';
         else expiryText='Expires in '+dl+' day(s)';
@@ -15106,7 +15106,7 @@ function homeVoyageData(){
         if(a===null||a>today)return; past.push({name:String(w.vessel_name),a:a,b:b===null||b>today?null:b});
     });
     past.sort(function(x,y){return x.a-y.a;}); past=past.slice(-4);
-    try{ (allDocs||[]).forEach(function(d){ if(!d||!d.file_name||d.is_permanent||!d.has_expiry||docNotApplicable(d))return; var day=homeDayOf(d.valid_to); if(day!==null&&day>=today&&day<=today+400)docs.push({name:String(d.title||''),day:day}); }); }catch(e){}
+    try{ (allDocs||[]).forEach(function(d){ if(!d||!d.file_name||d.is_permanent||docNotApplicable(d))return; var day=homeDayOf(d.valid_to);   /* case 1027: a typed-in date is a term, whatever the catalogue says */ if(day!==null&&day>=today&&day<=today+400)docs.push({name:String(d.title||''),day:day}); }); }catch(e){}
     docs.sort(function(x,y){return x.day-y.day;});
     var flag=homeDayOf(homeVoyageDate()); if(flag!==null&&(flag<today||flag>today+400))flag=null;
     var since=aboard?homeDayOf(s.since):null,last=past.length?past[past.length-1]:null;
@@ -29634,7 +29634,12 @@ function workDatesValid(on,off){
     return true;
 }
 
-function classify(d){if(d&&d.is_permanent)return'valid';if(!d.has_expiry||!d.valid_to)return'none';var dl=Math.floor((new Date(d.valid_to)-new Date())/864e5);if(dl<0)return'expired';if(dl<30)return'critical';if(dl<90)return'warning';return'valid';}
+// Case 1027 (owner 30.12.2026: «показывать срок и предупреждать об истечении»): the catalogue marks some certificates «no expiry»
+// (Bridge Resource Management, ECDIS, Radar / ARPA, Medical First Aid, Medical Care, Security Awareness, Designated Security
+// Duties) — by the convention they have none, yet some flags print one. A date the seafarer typed in is printed on his
+// certificate: it is the term of this document, shown and warned about like any other. No date — «no expiry», as before.
+function docHasTerm(d){return !!(d&&!d.is_permanent&&/^\d{4}-\d{2}-\d{2}/.test(String(d.valid_to||'')));}
+function classify(d){if(d&&d.is_permanent)return'valid';if(!docHasTerm(d))return'none';var dl=Math.floor((new Date(d.valid_to)-new Date())/864e5);if(dl<0)return'expired';if(dl<30)return'critical';if(dl<90)return'warning';return'valid';}
 function days(d){if(!d||d.is_permanent||!d.valid_to)return null;return Math.floor((new Date(d.valid_to)-new Date())/864e5);}
 function stColor(s){return{expired:'var(--red)',critical:'var(--orange)',warning:'#d4a017',valid:'var(--green)',none:'var(--text2)'}[s]||'var(--text2)';}
 // Numeric priority for aggregating worst-status per category in the sidebar.
@@ -29643,7 +29648,7 @@ function docStatusRank(d){
     if(!d.file_name && isReq) return 6;
     if(!d.file_name) return 0;
     if(d.is_permanent) return 1;
-    if(!d.has_expiry||!d.valid_to) return 0;
+    if(!docHasTerm(d)) return 0;
     var dl=Math.floor((new Date(d.valid_to)-new Date())/864e5);
     if(dl<0) return 7;       // expired beats missing (both red)
     if(dl<30) return 5;

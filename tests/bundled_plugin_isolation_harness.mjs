@@ -6665,6 +6665,18 @@ for (const lang of ['en','ru']) {
     const expected=lang==='ru'?['Без файла','Бессрочный','Просрочен','Без срока']:['No file','Permanent','Expired','No expiry'];
     app.sandbox.isActiveRequiredDoc=()=>false;
     states.forEach((d,i)=>ok(app.sandbox.mobileStatusPill(d).includes(expected[i]),'280 Doc status '+lang+' '+expected[i]));
+    // case 1027 (owner 30.12.2026: «показывать срок и предупреждать об истечении»): a certificate the catalogue marks «no expiry»
+    // (Bridge Resource Management, ECDIS, Medical First Aid …) whose expiry date the seafarer typed in has a term
+    {
+      const sb=app.sandbox, far=new Date(Date.now()+400*864e5).toISOString().slice(0,10), soon=new Date(Date.now()+20*864e5).toISOString().slice(0,10);
+      const typed=(valid_to)=>({file_name:'brm.pdf',title:'Bridge Resource Management',has_expiry:false,valid_to});
+      ok(sb.mobileStatusPill(typed('2020-01-01')).includes(lang==='ru'?'Просрочен':'Expired')&&sb.mobileStatusPill(typed(soon)).includes(lang==='ru'?'&lt;30 дней':'&lt;30 days')
+        &&sb.mobileStatusPill(typed(far)).includes(lang==='ru'?'Действителен':'Valid'),'1027 '+lang+': a typed-in expiry date of a «no expiry» certificate is shown as its term');
+      ok(sb.classify(typed('2020-01-01'))==='expired'&&sb.classify(typed(soon))==='critical'&&sb.classify(typed(''))==='none'&&sb.classify(typed(null))==='none'
+        &&sb.classify({file_name:'x.pdf',has_expiry:false,is_permanent:true,valid_to:'2020-01-01'})==='valid','1027 '+lang+': without a date it stays «no expiry»; a permanent document stays permanent');
+      ok(sb.docExpiryBadgeClass(typed('2020-01-01'))!==''&&sb.docExpiryBadgeClass(typed(''))===''&&sb.docStatusRank(typed('2020-01-01'))===7&&sb.docStatusRank(typed(''))===0,
+        '1027 '+lang+': the badge and the rank of the category follow the typed-in date');
+    }
     const toasts=[];app.sandbox.showToast=s=>toasts.push(s);
     app.sandbox.invoke=async()=>{throw Error('fixture-error');};
     await app.sandbox.mobileReloadDocs();
