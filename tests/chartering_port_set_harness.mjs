@@ -122,6 +122,37 @@ calls.length = 0; mount(); await tick(); await tick();
 ok(rootEl.innerHTML.includes('id="ch-my-ports"') && calls.some((c) => c[0] === 'chartering_items' && c[1].kind === 'ports'), 'the list of a chartering account carries «My ports», read from the account\'s port records');
 ok(el('ch-my-ports').innerHTML.includes('Old Anchorage') && el('ch-my-ports').innerHTML.includes('без кода UN/LOCODE'), 'a record kept by the module\'s former «Ports» is in the list, marked as having no code');
 
+// ---- case 719: a port opens with «Loading the reviews…», never with a false «Reviews are not available» ----
+{
+  const regularInvoke = sandbox.invoke;
+  let finishReviews;
+  sandbox.invoke = (cmd, args) => cmd === 'port_reviews_list'
+    ? new Promise((resolve) => { finishReviews = resolve; })
+    : regularInvoke(cmd, args);
+  // a seafarer: the first tab of his card carries the state of the reviews
+  sandbox.currentAccountType = '';
+  mount();
+  run("SkipiPortDb.open('UAIZM')");
+  const loading = () => rootEl.innerHTML.includes('Загружаю отзывы') && !rootEl.innerHTML.includes('port-feedback-off');
+  ok(loading(), 'case 719: the port opens with its reviews loading from the first frame');
+  await tick();
+  ok(loading(), 'case 719: reviews still on their way are not a connection error');
+  mount();
+  ok(loading(), 'case 719: the same when the screen is opened again on that port');
+  // a chartering account: its private panel stands while the reviews load, and the Reviews tab says «loading»
+  sandbox.currentAccountType = 'broker';
+  mount();
+  ok(rootEl.innerHTML.includes('id="ch-port-set"') && !rootEl.innerHTML.includes('port-feedback-off'), 'case 719: the private panel of a chartering account is there while the reviews load');
+  finishReviews({ rating: null, reviews: [] });
+  await tick();
+  ok(!rootEl.innerHTML.includes('Загружаю отзывы') && !rootEl.innerHTML.includes('port-feedback-off') && rootEl.innerHTML.includes('id="ch-port-set"'),
+    'case 719: an empty answer is an ordinary card without reviews, not an error');
+  run('SkipiPortDb.back()');
+  sandbox.invoke = regularInvoke;
+  mount();
+  await tick();
+}
+
 // ---- a port of the list: add it with the list's data ------------------------------
 run("SkipiPortDb.open('NLRTM')"); await tick(); await tick();
 ok(rootEl.innerHTML.includes('data-qa="port-page"') && /data-qa="port-pane-limits"><div class="pdb-block chs" id="ch-port-set"/.test(rootEl.innerHTML) && JSON.stringify(railTabs()) === '["limits*","berths","costs","overview","reviews"]'
