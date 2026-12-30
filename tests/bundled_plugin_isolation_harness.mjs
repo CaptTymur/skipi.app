@@ -12155,6 +12155,24 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     function classify(d){return d.state} function docNotApplicable(d){return !!d.na} function requiredDocumentSummary(){return summary} function mobileShow(v){shown.push(v)} function mobileHintRelease(){}
     function renderMobileHome(){shown.push('render')}` + src, box);
   const run = (code) => vm.runInContext(code, box);
+  {
+    // case 1026 (30.12.2026): after the first sign-in on a new device the home kept «16 documents missing» and «Ashore»
+    // with no days until one left the screen and came back, though the documents and the sea service had arrived
+    ok(/allDocs=await invoke\('get_documents'\);[\s\S]*homeAfterSync\(\)/.test(fnSource('oneAccountSyncRefreshLists')), 'case 1026: a finished synchronization tells the home, after the documents are read again');
+    const asked = []; let focused = null;
+    box.invoke = async (cmd) => { asked.push(cmd); return cmd === 'get_work_history' ? [{ vessel_name: 'MV Synced', sign_on: '2026-01-01', sign_off: new Date(Date.now() - 86 * 864e5).toISOString().slice(0, 10) }] : null; };
+    const scene = { id: 'hm-scene' }, field = { id: 'hv-date' };
+    box.document = { getElementById: (id) => (id === 'hm-scene' ? scene : id === 'hv-date' ? field : null), hidden: false, get activeElement() { return focused; } };
+    run("var painted=[]; var keptScenePaint=homeScenePaint, keptFootPaint=homeFootPaint; homeScenePaint=function(){painted.push('scene')}; homeFootPaint=function(){painted.push('foot')}; function latestSeaService(l){return l[l.length-1]} function workDateValue(w,k){return w[k]}");
+    run('homeUi.work=[]; homeUi.days=null; homeAfterSync()'); await efSettle();
+    ok(JSON.stringify(run('painted')) === '["scene","foot","scene"]' && asked.join() === 'get_work_history' && run('homeUi.work[0].vessel_name') === 'MV Synced' && run('homeUi.days.n') === 86,
+      'case 1026: the home is painted at once from what the synchronization brought, the sea service kept on the device is read again and the days ashore appear; nothing is asked of the network');
+    focused = field; run('painted=[]; homeAfterSync()'); await efSettle();
+    ok(run('painted.length') === 0, 'case 1026: while the date of the voyage is being picked the scene is left alone (case 1002)');
+    focused = null; box.document = { getElementById: () => null, hidden: false }; asked.length = 0; run('painted=[]; homeAfterSync()'); await efSettle();
+    ok(run('painted.length') === 0 && asked.length === 0, 'case 1026: on any other screen nothing is painted or read');
+    run('homeScenePaint=keptScenePaint; homeFootPaint=keptFootPaint'); delete box.invoke;
+  }
   // the base
   ok(JSON.stringify(run("homeOrderMerge(['cv','gone','docs'],['docs','experience','cv','claude'])")) === '["cv","docs","experience","claude"]', 'case 969: the kept order comes first, a tile new to it follows in the place the screen gave it, a tile that is not on the screen is skipped');
   ok(JSON.stringify(run("homeOrderMerge(null,['docs','cv'])")) === '["docs","cv"]', 'case 969: with nothing kept the order is the one the screen builds — what people arranged in the rows before is not lost');
