@@ -1219,6 +1219,72 @@ pub mod vault_sync {
         }
         Ok(Some(b))
     }
+    fn technical_name(name: &str) -> bool {
+        name.strip_prefix("sync-")
+            .and_then(|rest| rest.get(..36))
+            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+    }
+    /// Case 1025 (30.12.2026): an attachment that came from the account is kept on the device under
+    /// the name it had where it was added («14.jpg»), made safe for a file system. None when that
+    /// name cannot be a file name here — the caller then falls back to a technical one.
+    fn device_file_name(original: &str) -> Option<String> {
+        let cleaned: String = original
+            .chars()
+            .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c })
+            .collect();
+        let mut name = cleaned.trim().trim_start_matches('.').trim_end_matches(['.', ' ']).to_string();
+        while name.len() > 120 {
+            // Shorten the stem, keep the extension.
+            let cut = name.rfind('.').filter(|i| name.len() - i <= 13).unwrap_or(name.len());
+            let Some((i, _)) = name[..cut].char_indices().last() else { return None };
+            name.replace_range(i..cut, "");
+        }
+        let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+        let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit();
+        (!name.is_empty() && !stem.is_empty() && !reserved && !technical_name(&name)).then_some(name)
+    }
+    /// «scan.doc», «scan (2).doc», «scan (3).doc»…
+    fn numbered_name(name: &str, n: usize) -> String {
+        if n < 2 {
+            return name.to_string();
+        }
+        match name.rfind('.').filter(|i| *i > 0) {
+            Some(i) => format!("{} ({}){}", &name[..i], n, &name[i..]),
+            None => format!("{name} ({n})"),
+        }
+    }
+    /// The first of the numbered names that no file in `dir` (relative to the vault) holds.
+    fn free_device_name(root: &Path, kind: &str, dir: &Path, original: &str) -> Option<String> {
+        let base = device_file_name(original)?;
+        (1..=50).map(|n| numbered_name(&base, n)).find(|candidate| {
+            shareable_path(root, kind, &dir.join(candidate))
+                .is_ok_and(|dest| fs::symlink_metadata(dest).is_err())
+        })
+    }
+    /// Files that an earlier build stored as «sync-<id>.jpg» get the name the account knows them by.
+    /// Only the name on the device changes: the record's blob is taken from the confirmed baseline
+    /// while the bytes are the same (`scan`), so nothing is sent. Never stops a synchronization.
+    fn restore_synced_names(conn: &Connection, root: &Path, account: &str) {
+        let (Ok(known), Ok(docs)) = (ledger(conn, account), db::get_all_docs(conn)) else { return };
+        for d in docs {
+            let Some(current) = d.file_name.as_deref().filter(|f| technical_name(f)) else { continue };
+            let Some(blob) = known.get(&key("document", &d.id)).map(|v| &v["baseline"]["blob"]) else { continue };
+            if d.sha256.as_deref() != blob["sha256"].as_str() || blob["sha256"].is_null() {
+                continue;
+            }
+            let dir = PathBuf::from(&d.category);
+            let Ok(from) = shareable_path(root, "document", &dir.join(current)) else { continue };
+            if !fs::symlink_metadata(&from).is_ok_and(|m| m.is_file()) {
+                continue;
+            }
+            let Some(name) = free_device_name(root, "document", &dir, text(blob, "filename")) else { continue };
+            let Ok(to) = shareable_path(root, "document", &dir.join(&name)) else { continue };
+            if fs::rename(&from, &to).is_ok() && db::update_doc_file(conn, &d.id, &name).is_err() {
+                let _ = fs::rename(&to, &from);
+            }
+        }
+    }
     fn staged_file(
         conn: &Connection,
         root: &Path,
@@ -1243,8 +1309,28 @@ pub mod vault_sync {
             .and_then(|s| s.to_str())
             .filter(|s| s.len() <= 12 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
             .unwrap_or("bin");
-        let name = format!("sync-{}.{}", uid(), ext);
-        let dest = shareable_path(root, text(e, "kind"), &dir.join(&name))?;
+        let kind = text(e, "kind");
+        let mut name = format!("sync-{}.{}", uid(), ext);
+        if kind != "photo" {
+            // Case 1025: the name the file had where it was added, not a technical one.
+            let original = text(&e["blob"], "filename");
+            let own = device_file_name(original).and_then(|base| {
+                // The same file arriving again for the same record keeps its place.
+                let held = local_file(conn, root, e).ok()?;
+                let same = held.file_name()?.to_str()?.to_string();
+                ((same == base || (2..=50).any(|n| numbered_name(&base, n) == same))
+                    && held.parent()? == safe_path(root, &dir).ok()?
+                    && fs::read(&held).ok().as_deref() == Some(b))
+                .then_some(same)
+            });
+            if let Some(same) = own {
+                return Ok(Some(same));
+            }
+            if let Some(free) = free_device_name(root, kind, &dir, original) {
+                name = free;
+            }
+        }
+        let dest = shareable_path(root, kind, &dir.join(&name))?;
         fs::create_dir_all(dest.parent().ok_or("Invalid attachment parent")?).map_err(err)?;
         let mut f = fs::OpenOptions::new()
             .create_new(true)
@@ -1814,6 +1900,7 @@ pub mod vault_sync {
             })?;
             let (local, known) = pinned(state, &pin, |conn, root| {
                 map_empty_framework_rows(conn, &pin.account, &remote)?;
+                restore_synced_names(conn, root, &pin.account);
                 Ok((scan(conn, root, &pin.account)?, ledger(conn, &pin.account)?))
             })?;
             let mut keys: BTreeSet<String> = local
@@ -3539,6 +3626,63 @@ pub mod vault_sync {
             assert!(fs::read_dir(root.join("_sync/recovery"))
                 .unwrap()
                 .any(|e| fs::read(e.unwrap().path()).ok().as_deref() == Some(b"replacement")));
+            drop(conn);
+            fs::remove_dir_all(root).unwrap();
+        }
+        // Case 1025 (30.12.2026): documents added in Skipi web as «14.jpg» were shown on the phone as
+        // «Medical · sync-0b350b6a-4546-446a-b07e-e9ac5df5f01d.jpg».
+        #[test]
+        fn an_attachment_from_the_account_keeps_its_name_on_the_device() {
+            let (root, conn) = fixture();
+            let name_of = |conn: &Connection, id: &str| db::get_all_docs(conn).unwrap().into_iter().find(|d| d.id == id).unwrap().file_name.unwrap();
+            let a = wire_doc("document-A", Some(b"first scan"));
+            apply_entity(&conn, &root, &a, Some(b"first scan")).unwrap();
+            assert_eq!(name_of(&conn, "document-A"), "scan.doc", "the name the file had where it was added");
+            // Another document with a file of the same name does not take the first one's place.
+            let b = wire_doc("document-B", Some(b"second scan"));
+            apply_entity(&conn, &root, &b, Some(b"second scan")).unwrap();
+            assert_eq!(name_of(&conn, "document-B"), "scan (2).doc");
+            assert_eq!(fs::read(root.join("Other").join("scan.doc")).unwrap(), b"first scan");
+            // The same file arriving again (only the card was edited elsewhere) keeps its name.
+            let mut edited = a.clone();
+            edited["data"]["notes"] = json!("edited on another device");
+            apply_entity(&conn, &root, &edited, Some(b"first scan")).unwrap();
+            assert_eq!(name_of(&conn, "document-A"), "scan.doc");
+            // A name that cannot be a file name here is made safe; one that cannot be saved at all falls back.
+            for (given, kept) in [("report: final?.pdf", "report_ final_.pdf"), (".hidden.pdf", "hidden.pdf"), ("NUL.pdf", "")] {
+                let mut e = wire_doc("document-C", Some(b"x"));
+                e["blob"]["filename"] = json!(given);
+                let stored = staged_file(&conn, &root, &e, Some(b"x")).unwrap().unwrap();
+                if kept.is_empty() { assert!(technical_name(&stored), "{given} → {stored}"); } else { assert_eq!(stored, kept); }
+            }
+            drop(conn);
+            fs::remove_dir_all(root).unwrap();
+        }
+        #[test]
+        fn names_stored_by_an_earlier_build_are_restored_without_anything_to_send() {
+            let (root, conn) = fixture();
+            let mut e = wire_doc("document-A", Some(b"medical scan"));
+            e["blob"]["filename"] = json!("14.jpg");
+            e["blob"]["mime"] = json!("image/jpeg");
+            apply_entity(&conn, &root, &e, Some(b"medical scan")).unwrap();
+            // What 0.4.236 and earlier left on the device.
+            let old = format!("sync-{}.jpg", uid());
+            let stored = db::get_all_docs(&conn).unwrap()[0].file_name.clone().unwrap();
+            fs::rename(root.join("Other").join(&stored), root.join("Other").join(&old)).unwrap();
+            db::update_doc_file(&conn, "document-A", &old).unwrap();
+            write_ledger(&conn, "A", &e, "", None, None).unwrap();
+            let before = content_hash(&scan(&conn, &root, "A").unwrap()["document:document-A"]);
+            write_ledger(&conn, "A", &e, &before, None, None).unwrap();
+            restore_synced_names(&conn, &root, "A");
+            assert_eq!(db::get_all_docs(&conn).unwrap()[0].file_name.as_deref(), Some("14.jpg"));
+            assert_eq!(fs::read(root.join("Other").join("14.jpg")).unwrap(), b"medical scan");
+            assert!(!root.join("Other").join(&old).exists());
+            assert_eq!(content_hash(&scan(&conn, &root, "A").unwrap()["document:document-A"]), before, "the record itself did not change: nothing goes to the account");
+            // A file the seafarer attached here under such a name, unknown to the account, is left alone.
+            db::update_doc_file(&conn, "document-A", &old).unwrap();
+            fs::rename(root.join("Other").join("14.jpg"), root.join("Other").join(&old)).unwrap();
+            restore_synced_names(&conn, &root, "another-account");
+            assert_eq!(db::get_all_docs(&conn).unwrap()[0].file_name.as_deref(), Some(old.as_str()));
             drop(conn);
             fs::remove_dir_all(root).unwrap();
         }
