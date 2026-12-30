@@ -9036,7 +9036,7 @@ async function s1Boot(map, consent, opts) {
     'case 580: new events stand under «New», read ones under «Earlier»');
   ok(/data-qa="notif-count-new"[^>]*>1 new</.test(html) && (html.match(/data-qa="notif-item"/g) || []).length === 3,
     'case 580: the heading counts the new events; a kind this version does not know is neither drawn nor counted');
-  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'circulation_expired,circulation_match,crv,document_access,rank,release,sea,shortlisted,support,updated,vessel_added,vessel_check,vessel_notice,vessel_review',
+  ok((html.match(/data-qa="notif-icon"/g) || []).length === 3 && Object.keys(s.NOTIF_ICONS).sort().join() === 'checkin_removed,circulation_expired,circulation_match,crv,document_access,rank,release,sea,shortlisted,support,updated,vessel_added,vessel_check,vessel_notice,vessel_review',
     'case 580: every card carries the sign of its kind — one for each kind the bell knows');
   ok(s.notifWhen(ago(30e3)) === 'just now' && s.notifWhen(ago(12 * 60e3)) === '12 min ago' && s.notifWhen(ago(3 * 3600e3)) === '3 h ago' && s.notifWhen(ago(26 * 3600e3)) === 'yesterday' && /\d{4}/.test(s.notifWhen(ago(9 * 86400e3))) && s.notifWhen('nonsense') === '',
     'case 580: the time is said in words — just now, minutes, hours, yesterday — and as a date after that');
@@ -9615,7 +9615,7 @@ async function s1Boot(map, consent, opts) {
     ok(/добавило вас в шорт-лист/.test(s.notifListHtml({ items: [SL], seen_at: '' })) && /Вакансия: Second Officer · Bulk Carrier\./.test(s.notifListHtml({ items: [SL], seen_at: '' })), 'case 717: the same row in Russian');
     s.getUiLang = lang;
   }
-  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access,shortlisted,vessel_notice,vessel_check";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
+  ok(/const KINDS: &str = "\?kinds=vessel_added,document_access,shortlisted,vessel_notice,vessel_check,checkin_removed";/.test(NRS) && /format!\("\/api\/app\/notifications\{KINDS\}"\)/.test(NRS) && /format!\("\/api\/app\/notifications\/seen\{KINDS\}"\)/.test(NRS),
     'case 339: the app names the new kind to the server — a page that does not know it is not sent it');
   const opened = []; let wentTo = '';
   s.charteringGo = (id) => { wentTo = id; };
@@ -11495,6 +11495,19 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
     s.getUiLang = () => 'ru';
     ok(s.notifItemHtml(row, m.seen_at).includes('Проверка не пройдена. Пожалуйста, проверьте предоставленные данные.') && s.notifItemHtml(row, m.seen_at).includes('Этот номер ИМО принадлежит другому судну.'), '339: the same in the owner\'s Russian words');
     s.getUiLang = keepLang;
+    // agents-cases issue 24: the check-in was removed by two «Not on board» marks — the person is told and led back to My Vessel
+    {
+      const gone = { id: 'checkin-removed:3', kind: 'checkin_removed', at: '2026-12-30T10:00:00', imo: '9175810', vessel: 'ATLANTIK STAR' };
+      const en = s.notifItemHtml(gone, '2026-12-29T00:00:00');
+      ok(en.includes('Your check-in on ATLANTIK STAR was removed') && en.includes('Two crew members marked that you are not on board. If you are on board, check in again.')
+        && /data-qa="notif-checkin-removed" onclick="notifAct\(this,'myvessel','9175810',''\)"[^>]*>I am on board</.test(en), 'issue 24: the row says the check-in was removed and why, and «I am on board» opens My Vessel');
+      ok(/data-qa="notif-icon"[^>]*><svg[^>]*><path d="M3 17\.5l1\.6 3h14\.8l1\.6-3"\/><path d="M8 9l8 6"\/>/.test(en), 'issue 24: the row carries its own sign');
+      s.getUiLang = () => 'ru';
+      const ru = s.notifItemHtml(gone, '2026-12-29T00:00:00');
+      ok(ru.includes('Ваш чекин на судне ATLANTIK STAR снят') && ru.includes('Двое членов экипажа отметили, что вас нет на борту. Если вы на борту — зачекиньтесь снова.') && />Я на борту</.test(ru), 'issue 24: the same in Russian');
+      s.getUiLang = keepLang;
+      ok(s.notifItemHtml({ id: 'checkin-removed:4', kind: 'checkin_removed', at: '2026-12-30T10:00:00', imo: '9175810', vessel: '' }, '').includes('Your check-in on IMO 9175810 was removed'), 'issue 24: a vessel without a name is named by its number');
+    }
     ok(s.vesselCheckOf('9175810').status === 'failed' && s.vesselCheckOf('9321483').status === 'pending' && s.vesselCheckOf('9305623') === null, '339: the state of each vessel of the sea service is kept for Experience');
     if (typeof s.vesselReviewHasLocal !== 'function') s.vesselReviewHasLocal = (e) => !!(e && e.local_review);   // lives in another script of the page
     const groups = s.expShipGroups(await s.invoke('get_work_history'));
