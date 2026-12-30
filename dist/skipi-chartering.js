@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.30.0';
+  var VERSION = '1.31.0';
   var STEPS = ['new', 'requested', 'quoted', 'firm', 'subs', 'fixed', 'dropped'];
   var EVENT_KINDS = ['quotation', 'counter', 'firm', 'subjects', 'extended', 'lifted', 'fixed', 'cancelled', 'dropped', 'relaunch', 'note'];
   var CARGO_FIELDS = ['own_ref', 'account', 'load_port', 'load_details', 'laycan_from', 'laycan_to', 'discharge_port',
@@ -35,7 +35,7 @@
   var TERM_KEYS = [['freight', 'Freight', 'Фрахт'], ['laycan', 'Laycan', 'Лейкан'], ['load_rate', 'Loading rate', 'Норма погрузки'], ['discharge_rate', 'Discharging rate', 'Норма выгрузки'],
     ['demurrage', 'Demurrage', 'Демередж'], ['detention', 'Detention', 'Детеншн'], ['commission', 'Commission', 'Комиссия'], ['payment', 'Payment of freight', 'Оплата фрахта'],
     ['form', 'Contract form', 'Проформа'], ['other', 'Other terms', 'Прочие условия']];
-  var FLT_KEYS = ['area', 'min', 'max', 'from', 'to', 'type', 'cname', 'darea', 'geared', 'age', 'flag'];
+  var FLT_KEYS = ['area', 'min', 'max', 'from', 'to', 'type', 'cname', 'darea', 'geared', 'age', 'flag', 'draft', 'notype'];
   // The state of the cargo itself (the step of each ship is kept on the pair).
   var CARGO_STATUS = [['rfq', 'Enquiry', 'Запрос'], ['firm', 'Firm', 'Твёрдый'], ['tender', 'Tender', 'Тендер'], ['hot', 'Urgent', 'Срочный'], ['subs', 'On subjects', 'На сабжектах'],
     ['fixed', 'Fixed', 'Зафиксирован'], ['pc', 'Private and confidential', 'Конфиденциально'], ['canceled', 'Cancelled', 'Отменён'], ['delayed', 'Delayed', 'Отложен'],
@@ -1755,6 +1755,13 @@
     if (f.to && (p.open_from || p.open_to || '') > f.to) return false;
     if (clean(f.type) && clean(p.ship_type).toLowerCase().indexOf(clean(f.type).toLowerCase()) < 0) return false;
     if (f.geared === 'yes' && gearState(p.gear) !== 'yes') return false;
+    // v1.31 (case 684, Montline 10.12.2026): «gearless only», a draft limit and ship types to leave out. What a ship does
+    // not state is not held against it by the draft limit — as with the age; «gearless» has to be stated.
+    if (f.geared === 'no' && gearState(p.gear) !== 'no') return false;
+    var deep = num(String(f.draft || '').replace(',', '.')), has = num(String(p.draft || '').replace(',', '.'));
+    if (deep && has && has > deep) return false;
+    var kind = clean(p.ship_type).toLowerCase();
+    if (kind && clean(f.notype).toLowerCase().split(',').map(clean).filter(Boolean).some(function (w) { return kind.indexOf(w) >= 0; })) return false;
     if (num(f.age) && num(p.built) && Number(nowLocal().slice(0, 4)) - num(p.built) > num(f.age)) return false;
     if (clean(f.flag) && clean(p.flag).toLowerCase().indexOf(clean(f.flag).toLowerCase()) < 0) return false;
     return true;
@@ -1780,7 +1787,8 @@
       + field('fltform', 'from', board === 'cargo' ? t('Laycan not earlier than', 'Лейкан не раньше') : t('Open not earlier than', 'Открыто не раньше'), { type: 'date' })
       + field('fltform', 'to', board === 'cargo' ? t('Laycan not later than', 'Лейкан не позже') : t('Open not later than', 'Открыто не позже'), { type: 'date' })
       + (board === 'fleet' ? field('fltform', 'flag', t('Flag', 'Флаг')) + field('fltform', 'age', t('Not older than, years', 'Не старше, лет'))
-        + field('fltform', 'geared', t('Own gear', 'Свои краны'), { options: [['', t('does not matter', 'не важно')], ['yes', t('geared only', 'только с кранами')]] })
+        + field('fltform', 'geared', t('Own gear', 'Свои краны'), { options: [['', t('does not matter', 'не важно')], ['yes', t('geared only', 'только с кранами')], ['no', t('gearless only', 'только без кранов')]] })
+        + field('fltform', 'draft', t('Draft up to, m', 'Осадка до, м')) + field('fltform', 'notype', t('Leave out ship types (through a comma)', 'Кроме типов судов (через запятую)'))
         : field('fltform', 'cname', t('Cargo name has', 'В названии груза есть')))
       + field('fltform', 'name', t('Name, to save the filter', 'Название, чтобы сохранить фильтр'), { wide: true })
       + '</div><div class="scm-actions">' + btn(t('Apply', 'Применить'), 'applyFilter()', { small: true, primary: true, qa: 'filter-apply' })
@@ -2106,6 +2114,34 @@
       gear: t('gear', 'краны'), volume: t('volume', 'объём'), dates: side === 'c' ? t('laycan', 'лейкан') : t('dates', 'даты'), passage: t('time of passage', 'время перехода'), place: side === 'c' ? t('loading area', 'район погрузки') : t('where the ship opens', 'где открывается судно') })[key] || key;
   }
   function askOf(m) { return m.ask || m.check || []; }
+  // v1.31 (case 938, Montline 21.12.2026): a pair «to confirm» said what was missing and offered nothing to do about it.
+  // Its first action is a letter to the publisher of the candidate asking for exactly that. Letters are written in English.
+  function askKeysOf(kind, base, x) {
+    var m = kind === 'pos' ? match(base, x) : match(x, base), own = (kind === 'pos' ? m.gapC : m.gapP) || [];
+    return m.fit ? ((kind === 'pos' ? m.gapP : m.gapC) || []).filter(function (g) { return own.indexOf(g) < 0; }) : [];
+  }
+  function askLine(side, key) {
+    if (key.indexOf('fit:') === 0) { var have = key.slice(4).split(',').map(clean); return FIT.filter(function (f) { return have.indexOf(f[0]) >= 0; }).map(function (f) { return f[1]; }).join(', '); }
+    return ({ size: side === 'c' ? 'the quantity' : 'the deadweight', dwcc: 'the DWCC', intake: 'the intake for this cargo', type: side === 'c' ? 'the type of ship required' : 'the type of the ship',
+      gear: side === 'c' ? 'whether a geared ship is required' : 'whether the ship is geared (cranes, SWL)', volume: side === 'c' ? 'the stowage factor' : 'the grain / bale capacity',
+      dates: side === 'c' ? 'the laycan' : 'the open dates', passage: 'the ETA at the loading port', place: side === 'c' ? 'the loading port' : 'where the ship opens' })[key] || key;
+  }
+  function askCargoWords(c) { return [[clean(c.cargo_name), qty(c)].filter(Boolean).join(' '), [portsText(c, 'load'), portsText(c, 'discharge')].filter(Boolean).join(' → ')].filter(Boolean).join(', '); }
+  function askShipWords(p) { return [clean(p.ship_name) ? 'M/V ' + clean(p.ship_name) : clean(p.ship_type) || 'a ship', clean(p.dwt) ? thousands(p.dwt) + ' dwt' : '', clean(p.open_place) ? 'open ' + clean(p.open_place) : ''].filter(Boolean).join(', '); }
+  function askBody(kind, base, x, keys) {
+    var ref = clean(x.ref) ? ' (' + clean(x.ref) + ')' : '', side = kind === 'pos' ? 'p' : 'c';
+    return ['Dear Sirs,', '', kind === 'pos'
+      ? 'For your ship ' + askShipWords(x) + ref + ' we have a cargo: ' + askCargoWords(base) + '.'
+      : 'For your cargo ' + askCargoWords(x) + ref + ' we have ' + askShipWords(base) + '.',
+      kind === 'pos' ? 'To check her against it, please confirm:' : 'To check her against it, please confirm:']
+      .concat(keys.map(function (k) { return '- ' + askLine(side, k); })).concat(['']).join('\n');
+  }
+  function askBtn(kind, x, m) {
+    if (!m || !m.fit || !askOf(m).length || !validEmail(clean(x.contact_email)) || (x.source || 'mine') === 'mine') return '';
+    var base = kind === 'pos' ? state.cargo : state.pos;
+    if (!base || !askKeysOf(kind, base, x).length) return '';
+    return '<button type="button" class="scm-link" data-qa="board-ask-' + esc(x.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.askMissing(\'' + kind + '\',' + idArg(x) + ')">' + esc(t('Ask what is missing', 'Уточнить у публикатора')) + '</button>';
+  }
   // v1.13 (case 830, owner 17.12.2026): a record kept only in the account is a trial — the list under it is an estimate
   // on what the market circulated, and the screen says so; a record standing on Bazar gets no such line.
   function indicativeNote(x) {
@@ -2307,8 +2343,9 @@
   function boardCargoRow(c, m) {
     var offer = m && m.fit && !askOf(m).length && validEmail(clean(c.contact_email)) && (c.source || 'mine') !== 'mine'
       ? '<button type="button" class="scm-link" data-qa="board-offer-' + esc(c.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.offerShip(' + idArg(c) + ')">' + esc(t('Offer the ship', 'Предложить судно')) + '</button>' : '';
+    var askC = askBtn('cargo', c, m);
     if (dense('cargo')) {
-      var dm = m ? denseMatch(m, c.id, offer) : null;
+      var dm = m ? denseMatch(m, c.id, offer || askC) : null;
       var st = (c.status || 'rfq') !== 'rfq' ? cargoStatusName(c.status) : '', gone = !!timedOut(c);   // «Timed out» stands in place of the age, as «Dates passed» of a ship does
       return denseRow({ side: 'cargo', match: !!dm, id: c.id, idArg: idArg(c), qa: 'board-cargo-' + esc(c.id), on: (state.cargo && state.cargo.id === c.id) || (m && state.peeked === c.id), dim: circ() ? pubState(c) !== 'live' : !!timedOut(c), fresh: isFresh(c),
         click: m && state.pos ? "SkipiChartering.peek('cargo'," + idArg(c) + ')' : 'SkipiChartering.open(' + idArg(c) + ')',
@@ -2320,14 +2357,14 @@
       title: portsText(c, 'load') + ' → ' + portsText(c, 'discharge'), sub: [clean(c.cargo_name), qtyText(c, 40)].filter(Boolean).join(' · '),
       chips: cargoChips(c) + chip('', c.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(c.source || 'mine')) + statChips(c),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length && validEmail(clean(c.contact_email)) && (c.source || 'mine') !== 'mine'
-        ? '<button type="button" class="scm-link" data-qa="board-offer-' + esc(c.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.offerShip(' + idArg(c) + ')">' + esc(t('Offer the ship', 'Предложить судно')) + '</button>' : '')
+        ? '<button type="button" class="scm-link" data-qa="board-offer-' + esc(c.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.offerShip(' + idArg(c) + ')">' + esc(t('Offer the ship', 'Предложить судно')) + '</button>' : '') + askC
         : (timedOut(c) || (c.status || 'rfq') !== 'rfq' ? '<span class="scm-state">' + esc(timedOut(c) ? t('Timed out', 'Срок истёк') : cargoStatusName(c.status)) + '</span>' : '') + '<span class="scm-why">' + esc(countsText(c)) + '</span>' });
   }
   function boardPosRow(p, m, n) {
     var times = n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : '';
     if (dense('fleet')) {
       var ask = m && m.fit && !askOf(m).length ? '<button type="button" class="scm-link" data-qa="board-request-' + esc(p.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.requestPosition(' + idArg(p) + ')">' + esc(t('Request freight', 'Запросить фрахт')) + '</button>' : '';
-      var dm = m ? denseMatch(m, p.id, ask + (times ? ' ' + times : '')) : null;
+      var dm = m ? denseMatch(m, p.id, (ask || askBtn('pos', p, m)) + (times ? ' ' + times : '')) : null;
       return denseRow({ side: 'fleet', match: !!dm, id: p.id, idArg: idArg(p), qa: 'board-pos-' + esc(p.id), on: (state.pos && state.pos.id === p.id) || (m && state.peeked === p.id), dim: circ() ? pubState(p) !== 'live' : posStale(p), fresh: isFresh(p),
         click: m && state.cargo ? "SkipiChartering.peek('pos'," + idArg(p) + ')' : 'SkipiChartering.openPos(' + idArg(p) + ')',
         cells: [[posTitle(p), 'scm-dc-b', '', (p.status || 'open') !== 'open' ? ' <span class="scm-dc-st" data-qa="dense-status-' + esc(p.id) + '">' + esc(posStatusName(p.status)) + '</span>' : ''], ['', '', (shipIcon(p, 'mini') + shipStars(p)) || ' '], [clean(p.open_place) || areaName(p.open_area), 'scm-dc-b'], [rowSpan(p.open_from, p.open_to)], [posType(p)], [sizeTxt(p, ' / '), 'scm-dc-n'], [p.gear]],
@@ -2340,7 +2377,7 @@
       chips: chip(t('Open', 'Открыто'), clean(p.open_place) || areaName(p.open_area)) + chip(t('Dates', 'Даты'), span(p.open_from, p.open_to)) + chip(t('From', 'От'), p.company || p.contact_name) + chip(t('Ref', 'Номер'), p.ref) + chip('', p.shared ? t('Skipi market', 'Рынок Skipi') : sourceName(p.source || 'mine')) + statChips(p)
         + (n > 1 ? '<span class="scm-chip" data-qa="ship-times-' + esc(p.id) + '">' + esc(t('came ' + n + ' times, the newest shown', 'приходило ' + n + ' раз, показано последнее')) + '</span>' : ''),
       side: m ? matchCell(m) + (m.fit && !askOf(m).length
-        ? '<button type="button" class="scm-link" data-qa="board-request-' + esc(p.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.requestPosition(' + idArg(p) + ')">' + esc(t('Request freight', 'Запросить фрахт')) + '</button>' : '')
+        ? '<button type="button" class="scm-link" data-qa="board-request-' + esc(p.id) + '"' + (state.busy ? ' disabled' : '') + ' onclick="event.stopPropagation();SkipiChartering.requestPosition(' + idArg(p) + ')">' + esc(t('Request freight', 'Запросить фрахт')) + '</button>' : '') + askBtn('pos', p, m)
         : datesOdd(p) || posStale(p) || (p.status || 'open') !== 'open' ? '<span class="scm-state' + (datesOdd(p) ? ' scm-odd' : '') + '" data-qa="pos-state-' + esc(p.id) + '">' + esc(posStateWord(p)) + '</span>' : '' });
   }
   function kindRow(kind, x, qa, click, on) {
@@ -3401,6 +3438,15 @@
         state.pairs.forEach(function (x) { if (x.position_id === posId) made = x; });
         if (made) setTimeout(function () { moduleApi.request(made.id); }, 0);
       });
+    },
+    // From the board (v1.31, case 938): ask the publisher of a candidate for what keeps the pair «to confirm».
+    askMissing: function (kind, id) {
+      var pos = kind === 'pos', x = (pos ? allPositions() : allCargoes()).filter(function (r) { return r.id === id; })[0], base = pos ? state.cargo : state.pos;
+      if (!x || !base || state.busy || !validEmail(clean(x.contact_email))) return;
+      var keys = askKeysOf(pos ? 'pos' : 'cargo', base, x);
+      if (!keys.length) return;
+      noteContact(x);
+      compose({ to: clean(x.contact_email), subject: sharedSubject(x, !pos), body: askBody(pos ? 'pos' : 'cargo', base, x, keys) }, clean(x.ref));
     },
     // From the board: offer the open position to the side that holds the cargo.
     offerShip: function (cargoId) {
