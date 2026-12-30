@@ -5363,6 +5363,32 @@ section('Case 988 (owner 23.12.2026): a job applied to leaves the feed, stands u
   ok(JSON.stringify(cards(list2)) === JSON.stringify(['fresh-job']) && d2.includes('jobs-applied-banner') && !d2.includes('data-qa="jobs-respond-btn"'), 'case 988: after a new sign-in an earlier response still keeps its job out of the feed, and its card has no Apply');
   ok(/if\(!pilot\)loadJobsMyResponses\(\); else pilotJobsLoadResponses\(\);/.test(html), 'case 988: the responses are asked for when Jobs opens, not only under «Applied jobs»');
 }
+section('Case 671 (owner 30.12.2026): a broad vessel type or «Cadet» of the seafarer covers the narrow words of an agency; case 710: every type of his counts');
+{
+  const job = (id, rank, type) => ({ ...PROFILE_MATCH, profile_id: id, rank, vessel_type: type, nationalities: [] });
+  const jobs = [job('lng', 'Second Officer', 'LNG Carrier'), job('lpg', 'Second Officer', 'LPG Carrier'), job('cruise', 'Second Officer', 'Cruise'), job('ferry', 'Second Officer', 'Ferry'),
+    job('crude', 'Second Officer', 'Tanker (Crude)'), job('product', 'Second Officer', 'Tanker (Product)'), job('chemical', 'Second Officer', 'Tanker (Chemical)'), job('bulk', 'Second Officer', 'Bulk Carrier'),
+    job('deck-cadet', 'Deck Cadet', 'Bulk Carrier'), job('engine-cadet', 'Engine Cadet', 'Bulk Carrier')];
+  const app = boot({ profiles: jobs });
+  await settle();
+  const s = app.sandbox;
+  const me = (types, rank) => ({ ...PERSONAL_READY, rank: rank || 'Second Officer', preferred_vessel_types: types, nationality: 'Ukrainian' });
+  const own = (types, rank) => ({ rank: rank || 'Second Officer', type: types.split(',')[0].trim(), types: types.split(','), cit: 'Ukrainian' });
+  const by = (id) => jobs.find((p) => p.profile_id === id);
+  ok(s.jobsBadgeCount(jobs, me('Gas Carrier')) === 2 && s.jobsBadgeCount(jobs, me('Passenger')) === 2 && s.jobsBadgeCount(jobs, me('Oil Tanker')) === 2 && s.jobsBadgeCount(jobs, me('Bulk Carrier')) === 1,
+    '671: «Gas Carrier» fits LNG and LPG jobs, «Passenger» — Cruise and Ferry, «Oil Tanker» — crude and product tankers (not chemical); an exact word fits as before');
+  ok(s.jobsProfileMatch(by('lng'), own('Gas Carrier')).type === true && s.jobsProfileMatch(by('ferry'), own('Passenger')).type === true && s.jobsProfileMatch(by('product'), own('Oil Tanker')).type === true
+    && s.jobsProfileMatch(by('chemical'), own('Oil Tanker')).type === false && s.jobsProfileMatch(by('bulk'), own('Gas Carrier')).type === false,
+    '671: the mark on a card follows the same correspondences');
+  ok(s.jobsProfileMatch(by('bulk'), own('Container, Bulk Carrier')).type === true && s.jobsProfileMatch(by('lpg'), own('Container, Gas Carrier')).type === true && s.jobsProfileMatch(by('cruise'), own('Container, Bulk Carrier')).type === false,
+    '710: the vessel type matches when it is any of the types in the profile, not only the first');
+  ok(s.jobsBadgeCount(jobs, me('Bulk Carrier', 'Cadet')) === 2 && s.jobsProfileMatch(by('deck-cadet'), own('Bulk Carrier', 'Cadet')).rank === true && s.jobsProfileMatch(by('engine-cadet'), own('Bulk Carrier', 'Cadet')).rank === true
+    && s.jobsProfileMatch(by('engine-cadet'), own('Bulk Carrier', 'Deck Cadet')).rank === false && s.jobsProfileMatch(by('bulk'), own('Bulk Carrier', 'Cadet')).rank === false,
+    '671: «Cadet» fits Deck Cadet and Engine Cadet jobs; a Deck Cadet is not an Engine Cadet');
+  s.pilotJobsBoard = { items: jobs, own: own('Gas Carrier', 'Cadet') }; s.pilotJobsPick = {};
+  const mine = (axis) => Array.from(s.pilotJobsPickOptions(axis)).filter((o) => o.mine).map((o) => o.label).join('|');
+  ok(mine('type') === 'LNG Carrier|LPG Carrier' && mine('rank') === 'Cadet|Deck Cadet|Engine Cadet', '671: the feed opens on the jobs these words cover — got «' + mine('type') + '» and «' + mine('rank') + '»');
+}
 section('Case 933 (owner 21.12.2026): the Jobs icon carries the number of jobs that fit the profile');
 {
   // The owner's own test: three jobs fit by rank, vessel type and citizenship; the fourth fits by rank and type only.
@@ -5428,7 +5454,8 @@ section('The pilot feed opens on the seafarer\'s own rank and vessel types, and 
   const key = (axis, label) => new RegExp('data-pick="([^"]*)"[^>]*>' + label + '<').exec(pills(axis))[1];
   const label = (v) => s.jobsVesselTypeLabel(v);
   ok(has(bulk, tanker), 'PICK-1 by default the feed shows his rank on his vessel types, and hides another rank and another type');
-  ok(on('type') === label('Bulk Carrier') + ' + ' + label('Oil Tanker') && pills('type').includes('>' + label('Container') + '<') && />All vessel types</.test(pills('type')),
+  // case 671 (owner 30.12.2026): «Oil Tanker» of a profile stands for crude and product tankers — both pills are his
+  ok(on('type') === label('Bulk Carrier') + ' + Tanker (Crude) + Tanker (Product)' && pills('type').includes('>' + label('Container') + '<') && />All vessel types</.test(pills('type')),
     `PICK-2 his types are the pressed pills; «All vessel types» and the other type on the board are offered unpressed (pressed: «${on('type')}»)`);
   ok(on('rank') === 'Second Officer' && pills('rank').includes('>Master<') && />All ranks</.test(pills('rank')),
     `PICK-3 his rank is the pressed pill; «All ranks» and the other rank on the board are offered unpressed (pressed: «${on('rank')}»)`);
