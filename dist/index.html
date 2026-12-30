@@ -3183,6 +3183,7 @@ async function oneAccountSyncRefreshLists(){
     allDocs=await invoke('get_documents');
     if(typeof renderTree==='function'&&document.getElementById('tree'))renderTree();
     if(typeof mobileView!=='undefined'&&mobileView==='docs'&&typeof renderMobileDocs==='function')renderMobileDocs();
+    if(typeof homeAfterSync==='function')homeAfterSync();   // case 1026
 }
 // Owner 24.11 («ненужное пользовательское действие… должно быть под капотом и никак незаметно для
 // пользователя»): a signed-in profile is synchronized with no switch. The device joins under the
@@ -11272,8 +11273,7 @@ function mobileCvField(label,value){
     return '<div class="mobile-cv-field"><div class="mobile-cv-label">'+mobileEsc(label)+'</div><div class="mobile-cv-value">'+mobileEsc(value||'--')+'</div></div>';
 }
 function mobileCvSeaExperience(days){
-    days=parseInt(days||0,10)||0;
-    var months=Math.floor(days/30);
+    var months=seaServiceMonths(days);
     if(!months)return '--';
     var years=Math.floor(months/12);
     var rest=months%12;
@@ -12696,9 +12696,17 @@ function expMonthsText(months){
     if(y)return y+expT('y',' г.');
     return m+expT('m',' мес.');
 }
+// Case 1027 (30.12.2026): the sea service of one seafarer read «2y 7m» in Experience and «32 months (2y 8m)» in the CV —
+// the first added the months of every contract rounded on its own, the second counted the days of all of them.
+// One rule for the total, the one the CV and its PDF print (cv.rs sea_time_text): whole months of thirty days in the days
+// of all contracts together.
+function seaServiceMonths(days){
+    return Math.floor(Math.max(0,parseInt(days||0,10)||0)/30);
+}
 function expFleetSummary(groups){
-    var months=0;
-    groups.forEach(function(g){g.entries.forEach(function(e){months+=workEntryMonths(e)||0;});});
+    var days=0;
+    groups.forEach(function(g){g.entries.forEach(function(e){days+=workEntryDays(e)||0;});});
+    var months=seaServiceMonths(days);
     var n=groups.length,ru=getUiLang()==='ru';
     var ships=ru?(n+' '+(n%10===1&&n%100!==11?'судно':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'судна':'судов'))):(n+(n===1?' vessel':' vessels'));
     var t=expMonthsText(months);
@@ -14794,13 +14802,26 @@ function homeDataRefresh(force){
         try{localStorage.setItem(HOME_SPACE_KEY,JSON.stringify(next));}catch(e){}
         homeScenePaint(); homeFootPaint();
     },function(){ homeUi.spaceBusy=false; homeUi.spaceAt=Date.now(); });
+    homeWorkRefresh();
+}
+// How long ashore and the vessels of the voyage line: from the sea service kept on the device.
+function homeWorkRefresh(){
+    if(typeof invoke!=='function')return;
     Promise.resolve().then(function(){ return invoke('get_work_history'); }).then(function(list){
         homeUi.work=Array.isArray(list)?list:[];
         var last=typeof latestSeaService==='function'&&Array.isArray(list)?latestSeaService(list):null,off=last?workDateValue(last,'sign_off'):'';
         var t=off?new Date(off).getTime():NaN,days=isFinite(t)?Math.floor((Date.now()-t)/864e5):null;
         homeUi.days=days!==null&&days>=0?{n:days,vessel:String(last.vessel_name||'')}:null;
-        homeScenePaint();
+        if(!homeDatePicking())homeScenePaint();
     },function(){});
+}
+function homeDatePicking(){ var f=document.getElementById('hv-date'); return !!f&&document.activeElement===f; }
+// Case 1026 (30.12.2026): after the first sign-in on a new device the home said «16 documents missing» and «Ashore»
+// with no days until one left the screen and came back — the documents and the sea service had already arrived.
+// What a finished synchronization brought is painted at once; only what is kept on the device is read again.
+function homeAfterSync(){
+    if(!document.getElementById('hm-scene')||homeDatePicking())return;
+    homeScenePaint(); homeFootPaint(); homeWorkRefresh();
 }
 // Case 968: the first question that is still not answered waits on the home — over the tiles, in every theme.
 function homeAskHtml(){
