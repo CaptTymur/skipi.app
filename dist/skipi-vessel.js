@@ -29,7 +29,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '0.2.8';
+  var VERSION = '0.2.9';
   var TEXT_MAX = 2000;
   var NAME_MAX = 80;
   var CASE_TEXT_MAX = 4000;
@@ -49,7 +49,7 @@
   var state = {
     view: 'loading', busy: false,
     imo: '', imoError: '', found: null, name: '',
-    space: null, text: '', leaving: false, reported: {}, extra: [], more: false,
+    space: null, text: '', leaving: false, absentAsk: '', reported: {}, extra: [], more: false,
     // 0.2.0: tabs, cases, files
     tab: 'home', cases: null, current: null, composer: null, update: null,
     files: null, fileTab: 'drawings', staged: null, stageFor: null, rights: false, uploading: '', uploadExtra: null,
@@ -102,7 +102,7 @@
     var before = state.space && state.space.vessel ? state.space.vessel.imo : null;
     state.space = res && res.vessel ? res : null;
     state.view = state.space ? 'in' : 'out';
-    state.extra = []; state.more = !!(res && res.more); state.leaving = false;
+    state.extra = []; state.more = !!(res && res.more); state.leaving = false; state.absentAsk = '';
     if (!state.space || state.space.vessel.imo !== before) {
       // another vessel (or none): nothing of the previous one stays on the screen
       state.cases = null; state.current = null; state.composer = null; state.update = null;
@@ -159,7 +159,8 @@
     }[code] || t('Did not go through.', 'Не прошла.');
   }
   function fail(err) {
-    var code = errCode(err);
+    var code = errCode(err), wasAbsent = !!state.absentSent;
+    state.absentSent = false;
     if (code === 'sign_in') toast(t('Sign in to your Skipi account first.', 'Сначала войдите в аккаунт Skipi.'), 'warn');
     else if (code === 'offline') toast(t('No connection. Try again later.', 'Нет связи. Повторите позже.'), 'warn');
     else if (code === 'already_checked_in') { toast(t('You are already checked in on another vessel.', 'Вы уже зачекинены на другом судне.'), 'warn'); load(); }
@@ -167,7 +168,8 @@
     else if (code === 'bad_imo') toast(t('This IMO number is not valid.', 'Номер ИМО неверный.'), 'warn');
     else if (code === 'name_required') toast(t('Enter the vessel name.', 'Введите название судна.'), 'warn');
     else if (code === 'bad_text') toast(t('Write the notice text first.', 'Сначала напишите текст объявления.'), 'warn');
-    else if (code === 'own_notice' || code === 'own_item') toast(t('This is your own.', 'Это ваше собственное.'), 'warn');
+    else if (code === 'not_found' && wasAbsent) { toast(t('This person is no longer on the list.', 'Этого человека уже нет в списке.'), 'warn'); load(); }
+    else if (code === 'own_notice' || code === 'own_item' || code === 'own_mark') toast(t('This is your own.', 'Это ваше собственное.'), 'warn');
     else if (code === 'not_author') toast(t('Only the seafarer who opened the case can do this.', 'Это может только тот, кто открыл кейс.'), 'warn');
     else if (code === 'not_latest') toast(t('A newer revision of this file is already there.', 'У этого файла уже есть более новая редакция.'), 'warn');
     else if (code === 'rights_required') toast(t('Tick that you may pass the files to the next crews.', 'Отметьте, что вправе передать файлы следующим экипажам.'), 'warn');
@@ -229,12 +231,27 @@
       + btn(t('Another number', 'Другой номер'), 'reset()', { qa: 'vessel-reset' }) + '</div>';
     return h + '</div>';
   }
+  // 0.2.9 (the owner's assignment, agents-cases issue 24): «Not on board». A seafarer checked in marks that another crew
+  // member is not on board; the first mark changes nothing, the mark of a second seafarer removes that check-in — the server
+  // counts. The control stands only where it can work: three or more aboard, a home that gives `api.absent`, a record with a key.
+  function crewKey(c) { var id = String((c && c.id) || ''); return /^[0-9a-f]{16}$/.test(id) ? id : ''; }
+  function canMarkAbsent(crew) { return crew.length >= 3 && !!deps.api && typeof deps.api.absent === 'function'; }
   function crewHtml(crew) {
     var h = '<div class="svm-card" data-qa="vessel-crew"><div class="svm-block-title">' + esc(t('Crew aboard · ' + crew.length, 'Экипаж на борту · ' + crew.length)) + '</div>';
+    var can = canMarkAbsent(crew);
     crew.forEach(function (c) {
+      var id = can && !c.me ? crewKey(c) : '';
       h += '<div class="svm-person"><div class="svm-person-main"><span class="svm-person-name">' + esc(who(c)) + '</span>'
-        + (c.me ? '<span class="svm-you">' + esc(t('you', 'вы')) + '</span>' : '') + '</div>'
-        + '<div class="svm-person-sub">' + esc([c.rank, c.since ? t('since ', 'с ') + whenText(c.since) : ''].filter(Boolean).join(' · ')) + '</div></div>';
+        + (c.me ? '<span class="svm-you">' + esc(t('you', 'вы')) + '</span>' : '')
+        + (id && !c.absent_mine ? '<button type="button" class="svm-link svm-absent" data-qa="vessel-absent-' + id + '"' + (state.busy ? ' disabled' : '') + ' onclick="SkipiVessel.askAbsent(\'' + id + '\')">' + esc(t('Not on board', 'Нет на борту')) + '</button>' : '') + '</div>'
+        + '<div class="svm-person-sub">' + esc([c.rank, c.since ? t('since ', 'с ') + whenText(c.since) : ''].filter(Boolean).join(' · ')) + '</div>';
+      if (id && c.absent_mine) h += '<div class="svm-hint" data-qa="vessel-absent-mine-' + id + '">' + esc(t('You marked: not on board. The check-in is removed when one more crew member marks the same.', 'Вы отметили: нет на борту. Чекин снимется, когда то же отметит ещё один член экипажа.')) + '</div>';
+      if (id && !c.absent_mine && state.absentAsk === id) {
+        h += '<div class="svm-hint" data-qa="vessel-absent-ask">' + esc(t('Mark that ' + who(c) + ' is not on board? When two crew members mark the same person, Skipi removes that check-in.',
+          'Отметить, что ' + who(c) + ' нет на борту? Когда одного человека отметят двое членов экипажа, Skipi снимет его чекин.')) + '</div>'
+          + '<div class="svm-actions">' + btn(t('Yes, not on board', 'Да, нет на борту'), 'absent()', { primary: true, qa: 'vessel-absent-yes' }) + btn(t('Cancel', 'Отмена'), "askAbsent('')", { qa: 'vessel-absent-no' }) + '</div>';
+      }
+      h += '</div>';
     });
     return h + '</div>';
   }
@@ -610,6 +627,24 @@
       });
     },
     askLeave: function (on) { state.leaving = !!on; rerender(); },
+    // 0.2.9: «Not on board» — asked once more, then sent; the answer is the vessel as it stands after the mark
+    askAbsent: function (id) {
+      var crew = (state.space && state.space.crew) || [], hit = crew.filter(function (c) { return !c.me && crewKey(c) && crewKey(c) === String(id || ''); })[0];
+      state.absentAsk = hit && canMarkAbsent(crew) ? crewKey(hit) : ''; rerender();
+    },
+    absent: function () {
+      var id = state.absentAsk, crew = (state.space && state.space.crew) || [], hit = crew.filter(function (c) { return crewKey(c) === id; })[0];
+      if (!id || !hit) return;
+      var name = who(hit);
+      state.absentSent = true;
+      call('absent', [id], function (res) {
+        state.absentSent = false;
+        var still = ((res && res.crew) || []).some(function (c) { return crewKey(c) === id; });
+        setSpace(res);
+        if (still) toast(t('Marked.', 'Отмечено.'), 'success');
+        else toast(t('The check-in is removed: ' + name + '.', 'Чекин снят: ' + name + '.'), 'info');
+      });
+    },
     leave: function () {
       // 0.2.7 (owner 22-23.12.2026, case 970): signing off is the moment to say how the contract was - the home is told
       // which vessel was left and opens its review; a home without `afterLeave` gets the toast, as before.

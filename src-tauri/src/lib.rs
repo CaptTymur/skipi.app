@@ -222,6 +222,7 @@ pub fn run() {
             vessel_space::vessel_space_lookup,
             vessel_space::vessel_space_checkin,
             vessel_space::vessel_space_leave,
+            vessel_space::vessel_crew_absent,
             vessel_space::vessel_notices_list,
             vessel_space::vessel_notice_post,
             vessel_space::vessel_notice_delete,

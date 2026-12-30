@@ -29925,6 +29925,8 @@ function vesselSpaceDeps(){
         lookup: function(imo){ return invoke('vessel_space_lookup', { imo: imo }); },
         checkIn: function(imo, name){ return invoke('vessel_space_checkin', { imo: imo, name: name }); },
         leave: function(){ return invoke('vessel_space_leave'); },
+        // @skipi/vessel 0.2.9 (agents-cases issue 24): «Not on board» — the mark of a second seafarer removes that check-in
+        absent: function(id){ return invoke('vessel_crew_absent', { member: id }); },
         notices: function(offset){ return invoke('vessel_notices_list', { offset: offset }); },
         post: function(text){ return invoke('vessel_notice_post', { text: text }); },
         remove: function(id){ return invoke('vessel_notice_delete', { noticeId: id }); },
