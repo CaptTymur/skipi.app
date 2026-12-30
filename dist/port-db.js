@@ -894,12 +894,15 @@
       root = container; deps = d || {};
       if (pm.landState === 'failed') pm.landState = 'idle';
       pm.key = ''; pm.pts = {};
-      keptSeed(); ensureData(); loadRatings(); loadFeed(); rerender();
+      // case 719: the reviews are asked for before the screen is drawn — it opens with «Loading the reviews…»,
+      // not with «Reviews are not available» that stayed until the answer came
+      keptSeed(); ensureData(); loadRatings(); loadFeed();
       if (state.code) loadPort(state.code);
+      rerender();
     },
     search: function (q) { state.query = String(q || ''); renderResults(); },
     country: function (cc) { state.country = /^[A-Z]{2}$/.test(cc) ? cc : ''; renderResults(); },
-    open: function (code) { state.code = code; state.tab = null; pm.screen = 'port'; pm.q = ''; if (state.slots[code]) state.slots[code].thanks = ''; rerender(); loadPort(code); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
+    open: function (code) { state.code = code; state.tab = null; pm.screen = 'port'; pm.q = ''; if (state.slots[code]) state.slots[code].thanks = ''; loadPort(code); rerender(); if (root && root.scrollIntoView) { try { root.scrollIntoView(); } catch (e) {} } },
     back: function () { state.code = null; loadRatings(); loadFeed(); rerender(); },
     // case 839: what is kept on the device leaves with the account
     forget: keptForget,
