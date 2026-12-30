@@ -1168,10 +1168,18 @@ function bootMobile(opts) {
   // 2026-12-16 (case 311, owner: «убрать демо с развилки вообще и демо как часть архитектуры»): the first-run profile
   // form lost ONE button of its escape row, «Open demo». The pin is re-based and kept honest the same way: put ONLY
   // that line back and the previous pin c7315d55 must come back byte for byte.
-  const liveNow311 = lines.slice(start, end + 1).join('\n') + '\n';
+  // 2026-12-30 (cases 943 and 697, owner on the decision page: «Значок в шапке на всех экранах + пункт в Settings»): the
+  // rail gained ONE control, «I have a problem» #mb-problem, right before the bell. The pin is re-based and kept honest
+  // the same way: take ONLY that control out and the previous pin fe311716 must come back byte for byte.
+  const liveNow943 = lines.slice(start, end + 1).join('\n') + '\n';
+  const PROBLEM_943 = "    <div class=\"mb-gear mb-problem\" id=\"mb-problem\" data-qa=\"rail-problem\" onclick=\"openProblemDialog('header')\" title=\"I have a problem\" role=\"button\" tabindex=\"0\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/></svg></div>\n";
+  ok(sha256Text(liveNow943) === '9d0bb6226adda5f07392ff530767a7894e89018495d5300678b305eddb303532', 'desktop static markup region sha256 == the re-based pin (cases 943, 697: «I have a problem» on the rail)');
+  ok(liveNow943.split(PROBLEM_943).length === 2 && liveNow943.indexOf(PROBLEM_943) < liveNow943.indexOf('id="mb-bell"') && liveNow943.indexOf(PROBLEM_943) > liveNow943.indexOf('id="mb-vault"'),
+    'cases 943, 697: the control is on the rail exactly once, right before the bell');
+  const liveNow311 = liveNow943.replace(PROBLEM_943, '');
   const FP_BACK_311 = '            <button type="button" class="btn btn-outline btn-sm" onclick="fpBackToVaults()">&larr; Back to vault selection</button>\n';
   const FP_DEMO_311 = '            <button type="button" class="btn btn-outline btn-sm" onclick="fpUseExisting(\'de' + 'mo\')">Open de' + 'mo</button>\n';
-  ok(sha256Text(liveNow311) === 'fe31171677ac812f99173dc3c94ad663c960cd797fd2fa35f7d8e6c6f5e36b2e', 'desktop static markup region sha256 == the re-based pin (case 311: no «Open demo» in the first-run profile form)');
+  ok(sha256Text(liveNow311) === 'fe31171677ac812f99173dc3c94ad663c960cd797fd2fa35f7d8e6c6f5e36b2e', 'undoing ONLY the «I have a problem» control restores the previous pin fe311716 byte for byte (case 311: no «Open demo» in the first-run profile form)');
   ok(liveNow311.split(FP_BACK_311).length === 2 && !/demo/i.test(liveNow311), 'case 311: the desktop markup does not mention a demo at all');
   const liveNowVer = liveNow311.replace(FP_BACK_311, FP_BACK_311 + FP_DEMO_311);
   const VERSION_LINE_554 = '<p id="welcome-version-line" hidden style="margin-top:-4px;margin-bottom:14px;font-size:11px;color:var(--text2);opacity:0.7;">version <span id="welcome-version"></span></p>';
@@ -4973,7 +4981,7 @@ const stripCodeComments = (text) => text.split('\n').map((line) => {
   const fb = HTML.slice(HTML.indexOf('function feedbackSection(){'), HTML.indexOf('function accountSection(){'));
   ok(/id:'feedback'/.test(fb) && /mobileFeedbackActionsHtml\(\)/.test(fb), 'the settings shell has a Feedback section built from the same two actions as the feedback menu');
   const fa = HTML.slice(HTML.indexOf('function mobileFeedbackActionsHtml(){'), HTML.indexOf('function openMobileFeedbackMenu(){'));
-  ok(/closeUnifiedSettings\(\);openFeedbackDialog\(/.test(fa) && /closeUnifiedSettings\(\);reportIssue\(\{kind:/.test(fa) && fa.length > 0, 'rate the app and report a problem — and both close the settings overlay first, so the dialog is not hidden under it');
+  ok(/closeUnifiedSettings\(\);openFeedbackDialog\(/.test(fa) && /closeUnifiedSettings\(\);openProblemDialog\(\\'settings\\'\)/.test(fa) && !/reportIssue\(/.test(fa) && fa.length > 0, 'rate the app and report a problem — and both close the settings overlay first, so the dialog is not hidden under it');
   ok(/appSpecificSections: \[[^\]]*feedbackSection\(\)[^\]]*\]/.test(HTML), 'and the section is really handed to the settings module');
   {
     const app = installNavHistory(bootMobile({ seed: {} }));
@@ -11125,7 +11133,7 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   ok(!/id="mhb-jobs"|id="mhb-myvessel"|id="mhb-apps"/.test(grid) && /id="mhb-claude"/.test(grid) && /id="mhb-chatgpt"/.test(grid) && /id="mhb-docs"/.test(grid) && /id="mhb-ports"/.test(grid) && !/Jobs · pilot|Seafarer profile/.test(grid),
     '105: Home keeps the tiles grid without the modules standing in the bar and without their pilot cards; Claude and ChatGPT are back on Home');
   ok(/body\.hood-menu \.mobile-top-home, body\.hood-menu \.mobile-feedback-btn, body\.hood-menu \.mobile-brand-sub \{ display:none !important; \}/.test(HTML)
-    && /\.hood-tab\.active \{ color:var\(--accent\); \}/.test(HTML), '105: on top only the logo, the name, the bell and the gear; the chosen tab takes the Skipi colour');
+    && /\.hood-tab\.active \{ color:var\(--accent\); \}/.test(HTML), '105: on top only the logo, the name, «I have a problem» (cases 943, 697), the bell and the gear; the chosen tab takes the Skipi colour');
   s.mobileShow('docs');
   ok(active().join() === 'home' && title() === 'Documents', '105: a module opened from Home keeps Home chosen and names itself on top');
   s.mobileShow('myvessel');
@@ -12525,6 +12533,136 @@ ok(/<title>Skipi - Online Maritime Workspace<\/title>/.test(HTML) && /id="welcom
   box.role = 'crewing';
   ok(run('feOn()') === false, 'case 968: crewing and chartering keep their own start — their first questions are not decided yet');
   ok(/@media \(prefers-reduced-motion:reduce\) \{ \.fe-lamp \{ animation:none; \} \.fe-ship \{ transition:none; \} \}/.test(HTML) && /r\.setAttribute\('role','dialog'\); r\.setAttribute\('aria-modal','true'\)/.test(src) && src.includes('role="status" aria-live="polite"'), 'case 968: with the motion switched off the scene stands still; the flow is a dialog and what happened is read aloud');
+}
+
+{
+  section('Cases 943 and 697 — «I have a problem»: always in sight, sent from the app, a letter for the one who is not signed in');
+  // Owner, case 943 (21.12.2026): «нам нужно внедрить подобную обратную связь что в веб что в мобильном что в десктопе».
+  // Owner on the decision page 30.12.2026 (152b-problem): «Значок в шапке на всех экранах + пункт в Settings; письмо на
+  // info@skipi.app; не вошедшему — обычное письмо туда же».
+  try {
+    const top = HTML.slice(HTML.indexOf('<div class="mobile-top">'), HTML.indexOf('<main class="mobile-main" id="mobile-main">'));
+    const btn = /<button class="fam-icon-btn problem-btn" id="mobile-problem-btn" type="button" data-qa="app-header-problem" onclick="openProblemDialog\('header'\)" title="I have a problem" aria-label="I have a problem">/;
+    ok(btn.test(top) && top.split('data-qa="app-header-problem"').length === 2 && top.indexOf('app-header-problem') < top.indexOf('app-header-notifications'),
+      'the header of the phone has the button once, before the bell');
+    ok(!/#mobile-problem-btn[^{}]*\{[^}]*display:\s*none/.test(HTML) && !/\.problem-btn[^{}]*\{[^}]*display:\s*none/.test(HTML) && !/\.mb-problem[^{}]*\{[^}]*display:\s*none/.test(HTML),
+      'no rule hides it: neither in the phone app nor under the bottom bar nor on a computer');
+    ok(!HTML.includes('broker@capt-tymur.com') && !/capt-tymur/.test(HTML), 'no report goes to a personal address any more');
+
+    for (const mobile of [false, true]) {
+      const where = mobile ? 'phone' : 'computer';
+      const app = mobile ? bootMobile({ seed: {} }) : bootApp({ seed: {} });
+      await settleVm();
+      const s = app.sandbox, doc = app.doc, calls = [], toasts = [];
+      let status = { logged_in: true, email: 'sailor@example.invalid', role: 'seafarer' }, answer = async () => ({ ok: true }), modal = '';
+      s.invoke = async (cmd, args) => {
+        calls.push([cmd, args]);
+        if (cmd === 'app_login_status') return status;
+        if (cmd === 'get_app_version') return '0.4.237';
+        if (cmd === 'get_platform') return mobile ? 'android' : 'linux';
+        if (cmd === 'support_report') return answer(args);
+        if (cmd === 'create_email_file') return { eml_path: '/home/x/Downloads/Skipi/Outbox/report.eml' };
+        return {};
+      };
+      s.showToast = (m, t) => toasts.push([String(m), t]);
+      s.getUiLang = () => 'en';
+      s.isMobileMode = () => mobile;
+      doc.body.insertAdjacentHTML = (_p, h) => { modal = String(h); };
+      const text = doc._make('textarea', { id: 'problem-text' }), err = doc._make('div', { id: 'problem-error' }), letter = doc._make('button', { id: 'problem-letter' });
+      letter.style.display = 'none';
+      let closed = 0; doc._make('div', { id: 'problem-overlay' }).remove = () => { closed++; };
+
+      await s.openProblemDialog('header');
+      ok(/id="problem-overlay"[^>]*data-qa="problem-dialog"/.test(modal) && /role="dialog"/.test(modal) && />I have a problem</.test(modal), where + ': the button opens the dialog «I have a problem»');
+      ok(['broken', 'wrong', 'signin', 'other'].every((k) => modal.split('data-qa="problem-kind-' + k + '"').length === 2)
+        && /Something isn’t working/.test(modal) && /Wrong information/.test(modal) && /Can’t sign in/.test(modal) && /Something else/.test(modal),
+        where + ': four kinds of a problem, as in the owner’s sample');
+      ok(/data-qa="problem-kind-broken"[^>]*aria-pressed="true"/.test(modal) && (modal.match(/aria-pressed="true"/g) || []).length === 1, where + ': one kind is chosen from the start');
+      ok(/<textarea id="problem-text"[^>]*oninput="problemError\(''\)"/.test(modal), where + ': the remark about a short text goes away as soon as the person types');
+      ok(/<textarea id="problem-text"[^>]*maxlength="4000"/.test(modal) && /Attached automatically:<\/strong> app version, screen, device and time/.test(modal) && !/screenshot/i.test(modal),
+        where + ': a text field, and what is attached is said honestly — no screenshot is promised');
+      ok(/We will answer to sailor@example\.invalid/.test(modal) && /It goes straight to the Skipi support team/.test(modal), where + ': a signed-in person is told where the answer comes');
+      ok(/data-qa="problem-send"[^>]*>Send report</.test(modal) && /data-qa="problem-cancel"/.test(modal), where + ': «Send report» and «Cancel»');
+
+      // too short a text is not sent
+      text.value = 'help'; calls.length = 0;
+      await s.problemSend();
+      ok(!calls.some(([c]) => c === 'support_report' || c === 'create_email_file' || c === 'mobile_share_dispatch') && /at least 10/.test(err.textContent), where + ': a few letters are not a report — the person is told so, nothing is sent');
+
+      // signed in: straight from the app
+      s.problemPick('wrong'); text.value = '  The port of Constanta shows the wrong berth depth.  '; calls.length = 0; closed = 0;
+      s.mobileView = 'ports'; s.currentView = 'ports';
+      await s.problemSend();
+      const sent = calls.find(([c]) => c === 'support_report');
+      ok(!!sent && sent[1].kind === 'wrong' && sent[1].text === 'The port of Constanta shows the wrong berth depth.', where + ': the report goes from the app with its kind and the text');
+      ok(!!sent && sent[1].context.version === '0.4.237' && sent[1].context.platform === (mobile ? 'android' : 'linux') && sent[1].context.lang === 'en' && sent[1].context.role === 'seafarer'
+        && /^\d+x\d+$/.test(sent[1].context.screen) && typeof sent[1].context.view === 'string' && Object.keys(sent[1].context).sort().join() === 'lang,platform,role,screen,version,view',
+        where + ': the app attaches the version, the device, the screen, the language and the profile — and nothing else');
+      ok(!calls.some(([c]) => c === 'create_email_file' || c === 'mobile_share_dispatch') && closed === 1 && toasts.some(([m, t]) => /Report sent/.test(m) && /sailor@example\.invalid/.test(m) && t === 'success'),
+        where + ': no letter is prepared; the dialog closes and says the report is sent and where the answer comes');
+
+      // the web version does not know the e-mail of the account: the server names it in its answer
+      status = { logged_in: true, email: null, role: 'seafarer' }; answer = async () => ({ ok: true, reply_to: 'web@example.invalid' });
+      await s.openProblemDialog('header'); text.value = 'The list of ports does not open.'; toasts.length = 0;
+      ok(!/We will answer to/.test(modal), where + ': without a known e-mail the dialog does not invent where the answer comes');
+      await s.problemSend();
+      ok(toasts.some(([m]) => /Report sent\. We will answer to web@example\.invalid\./.test(m)), where + ': after sending, the address the server named is shown');
+      status = { logged_in: true, email: 'sailor@example.invalid', role: 'seafarer' };
+      // the server cannot be reached: the dialog stays, the text is kept, a letter is offered
+      await s.openProblemDialog('header'); text.value = 'The CV preview stays empty after I add a certificate.'; calls.length = 0; closed = 0; toasts.length = 0;
+      answer = async () => { throw 'offline'; };
+      await s.problemSend();
+      ok(closed === 0 && /no connection/i.test(err.textContent) && letter.style.display !== 'none' && text.value.startsWith('The CV preview'), where + ': without a connection the dialog stays with the text and offers to send it as a letter');
+      answer = async () => { throw 'too_many'; };
+      await s.problemSend();
+      ok(closed === 0 && /too many/i.test(err.textContent) && /info@skipi\.app/.test(err.textContent), where + ': after ten reports a day the person is told to write a letter');
+      calls.length = 0;
+      await s.problemSendLetter();
+      const draft = calls.find(([c]) => c === (mobile ? 'mobile_share_dispatch' : 'create_email_file'));
+      const to = draft && (mobile ? draft[1].recipients : draft[1].intent.to), body = draft && (mobile ? draft[1].body : draft[1].intent.body), subject = draft && (mobile ? draft[1].subject : draft[1].intent.subject);
+      ok(!!draft && to.length === 1 && to[0] === 'info@skipi.app' && body.startsWith('The CV preview stays empty after I add a certificate.') && /Something isn’t working/.test(subject)
+        && /version: 0\.4\.237/i.test(body) && closed === 1, where + ': the letter goes to info@skipi.app with the text first and what the app attached');
+
+      // not signed in: an ordinary letter to the same address, the server is not asked
+      status = { logged_in: false }; answer = async () => ({ ok: true });
+      await s.openProblemDialog('gate'); calls.length = 0; closed = 0;
+      ok(/data-qa="problem-kind-signin"[^>]*aria-pressed="true"/.test(modal) && /prepare a letter to info@skipi\.app/.test(modal) && !/We will answer to/.test(modal) && />Prepare the letter</.test(modal),
+        where + ': from the sign-in screen the kind is «Can’t sign in», and the person is told a letter will be prepared');
+      text.value = 'I do not get the letter with the code.';
+      await s.problemSend();
+      const draft2 = calls.find(([c]) => c === (mobile ? 'mobile_share_dispatch' : 'create_email_file'));
+      ok(!calls.some(([c]) => c === 'support_report') && !!draft2 && (mobile ? draft2[1].recipients : draft2[1].intent.to)[0] === 'info@skipi.app'
+        && (mobile ? draft2[1].body : draft2[1].intent.body).startsWith('I do not get the letter with the code.') && closed === 1, where + ': without an account the report is an ordinary letter to info@skipi.app');
+
+      // the account turned out to be signed out on the server: the same letter, not an error
+      status = { logged_in: true, email: 'sailor@example.invalid', role: 'seafarer' }; answer = async () => { throw 'sign_in'; };
+      await s.openProblemDialog('settings'); text.value = 'Sync says I am signed out on this phone.'; calls.length = 0; closed = 0;
+      await s.problemSend();
+      ok(calls.some(([c]) => c === 'support_report') && calls.some(([c]) => c === (mobile ? 'mobile_share_dispatch' : 'create_email_file')) && closed === 1, where + ': a key the server no longer accepts ends in the same letter');
+
+      // Russian
+      s.getUiLang = () => 'ru'; status = { logged_in: true, email: 'sailor@example.invalid', role: 'seafarer' };
+      await s.openProblemDialog('header');
+      ok(/>У меня проблема</.test(modal) && /Что-то не работает/.test(modal) && /Неверные данные/.test(modal) && /Не могу войти/.test(modal) && /Другое/.test(modal) && />Отправить</.test(modal)
+        && /Прикладывается само:<\/strong> версия приложения, экран, устройство и время/.test(modal), where + ': the dialog speaks Russian');
+    }
+
+    // the sign-in screen: a link under «Forgot password?», created in JS — the gate markup is frozen
+    {
+      const { sandbox, doc } = bootApp({ seed: {} });
+      await settleVm();
+      const row = doc._make('div', {});
+      doc.getElementById('lg-register').parentNode = row;
+      sandbox.getUiLang = () => 'en';
+      sandbox._lgApplyI18n(); sandbox._lgApplyI18n();
+      const link = doc.getElementById('lg-problem');
+      ok(!!link && link.textContent === 'I have a problem' && link.getAttribute('data-qa') === 'gate-problem' && doc._all.filter((el) => el.id === 'lg-problem').length === 1 && !/id="lg-problem"/.test(HTML),
+        'the sign-in screen has the link «I have a problem» once, created in JS');
+      let from = null; sandbox.openProblemDialog = (f) => { from = f; };
+      link.onclick({ preventDefault() {} });
+      ok(from === 'gate', 'and it opens the dialog as coming from the sign-in screen');
+    }
+  } catch (e) { ok(false, '943 «I have a problem» ' + (e && e.stack || e)); }
 }
 
 console.log('\n' + (fail === 0 ? 'ALL GREEN' : 'FAILURES') + ': ' + pass + ' passed, ' + fail + ' failed');
