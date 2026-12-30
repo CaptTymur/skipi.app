@@ -11272,8 +11272,7 @@ function mobileCvField(label,value){
     return '<div class="mobile-cv-field"><div class="mobile-cv-label">'+mobileEsc(label)+'</div><div class="mobile-cv-value">'+mobileEsc(value||'--')+'</div></div>';
 }
 function mobileCvSeaExperience(days){
-    days=parseInt(days||0,10)||0;
-    var months=Math.floor(days/30);
+    var months=seaServiceMonths(days);
     if(!months)return '--';
     var years=Math.floor(months/12);
     var rest=months%12;
@@ -12696,9 +12695,17 @@ function expMonthsText(months){
     if(y)return y+expT('y',' г.');
     return m+expT('m',' мес.');
 }
+// Case 1027 (30.12.2026): the sea service of one seafarer read «2y 7m» in Experience and «32 months (2y 8m)» in the CV —
+// the first added the months of every contract rounded on its own, the second counted the days of all of them.
+// One rule for the total, the one the CV and its PDF print (cv.rs sea_time_text): whole months of thirty days in the days
+// of all contracts together.
+function seaServiceMonths(days){
+    return Math.floor(Math.max(0,parseInt(days||0,10)||0)/30);
+}
 function expFleetSummary(groups){
-    var months=0;
-    groups.forEach(function(g){g.entries.forEach(function(e){months+=workEntryMonths(e)||0;});});
+    var days=0;
+    groups.forEach(function(g){g.entries.forEach(function(e){days+=workEntryDays(e)||0;});});
+    var months=seaServiceMonths(days);
     var n=groups.length,ru=getUiLang()==='ru';
     var ships=ru?(n+' '+(n%10===1&&n%100!==11?'судно':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'судна':'судов'))):(n+(n===1?' vessel':' vessels'));
     var t=expMonthsText(months);
