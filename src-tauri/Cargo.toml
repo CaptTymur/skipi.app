@@ -1,6 +1,6 @@
 [package]
 name = "skipi"
-version = "0.4.236"
+version = "0.4.237"
 description = "Skipi - Online Maritime Workspace"
 authors = ["Tymur Rudov"]
 license = "MIT"
