@@ -26168,6 +26168,15 @@ var PROFILE_SHORTLIST_TEXT = {
   // printing "версия )" into a letter to a customer — which is what the stand
   // showed, because the object this screen holds carries no version at all.
   pl_order_version:[', версия {n}',', version {n}'],
+  // Case 664, item 5: a first offer to the publisher of a vacancy, who ordered nothing from the agency.
+  pl_kind:['Кому письмо','The letter goes to'],
+  pl_kind_order:['Заказчику по его заказу','A customer, on his order'],
+  pl_kind_offer:['Публикатору вакансии — первое предложение','The publisher of a vacancy — a first offer'],
+  pl_to_offer:['Кому (адрес публикатора вакансии)','To (the address of the vacancy\u2019s publisher)'],
+  pl_subject_offer:['Кандидаты на вашу вакансию: {rank}, {vessel}','Candidates for your vacancy: {rank}, {vessel}'],
+  pl_greeting_offer:['Здравствуйте!','Dear Sir or Madam,'],
+  pl_offer:['Вы ищете: {rank} на {vessel}. Мы — крюинговое агентство и можем предложить следующих кандидатов:',
+            'You are looking for a {rank} on {vessel}. We are a crewing agency and can offer the following candidates:'],
   pl_to_ok:['адрес принят','the address is accepted'],
   pl_table_candidate:['Кандидат','Candidate'],
   pl_table_age:['Возраст','Age'],
@@ -26660,7 +26669,7 @@ function profileLetterStateFor(profileId) {
   if (!crewState.profileLetter || crewState.profileLetter.profileId !== id) {
     // Keyed by profile, and deliberately NOT cleared when the list is re-read:
     // a decision taken elsewhere must not swallow an address the operator typed.
-    crewState.profileLetter = { profileId:id, to:'', bodyOverride:null, editing:false,
+    crewState.profileLetter = { profileId:id, to:'', kind:'order', bodyOverride:null, editing:false,
       picks:{}, pickErrors:{}, picking:{}, draft:null, error:null, pending:false };
   }
   return crewState.profileLetter;
@@ -26730,6 +26739,26 @@ function profileLetterFileName(name, intakeId, path, taken) {
 // ONE composer. The preview on the screen and the bytes handed to the native side
 // come from this and from nothing else: two composers is exactly how a screen
 // comes to say three while an envelope carries four.
+// Case 664, item 5: the opening of the letter by its kind. An order is the agency's customer and names the agency's
+// requirement profile; a first offer goes to somebody who published a vacancy and ordered nothing — it names the
+// vacancy and carries nothing of the agency's own records (no profile name, no version).
+function profileLetterLead(kind, rank, vessel, profileName, version, none) {
+  var offer = kind === 'offer';
+  var fill = function(text) { return text.replace('{rank}', rank || none).replace('{vessel}', vessel || none); };
+  return {
+    subject: fill(profileShortlistT(offer ? 'pl_subject_offer' : 'pl_subject')),
+    greeting: profileShortlistT(offer ? 'pl_greeting_offer' : 'pl_greeting'),
+    lead: offer ? fill(profileShortlistT('pl_offer'))
+      : fill(profileShortlistT('pl_order')).replace('{profile}', String(profileName == null ? '' : profileName))
+          .replace('{version}', version == null ? '' : profileShortlistT('pl_order_version').replace('{n}', String(version)))
+  };
+}
+function profileLetterSetKind(kind) {
+  var ls = profileLetterStateFor((crewState.selectedComplianceProfile || {}).id);
+  ls.kind = kind === 'offer' ? 'offer' : 'order';
+  ls.draft = null; ls.error = null;
+  profileShortlistRerender();
+}
 function profileLetterCompose() {
   var st = crewState.profileShortlist;
   var profile = crewState.selectedComplianceProfile || {};
@@ -26803,14 +26832,12 @@ function profileLetterCompose() {
     }
     lines.push(parts.join(' | '));
   }
-  out.subject = profileShortlistT('pl_subject').replace('{rank}', rank || none).replace('{vessel}', vessel || none);
+  var opening = profileLetterLead(ls.kind, rank, vessel, profile.name, version, none);
+  out.subject = opening.subject;
   var body = [
-    profileShortlistT('pl_greeting'),
+    opening.greeting,
     '',
-    profileShortlistT('pl_order').replace('{rank}', rank || none).replace('{vessel}', vessel || none)
-      .replace('{profile}', String(profile.name == null ? '' : profile.name))
-      .replace('{version}', version == null ? ''
-        : profileShortlistT('pl_order_version').replace('{n}', String(version))),
+    opening.lead,
     '',
     lines.join('\n'),
     '',
@@ -26899,8 +26926,16 @@ function profileLetterSectionHtml() {
   var toState = composed.to
     ? (cardCheckedRecipient(composed.to) ? '' : profileShortlistT('pl_to_bad'))
     : profileShortlistT('pl_to_empty');
-  var address = '<div class="ps-row">'
-    + '<span class="ps-k">' + escapeHtml(profileShortlistT('pl_to')) + '</span> '
+  var toLabel = profileShortlistT(ls.kind === 'offer' ? 'pl_to_offer' : 'pl_to');
+  var kinds = '<div class="ps-row" role="group" data-qa="profile-letter-kind" aria-label="' + escapeAttr(profileShortlistT('pl_kind')) + '">'
+    + '<span class="ps-k">' + escapeHtml(profileShortlistT('pl_kind')) + '</span> '
+    + ['order', 'offer'].map(function(k){
+        return '<button type="button" class="btn btn-secondary btn-sm" data-qa="profile-letter-kind-' + k + '" aria-pressed="' + ((ls.kind === 'offer' ? 'offer' : 'order') === k ? 'true" style="font-weight:700;box-shadow:inset 0 0 0 2px currentColor' : 'false') + '"'
+          + ' onclick="profileLetterSetKind(\'' + k + '\')">' + escapeHtml(profileShortlistT('pl_kind_' + k)) + '</button>';
+      }).join(' ')
+    + '</div>';
+  var address = kinds + '<div class="ps-row">'
+    + '<span class="ps-k">' + escapeHtml(toLabel) + '</span> '
     + '<input type="text" data-qa="profile-letter-to" value="' + escapeAttr(composed.to) + '"'
     + ' oninput="profileLetterSetTo(this.value)" style="min-width:260px">'
     + '<span class="pilot-note" data-qa="profile-letter-to-state">' + escapeHtml(toState || profileShortlistT('pl_to_ok')) + '</span>'
@@ -26908,8 +26943,8 @@ function profileLetterSectionHtml() {
   var picks = items.filter(function(i){ return i && i.in_selection; })
     .map(function(i){ return profileLetterPickRowHtml(i, composed); }).join('');
   var preview = '<div class="ps-row" data-qa="profile-letter-preview">'
-    + '<div class="pilot-note"><b>' + escapeHtml(profileShortlistT('pl_to')) + ':</b> ' + escapeHtml(composed.to || '—') + '</div>'
-    + '<div class="pilot-note" data-qa="profile-letter-subject"><b>' + escapeHtml(profileShortlistT('pl_subject').replace('{rank}', '').replace(',', '').replace('{vessel}', '').replace(/^\s+|\s+$/g, '')) + '</b></div>'
+    + '<div class="pilot-note"><b>' + escapeHtml(toLabel) + ':</b> ' + escapeHtml(composed.to || '—') + '</div>'
+    + '<div class="pilot-note" data-qa="profile-letter-subject"><b>' + escapeHtml(composed.subject) + '</b></div>'
     + (ls.editing
         ? '<textarea data-qa="profile-letter-edit-area" rows="14" style="width:100%;font-family:monospace"'
           + ' oninput="profileLetterSetBody(this.value)">' + escapeHtml(composed.body) + '</textarea>'
