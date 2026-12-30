@@ -5517,6 +5517,20 @@ var _academyFrameAt=0;
 // Case 726: the code came but the page itself may not load (a slow or broken connection). The academy page says
 // «skipi-academy-ready» once it is signed in; without it after ACADEMY_FRAME_WAIT the module shows an error and Retry.
 var ACADEMY_FRAME_WAIT=20000, _academyFrameReady=false;
+// Case 720, step 4 (the owner's acceptance of 11.12.2026: «после полного закрытия без сети приложение не открывает „Мои
+// курсы“»; answer 152b-720: Android first, the academy site keeps its own pages on the phone). Without a connection there
+// is no code to take. The learner pages are kept on the phone by the academy site itself, the cabinet and the course - by
+// the app (the store below): the frame is opened without a code, and the page says «ready» once it has drawn its copy.
+// Nothing kept yet - the same words and «Try again», after a shorter wait. The author module is not kept.
+var ACADEMY_KEPT_WAIT=8000;
+function academyFrameWatch(root,frame,note,kind,wait){
+    _academyFrameReady=false;
+    var at=_academyFrameAt;
+    setTimeout(function(){
+        if(_academyFrameReady||at!==_academyFrameAt||document.getElementById('academy-root')!==root||!frame.isConnected)return;
+        academyFrameFailed(frame,note,kind,false);
+    },wait);
+}
 function academyFrameFailed(frame,note,kind,unverified){
     frame.style.display='none';
     if(!note)return;
@@ -5540,14 +5554,16 @@ async function academyFrameLoad(kind,again){
         if(now!==root||!frame.isConnected)return;   // closed meanwhile
         frame.style.display='';
         frame.src=academyUrl(kind)+'&app=1#code='+encodeURIComponent(String(d.code));
-        _academyFrameReady=false;
-        var at=_academyFrameAt;
-        setTimeout(function(){
-            if(_academyFrameReady||at!==_academyFrameAt||document.getElementById('academy-root')!==root||!frame.isConnected)return;
-            academyFrameFailed(frame,note,kind,false);
-        },ACADEMY_FRAME_WAIT);
+        academyFrameWatch(root,frame,note,kind,ACADEMY_FRAME_WAIT);
     }catch(e){
-        academyFrameFailed(frame,note,kind,String(e&&e.message||e)==='email_unverified');
+        var why=String(e&&e.message||e);
+        if(why==='offline'&&kind==='learner'&&document.getElementById('academy-root')===root&&frame.isConnected){
+            frame.style.display='';
+            frame.src=academyUrl(kind)+'&app=1#offline=1';
+            academyFrameWatch(root,frame,note,kind,ACADEMY_KEPT_WAIT);
+            return;
+        }
+        academyFrameFailed(frame,note,kind,why==='email_unverified');
     }
 }
 // The academy page says its session ended: take a new code and load the page again.
