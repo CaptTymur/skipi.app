@@ -27632,9 +27632,21 @@ async function sfDbLoad(force){
     crewState.seafarersLoading=false;
     if(crewState.view==='seafarers'||sfDbMobile())sfDbRender();
 }
+// Case 237 (route 0.4.237): the base is picked through by rank and by the vessel type of the last contract.
+function sfDbFilterValues(key){
+    var seen={}, out=[];
+    (crewState.seafarers||[]).forEach(function(r){
+        var v=String((key==='rank'?r&&r.rank:r&&r.summary&&r.summary.last_vessel_type)||'').replace(/^\s+|\s+$/g,'');
+        if(v&&!seen[v]){ seen[v]=true; out.push(v); }
+    });
+    return out.sort(function(a,b){ return a.toLowerCase()<b.toLowerCase()?-1:a.toLowerCase()>b.toLowerCase()?1:0; });
+}
 function sfDbShown(){
     var q=String(crewState.seafarerSearch||'').toLowerCase().replace(/^\s+|\s+$/g,'');
+    var rank=String(crewState.seafarerRank||''), type=String(crewState.seafarerType||'');
     return (crewState.seafarers||[]).filter(function(r){
+        if(rank&&String(r.rank||'').replace(/^\s+|\s+$/g,'')!==rank)return false;
+        if(type&&String((r.summary&&r.summary.last_vessel_type)||'').replace(/^\s+|\s+$/g,'')!==type)return false;
         if(!q)return true;
         return [r.name,r.rank,r.nationality,r.email,r.notes,sfDbStatusLabel(r.status)].join(' ').toLowerCase().indexOf(q)>=0;
     });
@@ -27645,7 +27657,7 @@ function sfDbListHtml(){
     if(!crewState.seafarersLoaded)return '<div class="empty-state">'+escapeHtml(crewMT('Loading…','Загрузка…'))+'</div>';
     var all=crewState.seafarers||[], rows=sfDbShown();
     if(!all.length)return '<div class="empty-state" data-qa="seafarers-empty">'+escapeHtml(crewMT('No seafarers saved yet. Open a response in Crew Flow and press «Save to Seafarers DB».','Пока никого нет. Откройте отклик в Crew Flow и нажмите «Save to Seafarers DB».'))+'</div>';
-    if(!rows.length)return '<div class="empty-state">'+escapeHtml(crewMT('Nobody matches the search.','По запросу никого нет.'))+'</div>';
+    if(!rows.length)return '<div class="empty-state">'+escapeHtml(crewMT('Nobody matches the search and the choices above.','По запросу и выбранным условиям никого нет.'))+'</div>';
     return rows.map(function(r){
         var id=escapeAttr(escapeJsString(r.id)), meta=sfDbRowMeta(r);
         return '<div class="tree-item ti-stack'+(crewState.selectedSeafarer===r.id?' active':'')+'" data-qa="seafarers-row" tabindex="0" onclick="sfDbOpen(\''+id+'\')">'
@@ -27694,7 +27706,21 @@ function sfDbCardHtml(r){
 function sfDbToolbarHtml(){
     return '<div class="panel-header" style="flex-wrap:wrap;row-gap:6px;"><span class="title">'+escapeHtml(crewMT('Seafarers DB','База моряков'))+'</span>'
       +'<span class="actions"><button data-qa="seafarers-refresh" onclick="sfDbLoad(true)" style="padding:4px 10px;font-size:11px;">'+escapeHtml(crewMT('Refresh','Обновить'))+'</button></span></div>'
-      +'<div class="panel-search"><input type="text" id="seafarer-search" data-qa="seafarers-search" value="'+escapeAttr(crewState.seafarerSearch||'')+'" placeholder="'+escapeAttr(crewTr('common.search'))+'" oninput="crewState.seafarerSearch=this.value;sfDbPaintList();"></div>';
+      +'<div class="panel-search"><input type="text" id="seafarer-search" data-qa="seafarers-search" value="'+escapeAttr(crewState.seafarerSearch||'')+'" placeholder="'+escapeAttr(crewTr('common.search'))+'" oninput="crewState.seafarerSearch=this.value;sfDbPaintList();"></div>'
+      +sfDbFiltersHtml();
+}
+function sfDbFiltersHtml(){
+    var pick=function(key,state,all,label){
+        var values=sfDbFilterValues(key), on=String(crewState[state]||'');
+        if(on&&values.indexOf(on)<0){ crewState[state]=''; on=''; }   // the last card of that rank or type is gone
+        if(!values.length)return '';
+        return '<select data-qa="seafarers-filter-' + key + '" aria-label="'+escapeAttr(label)+'" onchange="crewState.'+state+'=this.value;sfDbPaintList();" style="flex:1;min-width:0;">'
+          +'<option value="">'+escapeHtml(all)+'</option>'
+          +values.map(function(v){ return '<option value="'+escapeAttr(v)+'"'+(v===on?' selected':'')+'>'+escapeHtml(v)+'</option>'; }).join('')+'</select>';
+    };
+    var h=pick('rank','seafarerRank',crewMT('All ranks','Все должности'),crewMT('Rank','Должность'))
+        +pick('type','seafarerType',crewMT('All vessel types','Все типы судов'),crewMT('Vessel type of the last contract','Тип судна последнего контракта'));
+    return h?'<div class="panel-search" data-qa="seafarers-filters" style="display:flex;gap:6px;">'+h+'</div>':'';
 }
 function sfDbPaintList(){ var tree=document.getElementById('seafarers-tree'); if(tree)tree.innerHTML=sfDbListHtml(); }
 function sfDbRender(){

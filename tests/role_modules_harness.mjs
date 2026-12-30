@@ -942,7 +942,7 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   };
   vm.runInNewContext("var CREW_FLOW_PERSON_REF = /^PR-[0-9a-f]{16}$/;\n" + html.slice(html.indexOf('var SFDB_STATUSES='), html.indexOf('\nfunction sfDbStatusLabel('))
     + ['crewMT', 'crewFlowPersonIdentity', 'crewFlowApplicantSummary', 'crewFlowSeafarerCard', 'crewFlowSaveToSeafarers', 'sfDbStatusLabel', 'sfDbErrorText', 'sfDbMobile',
-       'sfDbRemember', 'sfDbFind', 'sfDbShown', 'sfDbRowMeta', 'sfDbListHtml', 'sfDbDays', 'sfDbFacts', 'sfDbCardHtml'].map(cut).join('\n'), box);
+       'sfDbRemember', 'sfDbFind', 'sfDbFilterValues', 'sfDbShown', 'sfDbRowMeta', 'sfDbListHtml', 'sfDbDays', 'sfDbFacts', 'sfDbCardHtml'].filter((n) => n !== 'sfDbFilterValues' || html.includes('function sfDbFilterValues(')).map(cut).join('\n'), box);
   await vm.runInNewContext("crewFlowSaveToSeafarers('i-1')", box);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'crewing_seafarers_save');
@@ -979,6 +979,31 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   for (const qa of ['seafarers-card-name', 'seafarers-status', 'seafarers-excrew', 'seafarers-notes', 'seafarers-notes-save', 'seafarers-remove']) assert.ok(shown.includes('data-qa="' + qa + '"'), 'the card has ' + qa);
   assert.ok(/<option value="standby" selected>/.test(shown) && /data-qa="seafarers-excrew" checked/.test(shown) && shown.includes('good &lt;hand&gt;'), 'the card shows the operator\'s own marks');
   assert.ok(shown.includes('2 y 6 mo · Chief Officer') && shown.includes('Chief Officer · MV Test') && shown.includes('>Master<'), 'and the sea service, the last contract and the vacancy answered: ' + shown);
+  {
+    // Case 237 (route 0.4.237): the base of an agency is picked through by rank and by vessel type, not by search alone
+    const keep = vm.runInNewContext('JSON.stringify(crewState.seafarers)', box);
+    box.crewState.seafarers = [
+      { id: 'a', name: 'Ivan Petrenko', rank: 'Chief Officer', nationality: 'Ukrainian', status: 'standby', summary: { last_vessel_type: 'Bulk Carrier' } },
+      { id: 'b', name: 'Oleh Bondar', rank: 'Chief Officer', nationality: 'Ukrainian', status: 'standby', summary: { last_vessel_type: 'Container' } },
+      { id: 'c', name: 'Jose Cruz', rank: 'Master', nationality: 'Filipino', status: 'standby', summary: { last_vessel_type: 'Bulk Carrier' } },
+      { id: 'd', name: 'No Facts', rank: '', nationality: '', status: 'standby', summary: {} }];
+    const shown = () => vm.runInNewContext("sfDbShown().map(function(r){return r.id}).join('')", box);
+    assert.equal(typeof box.sfDbFilterValues, 'function', 'case 237: the screen knows which ranks and vessel types its cards carry');
+    assert.deepEqual(JSON.parse(vm.runInNewContext("JSON.stringify([sfDbFilterValues('rank'), sfDbFilterValues('type')])", box)), [['Chief Officer', 'Master'], ['Bulk Carrier', 'Container']],
+      'case 237: the choices are the ranks and the vessel types of the saved cards, each once, in A-Z order');
+    box.crewState.seafarerRank = 'Chief Officer';
+    assert.equal(shown(), 'ab', 'case 237: a rank picks the seafarers of that rank');
+    box.crewState.seafarerType = 'Bulk Carrier';
+    assert.equal(shown(), 'a', 'case 237: rank and vessel type together');
+    box.crewState.seafarerRank = '';
+    assert.equal(shown(), 'ac', 'case 237: a vessel type alone — by the vessel of the last contract');
+    box.crewState.seafarerSearch = 'jose';
+    assert.equal(shown(), 'c', 'case 237: the search narrows what the choices left');
+    box.crewState.seafarerSearch = ''; box.crewState.seafarerType = '';
+    assert.equal(shown(), 'abcd', 'case 237: with nothing chosen everybody is listed, as before');
+    assert.ok(/data-qa="seafarers-filter-' \+ key \+ '"/.test(html), 'case 237: the two choices stand under the search');
+    box.crewState.seafarers = JSON.parse(keep);
+  }
   box.lang = 'ru';
   assert.ok(/В резерве/.test(vm.runInNewContext("sfDbStatusLabel('standby')", box)) && /рабочее место крюинга/.test(vm.runInNewContext("sfDbErrorText('no_workspace')", box)), 'Russian interface has its words');
 }
