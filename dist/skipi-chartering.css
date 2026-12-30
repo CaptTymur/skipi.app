@@ -306,6 +306,8 @@ select.scm-pill{cursor:pointer;padding-right:4px;}
 .scm-drow.scm-dim{opacity:.6;}
 .scm-dc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
 .scm-dc-b{font-weight:700;}
+.scm-dc-2w{white-space:normal;overflow:visible;}
+.scm-dc-w2{display:block;}
 .scm-dc-n,.scm-dhead .scm-dc-n{text-align:right;font-variant-numeric:tabular-nums;}
 .scm-dc-age{color:var(--text2);}
 .scm-dc-st{color:var(--scm-accent);font-size:11px;font-weight:700;}
