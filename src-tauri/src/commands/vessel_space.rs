@@ -95,6 +95,28 @@ pub async fn vessel_space_leave(state: State<'_, AppState>) -> Result<Value, Str
     .await
 }
 
+/// The key of a crew member in the list: 16 hex digits. Anything else never reaches a URL.
+fn valid_crew_key(key: &str) -> bool {
+    key.len() == 16 && key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// «Not on board» (the owner's assignment, agents-cases issue 24): a mark that another crew member of the same
+/// vessel is not on board. The server counts: the mark of a second seafarer removes that check-in. The answer is
+/// the vessel as it stands after the mark.
+#[tauri::command]
+pub async fn vessel_crew_absent(state: State<'_, AppState>, member: String) -> Result<Value, String> {
+    let token = token_or_err(&state)?;
+    if !valid_crew_key(&member) {
+        return Err("not_found".to_string());
+    }
+    run(
+        format!("/api/app/vessel/crew/{}/absent", member),
+        Call::Post(json!({})),
+        Some(token),
+    )
+    .await
+}
+
 /// A further page of the notice board: `{notices, more}`.
 #[tauri::command]
 pub async fn vessel_notices_list(
@@ -568,6 +590,14 @@ fn open_in_system(path: &std::path::Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_crew_key_is_sixteen_hex_digits_and_nothing_else() {
+        assert!(valid_crew_key("0123456789abcdef"));
+        for bad in ["", "0123456789abcde", "0123456789abcdef0", "0123456789ABCDEF", "../../leave/abcd", "0123456789abcde/", "0123456789abcdeg"] {
+            assert!(!valid_crew_key(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn a_file_is_cached_by_account_and_number_and_read_back_without_the_network() {

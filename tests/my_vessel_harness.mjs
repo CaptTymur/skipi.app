@@ -47,18 +47,18 @@ ok(!moduleJs.includes('vessel-file-rate') && moduleJs.includes("' type=\"button\
   '0.2.4 / case 863: the «Rate» link is gone; the handshake with the trust of the file is a button that opens its rating');
 // 0.2.5 (owner 20.12.2026, for 0.4.228): Files opens a second rail right under the first — Drawings · Manuals · Documents —
 // on the same rail of Skipi; an upload goes into the chosen section, there is no free «Section» field any more
-ok(['0.2.5', '0.2.6', '0.2.7', '0.2.8'].includes(pinLines[0]) && moduleJs.includes('class="svm-tabs svm-subtabs sk-rail" role="tablist" data-qa="vessel-file-tabs"') && moduleJs.includes("var FILE_SECTION = { drawings: 'Drawings', manuals: 'Manuals', documents: 'Documents' };")
+ok(['0.2.5', '0.2.6', '0.2.7', '0.2.8', '0.2.9'].includes(pinLines[0]) && moduleJs.includes('class="svm-tabs svm-subtabs sk-rail" role="tablist" data-qa="vessel-file-tabs"') && moduleJs.includes("var FILE_SECTION = { drawings: 'Drawings', manuals: 'Manuals', documents: 'Documents' };")
   && moduleJs.includes("section: FILE_SECTION[state.fileTab]") && !moduleJs.includes('vessel-stage-section') && /\.svm-subtabs\{margin-top:-14px;\}/.test(moduleCss),
   '0.2.5: Files opens the second rail Drawings · Manuals · Documents; an upload goes into the chosen one');
 // 0.2.6 (owner 21.12.2026, cases 928 and 929): each picked file shows where it is — waiting, going up with the seconds,
 // saved, or not uploaded and why with «Try again»; Skipi reads no photo or scan, so nothing promises minutes of reading
-ok(['0.2.6', '0.2.7', '0.2.8'].includes(pinLines[0]) && moduleJs.includes('data-qa="vessel-stage-state-\' + i + \'" role="status"') && moduleJs.includes('data-qa="vessel-stage-retry-\' + i + \'"')
+ok(['0.2.6', '0.2.7', '0.2.8', '0.2.9'].includes(pinLines[0]) && moduleJs.includes('data-qa="vessel-stage-state-\' + i + \'" role="status"') && moduleJs.includes('data-qa="vessel-stage-retry-\' + i + \'"')
   && moduleJs.includes('<details class="svm-more" data-qa="vessel-rights-more">') && !moduleJs.includes('read for the assistant') && moduleJs.includes("f.text_state === 'picture'"),
   '0.2.6 / cases 928, 929: the state of each file, «Try again» for a failed one, the consent folds, no promise of reading');
 // 0.2.8 (owner 28.12.2026, case 1014): the vessel opens on a scene the home draws — the sea of the home's deck scene and the
 // vessel's own drawing from the Vessel DB in the home's ink («чёрный силуэт … волны как на главном экране») — and on four
 // tiles with counters; the crew stands in the Crew tile as figures, one per person checked in
-ok(pinLines[0] === '0.2.8' && moduleJs.includes("typeof deps.scene === 'function'") && moduleJs.includes('data-qa="vessel-tiles"') && moduleJs.includes('data-qa="vessel-crew-figures"')
+ok(['0.2.8', '0.2.9'].includes(pinLines[0]) && moduleJs.includes("typeof deps.scene === 'function'") && moduleJs.includes('data-qa="vessel-tiles"') && moduleJs.includes('data-qa="vessel-crew-figures"')
   && /scene: vesselSceneHtml, api: \{/.test(pageHtml), '0.2.8 / case 1014: the module asks the home for the scene, shows the tiles and the crew figures; the home gives the scene');
 {
   const at = pageHtml.indexOf('function vesselSceneShip('), end = pageHtml.indexOf('function vesselSpaceMount(){');
@@ -77,7 +77,7 @@ ok(pinLines[0] === '0.2.8' && moduleJs.includes("typeof deps.scene === 'function
 }
 // 0.2.7 (owner 22-23.12.2026, case 970): the button that leaves the vessel reads «I signed off», and the home is told which
 // vessel was left - it opens the review of the contract on that vessel
-ok(['0.2.7', '0.2.8'].includes(pinLines[0]) && moduleJs.includes("esc(t('I signed off', 'Я списался'))") && moduleJs.includes('data-qa="vessel-leave"') && !moduleJs.includes('Сойти с судна')
+ok(['0.2.7', '0.2.8', '0.2.9'].includes(pinLines[0]) && moduleJs.includes("esc(t('I signed off', 'Я списался'))") && moduleJs.includes('data-qa="vessel-leave"') && !moduleJs.includes('Сойти с судна')
   && moduleJs.includes("typeof deps.afterLeave === 'function'") && /afterLeave: function\(v\)\{ if\(v&&v\.imo\)contractReviewFromImo\(v\.imo\); \}/.test(pageHtml),
   '0.2.7 / case 970: «I signed off» - and the home opens the review of the contract on the vessel that was left');
 ok(/\.sp-tabs,\.sk-rail \{[^}]*overflow-x:auto[^}]*scrollbar-width:none/.test(pageHtml) && /\.sp-tab,\.sk-rail-tab \{[^}]*min-height:46px;padding:8px 12px;color:var\(--text2\);[^}]*font-size:14px;line-height:20px;font-weight:400/.test(pageHtml) && /\.sp-tab\[aria-selected=true\],\.sk-rail-tab\[aria-selected=true\] \{border-bottom-color:var\(--accent\);color:var\(--accent\)\}/.test(pageHtml), '733-33: the rail of the Professional profile and the rail of the modules are one set of styles in the page');
@@ -101,7 +101,9 @@ const COMMANDS_2 = ['vessel_cases_list', 'vessel_case_get', 'vessel_case_open', 
   'vessel_case_delete', 'vessel_case_report', 'vessel_files_list', 'vessel_file_upload', 'vessel_file_publish',
   'vessel_file_remove', 'vessel_file_rate', 'vessel_file_report'];
 const READS_2 = ['vessel_file_content', 'vessel_file_text'];
-ok(COMMANDS.concat(COMMANDS_2, READS_2, ['vessel_file_open']).every((c) => lib.includes('vessel_space::' + c + ',')), 'every vessel command is registered natively');
+// 0.2.9 (agents-cases issue 24): «Not on board» — a mark about another crew member of the same vessel
+const COMMANDS_3 = ['vessel_crew_absent'];
+ok(COMMANDS.concat(COMMANDS_2, READS_2, COMMANDS_3, ['vessel_file_open']).every((c) => lib.includes('vessel_space::' + c + ',')), 'every vessel command is registered natively');
 
 const start = html.indexOf('function vesselSpaceDeps(){');
 const end = html.indexOf('function showMyVessel(){');
@@ -136,7 +138,18 @@ ok(JSON.stringify(sent.map((c) => c[0])) === JSON.stringify(COMMANDS.slice(1)), 
 ok(JSON.stringify(sent.map((c) => c[1])) === JSON.stringify([{ imo: '9074729' }, { imo: '9074729', name: 'TRADER' }, undefined, { offset: 50 },
   { text: 'hello' }, { noticeId: 7 }, { noticeId: 8, reason: '' }]), 'with the arguments the commands expect');
 const rs = read('src-tauri', 'src', 'commands', 'vessel_space.rs');
-const ALL = COMMANDS.concat(COMMANDS_2, READS_2, ['vessel_file_open']);
+const ALL = COMMANDS.concat(COMMANDS_2, READS_2, COMMANDS_3, ['vessel_file_open']);
+{
+  const before = calls.length;
+  await api.absent('0123456789abcdef');
+  ok(calls.length === before + 1 && calls[before][0] === 'vessel_crew_absent' && JSON.stringify(calls[before][1]) === '{"member":"0123456789abcdef"}',
+    '0.2.9 / issue 24: «Not on board» goes through its own command with the key of the crew member');
+  ok(/pub async fn vessel_crew_absent\([\s\S]{0,200}?valid_crew_key\(&member\)[\s\S]{0,300}?format!\("\/api\/app\/vessel\/crew\/\{\}\/absent", member\)/.test(rs)
+    && /fn valid_crew_key\(key: &str\) -> bool \{\s*key\.len\(\) == 16 && key\.bytes\(\)\.all\(\|b\| b\.is_ascii_digit\(\) \|\| \(b'a'\.\.=b'f'\)\.contains\(&b\)\)/.test(rs),
+    'issue 24: only a key of 16 hex digits reaches the address of the server');
+  ok(moduleJs.includes("data-qa=\"vessel-absent-' + id + '\"") && moduleJs.includes("call('absent', [id]") && pinLines[0] === '0.2.9',
+    'issue 24: the shipped module is 0.2.9 with the «Not on board» control');
+}
 ok(ALL.every((c) => rs.includes('pub async fn ' + c + '(')) && (rs.match(/token_or_err\(&state\)\?/g) || []).length === ALL.length,
   'and every command refuses without the signed-in account before it talks to the server');
 
