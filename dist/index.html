@@ -3183,6 +3183,7 @@ async function oneAccountSyncRefreshLists(){
     allDocs=await invoke('get_documents');
     if(typeof renderTree==='function'&&document.getElementById('tree'))renderTree();
     if(typeof mobileView!=='undefined'&&mobileView==='docs'&&typeof renderMobileDocs==='function')renderMobileDocs();
+    if(typeof homeAfterSync==='function')homeAfterSync();   // case 1026
 }
 // Owner 24.11 («ненужное пользовательское действие… должно быть под капотом и никак незаметно для
 // пользователя»): a signed-in profile is synchronized with no switch. The device joins under the
@@ -11272,8 +11273,7 @@ function mobileCvField(label,value){
     return '<div class="mobile-cv-field"><div class="mobile-cv-label">'+mobileEsc(label)+'</div><div class="mobile-cv-value">'+mobileEsc(value||'--')+'</div></div>';
 }
 function mobileCvSeaExperience(days){
-    days=parseInt(days||0,10)||0;
-    var months=Math.floor(days/30);
+    var months=seaServiceMonths(days);
     if(!months)return '--';
     var years=Math.floor(months/12);
     var rest=months%12;
@@ -12696,9 +12696,17 @@ function expMonthsText(months){
     if(y)return y+expT('y',' г.');
     return m+expT('m',' мес.');
 }
+// Case 1027 (30.12.2026): the sea service of one seafarer read «2y 7m» in Experience and «32 months (2y 8m)» in the CV —
+// the first added the months of every contract rounded on its own, the second counted the days of all of them.
+// One rule for the total, the one the CV and its PDF print (cv.rs sea_time_text): whole months of thirty days in the days
+// of all contracts together.
+function seaServiceMonths(days){
+    return Math.floor(Math.max(0,parseInt(days||0,10)||0)/30);
+}
 function expFleetSummary(groups){
-    var months=0;
-    groups.forEach(function(g){g.entries.forEach(function(e){months+=workEntryMonths(e)||0;});});
+    var days=0;
+    groups.forEach(function(g){g.entries.forEach(function(e){days+=workEntryDays(e)||0;});});
+    var months=seaServiceMonths(days);
     var n=groups.length,ru=getUiLang()==='ru';
     var ships=ru?(n+' '+(n%10===1&&n%100!==11?'судно':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'судна':'судов'))):(n+(n===1?' vessel':' vessels'));
     var t=expMonthsText(months);
@@ -13706,7 +13714,7 @@ function pilotJobsPickOptions(axis){
         if(!key||seen[key])return;
         seen[key]=true;out.push({label:label,key:key,mine:mine});
     };
-    (axis==='rank'?[own.rank]:(own.types||[own.type])).forEach(function(v){add(v,true);});
+    (axis==='rank'?jobsOwnRankLabels(own.rank):jobsOwnTypeLabels(own)).forEach(function(v){add(v,true);});
     board.items.map(function(p){return axis==='rank'?String(p.rank||'').trim():jobsVesselTypeLabel(p.vessel_type);})
         .sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:a.toLowerCase()>b.toLowerCase()?1:0;}).forEach(function(v){add(v,false);});
     return out;
@@ -14794,13 +14802,26 @@ function homeDataRefresh(force){
         try{localStorage.setItem(HOME_SPACE_KEY,JSON.stringify(next));}catch(e){}
         homeScenePaint(); homeFootPaint();
     },function(){ homeUi.spaceBusy=false; homeUi.spaceAt=Date.now(); });
+    homeWorkRefresh();
+}
+// How long ashore and the vessels of the voyage line: from the sea service kept on the device.
+function homeWorkRefresh(){
+    if(typeof invoke!=='function')return;
     Promise.resolve().then(function(){ return invoke('get_work_history'); }).then(function(list){
         homeUi.work=Array.isArray(list)?list:[];
         var last=typeof latestSeaService==='function'&&Array.isArray(list)?latestSeaService(list):null,off=last?workDateValue(last,'sign_off'):'';
         var t=off?new Date(off).getTime():NaN,days=isFinite(t)?Math.floor((Date.now()-t)/864e5):null;
         homeUi.days=days!==null&&days>=0?{n:days,vessel:String(last.vessel_name||'')}:null;
-        homeScenePaint();
+        if(!homeDatePicking())homeScenePaint();
     },function(){});
+}
+function homeDatePicking(){ var f=document.getElementById('hv-date'); return !!f&&document.activeElement===f; }
+// Case 1026 (30.12.2026): after the first sign-in on a new device the home said «16 documents missing» and «Ashore»
+// with no days until one left the screen and came back — the documents and the sea service had already arrived.
+// What a finished synchronization brought is painted at once; only what is kept on the device is read again.
+function homeAfterSync(){
+    if(!document.getElementById('hm-scene')||homeDatePicking())return;
+    homeScenePaint(); homeFootPaint(); homeWorkRefresh();
 }
 // Case 968: the first question that is still not answered waits on the home — over the tiles, in every theme.
 function homeAskHtml(){
@@ -32982,13 +33003,45 @@ function jobsVesselTypeLabel(value){
     var token=raw.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
     return _jobsVesselTypeIndex[token]||raw;
 }
+// Case 671 (owner 30.12.2026, answer 152-types): a seafarer names his vessels broadly, an agency narrowly — «Gas Carrier»
+// in a profile and «LNG Carrier» in a job are the same work, and the two did not find each other. The broad word of a
+// PROFILE stands for each narrow one of the crewing list; a job is still read by its one name (jobsVesselTypeLabel).
+var JOBS_VESSEL_TYPE_COVERS=[
+    {forms:['gas_carrier','gas_carrier_lng_lpg','gas_tanker','gas'],labels:['LNG Carrier','LPG Carrier']},
+    {forms:['passenger','passenger_ship','passenger_vessel'],labels:['Cruise','Ferry']},
+    {forms:['oil_tanker'],labels:['Tanker (Crude)','Tanker (Product)']}
+];
+function jobsVesselTypeLabels(value){
+    var raw=String(value||'').trim();
+    if(!raw)return [];
+    var token=raw.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+    for(var i=0;i<JOBS_VESSEL_TYPE_COVERS.length;i++){
+        if(JOBS_VESSEL_TYPE_COVERS[i].forms.indexOf(token)>=0)return JOBS_VESSEL_TYPE_COVERS[i].labels.slice();
+    }
+    return [jobsVesselTypeLabel(raw)];
+}
+// Every vessel type of the seafarer's profile (case 710: not only the first), as the names jobs carry.
+function jobsOwnTypeLabels(own){
+    var out=[], list=own&&Array.isArray(own.types)&&own.types.length?own.types:[own&&own.type];
+    list.forEach(function(v){ jobsVesselTypeLabels(v).forEach(function(l){ if(l&&out.indexOf(l)<0)out.push(l); }); });
+    return out;
+}
+function jobsOwnTypeKeys(own){ return jobsOwnTypeLabels(own).map(jobsNormText).filter(Boolean); }
+// The same for the rank: «Cadet» in a profile fits a job for a Deck Cadet or an Engine Cadet.
+var JOBS_RANK_COVERS={'cadet':['Deck Cadet','Engine Cadet']};
+function jobsOwnRankLabels(rank){
+    var r=String(rank||'').trim();
+    if(!r)return [];
+    return [r].concat(JOBS_RANK_COVERS[jobsNormText(canonicalRank(r))]||[]);
+}
+function jobsOwnRankKeys(rank){ return jobsOwnRankLabels(rank).map(function(r){ return jobsNormText(canonicalRank(r)); }); }
 function jobsFilterValues(axis, own){
     var v=jobsFilters[axis];
     if(Array.isArray(v))return v;
-    var mine=axis==='rank'?String((own&&own.rank)||'').trim()
-        :axis==='cit'?String((own&&own.cit)||'').trim()
-        // Owner 03.12.2026: his vessel type is a default too.
-        :jobsVesselTypeLabel(own&&own.type);
+    if(axis==='rank')return jobsOwnRankLabels(own&&own.rank);
+    // Owner 03.12.2026: his vessel type is a default too.
+    if(axis!=='cit')return jobsVesselTypeLabels(own&&own.type);
+    var mine=String((own&&own.cit)||'').trim();
     return mine?[mine]:[];
 }
 // One key per value: the short and the long form of a rank are one choice.
@@ -33016,14 +33069,14 @@ function jobsBadgeTypes(sp){
     return String((sp&&sp.preferred_vessel_types)||'').split(',').map(function(x){ return String(x).trim(); }).filter(Boolean);
 }
 function jobsBadgeCount(items, sp){
-    var rank=jobsNormText(canonicalRank(jobsProfilesOwnRank(sp)));
-    var types=jobsBadgeTypes(sp).map(function(x){ return jobsNormText(jobsVesselTypeLabel(x)); }).filter(Boolean);
-    if(!rank||!types.length)return 0;
+    var ranks=jobsOwnRankKeys(jobsProfilesOwnRank(sp));
+    var types=jobsOwnTypeKeys({types:jobsBadgeTypes(sp)});
+    if(!ranks.length||!types.length)return 0;
     var seen={}, n=0;
     jobsProfilesVisibleItems(items).forEach(function(p){
         var id=String(p.profile_id).trim();
         if(seen[id])return;
-        if(jobsNormText(canonicalRank(String(p.rank).trim()))!==rank)return;
+        if(ranks.indexOf(jobsNormText(canonicalRank(String(p.rank).trim())))<0)return;
         if(types.indexOf(jobsNormText(jobsVesselTypeLabel(p.vessel_type)))<0)return;
         if(!jobsProfileAcceptsCitizenship(p, sp&&sp.nationality))return;
         seen[id]=true; n++;
@@ -33092,11 +33145,11 @@ function jobsNormText(s){
 // no mark, which is the safe side of the mistake.
 function jobsProfileMatch(p, own){
     var r=null, t=null;
-    var mine=jobsNormText(canonicalRank(String((own&&own.rank)||'').trim()));
+    var mine=jobsOwnRankKeys(own&&own.rank);
     var theirs=jobsNormText(canonicalRank(String((p&&p.rank)||'').trim()));
-    if(mine&&theirs)r=(mine===theirs);
-    var mineT=jobsNormText(jobsVesselTypeLabel(own&&own.type)), theirsT=jobsNormText(jobsVesselTypeLabel(p&&p.vessel_type));
-    if(mineT&&theirsT)t=(mineT===theirsT);
+    if(mine.length&&theirs)r=mine.indexOf(theirs)>=0;
+    var mineT=jobsOwnTypeKeys(own), theirsT=jobsNormText(jobsVesselTypeLabel(p&&p.vessel_type));
+    if(mineT.length&&theirsT)t=mineT.indexOf(theirsT)>=0;
     return {rank:r,type:t};
 }
 // Case 414 (owner 04.12.2026: experience on similar vessels = the same rank on the same vessel
@@ -33216,7 +33269,7 @@ function jobsFilterLabel(axis){
 }
 function jobsFilterOptions(axis, items, own){
     var raw=axis==='rank'?(items||[]).map(function(p){ return p.rank; }).concat([own&&own.rank])
-        :axis==='type'?(items||[]).map(function(p){ return jobsVesselTypeLabel(p.vessel_type); }).concat([jobsVesselTypeLabel(own&&own.type)])
+        :axis==='type'?(items||[]).map(function(p){ return jobsVesselTypeLabel(p.vessel_type); }).concat(jobsVesselTypeLabels(own&&own.type))
         :((typeof NATIONALITIES!=='undefined'&&Array.isArray(NATIONALITIES))?NATIONALITIES.filter(function(n){ return n!=='Other'; }):Object.keys(JOBS_CITIZENSHIP_CODE));
     var seen={}, list=[];
     jobsFilterValues(axis,own).concat(raw).forEach(function(o){
