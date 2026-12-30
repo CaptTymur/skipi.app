@@ -1394,6 +1394,28 @@ pub mod vault_sync {
             .map(|o| o.values().all(|v| v.is_null() || v.as_str() == Some("")))
             .unwrap_or(true)
     }
+    /// The first meeting of this device's record with the account's — the device keeps no ledger
+    /// entry for it yet: does the account's version simply replace the local one?
+    /// Owner 30.12 (case 1024, answer 152-1024): a device that still held an old local profile was
+    /// signed in to an account whose profile had been filled elsewhere, and the old profile went
+    /// over the account's. On the first link the account's filled profile and its photo win; the
+    /// device's are set aside in `_sync/recovery` (`apply_remote`). A profile nobody gave a name
+    /// to — a new account, or one that holds only the first-run answers — is not «filled»: the
+    /// device's profile goes up as before. Every later difference stays with `settle_conflict`.
+    fn first_link_takes_account(local: &Value, remote: &Value) -> bool {
+        let kind = text(local, "kind");
+        let differs = || content_hash(local) != content_hash(remote);
+        local["deleted"] == true
+            || kind == "document" && local["blob"].is_null() && untouched_slot(&local["data"])
+            || kind == "profile" && (empty_profile(local) || named_profile(remote) && differs())
+            || kind == "photo" && remote["deleted"] != true && !remote["blob"].is_null() && differs()
+    }
+    fn named_profile(e: &Value) -> bool {
+        e["deleted"] != true
+            && ["personal_first_name", "personal_surname"]
+                .iter()
+                .any(|k| !text(&e["data"], k).trim().is_empty())
+    }
     fn record_conflict(
         conn: &Connection,
         a: &str,
@@ -1906,12 +1928,7 @@ pub mod vault_sync {
                             if send_queue(state, &pin, &client, &q)? {
                                 remote = manifest(&client, &pin)?.1;
                             }
-                        } else if local["deleted"] == true
-                            || text(&local, "kind") == "document"
-                                && local["blob"].is_null()
-                                && untouched_slot(&local["data"])
-                            || text(&local, "kind") == "profile" && empty_profile(&local)
-                        {
+                        } else if first_link_takes_account(&local, r) {
                             apply_remote(state, &pin, &client, r, &local_hash)?;
                         } else if content_hash(&local) == content_hash(r) {
                             pinned(state, &pin, |conn, _| {
@@ -3056,6 +3073,72 @@ pub mod vault_sync {
             assert!(!entry["queued"].is_null());
             assert!(root.join("_sync").join("recovery").exists(), "the account version is kept for recovery");
             drop(conn);
+            fs::remove_dir_all(root).unwrap();
+        }
+        // Owner 30.12 (case 1024, answer 152-1024): a phone that still held an old local profile was
+        // signed in to an account whose profile had been filled in Skipi web the day before — and the
+        // old profile went over the account's, nineteen fields of it, without a question.
+        #[test]
+        fn first_link_takes_the_accounts_filled_profile_and_photo_and_sets_the_devices_aside() {
+            let (root, state, pin) = bound_fixture();
+            pinned(&state, &pin, |conn, _| {
+                for (k, v) in [("personal_first_name", "Device"), ("personal_surname", "Old"), ("personal_nationality", "Ukraine")] {
+                    db::set_vault_info(conn, k, v).map_err(err)?;
+                }
+                Ok(())
+            })
+            .unwrap();
+            let local = pinned(&state, &pin, |conn, root| scan(conn, root, &pin.account)).unwrap()["profile:main"].clone();
+            let mut remote = entity("profile", "main", json!({"personal_first_name":"Account","personal_surname":"Fresh"}), Value::Null);
+            remote["revision"] = json!(10);
+            assert!(first_link_takes_account(&local, &remote), "the profile filled in the account wins on the first link");
+            // What the first link then does: the account's profile is on the device whole, nothing is
+            // queued for the server, and the device's old profile stays in recovery.
+            apply_remote_bytes(&state, &pin, &remote, &content_hash(&local), None).unwrap();
+            pinned(&state, &pin, |conn, root| {
+                let now = scan(conn, root, &pin.account)?["profile:main"].clone();
+                assert_eq!(now["data"]["personal_first_name"], "Account");
+                assert_eq!(now["data"]["personal_surname"], "Fresh");
+                assert_eq!(text(&now["data"], "personal_nationality"), "", "the two profiles are not mixed field by field");
+                let entry = ledger(conn, &pin.account)?["profile:main"].clone();
+                assert!(entry["queued"].is_null(), "nothing of the device's profile is sent to the account");
+                assert_eq!(entry["baseline"]["revision"], 10);
+                let kept = fs::read_dir(root.join("_sync").join("recovery")).map_err(err)?
+                    .filter_map(|f| fs::read_to_string(f.ok()?.path()).ok())
+                    .any(|t| t.contains("\"personal_first_name\":\"Device\"") && t.contains("\"personal_nationality\":\"Ukraine\""));
+                assert!(kept, "the device's profile is set aside, not lost");
+                Ok(())
+            })
+            .unwrap();
+            // The photo follows the profile.
+            let photo = |deleted: bool| {
+                let mut e = entity("photo", "main", json!({}), json!({"sha256":"aa","size":3,"mime":"image/jpeg"}));
+                e["deleted"] = json!(deleted);
+                e["revision"] = json!(2);
+                e
+            };
+            let device_photo = entity("photo", "main", json!({}), json!({"sha256":"bb","size":4,"mime":"image/jpeg"}));
+            assert!(first_link_takes_account(&device_photo, &photo(false)), "the account's photo wins too");
+            let mut no_photo = photo(true);
+            no_photo["blob"] = Value::Null;
+            assert!(!first_link_takes_account(&device_photo, &no_photo), "an account without a photo takes the device's");
+            // Where the account has nothing of its own, the device's profile goes up as before: a new
+            // account, or one that holds only the first-run answers (rank, nationality, vessel types).
+            for data in [json!({}), json!({"personal_rank":"Master","personal_nationality":"Ukraine","preferred_vessel_types":"Bulk Carrier"})] {
+                let mut unnamed = entity("profile", "main", data, Value::Null);
+                unnamed["revision"] = json!(1);
+                assert!(!first_link_takes_account(&local, &unnamed), "a profile nobody gave a name to is not «filled»");
+            }
+            let mut gone = deleted("profile", "main");
+            gone["revision"] = json!(3);
+            assert!(!first_link_takes_account(&local, &gone));
+            // Documents and sea service keep the rule of 24.11.
+            let mut account_doc = wire_doc("doc", None);
+            account_doc["data"]["doc_number"] = json!("A-1");
+            let mut device_doc = wire_doc("doc", None);
+            device_doc["data"]["doc_number"] = json!("B-2");
+            assert!(!first_link_takes_account(&device_doc, &account_doc));
+            drop(state);
             fs::remove_dir_all(root).unwrap();
         }
         #[test]
