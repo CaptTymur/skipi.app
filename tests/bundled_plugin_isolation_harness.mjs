@@ -9933,9 +9933,18 @@ async function s1Boot(map, consent, opts) {
     ok((await H({ op: 'append', key: K, index: 0, blob: part(1000, 1) })).ok === true && (await H({ op: 'append', key: K, index: 1, blob: part(500, 2) })).ok === true, 'tasks/066 store: the parts are taken in order');
     ok((await H({ op: 'append', key: K, index: 1, blob: part(500, 2) })).ok === true && (await H({ op: 'append', key: K, index: 3, blob: part(5, 2) })).error === 'bad_request', 'tasks/066 store: the same part again is fine, a skipped one is not');
     ok((await H({ op: 'stat', key: K })).found === false && (await H({ op: 'read', key: K, index: 0 })).error === 'not_found', 'tasks/066 store: until the commit the video is not seen');
+    // case 720 (owner's acceptance 11.12.2026: «докачка ролика начинается с нуля»): the page asks how much of an unfinished
+    // video the app already holds and continues from that part after a lost connection or a closed app
+    {
+      const p = await H({ op: 'stat', key: K });
+      ok(p.ok === true && p.found === false && p.pending && p.pending.parts === 2 && p.pending.size === 1500 && Object.keys(p.pending).sort().join() === 'parts,size',
+        '720 store: stat of an unfinished video tells how many parts and bytes are held');
+      const none = await H({ op: 'stat', key: 'video/vffffffffffffffff' });
+      ok(none.found === false && none.pending === undefined, '720 store: a video never started has nothing pending');
+    }
     r = await H({ op: 'commit', key: K, size: 1500, mime: 'video/mp4' });
     const st = await H({ op: 'stat', key: K });
-    ok(r.ok === true && st.found === true && st.size === 1500 && st.mime === 'video/mp4' && st.parts === 2 && st.type === undefined, 'tasks/066 store: after the commit stat tells the size, the mime and the parts — and no field «type»');
+    ok(r.ok === true && st.found === true && st.size === 1500 && st.mime === 'video/mp4' && st.parts === 2 && st.type === undefined && st.pending === undefined, 'tasks/066 store: after the commit stat tells the size, the mime and the parts — and no field «type»');
     const b0 = await H({ op: 'read', key: K, index: 0 }), b1 = await H({ op: 'read', key: K, index: 1 });
     const bytes = new Uint8Array(await new Blob([b0.blob, b1.blob]).arrayBuffer());
     ok(bytes.length === 1500 && bytes[0] === 1 && bytes[999] === 1 && bytes[1000] === 2 && bytes[1499] === 2, 'tasks/066 store: the parts come back as they were given');

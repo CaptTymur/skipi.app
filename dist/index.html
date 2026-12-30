@@ -5648,7 +5648,8 @@ async function academyStoreOp(m){
     if(op==='delete'){ if(item)await academyStoreDrop(key,item); return {ok:true}; }
     var found=!!(item&&item.done);
     if(op==='stat'){
-        if(!found)return {ok:true,found:false};
+        // case 720: an unfinished video says how much of it is held, so the page continues from that part instead of from zero
+        if(!found)return item&&!item.done&&item.parts>0?{ok:true,found:false,pending:{parts:item.parts,size:item.size}}:{ok:true,found:false};
         item.readAt=now; await b.put('items',key,item);
         return {ok:true,found:true,size:item.size,mime:item.mime,parts:item.parts,savedAt:item.savedAt};
     }
