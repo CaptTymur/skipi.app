@@ -1007,4 +1007,25 @@ assert.ok(/if\(ROLE_MODULES\[role\]\)\{\s*try\{await openRoleAccountCache\(role\
   box.lang = 'ru';
   assert.ok(/В резерве/.test(vm.runInNewContext("sfDbStatusLabel('standby')", box)) && /рабочее место крюинга/.test(vm.runInNewContext("sfDbErrorText('no_workspace')", box)), 'Russian interface has its words');
 }
+// Case 664, item 5 (crewing-business 10–11.12.2026; route 0.4.237): the letter with candidates had one wording — «Dear
+// customer, For your order…». A first offer to the publisher of a vacancy, who ordered nothing from the agency, has its own.
+{
+  const whole = (name) => (new RegExp('\\n(function ' + name + '\\([^)]*\\) ?\\{[\\s\\S]*?\\n\\})\\n').exec(html) || ['', ''])[1];
+  const texts = (html.match(/var PROFILE_SHORTLIST_TEXT = \{[\s\S]*?\n\};/) || [''])[0];
+  const box = { lang: 'en' };
+  vm.createContext(box);
+  vm.runInContext('function getUiLang(){return lang}\n' + texts + '\n' + whole('profileShortlistT') + '\n' + whole('profileLetterLead'), box);
+  const lead = (kind) => vm.runInContext("JSON.stringify(profileLetterLead(" + JSON.stringify(kind) + ", 'Chief Officer', 'Bulk Carrier', 'CO bulk Q1', 3, 'not stated'))", box);
+  const order = JSON.parse(lead('order')), offer = JSON.parse(lead('offer'));
+  assert.ok(order.subject === 'Candidates for your order: Chief Officer, Bulk Carrier' && order.greeting === 'Dear customer,' && /^For your order — Chief Officer on Bulk Carrier \(profile “CO bulk Q1”, version 3\)/.test(order.lead),
+    'the letter for a customer\'s order reads as before: ' + JSON.stringify(order));
+  assert.ok(offer.subject === 'Candidates for your vacancy: Chief Officer, Bulk Carrier' && offer.greeting === 'Dear Sir or Madam,' && /^You are looking for a Chief Officer on Bulk Carrier\./.test(offer.lead)
+    && !/order|customer|profile|version|CO bulk Q1/i.test(offer.subject + offer.greeting + offer.lead),
+    'a first offer names the vacancy, not an order, and carries nothing of the agency\'s own records: ' + JSON.stringify(offer));
+  box.lang = 'ru';
+  const ru = JSON.parse(lead('offer'));
+  assert.ok(/вашу вакансию/.test(ru.subject) && !/заказ/i.test(ru.subject + ru.greeting + ru.lead), 'the same in Russian: ' + JSON.stringify(ru));
+  assert.ok(/data-qa="profile-letter-kind-' \+ k \+ '"/.test(html) && /profileLetterLead\(ls\.kind,/.test(whole('profileLetterCompose')) && /kind:'order'/.test(whole('profileLetterStateFor')),
+    'the letter panel offers the two kinds, composes by the chosen one and opens on the order as before');
+}
 console.log('role_modules_harness: ok');
