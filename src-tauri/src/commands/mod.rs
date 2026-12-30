@@ -33,6 +33,7 @@ pub mod document_links;
 pub mod cv_import;
 pub mod salary_survey;
 pub mod store;
+pub mod support;
 pub mod vault;
 pub mod vessel_space;
 pub mod work_history;

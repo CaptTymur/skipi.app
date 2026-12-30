@@ -148,7 +148,7 @@ where
 pub fn run() {
     use commands::{
         academy, account_sync, agency_mailing, ai, app_login, assistant, chartering, crewing, cv_commands, documents, email,
-        cv_import, document_links, folder_documents, jobs, mail_intent, messaging, motion, notifications, packages, plugin_device, plugin_reviews, port_reviews, profile, projects, review, salary_survey, store, vault, vessel_space,
+        cv_import, document_links, folder_documents, jobs, mail_intent, messaging, motion, notifications, packages, plugin_device, plugin_reviews, port_reviews, profile, projects, review, salary_survey, store, support, vault, vessel_space,
         work_history,
     };
 
@@ -218,6 +218,7 @@ pub fn run() {
             notifications::vessel_review_via_account,
             notifications::ai_connections_list,
             notifications::ai_connection_revoke,
+            support::support_report,
             vessel_space::vessel_space_me,
             vessel_space::vessel_space_lookup,
             vessel_space::vessel_space_checkin,
