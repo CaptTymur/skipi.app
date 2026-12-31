@@ -172,6 +172,10 @@ body.mobile-mode .mobile-vdb-demo-card .vdb-demo-state-grid { grid-template-colu
 .vdbx-toggle button:focus-visible, .vdbx-boat:focus-visible, .vdbx-arrows button:focus-visible, .vdbx-link:focus-visible, .vdbx-back:focus-visible { outline:3px solid #E08A1E; outline-offset:3px; }
 .vdbx-scene { position:relative; display:flex; flex-direction:column; justify-content:flex-end; min-height:300px; overflow:hidden; border-radius:16px 16px 0 0; color:#0B2530; transition:background .8s; }
 .vdbx-scene-one { min-height:230px; }
+/* case 993: a silhouette drawn by the crew of the ship says so next to the drawing */
+.vdbx-by-crew { font-size:11px; line-height:1.3; letter-spacing:.02em; opacity:.75; white-space:nowrap; }
+.vdbx-by-crew-scene { position:absolute; right:12px; top:10px; padding:2px 8px; border-radius:999px; background:rgba(255,255,255,.55); color:#0B2530; opacity:1; }
+.vdbx-by-crew-head { align-self:flex-end; color:var(--muted,var(--text)); margin-left:6px; }
 .vdbx-sea { position:absolute; left:0; bottom:0; width:100%; height:90px; }
 .vdbx-sea [data-far] { fill:#8FB3C0; } .vdbx-sea [data-mid] { fill:#3F7C93; } .vdbx-sea [data-front] { fill:#004564; }
 .vdbx-sea-front { pointer-events:none; }
