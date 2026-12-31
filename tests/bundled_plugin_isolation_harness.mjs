@@ -2534,6 +2534,29 @@ const countOf = (re) => (MANIFEST.match(re) || []).length;
 }
 
 {
+  // Owner 31.12.2026, Android 16 (Pixel 7 and a clean virtual phone): the clock and the status icons were white on a
+  // white strip, and the gesture pill lay on the tab labels. From API 35 the window is edge-to-edge and the page cannot
+  // learn the bar insets itself — env(safe-area-inset-*) in this WebView carries the display cutout only (bottom = 0
+  // with the gesture bar present). So the content view steps out from under the bars and paints the strips itself.
+  section('Android system bars (BARS) — on Android 15+ the page no longer lies under the status bar and the gesture bar');
+  const fn = MAIN_ACTIVITY.match(/private fun installImeInsetPadding\(\) \{([\s\S]*?)\n  \}\n/)?.[1] || '';
+  ok(!!fn, 'the inset wiring is found in MainActivity');
+  ok(/if \(Build\.VERSION\.SDK_INT < 35\) return/.test(fn), 'older Android keeps its own window layout — the path starts at API 35');
+  ok(/WindowInsets\.Type\.systemBars\(\) or WindowInsets\.Type\.displayCutout\(\)/.test(fn), 'the listener reads the system bars together with the display cutout');
+  ok(/view\.setPadding\(bars\.left, bars\.top, bars\.right, pad\)/.test(fn), 'the bars become padding on all four sides of the content view — the WebView is laid out between them');
+  ok(/var pad = bars\.bottom/.test(fn) && /pad = max\(pad, /.test(fn), 'the bottom padding is the gesture bar, or the keyboard when it is taller — the keyboard path (308) is kept');
+  const colour = (fn.match(/setBackgroundColor\(Color\.parseColor\("(#[0-9A-Fa-f]{6})"\)\)/) || [])[1] || '';
+  const brand = (HTML.match(/\[data-theme="light"\] \{[\s\S]*?--accent-strong:\s*(#[0-9a-fA-F]{6})/) || [])[1] || '';
+  ok(!!colour && !!brand && colour.toLowerCase() === brand.toLowerCase(), 'the strips under the bars carry the brand colour of the page (--accent-strong), not a template colour — got ' + colour + ' vs ' + brand);
+  ok(/setSystemBarsAppearance\(\s*0,\s*WindowInsetsController\.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController\.APPEARANCE_LIGHT_NAVIGATION_BARS\)/.test(fn),
+    'status and navigation icons are the light ones in every theme — they sit on the dark strip');
+  ok(/isNavigationBarContrastEnforced = false/.test(fn), 'the system adds no grey veil over the strip of a three-button navigation bar');
+  ok(/\.setInsets\(WindowInsets\.Type\.systemBars\(\), Insets\.NONE\)/.test(fn) && /\.setDisplayCutout\(null\)/.test(fn),
+    'the WebView below is told there is no bar and no cutout over it any more — the page must not reserve the same strip twice');
+  ok(fn.indexOf('setBackgroundColor') < fn.indexOf('setOnApplyWindowInsetsListener'), 'the colour is set before the first insets pass');
+}
+
+{
   section('mobile IME (IME3) — the feed follows the composer when the keyboard opens (dist half)');
   try {
     const app = installNavHistory(bootMobile({ seed: { 'skipi-assistant-consent': '1' } }));
