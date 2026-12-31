@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Insets
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.hardware.Sensor
@@ -22,6 +23,7 @@ import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -61,27 +63,50 @@ class MainActivity : TauriActivity() {
    * not the raw inset: if the platform did resize the window after all, the
    * overlap is already zero and nothing extra is applied.
    */
+  /**
+   * System bars (owner 31.12.2026, Android 16 on a Pixel 7 and on a clean virtual phone): the clock and
+   * the status icons were white on a white strip, and the gesture pill lay on the tab labels.
+   *
+   * From API 35 the window is drawn edge-to-edge and the page cannot learn the bar insets itself:
+   * env(safe-area-inset-*) in this WebView carries the display cutout only (bottom = 0 with the
+   * gesture bar present). So, on the same API range and in the same listener as the keyboard path,
+   * the content view steps out from under the bars: the system bars and the cutout become its
+   * padding, the strips under them carry the brand colour of the page (--accent-strong) with light
+   * icons in every theme, and the WebView below is told there is nothing over it any more —
+   * otherwise the page would reserve the top strip a second time.
+   */
   private fun installImeInsetPadding() {
     if (Build.VERSION.SDK_INT < 35) return
     try {
       val content = findViewById<View>(android.R.id.content) ?: return
+      content.setBackgroundColor(Color.parseColor("#00384F"))
+      window.isNavigationBarContrastEnforced = false
+      window.insetsController?.setSystemBarsAppearance(
+        0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
       content.setOnApplyWindowInsetsListener { view, insets ->
         try {
+          val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
           val ime = insets.getInsets(WindowInsets.Type.ime()).bottom
-          var pad = 0
+          var pad = bars.bottom
           if (ime > 0) {
             val location = IntArray(2)
             view.getLocationOnScreen(location)
             val screenBottom = windowManager.currentWindowMetrics.bounds.bottom
-            pad = max(0, (location[1] + view.height) - (screenBottom - ime))
+            pad = max(pad, (location[1] + view.height) - (screenBottom - ime))
           }
-          if (view.paddingBottom != pad) {
-            view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, pad)
+          if (view.paddingLeft != bars.left || view.paddingTop != bars.top ||
+              view.paddingRight != bars.right || view.paddingBottom != pad) {
+            view.setPadding(bars.left, bars.top, bars.right, pad)
           }
+          WindowInsets.Builder(insets)
+            .setInsets(WindowInsets.Type.systemBars(), Insets.NONE)
+            .setInsets(WindowInsets.Type.displayCutout(), Insets.NONE)
+            .setDisplayCutout(null)
+            .build()
         } catch (e: Exception) {
-          // A keyboard that cannot be measured must never take the app down.
+          // Bars or a keyboard that cannot be measured must never take the app down.
+          insets
         }
-        insets
       }
     } catch (e: Exception) {
       // Same here: the fix is a nicety, launching is not.
