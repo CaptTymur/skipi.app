@@ -2554,6 +2554,15 @@ const countOf = (re) => (MANIFEST.match(re) || []).length;
   ok(/\.setInsets\(WindowInsets\.Type\.systemBars\(\), Insets\.NONE\)/.test(fn) && /\.setDisplayCutout\(null\)/.test(fn),
     'the WebView below is told there is no bar and no cutout over it any more — the page must not reserve the same strip twice');
   ok(fn.indexOf('setBackgroundColor') < fn.indexOf('setOnApplyWindowInsetsListener'), 'the colour is set before the first insets pass');
+  // Owner 02.01.2027 (answer 152d-android14): on Android 14 and older the status bar carried the purple of the project
+  // template — nobody chose it. It carries the same brand colour as the strips on Android 15+.
+  const old = MAIN_ACTIVITY.match(/private fun paintStatusBarBelow35\(\) \{([\s\S]*?)\n  \}\n/)?.[1] || '';
+  ok(!!old, 'Android 14 and older: the status bar is painted in MainActivity');
+  ok(/if \(Build\.VERSION\.SDK_INT >= 35\) return/.test(old), 'Android 14 and older only — from API 35 the strips are painted by the insets path');
+  const oldColour = (old.match(/window\.statusBarColor = Color\.parseColor\("(#[0-9A-Fa-f]{6})"\)/) || [])[1] || '';
+  ok(!!oldColour && oldColour.toLowerCase() === brand.toLowerCase(), 'Android 14 and older: the status bar carries the brand colour, not the template purple — got ' + oldColour + ' vs ' + brand);
+  ok(/try\s*\{[\s\S]*statusBarColor[\s\S]*\}\s*catch/.test(old), 'Android 14 and older: painting the bar can never stop the launch');
+  ok(/super\.onCreate\(savedInstanceState\)\s*\n\s*paintStatusBarBelow35\(\)/.test(MAIN_ACTIVITY), 'Android 14 and older: the bar is painted from onCreate');
 }
 
 {

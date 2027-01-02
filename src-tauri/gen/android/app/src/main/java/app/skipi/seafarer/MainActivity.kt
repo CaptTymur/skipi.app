@@ -40,7 +40,23 @@ class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    paintStatusBarBelow35()
     installImeInsetPadding()
+  }
+
+  /**
+   * Status bar on Android 14 and older (owner 02.01.2027, answer 152d-android14): it carried the purple of the
+   * project template (the theme's default colorPrimaryDark) — nobody chose it. It carries the brand colour of
+   * the page, the same as the strips under the bars on Android 15+; its icons are the light ones already.
+   */
+  private fun paintStatusBarBelow35() {
+    if (Build.VERSION.SDK_INT >= 35) return
+    try {
+      @Suppress("DEPRECATION")
+      window.statusBarColor = Color.parseColor("#00384F")
+    } catch (e: Exception) {
+      // A colour is a nicety, launching is not.
+    }
   }
 
   /**
