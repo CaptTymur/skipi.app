@@ -9185,6 +9185,10 @@ async function s1Boot(map, consent, opts) {
   const chip = app.doc._make('button', {}); chip.tagName = 'BUTTON';
   s.document.querySelectorAll = (q) => (q === '[data-qa="net-offline"]' ? [chip] : []);
   s.setInterval = () => 1; s.clearInterval = () => {};
+  // long timers are kept here and fired by hand (the pause between the retries while offline)
+  const timers = []; const realST = s.setTimeout, realCT = s.clearTimeout;
+  s.setTimeout = (fn, ms) => { if (ms >= 1000) { const t = { fn, ms, live: true }; timers.push(t); return t; } return realST(fn, ms); };
+  s.clearTimeout = (t) => { if (t && typeof t === 'object' && 'live' in t) t.live = false; else if (realCT) realCT(t); };
   s.netStateSet(false); chip.style.display = 'none';
   answer = 'offline';
   await s.notifRefresh();
@@ -9200,7 +9204,28 @@ async function s1Boot(map, consent, opts) {
   s.netSignExplain();
   ok(/No connection\. Skipi shows the data saved on this device/.test(toast || ''), '#18: a tap on the sign says what is shown without a connection');
   ok(/window\.addEventListener\('offline',function\(\)\{ netStateSet\(true\); \}\);/.test(HTML) && /window\.addEventListener\('online',function\(\)\{ netStateSet\(false\); \}\);/.test(HTML), '#18: the device saying offline / online moves the sign at once');
-  ok(/_netRetry=setInterval\(function\(\)\{ notifRefresh\(\); \},20000\);/.test(HTML) && /addEventListener\('visibilitychange',function\(\)\{[\s\S]{0,200}notifRefresh\(\);/.test(HTML), '#18: while offline the server is asked every 20 s, and coming back to the app asks too (Android WebView sends no online events)');
+  ok(/addEventListener\('visibilitychange',function\(\)\{[\s\S]{0,200}notifRefresh\(\);/.test(HTML), '#18: coming back to the app asks too (Android WebView sends no online events)');
+  // 31.12.2026: the accounts server answered slower than the app waits; the app took that for «offline» and asked the bell's
+  // list again every 20 seconds for as long as it lasted — each request heavier for the server than the one before. The pause
+  // now grows: 20 s, 40 s, 80 s, 160 s, then every 5 minutes; an answer of the server starts it over.
+  s.netStateSet(false); await efSettle(); timers.length = 0;
+  answer = 'offline';
+  await s.notifRefresh();
+  const waits = [];
+  for (let i = 0; i < 7; i++) {
+    const live = timers.filter((t) => t.live);
+    if (live.length !== 1) { waits.push('timers:' + live.length); break; }
+    waits.push(live[0].ms); live[0].live = false; live[0].fn(); await efSettle();
+  }
+  ok(JSON.stringify(waits) === JSON.stringify([20000, 40000, 80000, 160000, 300000, 300000, 300000]), '154: while offline the pause between the retries grows from 20 s to 5 minutes — got ' + JSON.stringify(waits));
+  answer = { items: [], unread: 0, seen_at: '' };
+  await s.notifRefresh(); await efSettle();
+  ok(s.netOffline === false && timers.filter((t) => t.live).length === 0, '154: an answer of the server stops the retries');
+  answer = 'offline';
+  await s.notifRefresh();
+  const again = timers.filter((t) => t.live);
+  ok(again.length === 1 && again[0].ms === 20000, '154: the next loss of connection starts from 20 s again');
+  again.forEach((t) => { t.live = false; });
 }
 
 {

@@ -4962,18 +4962,27 @@ async function notifRefresh(){
 // agents-cases #18 / case 795 (owner 15.12.2026): without a connection Skipi says so — a sign in the header next to the bell.
 // Offline is what the device says (the «offline» event) or what a call to the accounts server met (the native and the web
 // call answer «offline» when the request never left); any answer of the server clears it. While offline the bell's list is
-// asked again every 20 seconds, so a ship's Wi-Fi without internet is noticed coming back too. Android's WebView keeps
+// asked again after a growing pause, so a ship's Wi-Fi without internet is noticed coming back too. Android's WebView keeps
 // navigator.onLine true and sends no online/offline events (seen on the emulator 15.12), so coming back to the app asks too.
-var netOffline=false, _netRetry=null;
+// 31.12.2026 (task 154): the pause between these retries grows — 20 s, 40 s, 80 s, 160 s, then every 5 minutes. A server that
+// answers slower than the app waits looks «offline» too, and a retry every 20 seconds piled request upon request on it.
+var netOffline=false, _netRetry=null, _netRetryWait=0, NET_RETRY_FIRST=20000, NET_RETRY_MAX=300000;
+function netRetryTick(){
+    _netRetry=null;
+    if(!netOffline)return;
+    _netRetryWait=Math.min(_netRetryWait*2,NET_RETRY_MAX);
+    _netRetry=setTimeout(netRetryTick,_netRetryWait);
+    notifRefresh();
+}
 function netStateSet(off){
     off=!!off;
     if(off===netOffline)return;
     netOffline=off;
     netSignPaint();
     if(typeof homeScenePaint==='function'){ homeScenePaint(); homeFootPaint(); }   // case 969
-    if(off){ if(!_netRetry&&typeof setInterval==='function')_netRetry=setInterval(function(){ notifRefresh(); },20000); }
+    if(off){ if(!_netRetry&&typeof setTimeout==='function'){ _netRetryWait=NET_RETRY_FIRST; _netRetry=setTimeout(netRetryTick,_netRetryWait); } }
     else{
-        if(_netRetry){ clearInterval(_netRetry); _netRetry=null; }
+        if(_netRetry){ clearTimeout(_netRetry); _netRetry=null; }
         setTimeout(function(){ notifRefresh(); },0);
     }
 }
